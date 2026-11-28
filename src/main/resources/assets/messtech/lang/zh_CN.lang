@@ -1297,3 +1297,12 @@ mtultra.tooltip.glassCable=§7可传输 §b1024§7 个频道
 slot.wireless_connector=§a无线连接器§7
 key.categories.messtech=MessTech
 key.messtech.wirelessNetworkPicker=打开无线ME网络选择界面
+
+# 集成工业系统（AIC）
+machine.aic.name=集成工业系统
+machine.aic.machinetype=集成工业系统
+machine.aic.tooltip.0=模块并行 + 环升级的 UXV 级全能加工中心。
+machine.aic.tooltip.1=16 个模块槽（4 道模块肋环 × 4 个方向）· 3 道旋转绕组环（神锻 T1/T2/T3 机壳）· 协议核心渲染球。
+machine.aic.tooltip.2=无线电网供电，无需能源仓；仓室集中安装在控制器旁的接口面板上，机器禁用维护功能。
+machine.aic.tooltip.3=成型后实体环隐去并由核心动态渲染；结构失效或拆除时实体环自动复原。
+machine.aic.structure=结构：145 × 43 × 41（宽 × 高 × 深）

@@ -13,6 +13,8 @@ import gregtech.api.interfaces.metatileentity.IMetaTileEntity;
 public enum MTItemList {
 
     MTDTPF,
+    /** 集成工业系统 (Automated Industry Complex, AIC): UXV 级多方块，结构阶段骨架。 */
+    MTAIC,
     MTComputingCenter,
     MTHatchRack,
     MTAssFactory,

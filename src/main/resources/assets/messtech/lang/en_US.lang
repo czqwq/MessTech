@@ -1299,3 +1299,12 @@ mtultra.tooltip.glassCable=§7Carries §b1024§7 channels
 slot.wireless_connector=§aWireless Connector§7
 key.categories.messtech=MessTech
 key.messtech.wirelessNetworkPicker=Open the wireless ME network picker
+
+# Automated Industry Complex (AIC)
+machine.aic.name=Automated Industry Complex
+machine.aic.machinetype=Automated Industry Complex
+machine.aic.tooltip.0=A UXV all-purpose processing center with parallel modules and ring upgrades.
+machine.aic.tooltip.1=16 module sockets (4 module ribs x 4 directions), 3 spinning winding rings (Godforge T1/T2/T3 casings), one protocol core renderer.
+machine.aic.tooltip.2=Powered by the wireless EU network, no energy hatch needed; all hatches are grouped on the panel next to the controller, maintenance is disabled.
+machine.aic.tooltip.3=Rings are hidden and rendered dynamically once formed; they are restored automatically when the structure breaks or is dismantled.
+machine.aic.structure=Structure: 145 x 43 x 41 (W x H x D)

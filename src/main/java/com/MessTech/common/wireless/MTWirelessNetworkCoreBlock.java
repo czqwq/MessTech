@@ -53,10 +53,17 @@ public class MTWirelessNetworkCoreBlock extends BlockContainer {
     public static final MTWirelessNetworkCoreBlock INSTANCE = new MTWirelessNetworkCoreBlock();
 
     /**
-     * Inventory rendering has no world context, so the front is pinned to NORTH. In the world
+     * Inventory rendering has no world context, so the front is pinned to WEST. In the world
      * {@link #getIcon(IBlockAccess, int, int, int, int)} decides by the tile entity's connection side.
+     *
+     * <p>
+     * WEST, not NORTH: the vanilla 3D block icon ({@code RenderItem#renderItemIntoGUI} feeding
+     * {@code RenderBlocks#renderBlockAsItem}) is the fixed isometric view that shows only the UP, WEST and SOUTH
+     * faces - a front pinned to NORTH is on the hidden back face, which is why the animated front never appeared in
+     * the item icon. WEST puts it on the icon's lower-left visible face, so the icon reads as the block with its
+     * animated front showing.
      */
-    private static final int INVENTORY_FRONT_SIDE = ForgeDirection.NORTH.ordinal();
+    private static final int INVENTORY_FRONT_SIDE = ForgeDirection.WEST.ordinal();
 
     /** How long a snapshotted drop stays valid; the harvest drop follows its block break within the same tick. */
     private static final int PENDING_DROP_LIFETIME_TICKS = 40;

@@ -11,6 +11,7 @@ import com.MessTech.common.items.MTItemList;
 import com.MessTech.common.items.MTItems;
 import com.MessTech.common.machine.Base.IMTModule;
 import com.MessTech.common.machine.BosesCraftingArray;
+import com.MessTech.common.machine.MTAIC;
 import com.MessTech.common.machine.MTAssFactory;
 import com.MessTech.common.machine.MTChemicalTwister;
 import com.MessTech.common.machine.MTComprehensiveMiningPlant;
@@ -332,6 +333,11 @@ public class MTMachineLoader {
         MTItemList.MTProtocolCore.set(
             new MTProtocolCore(MT_ID + 80, "MTProtocolCore", translateToLocal("machine.protocolcore.name"))
                 .getStackForm(1L));
+
+        // 集成工业系统 (Automated Industry Complex, AIC): UXV 级 121 x 43 x 41 结构骨架。MT_ID + 77 是
+        // apiary (+73..+76) 与 Small Essentia Smeltery (+78) 之间的空位；结构与方块映射见 MTAIC / AICStructureString。
+        MTItemList.MTAIC.set(new MTAIC(MT_ID + 77, "AIC", translateToLocal("machine.aic.name")).getStackForm(1L));
+        AuthorDynamic.registerOn(AuthorDynamic.author_czqwq(), MTItemList.MTAIC.get(1));
 
         // Module hatches: speed, EU discount and parallel control, one variant per tier IV..MAX. IDs go out per family
         // so a tier can be added without shifting the others; no author name - the brand line is the modular look.

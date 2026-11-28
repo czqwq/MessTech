@@ -2430,8 +2430,9 @@ A GT5U tool item with an animated rainbow icon and three pinned numbers (耐久 
 - 注册入口：`MTWirelessContent.preInit()`（工具物品/GUI 工厂/运行时/事件，CommonProxy#preInit 调）+
   `MTWirelessContent.registerBlocks()`（块/ItemBlock/TE，`MTBlocks.registerBlocks()` 调）；
   `MTItemList.WirelessNetworkCore / WirelessNetworkBindingTool` 是配方用的 ItemStack 持有者。
-- **落地坑/限制**（详见 `docs/wireless-me-network.md` §8，实机反馈修复见 §8.4）：①核心方块物品栏图标固定 NORTH
-  正面、按 3D 方块渲染（**不要** `setBlockTextureName`，否则 ItemBlock 变 2D sprite）；机壳贴图要从 GT5U 复制成
+- **落地坑/限制**（详见 `docs/wireless-me-network.md` §8，实机反馈修复见 §8.5、§9.11-§9.12）：①核心方块物品栏图标固定
+  WEST 正面、按 3D 方块渲染（**不要** `setBlockTextureName`，否则 ItemBlock 变 2D sprite；原版 3D 物品图标的固定视角
+  只显示 UP/WEST/SOUTH 三面，固定 NORTH 会让正面完全看不到——2026-11-28 修复）；机壳贴图要从 GT5U 复制成
   自己的（`Textures.BlockIcons.MACHINE_EV_*` 对非 GT 方块可能为 null → 回退成半透明正面贴图）；正面 overlay 要
   烘焙到机壳 side 上（1.7.10 一个面只能一个图标）。`MTWirelessNetworkCoreTile#canBeRotated()` 必须是 `false`，
   否则 GT 扳手把 AE tile 当 `IOrientable` 旋转并吞掉右键。玩家放置朝向照 GT5U 仓室：

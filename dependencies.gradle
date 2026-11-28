@@ -44,6 +44,10 @@ dependencies {
     // ThE API for the ME essentia input hatch (AE2 itself is a full dependency above); runtime through the line below.
     compileOnly(gtnhDev("ThaumicEnergistics")) { transitive = false }
 
+    // Chisel blocks are used by the AIC (Integrated Industry System) structure definition; the pack supplies
+    // Chisel at runtime through the runtimeOnlyNonPublishable line below.
+    compileOnly("com.github.GTNewHorizons:Chisel:2.17.33-GTNH:dev") { transitive = false }
+
     // Optional client integrations of the text effects: the font batch bridge and the NEI input field are only mixed in
     // when the mod is present, so they are compile-time only here and the pack supplies them at runtime.
     compileOnly(gtnhDev("Angelica")) { transitive = false }
