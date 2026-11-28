@@ -1,4 +1,4 @@
-package com.MessTech.common.render;
+package com.MessTech.common.machine.AIC;
 
 import java.awt.image.BufferedImage;
 import java.nio.ByteBuffer;
@@ -19,9 +19,6 @@ import net.minecraft.util.IIcon;
 
 import org.lwjgl.BufferUtils;
 import org.lwjgl.opengl.GL11;
-
-import com.MessTech.common.block.TileEntityAICCore;
-import com.MessTech.common.machine.AICRingStructure;
 
 import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;

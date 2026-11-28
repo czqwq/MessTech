@@ -15,6 +15,10 @@ public enum MTItemList {
     MTDTPF,
     /** 集成工业系统 (Automated Industry Complex, AIC): UXV 级多方块，结构阶段骨架。 */
     MTAIC,
+    /** AIC 等离子模块（神锻等离子模块结构/配方，INT 并行 + 无线 + 固定 1s）。 */
+    MTAICPlasmaModule,
+    /** AIC 奇异模块（神锻奇异模块结构；电路板 1/2 选择磁物质/简并态）。 */
+    MTAICExoticModule,
     MTComputingCenter,
     MTHatchRack,
     MTAssFactory,

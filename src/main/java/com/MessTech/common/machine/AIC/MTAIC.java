@@ -1,4 +1,4 @@
-package com.MessTech.common.machine;
+package com.MessTech.common.machine.AIC;
 
 import static com.gtnewhorizon.structurelib.structure.StructureUtility.isAir;
 import static com.gtnewhorizon.structurelib.structure.StructureUtility.ofBlock;
@@ -9,6 +9,7 @@ import static gregtech.api.util.GTStructureUtility.ofFrame;
 import java.util.ArrayList;
 import java.util.List;
 
+import net.minecraft.client.renderer.texture.IIconRegister;
 import net.minecraft.init.Blocks;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
@@ -18,7 +19,6 @@ import net.minecraft.util.StatCollector;
 import net.minecraftforge.common.util.ForgeDirection;
 
 import com.MessTech.common.block.MTBlocks;
-import com.MessTech.common.block.TileEntityAICCore;
 import com.MessTech.common.machine.Base.MTWirelessMultiMachineBase;
 import com.MessTech.common.util.MTStructureBlocks;
 import com.gtnewhorizon.structurelib.alignment.constructable.ISurvivalConstructable;
@@ -28,9 +28,14 @@ import com.gtnewhorizon.structurelib.structure.ISurvivalBuildEnvironment;
 import com.gtnewhorizon.structurelib.structure.StructureDefinition;
 import com.gtnewhorizon.structurelib.util.Vec3Impl;
 
+import cpw.mods.fml.relauncher.Side;
+import cpw.mods.fml.relauncher.SideOnly;
 import gregtech.api.casing.Casings;
 import gregtech.api.enums.HatchElement;
 import gregtech.api.enums.Materials;
+import gregtech.api.enums.Mods;
+import gregtech.api.enums.Textures;
+import gregtech.api.interfaces.IIconContainer;
 import gregtech.api.interfaces.IHatchElement;
 import gregtech.api.interfaces.ITexture;
 import gregtech.api.interfaces.metatileentity.IMetaTileEntity;
@@ -38,13 +43,14 @@ import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
 import gregtech.api.recipe.RecipeMap;
 import gregtech.api.recipe.RecipeMaps;
 import gregtech.api.recipe.check.CheckRecipeResult;
-import gregtech.api.render.TextureFactory;
+import gregtech.api.recipe.check.CheckRecipeResultRegistry;
 import gregtech.api.structure.error.StructureError;
 import gregtech.api.threads.RunnableMachineUpdate;
 import gregtech.api.util.HatchElementBuilder;
 import gregtech.api.util.MultiblockTooltipBuilder;
 import team.chisel.init.ChiselBlocks;
 import tectech.thing.casing.TTCasingsContainer;
+import tectech.thing.metaTileEntity.multi.base.render.TTRenderedExtendedFacingTexture;
 
 /**
  * 集成工业系统（Automated Industry Complex，AIC）—— UXV 级多方块，机型骨架 / 结构定义阶段。
@@ -98,6 +104,12 @@ public class MTAIC extends MTWirelessMultiMachineBase<MTAIC> implements ISurviva
     /** 结构定义里环带字母：神锻 T1/T2/T3 的 Graviton Flow Modulator 机壳。 */
     private static final int[] RING_CASING_META = { 5, 6, 7 };
 
+    /** AIC 固定 16 个模块槽（4 道肋环 × 4 方向）。 */
+    public static final int MAX_MODULE_COUNT = 16;
+
+    /** 通过模块 hatch 连接的模块机器（神锻 moduleHatches 的对应物）。 */
+    private final List<MTEAICModuleBase> moduleHatches = new ArrayList<>();
+
     /** 已解锁的环等级（1..3）；0 表示尚未成型。 */
     private int ringTier;
     /** 成型后为 true：实体环已清空，由 TESR 绘制动态环 + 核心球。 */
@@ -106,7 +118,26 @@ public class MTAIC extends MTWirelessMultiMachineBase<MTAIC> implements ISurviva
     /** '~' 控制器在原始扫描中的偏移（由 AICStructureString 生成时写入）。 */
     private static final int HORIZONTAL_OFFSET = AICStructureString.HORIZONTAL_OFFSET;
     private static final int VERTICAL_OFFSET = AICStructureString.VERTICAL_OFFSET;
-    private static final int DEPTH_OFFSET = AICStructureString.DEPTH_OFFSET;
+    /**
+     * 深度偏移。StructureLib 的 C 轴是 F-->B（从正面指向背面），而 AIC 的扫描数据是 preview 的 Z 顺序；
+     * 若直接用 raw Z 下标（38），船体会落到控制器的 +Z（玩家一侧）。这里把每个 piece 的 Z 切片反转，
+     * 偏移相应改成 (DEPTH-1) - 38 = 2，世界坐标就回到 preview 坐标（控制器 (8,15,38)，船体向 -Z 展开）。
+     */
+    private static final int DEPTH_OFFSET = AICStructureString.DEPTH - 1 - AICStructureString.DEPTH_OFFSET;
+
+    /** 反转 tower-first shape 的深度（Z）切片顺序，配合 {@link #DEPTH_OFFSET} 把 C 轴对齐到 -Z。 */
+    private static String[][] reverseDepth(String[][] shape) {
+        final String[][] out = new String[shape.length][];
+        for (int y = 0; y < shape.length; y++) {
+            final String[] rows = shape[y];
+            final String[] reversed = new String[rows.length];
+            for (int z = 0; z < rows.length; z++) {
+                reversed[z] = rows[rows.length - 1 - z];
+            }
+            out[y] = reversed;
+        }
+        return out;
+    }
 
     // endregion
 
@@ -117,13 +148,13 @@ public class MTAIC extends MTWirelessMultiMachineBase<MTAIC> implements ISurviva
     private static IStructureDefinition<MTAIC> buildStructureDefinition() {
         final int casingIndex = Casings.UXVMachineCasing.textureId;
         return StructureDefinition.<MTAIC>builder()
-            .addShape(STRUCTURE_PIECE_MAIN, transpose(AICStructureString.shape()))
-            .addShape(STRUCTURE_PIECE_RING[0], transpose(AICRingStructure.RING[0]))
-            .addShape(STRUCTURE_PIECE_RING_AIR[0], transpose(AICRingStructure.RING_AIR[0]))
-            .addShape(STRUCTURE_PIECE_RING[1], transpose(AICRingStructure.RING[1]))
-            .addShape(STRUCTURE_PIECE_RING_AIR[1], transpose(AICRingStructure.RING_AIR[1]))
-            .addShape(STRUCTURE_PIECE_RING[2], transpose(AICRingStructure.RING[2]))
-            .addShape(STRUCTURE_PIECE_RING_AIR[2], transpose(AICRingStructure.RING_AIR[2]))
+            .addShape(STRUCTURE_PIECE_MAIN, transpose(reverseDepth(AICStructureString.shape())))
+            .addShape(STRUCTURE_PIECE_RING[0], transpose(reverseDepth(AICRingStructure.RING[0])))
+            .addShape(STRUCTURE_PIECE_RING_AIR[0], transpose(reverseDepth(AICRingStructure.RING_AIR[0])))
+            .addShape(STRUCTURE_PIECE_RING[1], transpose(reverseDepth(AICRingStructure.RING[1])))
+            .addShape(STRUCTURE_PIECE_RING_AIR[1], transpose(reverseDepth(AICRingStructure.RING_AIR[1])))
+            .addShape(STRUCTURE_PIECE_RING[2], transpose(reverseDepth(AICRingStructure.RING[2])))
+            .addShape(STRUCTURE_PIECE_RING_AIR[2], transpose(reverseDepth(AICRingStructure.RING_AIR[2])))
             // ---- 舰体 / 装饰方块 ----
             .addElement('A', ofBlock(Blocks.quartz_block, 0))
             .addElement('B', ofBlock(Blocks.coal_block, 0))
@@ -160,24 +191,24 @@ public class MTAIC extends MTWirelessMultiMachineBase<MTAIC> implements ISurviva
             // 8: 协议核心渲染锚点（隐形方块，TESR 在它上面画核心球与旋转环）。
             .addElement('8', ofBlock(MTBlocks.aicCore, 0))
             // ---- 仓室占位（0..6，后续换成真正的 hatch / 模块元素）----
-            // '0'：16 个模块槽（4 道肋环 × 4 方向）。当前先用普通 I/O 仓占位，后续换成模块 hatch。
+            // '0'：16 个模块槽（4 道肋环 × 4 方向），只接受 AIC 模块机器（神锻 moduleElement 的对应物）。
             .addElement(
                 '0',
-                hatchGroup(
-                    1,
-                    Casings.UXVMachineCasing,
-                    Casings.SingularityReinforcedStellarShieldingCasing,
-                    HatchElement.InputBus,
-                    HatchElement.OutputBus,
-                    HatchElement.InputHatch,
-                    HatchElement.OutputHatch))
+                HatchElementBuilder.<MTAIC>builder()
+                    .atLeast(AICModuleHatchElement.Module)
+                    .casingIndex(Casings.SingularityReinforcedStellarShieldingCasing.textureId)
+                    .hint(1)
+                    .buildAndChain(
+                        ofBlock(
+                            Casings.SingularityReinforcedStellarShieldingCasing.getBlock(),
+                            Casings.SingularityReinforcedStellarShieldingCasing.getBlockMeta())))
             // '1'：控制器旁接口面板的 4 个通用仓室位，不限定具体仓型；空位显示 Stellar Energy Siphon Casing。
             .addElement(
                 '1',
                 hatchGroup(
                     2,
-                    Casings.UXVMachineCasing,
-                    Casings.StellarEnergySiphonCasing,
+                    Casings.TranscendentallyAmplifiedMagneticConfinementCasing,
+                    Casings.TranscendentallyAmplifiedMagneticConfinementCasing,
                     HatchElement.InputBus,
                     HatchElement.OutputBus,
                     HatchElement.InputHatch,
@@ -231,6 +262,7 @@ public class MTAIC extends MTWirelessMultiMachineBase<MTAIC> implements ISurviva
 
     @Override
     public void checkMachine(IGregTechTileEntity aBaseMetaTileEntity, ItemStack aStack, List<StructureError> errors) {
+        moduleHatches.clear();
         final boolean wasActive = rendererActive;
         if (!checkPiece(STRUCTURE_PIECE_MAIN, HORIZONTAL_OFFSET, VERTICAL_OFFSET, DEPTH_OFFSET, errors)) {
             if (wasActive) deactivateRenderer();
@@ -286,6 +318,130 @@ public class MTAIC extends MTWirelessMultiMachineBase<MTAIC> implements ISurviva
                 updateRendererTile();
             }
         }
+    }
+
+    /** @return 当前已连接的模块机器列表（结构扫描时由模块 hatch 填充）。 */
+    public List<MTEAICModuleBase> getModuleHatches() {
+        return moduleHatches;
+    }
+
+    /** 模块 hatch adder，对应神锻的 MTEForgeOfGods#addModuleToMachineList。 */
+    public boolean addModuleToMachineList(IGregTechTileEntity tileEntity, int baseCasingIndex) {
+        if (tileEntity == null) return false;
+        final IMetaTileEntity metaTileEntity = tileEntity.getMetaTileEntity();
+        if (metaTileEntity instanceof MTEAICModuleBase module) {
+            if (!moduleHatches.contains(module)) {
+                moduleHatches.add(module);
+            }
+            return true;
+        }
+        return false;
+    }
+
+    /** @return 某一模块组的已连接模块数量（神锻 composition 分类的对应实现）。 */
+    public int getModuleCount(AICModuleGroup group) {
+        int count = 0;
+        for (MTEAICModuleBase module : moduleHatches) {
+            if (module != null && module.getModuleGroup() == group) count++;
+        }
+        return count;
+    }
+
+    /**
+     * 成型且<b>正在运转</b>时把模块列表同步给模块机器；超过 16 个或控制器停机/结构失效时断开全部模块。
+     * <p>
+     * 与神锻一致：{@code MTEForgeOfGods#onPostTick} 只在 {@code data.getInternalBattery() > 0}（炉子真正在烧）
+     * 时调用 {@code module.connect()}，电池耗尽时 {@code reduceBattery} 会把模块全部 disconnect。这里的"运转"
+     * 就是 GT 的 active 状态：{@code MTEMultiBlockBase#onPostTick} 用 {@code mMaxProgresstime > 0} 设置
+     * {@code IGregTechTileEntity#isActive()}，所以控制器必须有成功的 {@link #checkProcessing()} 在跑。
+     */
+    private void updateModuleConnections() {
+        final boolean controllerRunning = mMachine && getBaseMetaTileEntity() != null
+            && getBaseMetaTileEntity().isActive();
+        final boolean canConnect = controllerRunning && moduleHatches.size() <= MAX_MODULE_COUNT;
+        for (MTEAICModuleBase module : moduleHatches) {
+            if (module == null) continue;
+            if (canConnect) {
+                module.connect();
+            } else {
+                module.disconnect();
+            }
+        }
+    }
+
+    private void disconnectAllModules() {
+        for (MTEAICModuleBase module : moduleHatches) {
+            if (module != null) module.disconnect();
+        }
+    }
+
+    private int machineUpdateCooldown;
+
+    @Override
+    public void onMachineBlockUpdate() {
+        // 模块建造会经 GT 机器方块洪泛反复打到控制器；全结构扫描 2 万+格，5 秒限流一次。
+        if (machineUpdateCooldown > 0) return;
+        machineUpdateCooldown = 100;
+        super.onMachineBlockUpdate();
+    }
+
+    @Override
+    public void onPostTick(IGregTechTileEntity aBaseMetaTileEntity, long aTick) {
+        super.onPostTick(aBaseMetaTileEntity, aTick);
+        if (!aBaseMetaTileEntity.isServerSide()) return;
+        if (machineUpdateCooldown > 0) machineUpdateCooldown--;
+        // GT 的配方检查是事件驱动的，而控制器没有配方输入、没有仓室会 push 检查请求：
+        // 成型后在这里主动补一次，让 1 秒控制周期一直续上（active 状态 = 模块连接条件）。
+        if (mMachine && mMaxProgresstime <= 0 && aBaseMetaTileEntity.isAllowedToWork()) {
+            checkRecipe();
+        }
+        // 神锻式：控制器每 5 秒维护一次模块连接；AIC 每 16 tick 刷新一次即可。
+        // 每 20 tick：先直接探 16 个模块槽（不触发全结构扫描），再同步连接状态。
+        if (aTick % 20 == 0) {
+            probeModuleSockets();
+            updateModuleConnections();
+        }
+    }
+
+    /** 直接探测 16 个模块槽上的模块控制器，避免依赖 GT 机器方块洪泛（原版/Chisel 方块会断路）。 */
+    private void probeModuleSockets() {
+        final IGregTechTileEntity base = getBaseMetaTileEntity();
+        if (base == null || base.getWorld() == null) return;
+        for (Vec3Impl abc : MODULE_SOCKET_OFFSETS) {
+            final Vec3Impl offset = getExtendedFacing().getWorldOffset(abc);
+            final TileEntity tile = base.getWorld()
+                .getTileEntity(
+                    base.getXCoord() + offset.get0(),
+                    base.getYCoord() + offset.get1(),
+                    base.getZCoord() + offset.get2());
+            if (!(tile instanceof IGregTechTileEntity gte)) continue;
+            final IMetaTileEntity mte = gte.getMetaTileEntity();
+            if (mte instanceof MTEAICModuleBase module && !moduleHatches.contains(module)) {
+                moduleHatches.add(module);
+            }
+        }
+    }
+
+    /** 结构数据里 16 个 '0' 相对控制器的 (A,B,C)。 */
+    private static final List<Vec3Impl> MODULE_SOCKET_OFFSETS = collectModuleSocketOffsets();
+
+    private static List<Vec3Impl> collectModuleSocketOffsets() {
+        final List<Vec3Impl> out = new ArrayList<>();
+        final String[][] shape = AICStructureString.shape();
+        for (int y = 0; y < shape.length; y++) {
+            final String[] layer = shape[y];
+            for (int z = 0; z < layer.length; z++) {
+                final String row = layer[z];
+                for (int x = 0; x < row.length(); x++) {
+                    if (row.charAt(x) == '0') out.add(
+                        new Vec3Impl(
+                            x - HORIZONTAL_OFFSET,
+                            y - VERTICAL_OFFSET,
+                            AICStructureString.DEPTH - 1 - z - DEPTH_OFFSET));
+                }
+            }
+        }
+        return out;
     }
 
     private static int[] RING_OFFSETS(int tier) {
@@ -349,7 +505,7 @@ public class MTAIC extends MTWirelessMultiMachineBase<MTAIC> implements ISurviva
         final IGregTechTileEntity base = getBaseMetaTileEntity();
         if (base == null || base.getWorld() == null) return;
         // 核心块在结构里的 (h,v,d) 相对控制器为 (105,-11,-18)（核心位于环 II 轴心 x=113）。
-        final Vec3Impl offset = getExtendedFacing().getWorldOffset(new Vec3Impl(105, -11, -18));
+        final Vec3Impl offset = getExtendedFacing().getWorldOffset(new Vec3Impl(105, -11, 18));
         final TileEntity tile = base.getWorld()
             .getTileEntity(
                 base.getXCoord() + offset.get0(),
@@ -437,9 +593,25 @@ public class MTAIC extends MTWirelessMultiMachineBase<MTAIC> implements ISurviva
         setEnableWireless(true);
     }
 
+    /**
+     * AIC 控制器不加工物品，但必须真的"运转"：{@code MTEMultiBlockBase#onPostTick} 用
+     * {@code mMaxProgresstime > 0} 设置机器的 active 状态，而模块只在控制器 active 时才会被连接
+     * （见 {@link #updateModuleConnections()}）。所以这里让控制器跑一个无输入、无输出、不耗电的 1 秒控制周期，
+     * 一直保持 active；各模块的电力由它们自己的无线电网路径扣。
+     * <p>
+     * 只返回 CYCLE_IDLE 是不够的：CYCLE_IDLE 不会设置 {@code mMaxProgresstime}，控制器永远不进入 active 状态。
+     */
     @Override
     public CheckRecipeResult checkProcessing() {
-        return checkProcessingWirelessLoop();
+        if (!mMachine) return CheckRecipeResultRegistry.NO_RECIPE;
+        mMaxProgresstime = 20;
+        mProgresstime = 0;
+        mEUt = 0;
+        mEfficiency = 10000;
+        mEfficiencyIncrease = 10000;
+        mOutputItems = null;
+        mOutputFluids = null;
+        return CheckRecipeResultRegistry.SUCCESSFUL;
     }
 
     @Override
@@ -459,6 +631,7 @@ public class MTAIC extends MTWirelessMultiMachineBase<MTAIC> implements ISurviva
 
     @Override
     public void onRemoval() {
+        disconnectAllModules();
         // 神锻式复原：控制器被拆掉时把实体环放回去，而不是永久留空。
         try {
             final IGregTechTileEntity base = getBaseMetaTileEntity();
@@ -513,12 +686,33 @@ public class MTAIC extends MTWirelessMultiMachineBase<MTAIC> implements ISurviva
         return tt;
     }
 
+    /** 神锻控制器底板：MTEForgeOfGods 用 TEXTURE_INDEX(960) + 1 = 961。 */
+    private static final int FOG_CONTROLLER_TEXTURE_INDEX = 961;
+    private static IIconContainer SpaceElevatorScreenON;
+    private static IIconContainer SpaceElevatorScreenOFF;
+
+    @Override
+    @SideOnly(Side.CLIENT)
+    public void registerIcons(IIconRegister aBlockIconRegister) {
+        // 太空电梯（TTMultiblockBase.ScreenON/ScreenOFF）用的同一组 overlay。
+        SpaceElevatorScreenON = Textures.BlockIcons.custom(Mods.GregTech.resourceDomain, "iconsets/EM_CONTROLLER_ACTIVE");
+        SpaceElevatorScreenOFF = Textures.BlockIcons.custom(Mods.GregTech.resourceDomain, "iconsets/EM_CONTROLLER");
+        super.registerIcons(aBlockIconRegister);
+    }
+
+    /**
+     * 控制器贴图：底板用神锻控制器（961），正面 overlay 换成太空电梯的 EM_CONTROLLER /
+     * EM_CONTROLLER_ACTIVE（与 {@code MTSpaceElevator#getTexture}、{@code TTMultiblockBase} 的 ScreenON/OFF 相同）。
+     */
     @Override
     public ITexture[] getTexture(IGregTechTileEntity aBaseMetaTileEntity, ForgeDirection side, ForgeDirection facing,
         int colorIndex, boolean aActive, boolean aRedstone) {
-        // TODO: 自建 AIC 控制器贴图（正面发光 / 动画面板）。
-        return new ITexture[] {
-            TextureFactory.of(Casings.UXVMachineCasing.getBlock(), Casings.UXVMachineCasing.getBlockMeta()) };
+        final ITexture base = Textures.BlockIcons.getCasingTextureForId(FOG_CONTROLLER_TEXTURE_INDEX);
+        if (side == facing) {
+            return new ITexture[] { base,
+                new TTRenderedExtendedFacingTexture(aActive ? SpaceElevatorScreenON : SpaceElevatorScreenOFF) };
+        }
+        return new ITexture[] { base };
     }
 
     // endregion

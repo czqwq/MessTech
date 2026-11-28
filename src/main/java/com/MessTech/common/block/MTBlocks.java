@@ -4,6 +4,8 @@ import net.minecraft.block.Block;
 import net.minecraft.item.ItemStack;
 
 import com.MessTech.common.items.MTItemList;
+import com.MessTech.common.machine.AIC.BlockAICCore;
+import com.MessTech.common.machine.AIC.TileEntityAICCore;
 import com.MessTech.common.thaumcraft.MTEssentiaHatchBlock;
 import com.MessTech.common.thaumcraft.MTEssentiaHatchItemBlock;
 import com.MessTech.common.thaumcraft.MTEssentiaHatchTileEntity;

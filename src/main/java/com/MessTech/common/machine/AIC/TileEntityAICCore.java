@@ -1,4 +1,4 @@
-package com.MessTech.common.block;
+package com.MessTech.common.machine.AIC;
 
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.network.NetworkManager;

@@ -68,6 +68,23 @@ public final class MTRecipeMaps {
     private MTRecipeMaps() {}
 
     /**
+     * AIC 奇异模块配方池：由 {@link AICExoticRecipes} 从所有可等离子化材料自动转换。
+     * 一条配方包含全部等离子池（有尘埃 1296 L / 气体 1000 L），物品输入为电路板 1 或 2。
+     */
+    public static final RecipeMap<RecipeMapBackend> aicExoticModuleRecipes = RecipeMapBuilder.of("mt.recipe.aic_exotic")
+        .maxIO(1, 1, 128, 1)
+        .progressBarPos(30, 8)
+        .neiTransferRect(30, 8, 20, 18)
+        // 保持标准页宽 170（和 LargeNEIFrontend / ChemicalTwister 一样靠页高扩展），9 列网格
+        // 6..168、9 行底到 190；背景 170 x 190，setHeight = 190 + 53 = 243（页高 251，描述文字 66px）。
+        .neiHandlerInfo(
+            builder -> builder.setWidth(170)
+                .setHeight(243))
+        .neiRecipeBackgroundSize(170, 190)
+        .frontend(AICExoticFrontend::new)
+        .build();
+
+    /**
      * Selector level of one recipe in the one-step circuit pool, also the NEI ordering key: 1 = Processor,
      * 2 = Processor Cluster/Assembly, 3 = Supercomputer/Computer, 4 = Mainframe, 5 = the primitive GT circuit ladder,
      * 6-9 = one circuit per special independent chain. Every flattened recipe carries its level as a real

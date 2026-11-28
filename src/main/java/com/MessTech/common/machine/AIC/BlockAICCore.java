@@ -1,4 +1,4 @@
-package com.MessTech.common.block;
+package com.MessTech.common.machine.AIC;
 
 import net.minecraft.block.Block;
 import net.minecraft.block.material.Material;
@@ -13,7 +13,7 @@ import gregtech.api.GregTechAPI;
 
 /**
  * AIC 的“协议核心”渲染锚点方块：没有碰撞、没有方块渲染，只在 {@link TileEntityAICCore} 上挂
- * {@link com.MessTech.common.render.RenderAICCore} 绘制等离子核心球与三道旋转绕组环。
+ * {@link RenderAICCore} 绘制等离子核心球与三道旋转绕组环。
  * <p>
  * 它像 Tectech Godforge 的隐形渲染方块一样参与结构校验（结构字母 '8'），由结构自动建造放置；
  * 物品图标借用 UXV 机壳贴图，玩家在 NEI 里能取到但世界内不可见。

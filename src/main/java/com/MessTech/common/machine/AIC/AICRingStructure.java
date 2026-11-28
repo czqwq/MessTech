@@ -1,4 +1,4 @@
-package com.MessTech.common.machine;
+package com.MessTech.common.machine.AIC;
 
 /**
  * AIC 三道静态绕组环的结构数据（像 Tectech 神锻那样，环是独立的结构 piece，不再是纯渲染几何）。
@@ -43,7 +43,9 @@ public final class AICRingStructure {
             RING[tier] = buildRing(tier, false);
             RING_AIR[tier] = buildRing(tier, true);
             final int half = RADIUS[tier] + PADDING;
-            OFFSETS[tier] = new int[] { 9 - CENTER_X[tier], 11 + half, 18 + half };
+            // 深度轴：主结构按“C = F-->B”注册时把 Z 切片反转（见 MTAIC#reverseDepth），
+        // 环 piece 同样反转，所以 d = pieceMaxZ - 控制器 Z = (CENTER_Z + half) - 38 = half - 18。
+        OFFSETS[tier] = new int[] { 9 - CENTER_X[tier], 11 + half, half - 18 };
         }
     }
 
