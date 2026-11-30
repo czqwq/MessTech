@@ -44,8 +44,8 @@ public final class AICRingStructure {
             RING_AIR[tier] = buildRing(tier, true);
             final int half = RADIUS[tier] + PADDING;
             // 深度轴：主结构按“C = F-->B”注册时把 Z 切片反转（见 MTAIC#reverseDepth），
-        // 环 piece 同样反转，所以 d = pieceMaxZ - 控制器 Z = (CENTER_Z + half) - 38 = half - 18。
-        OFFSETS[tier] = new int[] { 9 - CENTER_X[tier], 11 + half, half - 18 };
+            // 环 piece 同样反转，所以 d = pieceMaxZ - 控制器 Z = (CENTER_Z + half) - 38 = half - 18。
+            OFFSETS[tier] = new int[] { 9 - CENTER_X[tier], 11 + half, half - 18 };
         }
     }
 

@@ -77,7 +77,9 @@ public class MTAICModuleGui<T extends MTEAICModuleBase> extends MTMultiMachineBa
         return new ButtonWidget<>().marginBottom(2)
             .tooltip(
                 t -> t.addLine(StatCollector.translateToLocal("machine.aic.module.powerpanel.button"))
-                    .addLine(EnumChatFormatting.GRAY + StatCollector.translateToLocal("machine.aic.module.powerpanel.voltage")))
+                    .addLine(
+                        EnumChatFormatting.GRAY
+                            + StatCollector.translateToLocal("machine.aic.module.powerpanel.voltage")))
             .overlay(GTGuiTextures.TT_OVERLAY_BUTTON_POWER_PANEL)
             .onMousePressed(button -> {
                 if (!panelHandler.isPanelOpen()) {

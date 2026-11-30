@@ -35,8 +35,8 @@ import gregtech.api.enums.HatchElement;
 import gregtech.api.enums.Materials;
 import gregtech.api.enums.Mods;
 import gregtech.api.enums.Textures;
-import gregtech.api.interfaces.IIconContainer;
 import gregtech.api.interfaces.IHatchElement;
+import gregtech.api.interfaces.IIconContainer;
 import gregtech.api.interfaces.ITexture;
 import gregtech.api.interfaces.metatileentity.IMetaTileEntity;
 import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
@@ -207,8 +207,10 @@ public class MTAIC extends MTWirelessMultiMachineBase<MTAIC> implements ISurviva
                 '1',
                 hatchGroup(
                     2,
-                    Casings.TranscendentallyAmplifiedMagneticConfinementCasing,
-                    Casings.TranscendentallyAmplifiedMagneticConfinementCasing,
+                    // casingIndex 与 fallback 都用 Stellar Energy Siphon Casing（GodforgeCasings meta4，964）：
+                    // 空位与面板背景（meta3/963）区分开，装上的仓室也按同一套贴图染色。
+                    Casings.StellarEnergySiphonCasing,
+                    Casings.StellarEnergySiphonCasing,
                     HatchElement.InputBus,
                     HatchElement.OutputBus,
                     HatchElement.InputHatch,
@@ -695,7 +697,8 @@ public class MTAIC extends MTWirelessMultiMachineBase<MTAIC> implements ISurviva
     @SideOnly(Side.CLIENT)
     public void registerIcons(IIconRegister aBlockIconRegister) {
         // 太空电梯（TTMultiblockBase.ScreenON/ScreenOFF）用的同一组 overlay。
-        SpaceElevatorScreenON = Textures.BlockIcons.custom(Mods.GregTech.resourceDomain, "iconsets/EM_CONTROLLER_ACTIVE");
+        SpaceElevatorScreenON = Textures.BlockIcons
+            .custom(Mods.GregTech.resourceDomain, "iconsets/EM_CONTROLLER_ACTIVE");
         SpaceElevatorScreenOFF = Textures.BlockIcons.custom(Mods.GregTech.resourceDomain, "iconsets/EM_CONTROLLER");
         super.registerIcons(aBlockIconRegister);
     }

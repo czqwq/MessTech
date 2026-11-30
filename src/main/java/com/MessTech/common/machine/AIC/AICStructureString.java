@@ -4,9 +4,11 @@
  * Generated from the structure preview (tmp/iis-design/preview.html, voxel model). Do not hand-edit the
  * letters: change the preview generator and regenerate.
  * <p>
- * Dimensions: 145 (width / X) x 43 (height / Y) x 41 (depth / Z); the preview model covers world Y 6..48, so raw layer 0 is model Y 48 (the scan is tower-first / B axis points down).
+ * Dimensions: 145 (width / X) x 43 (height / Y) x 41 (depth / Z); the preview model covers world Y 6..48, so raw layer
+ * 0 is model Y 48 (the scan is tower-first / B axis points down).
  * <p>
  * Letters (block mapping is declared by the machine class):
+ * 
  * <pre>
  *   A white armour        B black hull          C structure steel     D gold trim
  *   E energy strip        F observation glass   G module body         H module interface
@@ -20,26 +22,26 @@
  * </pre>
  * <p>
  * Cell counts:
- *   0 x 16
- *   1 x 4
- *   7 x 602
- *   8 x 1
- *   9 x 1498
- *   A x 1963
- *   B x 2228
- *   C x 8795
- *   D x 1885
- *   E x 106
- *   F x 131
- *   G x 1672
- *   H x 280
- *   I x 33
- *   J x 1029
- *   N x 103
- *   O x 96
- *   V x 1
- *   W x 12
- *   ~ x 1
+ * 0 x 16
+ * 1 x 4
+ * 7 x 602
+ * 8 x 1
+ * 9 x 1498
+ * A x 1963
+ * B x 2228
+ * C x 8795
+ * D x 1885
+ * E x 106
+ * F x 131
+ * G x 1672
+ * H x 280
+ * I x 33
+ * J x 1029
+ * N x 103
+ * O x 96
+ * V x 1
+ * W x 12
+ * ~ x 1
  * <p>
  * Occupied cells: 20456 / 255635.
  */
