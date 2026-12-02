@@ -1602,10 +1602,10 @@ them, and that logger (`Gregtech.general.loggingOreDict`) is off by default.
   `assets/messtech/textures/items/food.png`.
 - NBT key `Ingredients` stores the ordered ingredient list (one `ItemStack` with stack size 1 per entry), also the food's
   identity.
-- Recipe: `com.MessTech.common.recipe.RecipeMessFood`, a custom `IRecipe` appended to the crafting manager in
-  `CommonProxy.init()`. Shapeless but order sensitive: any 2-9 AppleCore foods anywhere in the grid, recorded in crafting
-  slot order (top-left -> bottom-right). Every ingredient distinct (item + damage + NBT), so apple+apple is rejected; Mess
-  Food itself excluded, so it cannot craft another. Appending keeps every pre-existing recipe's priority.
+- Recipe: `com.MessTech.common.recipe.RecipeMessFood`, a custom `IRecipe` registered in `CommonProxy.init()`.
+  Forge's `RecipeSorter` places it after `minecraft:shapeless` and `forge:shapelessore`. Its sorting size is 0 so
+  fixed-size food recipes match first. It accepts 2-9 distinct AppleCore foods (item + damage + NBT) anywhere in the
+  grid and records them in crafting slot order (top-left -> bottom-right). Mess Food itself is excluded.
 - Hunger = sum of the ingredients' AppleCore hunger values; saturation = sum of their saturation increments, converted back
   into a `FoodValues` modifier, via AppleCore `IEdible#getFoodValues` plus `func_150905_g`/`func_150906_h` overrides.
 - Display name: localized base name plus `(ingredient1,ingredient2,...)`, e.g. `Mess Food(apple,bread)` /
