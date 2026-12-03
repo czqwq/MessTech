@@ -16,6 +16,7 @@ import net.minecraftforge.common.util.ForgeDirection;
 
 import com.MessTech.common.machine.MTSmallMolecularArcaneAssembler;
 import com.MessTech.common.recipe.MTArcaneAssemblyRecipes;
+import com.MessTech.common.recipe.MTArcaneAssemblyRecipes.PatternMatch;
 
 import appeng.api.config.Actionable;
 import appeng.api.networking.GridFlags;
@@ -172,15 +173,19 @@ public class MTEHatchPatternAccess extends MTEHatchInputBus implements ICrafting
     }
 
     /**
-     * @return whether the stack is an encoded AE2 pattern whose inputs and outputs describe one recipe of the machine's
-     *         arcane pool. Patterns that do not describe a recipe are rejected on insertion.
+     * @return whether the encoded AE2 pattern describes one or more operations of a recipe in the arcane pool.
      */
     public static boolean isValidArcanePattern(@Nullable ItemStack stack, @Nullable World world) {
         if (world == null) return false;
         final ICraftingPatternDetails details = getPatternDetails(stack, world);
-        return details != null
-            && MTArcaneAssemblyRecipes.findRecipeForPattern(condensedInputs(details), condensedOutputs(details))
-                != null;
+        return details != null && matchPattern(details) != null;
+    }
+
+    @Nullable
+    private static PatternMatch matchPattern(ICraftingPatternDetails details) {
+        PatternMatch pattern = MTArcaneAssemblyRecipes
+            .findRecipeForPattern(condensedInputs(details), condensedOutputs(details));
+        return pattern != null && (!details.isCraftable() || pattern.operations() == 1) ? pattern : null;
     }
 
     @Nullable
@@ -204,6 +209,7 @@ public class MTEHatchPatternAccess extends MTEHatchInputBus implements ICrafting
         if (stacks == null) return result;
         for (IAEItemStack stack : stacks) {
             if (stack == null) continue;
+            if (stack.getStackSize() <= 0 || stack.getStackSize() > Integer.MAX_VALUE) return List.of();
             final ItemStack itemStack = stack.getItemStack();
             if (itemStack != null) result.add(itemStack.copy());
         }
@@ -241,9 +247,7 @@ public class MTEHatchPatternAccess extends MTEHatchInputBus implements ICrafting
         for (int slot = 0; slot < getSizeInventory(); slot++) {
             final ItemStack stack = getStackInSlot(slot);
             final ICraftingPatternDetails details = getPatternDetails(stack, world);
-            if (details != null
-                && MTArcaneAssemblyRecipes.findRecipeForPattern(condensedInputs(details), condensedOutputs(details))
-                    != null) {
+            if (details != null && matchPattern(details) != null) {
                 craftingTracker.addCraftingOption(this, details);
             }
         }
@@ -252,14 +256,17 @@ public class MTEHatchPatternAccess extends MTEHatchInputBus implements ICrafting
     @Override
     public boolean pushPattern(ICraftingPatternDetails patternDetails, InventoryCrafting table) {
         final MTSmallMolecularArcaneAssembler machine = controller;
-        if (machine == null) return false;
+        if (machine == null || !getProxy().isActive()) return false;
+
+        PatternMatch pattern = matchPattern(patternDetails);
+        if (pattern == null) return false;
 
         final List<ItemStack> provided = new ArrayList<>(table.getSizeInventory());
         for (int slot = 0; slot < table.getSizeInventory(); slot++) {
             final ItemStack stack = table.getStackInSlot(slot);
             if (stack != null) provided.add(stack.copy());
         }
-        return machine.pushArcanePattern(this, condensedOutputs(patternDetails), provided);
+        return machine.pushArcanePattern(this, pattern, provided);
     }
 
     @Override

@@ -450,17 +450,23 @@ public abstract class SpaceModuleInfinityBase<T extends SpaceModuleInfinityBase<
     // region Tick-batched processing
 
     /** @return number of sub-outputs in the current tick-batched batch. */
-    protected abstract int getBatchTaskCount();
+    protected int getBatchTaskCount() {
+        return 0;
+    }
 
     /**
      * Generates one sub-output into {@link #batchItemOutputs} / {@link #batchFluidOutputs}.
      *
      * @return false once there are no more valid sub-outputs.
      */
-    protected abstract boolean generateOneBatchTask();
+    protected boolean generateOneBatchTask() {
+        return false;
+    }
 
     /** @return base duration of the main batch, before the 1-tick distributed sub-outputs. */
-    protected abstract int getMainBatchDuration();
+    protected int getMainBatchDuration() {
+        return 20;
+    }
 
     /** Called when a new batch starts; subclasses reset per-batch cursors here. */
     protected void onBatchStart() {}
@@ -504,7 +510,7 @@ public abstract class SpaceModuleInfinityBase<T extends SpaceModuleInfinityBase<
         return result;
     }
 
-    /** @return true if outputs are spread over the ticks (miner/pump), false if all at once in checkProcessing. */
+    /** @return whether the running outputs are accumulated by the tick-batched processing hooks. */
     protected boolean usesTickBatchedOutputs() {
         return true;
     }

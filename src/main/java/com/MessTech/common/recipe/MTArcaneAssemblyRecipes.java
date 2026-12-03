@@ -61,6 +61,7 @@ public final class MTArcaneAssemblyRecipes {
 
     /** EU paid for one point (one vis) of any primal aspect when the machine refills its buffer. */
     public static final long EU_PER_ASPECT = 2048L;
+    public static final int MAX_PATTERN_OPERATIONS = 256;
     /** Thaumcraft stores wand vis in hundredths of a vis; the machine buffer uses the same unit. */
     public static final int CENTIVIS_PER_VIS = 100;
     /** Fixed crafting time of one arcane recipe before overclocking. */
@@ -535,25 +536,66 @@ public final class MTArcaneAssemblyRecipes {
     }
 
     /**
-     * Finds the converted recipe an AE2 pattern describes: the pattern's input stacks must fill the recipe's slots
-     * exactly (the recipe's alternative choices decide which concrete item is accepted) and every pattern output must
-     * be
-     * one of the recipe's item results. The recipe pool itself is untouched; this is the only crafting recognition
-     * path,
-     * used by the pattern access hatch.
-     *
-     * @return the recipe, or null when the pattern does not describe any converted arcane recipe.
+     * Matches one operation or a processing pattern whose input and output amounts encode the same multiple of it.
      */
-    public static @Nullable ArcaneDefinition findRecipeForPattern(List<ItemStack> patternInputs,
+    public record PatternMatch(ArcaneDefinition recipe, int operations) {}
+
+    public static @Nullable PatternMatch findRecipeForPattern(List<ItemStack> patternInputs,
         List<ItemStack> patternOutputs) {
         if (patternInputs.isEmpty() || patternOutputs.isEmpty()) return null;
+        long provided = patternInputs.stream()
+            .mapToLong(stack -> stack.stackSize)
+            .sum();
+        if (provided <= 0) return null;
 
         for (ArcaneDefinition definition : DEFINITIONS) {
-            if (!outputsContained(definition.outputs, patternOutputs)) continue;
-            if (!assignSlots(definition, patternInputs, null)) continue;
-            return definition;
+            int required = countInputUnits(definition);
+            if (required == 0 || provided % required != 0 || provided / required > MAX_PATTERN_OPERATIONS) continue;
+            int operations = (int) (provided / required);
+            List<ItemStack> unitOutputs = dividePatternStacks(patternOutputs, operations);
+            if (unitOutputs.isEmpty() || !outputsContained(definition.outputs, unitOutputs)) continue;
+            List<ItemStack> unitInputs = dividePatternStacks(patternInputs, operations);
+            if (!unitInputs.isEmpty() && assignSlots(definition, unitInputs, null)) {
+                return new PatternMatch(definition, operations);
+            }
         }
         return null;
+    }
+
+    private static List<ItemStack> dividePatternStacks(List<ItemStack> stacks, int operations) {
+        if (operations == 1) return stacks;
+        List<ItemStack> totals = new ArrayList<>(stacks.size());
+        for (ItemStack stack : stacks) {
+            if (stack.stackSize <= 0) return List.of();
+            ItemStack same = null;
+            for (ItemStack total : totals) {
+                if (total.isItemEqual(stack) && ItemStack.areItemStackTagsEqual(total, stack)) {
+                    same = total;
+                    break;
+                }
+            }
+            if (same == null) {
+                totals.add(stack.copy());
+            } else {
+                if (same.stackSize > Integer.MAX_VALUE - stack.stackSize) return List.of();
+                same.stackSize += stack.stackSize;
+            }
+        }
+        List<ItemStack> divided = new ArrayList<>(totals.size());
+        for (ItemStack stack : totals) {
+            if (stack.stackSize % operations != 0) return List.of();
+            divided.add(GTUtility.copyAmountUnsafe(stack.stackSize / operations, stack));
+        }
+        return divided;
+    }
+
+    public static List<ItemStack> matchProvidedInputs(PatternMatch pattern, List<ItemStack> provided) {
+        long amount = provided.stream()
+            .mapToLong(stack -> stack.stackSize)
+            .sum();
+        if (amount != (long) countInputUnits(pattern.recipe()) * pattern.operations()) return List.of();
+        List<ItemStack> unitInputs = dividePatternStacks(provided, pattern.operations());
+        return !unitInputs.isEmpty() && assignSlots(pattern.recipe(), unitInputs, null) ? unitInputs : List.of();
     }
 
     /**
@@ -607,11 +649,15 @@ public final class MTArcaneAssemblyRecipes {
      * @param assignment optional output: the unit index chosen for each slot (null when only the check is needed).
      * @return whether the provided stacks fill every recipe slot exactly.
      */
-    private static boolean assignSlots(ArcaneDefinition definition, List<ItemStack> provided, int[] assignment) {
-        final List<ItemStack> units = expandUnits(provided);
+    private static int countInputUnits(ArcaneDefinition definition) {
         int required = 0;
         for (ArcaneDefinition.InputSlot slot : definition.slots) required += Math.max(1, slot.amount);
-        if (units.size() != required) return false;
+        return required;
+    }
+
+    private static boolean assignSlots(ArcaneDefinition definition, List<ItemStack> provided, int[] assignment) {
+        final List<ItemStack> units = expandUnits(provided);
+        if (units.size() != countInputUnits(definition)) return false;
         return assignSlots(definition.slots, 0, units, new boolean[units.size()], assignment);
     }
 

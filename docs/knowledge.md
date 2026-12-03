@@ -381,6 +381,15 @@ MTMultiMachineBase<T>
   `dependencies.gradle`). Hatch block/item, upgrade item textures (`textures/items/upgradeEssentia/`) and the hull texture
   come from GT5U 5.09.51.242 (the PRs deleted Java, not PNGs).
 
+### MTSmallEssentiaSmeltery (小型源质冶炼厂)
+
+- One input unit is one item or 1000 L of fluid. Diffusion cell levels 0–3 set the initial input count to
+  1/4/16/64 and the base time per essentia point to 32/16/8/4 ticks.
+- Overclocking uses total input EU/t, starting at 480 EU/t. Each overclock uses 4× the EU/t and divides the time
+  per point by 2, or by 4 with advanced alchemical constructs. The fractional time determines how many extra
+  inputs fit within 1 tick, or within 128 ticks in batch mode. Mixed inputs also have to fit the remaining
+  essentia point budget. The final duration rounds up once, using the actual essentia output.
+
 ### MTSmallMolecularArcaneAssembler (小型分子奥术装配室)
 - Thaumic Energistics' Arcane Assembler rebuilt as a GT multiblock, but pattern-driven instead of knowledge-core/vis-P2P:
   its recipe pool `MTArcaneAssemblyRecipes.arcaneAssemblyRecipes` (`mt.recipe.arcaneassembler`) is a plain GT recipe map
@@ -396,9 +405,10 @@ MTMultiMachineBase<T>
   enumerated over `WandCap.caps × WandRod.rods` with their dynamic NBT outputs, aspect costs and research keys
   (`CAP_*` / `ROD_*` / `SCEPTRE`, wood + iron excluded for wands). Every converted definition is also kept in
   `MTArcaneAssemblyRecipes.DEFINITIONS` for the pattern matching (`findRecipeForPattern`, `unconsumedInputs`).
-- Pattern matching: a pattern must describe one pool recipe - its condensed inputs have to fill the recipe's item slots
-  exactly (the recipe's own ore-dictionary/item alternatives decide which concrete stack is accepted) and every pattern
-  output must be one of the recipe's outputs; otherwise the hatch refuses the pattern on insertion
+- Pattern matching: a pattern must describe one operation or a whole multiple of the same recipe (up to 256).
+  After dividing the declared stack counts by that multiple, the inputs must fill the recipe's slots and every
+  pattern output must be one of its results. The hatch verifies the CPU actually supplied all the declared operations.
+  If these checks fail, the hatch refuses the pattern
   (`arcaneroom_unknown_pattern` status) and does not register it with AE. Both AE crafting patterns and processing
   patterns are accepted: the pool is a GT recipe map (not a vanilla `IRecipe`), so pattern terminals encode it as a
   processing pattern, and the machine's `isCraftable` filter must not exclude those. Non-consumed inputs (catalysts,
@@ -408,26 +418,24 @@ MTMultiMachineBase<T>
   cannot tell AE "I already have it locally". On push the machine additionally scans its own input buses
   (`inputBusesContainAll`): when the buses hold the catalyst, the machine keeps that local copy and immediately returns
   the AE-provided copy to the network; otherwise the AE copy is the catalyst for the job and is returned once it
-  finishes. There is no automatic recipe matching at all: the processing logic only reports the last pattern rejection
-  reason while the machine idles.
+  finishes. The machine takes its work from the AE pattern queue and reports the last pattern rejection while idle.
 - Buffer: six primal aspects in centivis (100 CV = 1 vis). Capacity per aspect = the controller-slot wand / sceptre's
   `getMaxVis`, using the same `ItemWandCasting && !isStaff` predicate as the arcane workbench slot, so 法杖/权杖 work
   and 手杖/手权杖 do not. Without one the buffer is inactive, a pushed pattern is rejected with the "请放入法杖/权杖！"
   result and the GUI shows the same reminder. Swapping in a smaller staff clamps the buffer to its capacity; a pattern
   whose recipe aspect cost exceeds the inserted staff's capacity is rejected with the "capacity too low" result.
-- Refill: every tick at most one point of each primal aspect is bought for 2048 EU through `drainEnergyExactly`
-  (all-or-nothing over the energy hatches), limited by the EU the energy hatches really hold and keeping the running
-  pattern job's EU/t in reserve.
-- Pattern job: fixed 100 ticks and 2048 EU/t (no overclock/parallel/batch; `getMaxParallelRecipes() = 1`); the aspect
-  cost is deducted when the hatch accepts the push, the job then runs on the normal multiblock progress bar. Both EU/t
-  fields are set (`lEUt`, which `MTEExtendedPowerMultiBlockBase#onRunningTick` drains, and the int `mEUt`, which the GUI
-  and NBT use). A power loss pauses it (`stopMachine(POWER_LOSS)` zeroes the progress counters) and `resumePatternJob`
-  restarts it when EU is back - resetting `mEfficiency` to 10000, because the stop path zeroes it and
-  `getActualEnergyUsage` would otherwise bill 10x EU/t. Jobs survive world/chunk reload (NBT: recipe index, inputs,
-  pending outputs) and are only restarted once the structure check passed again - the reload must not abort a job whose
-  `mMachine` is still false on the first tick. When the progress finishes, `outputAfterRecipe` injects the recipe
-  results plus the non-consumed pattern inputs into the ME network through the hatch, retrying every tick; stacks the
-  network refuses stay in the controller NBT instead of being dropped/voided. Research gating uses
+- Refill: starts at one point per primal aspect per tick at 1A EV. Each voltage overclock doubles the rate and the
+  working amperage scales it linearly. Each point still costs 2048 EU. The refill draws available stored EU and keeps
+  the running job's EU/t in reserve. The recipe check can spend this tick's remaining refill allowance to cover a
+  queued job.
+- Pattern jobs: the controller queues accepted materials even while the aspect buffer refills, then pays each
+  operation's aspect cost at startup. The base time and power are 100 ticks and 2048 EU/t per operation.
+  Each run takes up to 256 queued operations, limited by total input EU/t. Once the parallel count is chosen, each
+  overclock multiplies EU/t by 4 and halves the duration down to 1 tick, limited by the energy hatches' average voltage
+  and the total EU/t divided by the run's parallel count. The progress bar advances only when the full tick's energy
+  is available. Queued, running and undelivered outputs survive world/chunk reload. The controller returns results
+  and non-consumed inputs through the pattern access hatch that accepted the job, retrying every tick as needed.
+  Research gating uses
   `ThaumcraftApiHelper.isResearchComplete(ownerName, key)` against the machine owner (its placer); a machine without a
   real owner (GT's "Player" fallback) is not gated. The pool is created in `MTMachineLoader.loadMachines()` (postInit)
   via `MTArcaneAssemblyRecipes.init()`, so its NEI recipe category belongs to MessTech; the recipes are converted at
@@ -1436,7 +1444,7 @@ them, and that logger (`Gregtech.general.loggingOreDict`) is off by default.
 - Power: base 1A MAX (`GTValues.V[14]`), each extra parallel +1A UXV (`GTValues.V[13]`).
 - `checkProcessing()`: validates wireless balance, deducts cost, sets `lEUt` and 20-tick duration.
 
-### Tick-batched output framework (latest)
+### Tick-batched output framework (miner)
 - `SpaceModuleInfinityBase` owns a shared tick-batched output framework:
   - `batchRemainingTasks`, `batchItemOutputs`, `batchFluidOutputs`
   - `startBatchedProcessing()`, `generateOneBatchTask()`, `getMainBatchDuration()`
@@ -1472,9 +1480,13 @@ them, and that logger (`Gregtech.general.loggingOreDict`) is off by default.
 - `checkMachine` reports the linkage through `checkElevatorLinkage(errors, "V")`, telling two reasons apart:
   `machine.spacemodule.elevator_not_linked` (no elevator took the module in) and
   `machine.spacemodule.elevator_level_too_low` (with the required `MK-<level>`) when mounted but the motor tier is short.
-- `checkProcessing()`: looks up the fluid by `(planetType, gasType)`, validates/deducts wireless EU, outputs
-  `fluid * parallel`, 20-tick duration; refuses to run while `isMountedOnFormedElevator()` is false, i.e. without a Tier V
-  elevator.
+- `checkProcessing_EM()` plans up to four slots at the start using `(planetType, gasType)`. A slot produces
+  `recipe amount × parallel × batch size` in `20 × batch size` ticks. Each slot costs
+  `(1A MAX + (parallel - 1) × 1A UXV) × duration`; the controller charges the sum once and skips slots it cannot
+  afford or that still hold undelivered fluid. Paid and pending amounts are saved as longs. An ordinary hatch
+  accepts int-sized chunks and an ME hatch can accept long quantities. Space freed in a hatch lets pending
+  output drain, and only that slot waits before it can start another batch. A Tier V elevator is required.
+  The GUI syncs each slot's active or pending amount as a long and shows the exact amount on hover.
 - Textures: original pump module front screen + `OVERLAY_SIDE_PUMP_MODULE` engraving.
 
 ### Miner port status (latest)
