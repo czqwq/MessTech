@@ -21,6 +21,7 @@ import com.MessTech.common.machine.MTMiningPlantRegistry;
 import com.MessTech.common.machine.loaders.MTMachineLoader;
 import com.MessTech.common.network.MTNetwork;
 import com.MessTech.common.parts.PartUltimatePatternTerminal;
+import com.MessTech.common.potion.MTSustenanceEffects;
 import com.MessTech.common.process.MTProcessHandler;
 import com.MessTech.common.recipe.MTAssemblyLineProbe;
 import com.MessTech.common.recipe.MTChemicalTwisterRecipes;
@@ -135,6 +136,7 @@ public class CommonProxy implements IGuiHandler {
     }
 
     public void postInit(FMLPostInitializationEvent event) {
+        MTSustenanceEffects.register();
         MT_LOG.info("Loading Machine!");
         MTBlocks.registerBlocks();
         MTMachineLoader.loadMachines();
@@ -147,6 +149,7 @@ public class CommonProxy implements IGuiHandler {
     }
 
     public void serverStarting(FMLServerStartingEvent event) {
+        MTSustenanceEffects.verifyRegistration();
         MT_LOG.debug("Hello the mess world!");
         // /messtech - see MTCommand. Commands belong to this event, not to preInit.
         event.registerServerCommand(new MTCommand());

@@ -1352,3 +1352,12 @@ machine.aic.module.status=Status:
 machine.aic.module.powerpanel.button=Power Panel
 machine.aic.module.powerpanel.title=Processing Voltage (EU/t)
 machine.aic.module.powerpanel.voltage=Wireless power is charged at this voltage
+
+# Sustenance effects
+potion.messtech.satietyCompensation=Satiety Compensation
+potion.messtech.nourishment=Nourishment
+messtech.config.potions=Potion Effects
+messtech.config.potions.satiety_compensation_id=Satiety Compensation ID
+messtech.config.potions.satiety_compensation_id.tooltip=-1 selects a free ID automatically. Occupied or unsupported IDs are reassigned and saved. Server and clients must use matching IDs. Requires a game restart.
+messtech.config.potions.nourishment_id=Nourishment ID
+messtech.config.potions.nourishment_id.tooltip=-1 selects a free ID automatically. Occupied or unsupported IDs are reassigned and saved. Server and clients must use matching IDs. Requires a game restart.

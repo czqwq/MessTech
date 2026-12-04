@@ -6,7 +6,9 @@
   "compatibilityLevel": "JAVA_8",
   "package": "com.MessTech.common.mixin.early",
   "mixins": [
-    "MixinCommandHandler"
+    "MixinCommandHandler",
+    "MixinEntityPlayer_Sustenance",
+    "MixinFoodStats_Nourishment"
   ],
   "client": [
     "MixinBatchingFontRenderer_TextEffect",

@@ -1350,3 +1350,12 @@ machine.aic.module.status=状态:
 machine.aic.module.powerpanel.button=功率面板
 machine.aic.module.powerpanel.title=处理电压 (EU/t)
 machine.aic.module.powerpanel.voltage=无线扣电按此电压计算
+
+# 饱食度药水效果
+potion.messtech.satietyCompensation=饱腹代偿
+potion.messtech.nourishment=滋养
+messtech.config.potions=药水效果
+messtech.config.potions.satiety_compensation_id=饱腹代偿 ID
+messtech.config.potions.satiety_compensation_id.tooltip=-1 自动选择空闲 ID。已占用或不受支持的 ID 会重新分配并保存。服务端与客户端须使用相同 ID，修改后需重启游戏。
+messtech.config.potions.nourishment_id=滋养 ID
+messtech.config.potions.nourishment_id.tooltip=-1 自动选择空闲 ID。已占用或不受支持的 ID 会重新分配并保存。服务端与客户端须使用相同 ID，修改后需重启游戏。

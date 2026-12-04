@@ -4,6 +4,7 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
 import com.MessTech.common.items.MTItemOreDictGroups;
+import com.MessTech.common.potion.MTSustenanceEffects;
 import com.MessTech.common.recipe.ExtraRecipes;
 import com.MessTech.common.recipe.GTRecipes;
 
@@ -67,6 +68,7 @@ public class MessTech {
 
     @Mod.EventHandler
     public void completeInit(FMLLoadCompleteEvent event) {
+        MTSustenanceEffects.verifyRegistration();
         // Every mod's items exist by now: one pack-wide scan registers the armor/sword/unstackable ore dictionary
         // filter groups (see MTItemOreDictGroups).
         if (Config.general.ITEM_OREDICT_GROUPS) {
