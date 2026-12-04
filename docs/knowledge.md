@@ -405,36 +405,39 @@ MTMultiMachineBase<T>
   enumerated over `WandCap.caps × WandRod.rods` with their dynamic NBT outputs, aspect costs and research keys
   (`CAP_*` / `ROD_*` / `SCEPTRE`, wood + iron excluded for wands). Every converted definition is also kept in
   `MTArcaneAssemblyRecipes.DEFINITIONS` for the pattern matching (`findRecipeForPattern`, `unconsumedInputs`).
-- Pattern matching: a pattern must describe one operation or a whole multiple of the same recipe (up to 256).
+- Pattern matching: a pattern must describe one operation or a whole multiple of the same recipe.
   After dividing the declared stack counts by that multiple, the inputs must fill the recipe's slots and every
   pattern output must be one of its results. The hatch verifies the CPU actually supplied all the declared operations.
-  If these checks fail, the hatch refuses the pattern
-  (`arcaneroom_unknown_pattern` status) and does not register it with AE. Both AE crafting patterns and processing
+  The hatch advertises only matching patterns and rejects a dispatch if its supplied materials do not match.
+  Both AE crafting patterns and processing
   patterns are accepted: the pool is a GT recipe map (not a vanilla `IRecipe`), so pattern terminals encode it as a
   processing pattern, and the machine's `isCraftable` filter must not exclude those. Non-consumed inputs (catalysts,
   e.g. the Primordial Pearl) are still a slot of the recipe, so they have to be encoded in the pattern as well (NEE's
   default "non-consumable ingredients" setting omits them; the hatch tooltip calls this out). Because AE's crafting CPU
   only knows the pattern, it will still extract that catalyst from the network before pushing the job - the machine
-  cannot tell AE "I already have it locally". On push the machine additionally scans its own input buses
+  cannot tell AE "I already have it locally". When it starts a batch the machine scans its own input buses
   (`inputBusesContainAll`): when the buses hold the catalyst, the machine keeps that local copy and immediately returns
   the AE-provided copy to the network; otherwise the AE copy is the catalyst for the job and is returned once it
-  finishes. The machine takes its work from the AE pattern queue and reports the last pattern rejection while idle.
+  finishes. The hatch groups accepted material by encoded pattern and exact ingredient variant. Removing a pattern
+  leaves its accepted materials available to finish. Breaking the hatch refunds unused materials to its ME network
+  and drops any remainder.
 - Buffer: six primal aspects in centivis (100 CV = 1 vis). Capacity per aspect = the controller-slot wand / sceptre's
   `getMaxVis`, using the same `ItemWandCasting && !isStaff` predicate as the arcane workbench slot, so 法杖/权杖 work
-  and 手杖/手权杖 do not. Without one the buffer is inactive, a pushed pattern is rejected with the "请放入法杖/权杖！"
-  result and the GUI shows the same reminder. Swapping in a smaller staff clamps the buffer to its capacity; a pattern
-  whose recipe aspect cost exceeds the inserted staff's capacity is rejected with the "capacity too low" result.
+  and 手杖/手权杖 do not. Without one the controller waits with the "请放入法杖/权杖！" result. Swapping in a smaller
+  wand clamps the buffer to its capacity. If one operation costs more than that capacity, the materials wait in the
+  hatch and the controller reports insufficient capacity.
 - Refill: starts at one point per primal aspect per tick at 1A EV. Each voltage overclock doubles the rate and the
   working amperage scales it linearly. Each point still costs 2048 EU. The refill draws available stored EU and keeps
   the running job's EU/t in reserve. The recipe check can spend this tick's remaining refill allowance to cover a
-  queued job.
-- Pattern jobs: the controller queues accepted materials even while the aspect buffer refills, then pays each
-  operation's aspect cost at startup. The base time and power are 100 ticks and 2048 EU/t per operation.
-  Each run takes up to 256 queued operations, limited by total input EU/t. Once the parallel count is chosen, each
-  overclock multiplies EU/t by 4 and halves the duration down to 1 tick, limited by the energy hatches' average voltage
-  and the total EU/t divided by the run's parallel count. The progress bar advances only when the full tick's energy
-  is available. Queued, running and undelivered outputs survive world/chunk reload. The controller returns results
-  and non-consumed inputs through the pattern access hatch that accepted the job, retrying every tick as needed.
+  waiting recipe's first operation.
+- Batch size is the minimum of the available complete sets of inputs and the stored amount of each required aspect
+  divided by its per-operation cost. Recipes without an aspect cost use the buffered materials to size the batch.
+  At startup the controller debits the corresponding materials and aspects. The base time and power are 100 ticks
+  and 2048 EU/t per batch. Each overclock multiplies EU/t by 4 and halves the duration down to 1 tick, within the
+  energy hatches' average voltage and total input power. Progress advances when the full tick's energy is available.
+  Buffered materials, in-progress work and undelivered outputs survive world/chunk reload. Old controller-side
+  queues are finished from the costs and outputs already recorded in the save. The controller returns results
+  and non-consumed inputs through the accepting hatch, keeping any remainder for retry.
   Research gating uses
   `ThaumcraftApiHelper.isResearchComplete(ownerName, key)` against the machine owner (its placer); a machine without a
   real owner (GT's "Player" fallback) is not gated. The pool is created in `MTMachineLoader.loadMachines()` (postInit)

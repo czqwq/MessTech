@@ -939,8 +939,8 @@ machine.smallmoleculararcaneassembler.tooltip.flavour=§[bc]科技宅改变魔�
 machine.smallmoleculararcaneassembler.tooltip.refill=§7· 每 §b2048§7 EU 补充 §b1§7 点要素，基础速度为每种要素每 tick §b1§7 点；电压每升 §b1§7 级，补充速度翻倍，工作电流按安培数线性提升
 machine.smallmoleculararcaneassembler.tooltip.staff=§7· 控制槽必须放入§e法杖/权杖§7，要素上限 = 其单种 Vis 上限（未放入时无法存储，也无法运行）
 machine.smallmoleculararcaneassembler.tooltip.research=§7· 只有机器主人已解锁对应研究时才会合成
-machine.smallmoleculararcaneassembler.tooltip.pattern=§7· §e样板访问仓§7先接收材料，开工时再消耗要素。倍增处理样板每次最多派发 §b256§7 次合成
-machine.smallmoleculararcaneassembler.tooltip.parallel=§7· 按可用 EU/t 并行合成排队的样板任务，电压和供电充足时可超频
+machine.smallmoleculararcaneassembler.tooltip.pattern=§7· §e样板访问仓§7缓存 ME 合成 CPU 发送的材料，支持倍增处理样板
+machine.smallmoleculararcaneassembler.tooltip.parallel=§7· 每批并行由缓存材料和已存储的要素决定，基础功率为 §b2048 EU/t§7，并随电压超频
 machine.smallmoleculararcaneassembler.tooltip.controller=§7正面中央
 machine.smallmoleculararcaneassembler.tooltip.casing_name=魔法机械方块
 machine.smallmoleculararcaneassembler.tooltip.warded_glass_name=守卫者玻璃
@@ -960,7 +960,7 @@ machine.patternaccesshatch.name=样板访问仓
 machine.patternaccesshatch.tooltip.1=§e小型分子奥术装配室§r的样板存储
 machine.patternaccesshatch.tooltip.2=容量：§b25§r 个 AE 编码样板
 machine.patternaccesshatch.tooltip.3=直接连接 ME 网络，样板输入/输出必须匹配奥术配方
-machine.patternaccesshatch.tooltip.4=AE 合成 CPU 会把样板推送给机器
+machine.patternaccesshatch.tooltip.4=缓存 ME 合成 CPU 发送的材料，供主机开工时取用
 machine.patternaccesshatch.tooltip.5=非消耗性输入（如元始珍珠）也必须编入样板
 
 tile.essentiaOutputHatchME.name=ME 源质输出仓

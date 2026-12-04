@@ -3,7 +3,9 @@ package com.MessTech.common.recipe;
 import static com.MessTech.init.MessTech.MT_LOG;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.IdentityHashMap;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -17,6 +19,7 @@ import net.minecraftforge.oredict.OreDictionary;
 
 import com.MessTech.common.items.MTItemList;
 
+import appeng.api.storage.data.IAEItemStack;
 import gregtech.api.objects.OreDictItemStack;
 import gregtech.api.recipe.RecipeMap;
 import gregtech.api.recipe.RecipeMapBackend;
@@ -26,6 +29,7 @@ import gregtech.api.recipe.metadata.SimpleRecipeMetadataKey;
 import gregtech.api.util.GTOreDictUnificator;
 import gregtech.api.util.GTRecipeBuilder;
 import gregtech.api.util.GTUtility;
+import gregtech.api.util.GTUtility.ItemId;
 import gregtech.nei.RecipeDisplayInfo;
 import thaumcraft.api.ThaumcraftApi;
 import thaumcraft.api.aspects.Aspect;
@@ -61,7 +65,6 @@ public final class MTArcaneAssemblyRecipes {
 
     /** EU paid for one point (one vis) of any primal aspect when the machine refills its buffer. */
     public static final long EU_PER_ASPECT = 2048L;
-    public static final int MAX_PATTERN_OPERATIONS = 256;
     /** Thaumcraft stores wand vis in hundredths of a vis; the machine buffer uses the same unit. */
     public static final int CENTIVIS_PER_VIS = 100;
     /** Fixed crafting time of one arcane recipe before overclocking. */
@@ -538,23 +541,25 @@ public final class MTArcaneAssemblyRecipes {
     /**
      * Matches one operation or a processing pattern whose input and output amounts encode the same multiple of it.
      */
-    public record PatternMatch(ArcaneDefinition recipe, int operations) {}
+    public record PatternMatch(ArcaneDefinition recipe, long operations) {}
 
-    public static @Nullable PatternMatch findRecipeForPattern(List<ItemStack> patternInputs,
-        List<ItemStack> patternOutputs) {
+    public static @Nullable PatternMatch findRecipeForPattern(List<IAEItemStack> patternInputs,
+        List<IAEItemStack> patternOutputs) {
         if (patternInputs.isEmpty() || patternOutputs.isEmpty()) return null;
-        long provided = patternInputs.stream()
-            .mapToLong(stack -> stack.stackSize)
-            .sum();
+        long provided = totalItems(patternInputs);
         if (provided <= 0) return null;
 
+        Map<Long, List<ItemStack>> inputsByOperations = new HashMap<>();
+        Map<Long, List<ItemStack>> outputsByOperations = new HashMap<>();
         for (ArcaneDefinition definition : DEFINITIONS) {
             int required = countInputUnits(definition);
-            if (required == 0 || provided % required != 0 || provided / required > MAX_PATTERN_OPERATIONS) continue;
-            int operations = (int) (provided / required);
-            List<ItemStack> unitOutputs = dividePatternStacks(patternOutputs, operations);
+            if (required == 0 || provided % required != 0) continue;
+            long operations = provided / required;
+            List<ItemStack> unitOutputs = outputsByOperations
+                .computeIfAbsent(operations, count -> dividePatternStacks(patternOutputs, count));
             if (unitOutputs.isEmpty() || !outputsContained(definition.outputs, unitOutputs)) continue;
-            List<ItemStack> unitInputs = dividePatternStacks(patternInputs, operations);
+            List<ItemStack> unitInputs = inputsByOperations
+                .computeIfAbsent(operations, count -> dividePatternStacks(patternInputs, count));
             if (!unitInputs.isEmpty() && assignSlots(definition, unitInputs, null)) {
                 return new PatternMatch(definition, operations);
             }
@@ -562,51 +567,50 @@ public final class MTArcaneAssemblyRecipes {
         return null;
     }
 
-    private static List<ItemStack> dividePatternStacks(List<ItemStack> stacks, int operations) {
-        if (operations == 1) return stacks;
-        List<ItemStack> totals = new ArrayList<>(stacks.size());
-        for (ItemStack stack : stacks) {
-            if (stack.stackSize <= 0) return List.of();
-            ItemStack same = null;
-            for (ItemStack total : totals) {
-                if (total.isItemEqual(stack) && ItemStack.areItemStackTagsEqual(total, stack)) {
-                    same = total;
-                    break;
-                }
-            }
-            if (same == null) {
-                totals.add(stack.copy());
-            } else {
-                if (same.stackSize > Integer.MAX_VALUE - stack.stackSize) return List.of();
-                same.stackSize += stack.stackSize;
-            }
+    private static long totalItems(List<IAEItemStack> stacks) {
+        long total = 0;
+        for (IAEItemStack stack : stacks) {
+            long amount = stack.getStackSize();
+            if (amount <= 0 || amount > Long.MAX_VALUE - total) return -1;
+            total += amount;
+        }
+        return total;
+    }
+
+    private static List<ItemStack> dividePatternStacks(List<IAEItemStack> stacks, long operations) {
+        Map<ItemId, Long> totals = new LinkedHashMap<>();
+        for (IAEItemStack stack : stacks) {
+            ItemId id = ItemId.create(stack.getItemStack());
+            long previous = totals.getOrDefault(id, 0L);
+            long amount = stack.getStackSize();
+            if (amount <= 0 || amount > Long.MAX_VALUE - previous) return List.of();
+            totals.put(id, previous + amount);
         }
         List<ItemStack> divided = new ArrayList<>(totals.size());
-        for (ItemStack stack : totals) {
-            if (stack.stackSize % operations != 0) return List.of();
-            divided.add(GTUtility.copyAmountUnsafe(stack.stackSize / operations, stack));
+        for (Map.Entry<ItemId, Long> entry : totals.entrySet()) {
+            long amount = entry.getValue();
+            if (amount % operations != 0 || amount / operations > Integer.MAX_VALUE) return List.of();
+            divided.add(
+                entry.getKey()
+                    .getItemStack((int) (amount / operations)));
         }
         return divided;
     }
 
-    public static List<ItemStack> matchProvidedInputs(PatternMatch pattern, List<ItemStack> provided) {
-        long amount = provided.stream()
-            .mapToLong(stack -> stack.stackSize)
-            .sum();
-        if (amount != (long) countInputUnits(pattern.recipe()) * pattern.operations()) return List.of();
+    public static List<ItemStack> matchProvidedInputs(PatternMatch pattern, List<IAEItemStack> provided) {
+        if (totalItems(provided) != countInputUnits(pattern.recipe()) * pattern.operations()) return List.of();
         List<ItemStack> unitInputs = dividePatternStacks(provided, pattern.operations());
         return !unitInputs.isEmpty() && assignSlots(pattern.recipe(), unitInputs, null) ? unitInputs : List.of();
     }
 
     /**
      * @return the provided stacks the recipe does not consume: its non-consumed inputs (catalysts). Uses the same
-     *         slot assignment as {@link #findRecipeForPattern}, so an accepted pattern can never come back as "all
-     *         inputs unconsumed".
+     *         slot assignment as {@link #findRecipeForPattern}. Returns null if the inputs no longer fit the recipe.
      */
-    public static List<ItemStack> unconsumedInputs(ArcaneDefinition recipe, List<ItemStack> provided) {
+    public static @Nullable List<ItemStack> unconsumedInputs(ArcaneDefinition recipe, List<ItemStack> provided) {
         final List<ItemStack> units = expandUnits(provided);
         final int[] assignment = new int[recipe.slots.size()];
-        if (!assignSlots(recipe, provided, assignment)) return new ArrayList<>(provided);
+        if (!assignSlots(recipe, provided, assignment)) return null;
 
         final List<ItemStack> leftovers = new ArrayList<>();
         for (int slotIndex = 0; slotIndex < recipe.slots.size(); slotIndex++) {
@@ -624,21 +628,16 @@ public final class MTArcaneAssemblyRecipes {
 
         for (ItemStack patternOutput : patternOutputs) {
             if (patternOutput == null || patternOutput.getItem() == null || patternOutput.stackSize <= 0) continue;
-            boolean found = false;
+            int needed = patternOutput.stackSize;
             for (int index = 0; index < remaining.size(); index++) {
                 final ItemStack candidate = remaining.get(index);
                 if (candidate == null || !GTUtility.areStacksEqual(candidate, patternOutput)) continue;
-                if (candidate.stackSize < patternOutput.stackSize) continue;
-                final int left = candidate.stackSize - patternOutput.stackSize;
-                if (left <= 0) {
-                    remaining.remove(index);
-                } else {
-                    candidate.stackSize = left;
-                }
-                found = true;
-                break;
+                int taken = Math.min(needed, candidate.stackSize);
+                candidate.stackSize -= taken;
+                needed -= taken;
+                if (needed == 0) break;
             }
-            if (!found) return false;
+            if (needed > 0) return false;
         }
         return true;
     }
