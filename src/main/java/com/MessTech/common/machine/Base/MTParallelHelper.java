@@ -598,6 +598,12 @@ public class MTParallelHelper extends ParallelHelper {
     public static void consumeInput(GTRecipe recipe, int amountMultiplier, FluidStack[] aFluidInputs, ItemStack... aInputs) {
         if (amountMultiplier <= 0) return;
 
+        // GT's alternative-fluid recipes select a substitute and its own amount during both matching and consumption.
+        if (recipe.mAltFluidInputs != null) {
+            recipe.consumeInput(amountMultiplier, aFluidInputs, aInputs);
+            return;
+        }
+
         long remainingCost;
 
         if (aFluidInputs != null) {
@@ -661,6 +667,10 @@ public class MTParallelHelper extends ParallelHelper {
      *         found but not enough. Refer to SingleRecipeCheck#checkRecipeInputs.
      */
     public static double maxParallelCalculatedByInputs(GTRecipe recipe, int maxParallel, FluidStack[] aFluidInputs, ItemStack... aInputs) {
+        // Use the same alternative-fluid rules as the recipe map, including each substitute's required amount.
+        if (recipe.mAltFluidInputs != null) {
+            return recipe.maxParallelCalculatedByInputs(maxParallel, aFluidInputs, aInputs);
+        }
         if (recipe.mInputs.length > 0 && aInputs == null) return 0;
         if (recipe.mFluidInputs.length > 0 && aFluidInputs == null) return 0;
 

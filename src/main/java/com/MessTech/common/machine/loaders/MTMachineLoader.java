@@ -15,6 +15,7 @@ import com.MessTech.common.machine.AIC.MTAICPlasmaModule;
 import com.MessTech.common.machine.Base.IMTModule;
 import com.MessTech.common.machine.BosesCraftingArray;
 import com.MessTech.common.machine.MTAssFactory;
+import com.MessTech.common.machine.MTBabyAssembler;
 import com.MessTech.common.machine.MTChemicalTwister;
 import com.MessTech.common.machine.MTComprehensiveMiningPlant;
 import com.MessTech.common.machine.MTComputingCenter;
@@ -350,6 +351,11 @@ public class MTMachineLoader {
             new MTAICExoticModule(MT_ID + 84, "AICExoticModule", translateToLocal("machine.aic.exoticmodule.name"))
                 .getStackForm(1L));
         AuthorDynamic.registerOn(AuthorDynamic.author_czqwq(), MTItemList.MTAICExoticModule.get(1));
+
+        MTItemList.MTBabyAssembler.set(
+            new MTBabyAssembler(MT_ID + 85, "MTBabyAssembler", translateToLocal("machine.babyassembler.name"))
+                .getStackForm(1L));
+        brandAsModuleProject(MTItemList.MTBabyAssembler);
 
         // Module hatches: speed, EU discount and parallel control, one variant per tier IV..MAX. IDs go out per family
         // so a tier can be added without shifting the others; no author name - the brand line is the modular look.

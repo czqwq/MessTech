@@ -126,7 +126,8 @@ public enum MTItemList {
     /** 无线ME网络绑定工具 (Wireless ME Network Binding Tool): saves a network and binds ME hatches to it. */
     WirelessNetworkBindingTool,
     /** LEG upgrade item (源质发电机升级), 10 metadata values. */
-    MTEssentiaUpgrade;
+    MTEssentiaUpgrade,
+    MTBabyAssembler;
 
     /** Reactor access hatches ordered EV..UIV (index {@code tier - MTReactorAccessHatch.MIN_TIER}). */
     public static final MTItemList[] REACTOR_ACCESS_HATCHES = { MTReactorAccessHatch_EV, MTReactorAccessHatch_IV,

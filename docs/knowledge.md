@@ -161,6 +161,10 @@ MTMultiMachineBase<T>
   (`MTGeneratorMultiBase`: MTReactor / MTNQDAFReactor / MTLargeEssentiaGenerator) override `checkProcessing` and start
   runs through `startGenerating`, and the space modules use GT's own `ParallelHelper`/`ProcessingLogic` - neither
   reaches this helper.
+- Alternative-fluid recipes (`GTRecipe.mAltFluidInputs`, including GT++ rotors using `SubstituteFluidStack.soldering`)
+  delegate input parallel calculation and consumption to `GTRecipe` in the shared `MTParallelHelper` methods.
+  Each substitute uses its own required amount. Previously recipe lookup accepted tin/lead, but this helper checked
+  only the primary fluid and returned zero parallel, producing `INTERNAL_ERROR` before consuming inputs.
 - `Config.machines.ENABLE_ONE_BATCH_CALCULATOR` (default **false**, config screen → Machines, title "Enable One Batch
   Calculator" / 启用单批计算器) turns the whole batch into one long run. The machine's parallel cap and the
   power-based parallel limit (`availableEUt / recipeEUt`) are ignored; the parallel count becomes everything the
@@ -315,6 +319,19 @@ MTMultiMachineBase<T>
   `Particles.ReactorExplosionParticle`); MessTech has no packet channel -> synced entity `MTEntityDEBlast`, drawn by
   `MTDEBlastRenderer`, both documented with DE's own line numbers, for every `MTExplosionDE` (meltdown, bow's DE
   mode), boom client-side at tick 3 - where DE's particle plays its sound.
+
+### MTBabyAssembler (Small Assembler)
+
+- Modular Project controller using `RecipeMaps.assemblerRecipes`. The 6×3×3 shape uses offsets `(1, 1, 0)`.
+  `A` is `SolidSteelMachineCasing` or an item input/output bus, fluid input hatch, standard/multi-amp energy hatch or module hatch.
+  Formation requires an input bus, output bus and at least one accepted energy hatch. Multi-amp hatches use
+  `HatchElement.MultiAmpEnergy` with an additional nominal amperage limit of 64 A. Laser tunnels are rejected.
+- The four `B` positions must share one `pipe` channel tier, using the GT autoclave's bronze, steel, titanium and
+  tungstensteel pipe casings (tiers 1–4). Duration is `1/3 × 0.75^pipeTier`, EU/t is `0.85×`, and module bonuses
+  multiply those factors. It uses lossy overclocking and the modular base's default single parallel.
+- The highest accepted energy hatch tier caps the undiscounted recipe EU/t. With multiple hatches or a multi-amp hatch
+  the processing budget uses full amps at that tier, calculated from the combined input EU/t. A single standard hatch
+  uses one amp. The controller is registered at 32485.
 
 ### MTLargeProcessingFactory (LPF, ported from GT++ 5.09.51.242)
 - Port of `MTEIndustrialMultiMachine` (deleted from GT5U by PR 4384). Extends `MTModuleMultiMachineBase`: base parallel

@@ -852,6 +852,22 @@ messtech.text_effect.petalfall=落英缤纷
 messtech.text_effect.petalfall.sample=落英缤纷 · 春风十里
 
 # 大型加工厂 / 大型源质发电机（GT++ / GoodGenerator 移植）
+machine.babyassembler.name=小型组装机
+machine.babyassembler.machinetype=组装机
+machine.babyassembler.tooltip.desc=§7使用组装机配方池，支持模块化系统
+machine.babyassembler.tooltip.bonus.header=§6加成：
+machine.babyassembler.tooltip.bonus.speed=§7· 基础速度比相同电压的单方块组装机快§e200%§7
+machine.babyassembler.tooltip.bonus.eu=§7· 只需要使用配方要求功率的§e85%§7
+machine.babyassembler.tooltip.bonus.pipe=§7· 从一级开始，每级管道使时长乘以 §b0.75§7
+machine.babyassembler.tooltip.bonus.overclock=§7· 使用有损超频
+machine.babyassembler.tooltip.structure.header=§6结构：
+machine.babyassembler.tooltip.structure.casing=§7· §e脱氧钢机械方块§7位置可替换为输入/输出总线、输入仓、能源仓、多A能源仓或模块仓
+machine.babyassembler.tooltip.structure.energy=§7· 支持普通能源仓和最高 §b64A§7 的多A能源仓，配方电压由最高能源仓等级限制
+machine.babyassembler.tooltip.controller=正面从左数第二列，中间一层
+machine.babyassembler.tooltip.pipe_casing=管道方块
+machine.babyassembler.tooltip.hatch_info=任意脱氧钢机械方块位置
+machine.babyassembler.tooltip.module_hatch=模块仓
+
 machine.lpf.name=大型加工厂
 machine.lpf.machinetype=九合一
 machine.lpf.mode.0=金属

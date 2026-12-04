@@ -853,6 +853,22 @@ messtech.text_effect.petalfall=Petalfall
 messtech.text_effect.petalfall.sample=Petals falling - ten miles of spring wind
 
 # Large Processing Factory / Large Essentia Generator (GT++ and GoodGenerator ports)
+machine.babyassembler.name=Small Assembler
+machine.babyassembler.machinetype=Assembler
+machine.babyassembler.tooltip.desc=§7Uses the Assembler recipe pool and supports the modular system
+machine.babyassembler.tooltip.bonus.header=§6Bonuses:
+machine.babyassembler.tooltip.bonus.speed=§7· §e200%§7 faster than a single-block Assembler of the same voltage before pipe bonuses
+machine.babyassembler.tooltip.bonus.eu=§7· Uses only §e85%§7 of the recipe's required power
+machine.babyassembler.tooltip.bonus.pipe=§7· Each pipe tier multiplies the duration by §b0.75§7, starting at tier 1
+machine.babyassembler.tooltip.bonus.overclock=§7· Uses lossy overclocking
+machine.babyassembler.tooltip.structure.header=§6Structure:
+machine.babyassembler.tooltip.structure.casing=§7· §eSolid Steel Machine Casing§7 positions accept input/output buses, input hatches, standard or multi-amp energy hatches and a module hatch
+machine.babyassembler.tooltip.structure.energy=§7· Supports standard energy hatches and multi-amp energy hatches up to §b64A§7. The highest hatch tier limits recipe voltage
+machine.babyassembler.tooltip.controller=Front, second column from the left at middle height
+machine.babyassembler.tooltip.pipe_casing=Pipe Casing
+machine.babyassembler.tooltip.hatch_info=Any Solid Steel Machine Casing position
+machine.babyassembler.tooltip.module_hatch=Module Hatch
+
 machine.lpf.name=Large Processing Factory
 machine.lpf.machinetype=Nine in One
 machine.lpf.mode.0=Metal
