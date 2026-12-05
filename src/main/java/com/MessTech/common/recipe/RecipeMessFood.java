@@ -8,6 +8,7 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.item.crafting.CraftingManager;
 import net.minecraft.item.crafting.IRecipe;
 import net.minecraft.world.World;
+import net.minecraftforge.oredict.RecipeSorter;
 
 import com.MessTech.common.items.ItemMessFood;
 import com.MessTech.common.items.MTItems;
@@ -50,7 +51,8 @@ public class RecipeMessFood implements IRecipe {
 
     @Override
     public int getRecipeSize() {
-        return ItemMessFood.MAX_INGREDIENTS;
+        // Forge compares size before registered priority. Let fixed-size recipes match first.
+        return 0;
     }
 
     @Override
@@ -58,12 +60,13 @@ public class RecipeMessFood implements IRecipe {
         return new ItemStack(MTItems.messFood, 1);
     }
 
-    /**
-     * Appends the recipe to the crafting manager: appended instead of inserted, so every pre-existing recipe keeps
-     * priority over this catch-all.
-     */
     @SuppressWarnings("unchecked")
     public static void register() {
+        RecipeSorter.register(
+            "MessTech:RecipeMessFood",
+            RecipeMessFood.class,
+            RecipeSorter.Category.SHAPELESS,
+            "after:minecraft:shapeless after:forge:shapelessore");
         CraftingManager.getInstance()
             .getRecipeList()
             .add(new RecipeMessFood());

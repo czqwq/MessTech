@@ -58,6 +58,7 @@ import gregtech.api.metatileentity.implementations.MTEHatchMultiInput;
 import gregtech.api.recipe.check.CheckRecipeResult;
 import gregtech.api.recipe.check.CheckRecipeResultRegistry;
 import gregtech.api.threads.RunnableSound;
+import gregtech.api.util.GTRecipe;
 import gregtech.api.util.GTUtility;
 import gregtech.client.GTSoundLoop;
 import gregtech.common.gui.modularui.multiblock.base.MTEMultiBlockBaseGui;
@@ -137,7 +138,17 @@ public abstract class MTMultiMachineBase<T extends MTMultiMachineBase<T>> extend
                 return super.process();
             }
 
+            @Override
+            protected @Nonnull CheckRecipeResult validateRecipe(@Nonnull GTRecipe recipe) {
+                return validateProcessingRecipe(recipe);
+            }
+
         }.setMaxParallelSupplier(this::getLimitedMaxParallel);
+    }
+
+    /** Checks a matching recipe before the processing logic calculates power and consumes inputs. */
+    protected CheckRecipeResult validateProcessingRecipe(GTRecipe recipe) {
+        return CheckRecipeResultRegistry.SUCCESSFUL;
     }
 
     /**

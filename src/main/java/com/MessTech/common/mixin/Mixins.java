@@ -18,6 +18,11 @@ import cpw.mods.fml.relauncher.Side;
 @SuppressWarnings("unused")
 public enum Mixins {
 
+    /** AppleCore is a required dependency. Its public setters use generated FoodStats accessors. */
+    NOURISHMENT_MUTATORS(
+        new MixinClass("MixinAppleCoreMutator_Nourishment").setClass("MixinAppleCoreMutator_Nourishment")
+            .setPhase(Phase.LATE)),
+
     /**
      * Makes Spice of Life treat every distinct mess food (i.e. every ordered ingredient list) as a separate food.
      * Applied only when Spice of Life is present.

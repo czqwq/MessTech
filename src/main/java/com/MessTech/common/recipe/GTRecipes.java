@@ -98,6 +98,20 @@ public class GTRecipes {
         com.MessTech.common.ae2.MTUltraAeRecipes.load();
         // The wireless ME network core and binding tool (ported from GTLCore's MachineRecipe.java:918-936).
         MTWirelessRecipes.load();
+        // AIC exotic module recipe pool, converted from every plasmaizable material.
+        AICExoticRecipes.load();
+        GTValues.RA.stdBuilder()
+            .itemInputs(
+                ItemList.Machine_LV_Assembler.get(1),
+                GTOreDictUnificator.get(OrePrefixes.gearGt, Materials.Steel, 4),
+                GTOreDictUnificator.get(OrePrefixes.gearGtSmall, Materials.Steel, 4),
+                ItemList.Casing_SolidSteel.get(4),
+                GTOreDictUnificator.get(OrePrefixes.circuit, Materials.LV, 4))
+            .fluidInputs(Materials.Lubricant.getFluid(16000))
+            .eut(RECIPE_LV)
+            .duration(MINUTES * 2)
+            .itemOutputs(MTItemList.MTBabyAssembler.get(1))
+            .addTo(assemblerRecipes);
         GTValues.RA.stdBuilder()
             .metadata(RESEARCH_ITEM, getModItem(Mods.Minecraft.ID, "beacon", 1, 0))
             .metadata(SCANNING, new Scanning(10 * MINUTES, RECIPE_UHV))

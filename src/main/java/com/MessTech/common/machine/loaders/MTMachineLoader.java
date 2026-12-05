@@ -9,9 +9,13 @@ import com.MessTech.common.block.AdvAssMatrixBlock;
 import com.MessTech.common.block.AssMatrixBlock;
 import com.MessTech.common.items.MTItemList;
 import com.MessTech.common.items.MTItems;
+import com.MessTech.common.machine.AIC.MTAIC;
+import com.MessTech.common.machine.AIC.MTAICExoticModule;
+import com.MessTech.common.machine.AIC.MTAICPlasmaModule;
 import com.MessTech.common.machine.Base.IMTModule;
 import com.MessTech.common.machine.BosesCraftingArray;
 import com.MessTech.common.machine.MTAssFactory;
+import com.MessTech.common.machine.MTBabyAssembler;
 import com.MessTech.common.machine.MTChemicalTwister;
 import com.MessTech.common.machine.MTComprehensiveMiningPlant;
 import com.MessTech.common.machine.MTComputingCenter;
@@ -332,6 +336,26 @@ public class MTMachineLoader {
         MTItemList.MTProtocolCore.set(
             new MTProtocolCore(MT_ID + 80, "MTProtocolCore", translateToLocal("machine.protocolcore.name"))
                 .getStackForm(1L));
+
+        // 集成工业系统 (Automated Industry Complex, AIC): UXV 级 121 x 43 x 41 结构骨架。MT_ID + 77 是
+        // apiary (+73..+76) 与 Small Essentia Smeltery (+78) 之间的空位；结构与方块映射见 MTAIC / AICStructureString。
+        MTItemList.MTAIC.set(new MTAIC(MT_ID + 77, "AIC", translateToLocal("machine.aic.name")).getStackForm(1L));
+        AuthorDynamic.registerOn(AuthorDynamic.author_czqwq(), MTItemList.MTAIC.get(1));
+
+        // AIC 模块机器：神锻模块结构，放在 AIC 的 16 个模块槽里，由控制器连接。
+        MTItemList.MTAICPlasmaModule.set(
+            new MTAICPlasmaModule(MT_ID + 83, "AICPlasmaModule", translateToLocal("machine.aic.plasmamodule.name"))
+                .getStackForm(1L));
+        AuthorDynamic.registerOn(AuthorDynamic.author_czqwq(), MTItemList.MTAICPlasmaModule.get(1));
+        MTItemList.MTAICExoticModule.set(
+            new MTAICExoticModule(MT_ID + 84, "AICExoticModule", translateToLocal("machine.aic.exoticmodule.name"))
+                .getStackForm(1L));
+        AuthorDynamic.registerOn(AuthorDynamic.author_czqwq(), MTItemList.MTAICExoticModule.get(1));
+
+        MTItemList.MTBabyAssembler.set(
+            new MTBabyAssembler(MT_ID + 85, "MTBabyAssembler", translateToLocal("machine.babyassembler.name"))
+                .getStackForm(1L));
+        brandAsModuleProject(MTItemList.MTBabyAssembler);
 
         // Module hatches: speed, EU discount and parallel control, one variant per tier IV..MAX. IDs go out per family
         // so a tier can be added without shifting the others; no author name - the brand line is the modular look.

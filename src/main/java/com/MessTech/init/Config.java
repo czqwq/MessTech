@@ -14,6 +14,7 @@ import com.gtnewhorizon.gtnhlib.config.Config.RangeDouble;
 import com.gtnewhorizon.gtnhlib.config.Config.RangeFloat;
 import com.gtnewhorizon.gtnhlib.config.Config.RangeInt;
 import com.gtnewhorizon.gtnhlib.config.Config.Reloadable;
+import com.gtnewhorizon.gtnhlib.config.Config.RequiresMcRestart;
 
 /**
  * The mod's configuration: GTNHLib's annotation-driven config ({@code com.gtnewhorizon.gtnhlib.config}). Each nested
@@ -55,6 +56,24 @@ public class Config {
     @Comment("Options of the online-mode session cache (ProfileCached port).")
     @Order(6)
     public static final Profilecached profilecached = new Profilecached();
+
+    @Comment("Potion effect IDs. Resolved IDs are saved automatically and must match between server and clients.")
+    @Order(7)
+    @RequiresMcRestart
+    public static final Potions potions = new Potions();
+
+    public static class Potions {
+
+        @Comment("Satiety Compensation potion ID. -1 selects a free ID. Occupied or unsupported IDs are reassigned.")
+        @DefaultInt(-1)
+        @RangeInt(min = -1, max = Integer.MAX_VALUE)
+        public int SATIETY_COMPENSATION_ID = -1;
+
+        @Comment("Nourishment potion ID. -1 selects a free ID. Occupied or unsupported IDs are reassigned.")
+        @DefaultInt(-1)
+        @RangeInt(min = -1, max = Integer.MAX_VALUE)
+        public int NOURISHMENT_ID = -1;
+    }
 
     public static class General {
 

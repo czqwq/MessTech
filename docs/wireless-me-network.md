@@ -461,9 +461,12 @@ key.messtech.wirelessNetworkPicker=打开无线ME网络选择界面
    `WIRED` 判定同口径。
 3. **同网络重复绑定**返回 `ALREADY_CONNECTED`（提示「已连接」而不是「已绑定，需 Shift 改绑」）；改绑到别的
    网络需要同时拥有旧网络的访问权（`replace=true` 时 `NO_ACCESS`）。
-4. **方块物品栏图标固定 NORTH 正面**（`getIcon(int,int)`，3D 渲染）；世界内由 `getIcon(IBlockAccess,...)` 按 TE
-   朝向决定。`MTWirelessNetworkCoreTile#canBeRotated()` 必须为 `false`，否则 GT 扳手的 `BehaviourWrench` 会把
-   AE tile 当 `IOrientable` 旋转并吞掉右键。手持绑定工具时核心方块不打开 GUI（改由工具保存网络），见 §8.4。
+4. **方块物品栏图标固定 WEST 正面**（`getIcon(int,int)`，3D 渲染）；世界内由 `getIcon(IBlockAccess,...)` 按 TE
+   朝向决定。为什么不是 NORTH：原版 3D 方块物品图标（`RenderItem#renderItemIntoGUI` →
+   `RenderBlocks#renderBlockAsItem` 的固定视角）只显示 **UP / WEST / SOUTH** 三面，NORTH 是背面，正面贴图
+   在物品栏里完全看不到（2026-11-28 实机反馈修复，见 §9.12）。`MTWirelessNetworkCoreTile#canBeRotated()`
+   必须为 `false`，否则 GT 扳手的 `BehaviourWrench` 会把 AE tile 当 `IOrientable` 旋转并吞掉右键。手持绑定工具时
+   核心方块不打开 GUI（改由工具保存网络），见 §8.4。
 5. **TE 认领 frequency**：`onReady()` 在 `super.onReady()` 前把真实朝向塞进 proxy、并从 `SavedData` 按核心
    坐标认领丢失的 frequency（TE NBT 损坏时不会把整个网络孤儿化）。
 6. **核心写 `fre`（memory）**：TE NBT 用 `freqMost/freqLeast/freq`，SavedData 用 `m/l/s` 复合 UUID；不向
@@ -472,7 +475,9 @@ key.messtech.wirelessNetworkPicker=打开无线ME网络选择界面
    的改名输入用本地 `StringValue` + 保存 synced action（避免聚焦丢失时的 C2S 警告）；picker/页签的行点击只
    发 `int index`，服务端重读列表、越界忽略；写操作经 gtnhlib `ServerThreadUtil` 切回服务端线程。
 8. **仓室页签结构**：常显 24x24 tab 面板挂在机器主面板左侧外（`.relative(mainPanel).left(-26).top(20)`），
-   点击 toggle 176x172 的网络列表面板（覆盖主面板位置，tab 在左侧仍可点）；`MixinModularScreen_WirelessTab`
+   点击 toggle 176x172 的网络列表面板（**默认挂在主面板左侧**：`.relative(mainPanel).left(-204).top(0)`，即右边缘
+   离 tab 左边缘 2px、顶边与主面板对齐，不覆盖原 GUI；放不下时钳到屏幕左边距，见 §9.4；tab 仍可点，面板也仍可
+   拖动）；`MixinModularScreen_WirelessTab`
    在 `onOpen` 后从屏幕主 PSM 按 `TAB_PANEL_KEY` 查 handler 并打开，另有 client tick 兜底。
 
 ### 8.3 已知限制 / 未实测点
@@ -828,7 +833,11 @@ public final class MTWirelessGuiStyle {
 点开的网络列表弹窗改成 Flux 风格 176x172（同一背景/边框/行条），行 tint 网络色，语义（左键连接/断开、已连接
 `§a已连接`、有线锁、core 不在线）不变；行的网络**没有核心**时（`NetworkInfo.hasCore() == false`，此时绑定只会
 记成待连接）追加后缀 `§e等待核心`（键 `wirelessme.tab.waiting_core`）。注意：`§c已有核心` 只属于核心 GUI 的
-网络选择页，不要在仓室页签上表示「已有核心」。
+网络选择页，不要在仓室页签上表示「已有核心」。**弹窗默认位置**：`.relative(mainPanel).left(TAB_OFFSET_X - 176 -
+2) = -204`、`.top(0)`，整块挂在机器主面板左侧（右边缘离 tab 左边缘 2px、顶边与主面板对齐），不覆盖原 GUI；
+逻辑宽度不足时（主面板左侧放不下 204px，如 GUI scale 4 的 480x270）左边缘只贴到 `NETWORK_PANEL_SCREEN_MARGIN`
+（2px），宁可压住原 GUI 也不让弹窗跑到屏幕外。面板仍可拖动，常量在 `MTWirelessHatchTab` 顶部（
+`NETWORK_PANEL_GAP` / `NETWORK_PANEL_LEFT` / `NETWORK_PANEL_SCREEN_MARGIN`）。
 
 ### 9.5 语言键（Lead 写入两个 lang 文件；代码只能使用下列 key）
 
@@ -1041,3 +1050,28 @@ SonarSonic, BloCamLimb）。本次只复制 `gui_background.png` / `gui_frame.pn
 **验证（本次能做的部分）**：`gradlew spotlessApply build` 通过（编译/格式化/checkstyle/reobf）；游戏内手工测试
 按 §9.9 清单（迁移、建网/选网/拆放核心/爆炸拆核心、跨维度、删除、三档权限、上限、重启）**尚未执行**，交给用户实机
 验证。GUI 布局常量集中在 `MTWirelessGuiStyle` 与两个 GUI 文件顶部，首帧位置/尺寸如需微调改常量即可。
+
+### 9.11 仓室弹窗默认位置（2026-11-28 实机反馈）
+
+实机反馈：点仓室左侧的无线网络 tab 后，176x172 的网络列表面板原先 `.left(0).top(0)` 相对主面板打开，正好盖住机器
+原 GUI，操作网络时看不到原 GUI。改成默认挂在主面板左侧（`.left(-204).top(0)`，`NETWORK_PANEL_LEFT = TAB_OFFSET_X -
+NETWORK_PANEL_WIDTH - NETWORK_PANEL_GAP`，右边缘离 tab 左边缘 2px、顶边与主面板对齐），不覆盖原 GUI；tab 与弹窗
+都不重叠，面板本身仍可拖动。主面板左侧放不下时（小 GUI scale）左边缘钳到屏幕左边距 2px，不会开到屏幕外。实现见
+`MTWirelessHatchTab` 顶部的 `NETWORK_PANEL_GAP` / `NETWORK_PANEL_LEFT` / `NETWORK_PANEL_SCREEN_MARGIN`（§8.2 #8 与
+§9.4 T4 已同步）。验证方式：`./gradlew spotlessApply compileJava`（位置是首帧布局常量，需进游戏确认视觉效果）。
+
+### 9.12 核心物品图标看不到正面（2026-11-28 实机反馈）
+
+实机反馈：无线网络核心的**物品形式图标**全是机壳贴图，没有放下的方块那种青色动画正面（贴图文件本身没问题，世界内
+方块显示正常）。原因在图标朝向：`MTWirelessNetworkCoreBlock#getIcon(int side, int meta)` 把物品栏正面钉在 NORTH，
+而原版 3D 方块物品图标是固定视角——`RenderItem#renderItemIntoGUI` 的 `Translate/Scalef` + `glScalef(1,1,-1)` +
+`glRotatef(210, X)` + `glRotatef(45, Y)` + `glRotatef(-90, Y)`（`RenderItem.java:444-463`），进
+`RenderBlocks#renderBlockAsItem` 再 `glRotatef(90, Y)`（两个 ±90° Y 旋转抵消，实际生效 =
+`glScalef(1,1,-1)` × `Rx(210°)` × `Ry(45°)`）；该视角只显示 **UP、WEST、SOUTH** 三面，NORTH 是背面，正面贴图在
+物品栏里完全不可见（所以之前无论怎么看都只有机壳）。
+
+修复：`INVENTORY_FRONT_SIDE` 改成 `ForgeDirection.WEST`，正面出现在图标左下可见面（与「正面在左、机壳在右/上」的
+放置外观一致）：`MTWirelessNetworkCoreBlock.java` 顶部常量 + 注释。世界内渲染仍走 `getIcon(IBlockAccess,...)` 按
+TE 连接面取正面，不受影响；正面 16 帧动画在物品栏/NEI 图标里照常播放（`IIcon` 由动画图集提供，与渲染上下文无关）。
+未用自定义 `IItemRenderer`：原版 3D 方块图标路径已经够用，只改一个常量风险最小。验证方式：
+`./gradlew spotlessApply compileJava`（图标是客户端首帧渲染，需进游戏看物品栏/NEI 图标确认青色正面与动画）。

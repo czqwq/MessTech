@@ -1,0 +1,97 @@
+package com.MessTech.common.machine.AIC;
+
+import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.network.NetworkManager;
+import net.minecraft.network.Packet;
+import net.minecraft.network.play.server.S35PacketUpdateTileEntity;
+import net.minecraft.tileentity.TileEntity;
+import net.minecraft.util.AxisAlignedBB;
+
+/**
+ * 协议核心渲染方块的 TileEntity。服务端由 {@code MTAIC} 在结构成型/失效时写入
+ * （active + 环等级 + 舰轴旋转），再通过 S35 同步给客户端 TESR。
+ * <p>
+ * 成型前 active=false：TESR 什么也不画，玩家看到的是实体静态环；
+ * 成型后 active=true、实体环被清空：TESR 绘制等离子核心球 + 对应等级的旋转绕组环。
+ */
+public class TileEntityAICCore extends TileEntity {
+
+    private boolean rendererActive;
+    /** 已解锁的环等级：1..3；0 表示尚未成型。 */
+    private int ringTier;
+    /** 舰轴（本地 X 轴）在世界的旋转：0=+X, 1=-Z, 2=-X, 3=+Z。 */
+    private int axisRotation;
+
+    public boolean isRendererActive() {
+        return rendererActive;
+    }
+
+    public int getRingTier() {
+        return ringTier;
+    }
+
+    public int getAxisRotation() {
+        return axisRotation;
+    }
+
+    /** 服务端调用：写入渲染状态并同步到客户端。 */
+    public void setRendererState(boolean active, int tier, int rotation) {
+        if (rendererActive == active && ringTier == tier && axisRotation == rotation) return;
+        rendererActive = active;
+        ringTier = Math.max(0, Math.min(3, tier));
+        axisRotation = rotation & 3;
+        markDirty();
+        if (worldObj != null) {
+            worldObj.markBlockForUpdate(xCoord, yCoord, zCoord);
+        }
+    }
+
+    @Override
+    public boolean canUpdate() {
+        return false;
+    }
+
+    @Override
+    public double getMaxRenderDistanceSquared() {
+        return 512.0D * 512.0D;
+    }
+
+    @Override
+    public boolean shouldRenderInPass(int pass) {
+        return pass == 0;
+    }
+
+    @Override
+    public AxisAlignedBB getRenderBoundingBox() {
+        return AxisAlignedBB
+            .getBoundingBox(xCoord - 28, yCoord - 28, zCoord - 28, xCoord + 28, yCoord + 28, zCoord + 28);
+    }
+
+    @Override
+    public void writeToNBT(NBTTagCompound nbt) {
+        super.writeToNBT(nbt);
+        nbt.setBoolean("AICActive", rendererActive);
+        nbt.setByte("AICTier", (byte) ringTier);
+        nbt.setByte("AICRotation", (byte) axisRotation);
+    }
+
+    @Override
+    public void readFromNBT(NBTTagCompound nbt) {
+        super.readFromNBT(nbt);
+        rendererActive = nbt.getBoolean("AICActive");
+        ringTier = Math.max(0, Math.min(3, nbt.getByte("AICTier")));
+        axisRotation = nbt.getByte("AICRotation") & 3;
+    }
+
+    @Override
+    public Packet getDescriptionPacket() {
+        final NBTTagCompound tag = new NBTTagCompound();
+        writeToNBT(tag);
+        return new S35PacketUpdateTileEntity(xCoord, yCoord, zCoord, 1, tag);
+    }
+
+    @Override
+    public void onDataPacket(NetworkManager net, S35PacketUpdateTileEntity packet) {
+        readFromNBT(packet.func_148857_g());
+    }
+}
