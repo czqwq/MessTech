@@ -11,7 +11,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.TreeSet;
 
 import javax.annotation.Nullable;
 
@@ -37,6 +36,8 @@ import gregtech.api.gui.modularui.GTUITextures;
 import gregtech.api.items.CircuitComponentFakeItem;
 import gregtech.api.modularui2.GTGuiTextures;
 import gregtech.api.objects.ItemData;
+import gregtech.api.objects.OreDictItemStack;
+import gregtech.api.objects.SubstituteFluidStack;
 import gregtech.api.recipe.RecipeCategory;
 import gregtech.api.recipe.RecipeMap;
 import gregtech.api.recipe.RecipeMapBackend;
@@ -53,6 +54,7 @@ import gregtech.api.util.GTRecipe;
 import gregtech.api.util.GTRecipeBuilder;
 import gregtech.api.util.GTRecipeConstants;
 import gregtech.api.util.GTUtility;
+import gregtech.api.util.ParallelHelper;
 import gregtech.common.tileentities.machines.multi.nanochip.util.CircuitCalibration;
 import gregtech.common.tileentities.machines.multi.nanochip.util.CircuitComponent;
 import gregtech.nei.RecipeDisplayInfo;
@@ -606,17 +608,17 @@ public final class MTRecipeMaps {
 
     /** Copies every original NAC pool into its own Nano-Scale Foundry pool, keeping the module's NEI layout/max IO. */
     public static void populateNanoScaleFoundryRecipes() {
-        copyPoolIfEmpty(RecipeMaps.nanochipConversionRecipes, nanoScaleFoundryConversionRecipes);
-        copyPoolIfEmpty(RecipeMaps.nanochipAssemblyMatrixRecipes, nanoScaleFoundryAssemblyMatrixRecipes);
-        copyPoolIfEmpty(RecipeMaps.nanochipPartProcessorRecipes, nanoScaleFoundrySMDProcessorRecipes);
-        copyPoolIfEmpty(RecipeMaps.nanochipBoardProcessorRecipes, nanoScaleFoundryBoardProcessorRecipes);
-        copyPoolIfEmpty(RecipeMaps.nanochipEtchingArray, nanoScaleFoundryEtchingArrayRecipes);
-        copyPoolIfEmpty(RecipeMaps.nanochipCuttingChamber, nanoScaleFoundryCuttingChamberRecipes);
-        copyPoolIfEmpty(RecipeMaps.nanochipWireTracer, nanoScaleFoundryWireTracerRecipes);
-        copyPoolIfEmpty(RecipeMaps.nanochipSuperconductorSplitter, nanoScaleFoundrySuperconductorSplitterRecipes);
-        copyPoolIfEmpty(RecipeMaps.nanochipOpticalOrganizer, nanoScaleFoundryOpticalOrganizerRecipes);
-        copyPoolIfEmpty(RecipeMaps.nanochipEncasementWrapper, nanoScaleFoundryEncasementWrapperRecipes);
-        copyPoolIfEmpty(RecipeMaps.nanochipBiologicalCoordinator, nanoScaleFoundryBiologicalCoordinatorRecipes);
+        copyNanoScalePool(RecipeMaps.nanochipConversionRecipes, nanoScaleFoundryConversionRecipes);
+        copyNanoScalePool(RecipeMaps.nanochipAssemblyMatrixRecipes, nanoScaleFoundryAssemblyMatrixRecipes);
+        copyNanoScalePool(RecipeMaps.nanochipPartProcessorRecipes, nanoScaleFoundrySMDProcessorRecipes);
+        copyNanoScalePool(RecipeMaps.nanochipBoardProcessorRecipes, nanoScaleFoundryBoardProcessorRecipes);
+        copyNanoScalePool(RecipeMaps.nanochipEtchingArray, nanoScaleFoundryEtchingArrayRecipes);
+        copyNanoScalePool(RecipeMaps.nanochipCuttingChamber, nanoScaleFoundryCuttingChamberRecipes);
+        copyNanoScalePool(RecipeMaps.nanochipWireTracer, nanoScaleFoundryWireTracerRecipes);
+        copyNanoScalePool(RecipeMaps.nanochipSuperconductorSplitter, nanoScaleFoundrySuperconductorSplitterRecipes);
+        copyNanoScalePool(RecipeMaps.nanochipOpticalOrganizer, nanoScaleFoundryOpticalOrganizerRecipes);
+        copyNanoScalePool(RecipeMaps.nanochipEncasementWrapper, nanoScaleFoundryEncasementWrapperRecipes);
+        copyNanoScalePool(RecipeMaps.nanochipBiologicalCoordinator, nanoScaleFoundryBiologicalCoordinatorRecipes);
         addConversionReverseRecipes();
     }
 
@@ -689,7 +691,15 @@ public final class MTRecipeMaps {
 
         List<GTRecipe> generated = new ArrayList<>(assemblyRecipes.size());
         for (GTRecipe assembly : assemblyRecipes) {
-            GTRecipe flat = flattenAssemblyToOneStepPool(assembly);
+            if (!assembly.mEnabled) continue;
+            GTRecipe flat;
+            try {
+                flat = flattenAssemblyToOneStepPool(assembly);
+            } catch (ArithmeticException overflow) {
+                MessTech.MT_LOG
+                    .warn("Nano-Scale Foundry one-step recipe exceeds supported duration or EU/t: {}", assembly);
+                continue;
+            }
             if (flat == null) continue;
             warnIfWiderThanPool(flat);
             generated.add(flat);
@@ -846,7 +856,7 @@ public final class MTRecipeMaps {
      */
     private static PackedInputs packMaterialInputs(ItemStack[] stacks) {
         List<ItemStack> items = new ArrayList<>(stacks.length);
-        List<FluidStack> fluids = new ArrayList<>();
+        ArrayList<FluidStack> fluids = new ArrayList<>();
         for (ItemStack stack : stacks) {
             if (stack == null || stack.stackSize <= 0) continue;
             if (packChips(stack, items, fluids)) continue;
@@ -859,25 +869,25 @@ public final class MTRecipeMaps {
                 // used to find their molten fluid.
                 OreNameParts parts = parseOreDictionary(stack);
                 if (parts != null && MOLTEN_PREFIXES.contains(parts.prefix)) {
-                    FluidStack molten = moltenOfName(parts.materialName, materialAmount(parts.prefix, stack.stackSize));
+                    FluidStack molten = moltenOfName(parts.materialName, 1);
                     if (molten != null) {
-                        fluids.add(molten);
+                        ParallelHelper.addFluidsLong(fluids, molten, materialAmount(parts.prefix, stack.stackSize));
                         continue;
                     }
                 }
             } else if (MOLTEN_PREFIXES.contains(prefix)) {
-                FluidStack molten = material.getMolten(materialAmount(prefix, stack.stackSize));
+                FluidStack molten = material.getMolten(1);
                 if (molten != null) {
-                    fluids.add(molten);
+                    ParallelHelper.addFluidsLong(fluids, molten, materialAmount(prefix, stack.stackSize));
                     continue;
                 }
             } else if (prefix == OrePrefixes.wireGt01) {
                 if (!isSuperconductor(material)) {
                     // A non-superconductor wire (SpaceTime, Infinity) is worth less than the 16x form it would
                     // become, so it melts into its material's fluid like the other raw parts.
-                    FluidStack molten = material.getMolten(materialAmount(prefix, stack.stackSize));
+                    FluidStack molten = material.getMolten(1);
                     if (molten != null) {
-                        fluids.add(molten);
+                        ParallelHelper.addFluidsLong(fluids, molten, materialAmount(prefix, stack.stackSize));
                         continue;
                     }
                 } else if (stack.stackSize >= WIRE_PACK_SIZE) {
@@ -909,7 +919,7 @@ public final class MTRecipeMaps {
      *
      * @return true when the stack was packed here.
      */
-    private static boolean packChips(ItemStack stack, List<ItemStack> items, List<FluidStack> fluids) {
+    private static boolean packChips(ItemStack stack, List<ItemStack> items, ArrayList<FluidStack> fluids) {
         if (stack.stackSize < CHIP_PACK_SIZE) return false;
         ItemStack wrap = chipWrapFor(stack);
         if (wrap == null) return false;
@@ -918,9 +928,9 @@ public final class MTRecipeMaps {
         ItemStack packed = wrap.copy();
         packed.stackSize = wraps;
         items.add(packed);
-        FluidStack polyethylene = Materials.Polyethylene.getMolten((long) CHIP_WRAP_POLYETHYLENE * wraps);
+        FluidStack polyethylene = Materials.Polyethylene.getMolten(1);
         if (polyethylene != null) {
-            fluids.add(polyethylene);
+            ParallelHelper.addFluidsLong(fluids, polyethylene, (long) CHIP_WRAP_POLYETHYLENE * wraps);
         }
         int rest = stack.stackSize % CHIP_PACK_SIZE;
         if (rest > 0) {
@@ -1104,8 +1114,8 @@ public final class MTRecipeMaps {
             if (input != null && GTUtility.areStacksEqual(input, output)) return null;
         }
 
-        int duration = (int) Math.min(Integer.MAX_VALUE, Math.max(1, ctx.duration));
-        int eut = (int) Math.min(Integer.MAX_VALUE, Math.max(1, ctx.maxEUt));
+        int duration = Math.toIntExact(Math.max(1, ctx.duration));
+        int eut = Math.toIntExact(Math.max(1, ctx.maxEUt));
 
         GTRecipeBuilder builder = GTRecipeBuilder.builder()
             .itemInputs(itemInputs)
@@ -1156,7 +1166,7 @@ public final class MTRecipeMaps {
      * Expands one recipe run into its real item inputs (Board Processor fluids skipped, module fluids kept: real
      * consumption).
      */
-    private static boolean expandRecipeInto(GTRecipe recipe, RecipeMap<?> sourceMap, int runs, FlattenContext ctx,
+    private static boolean expandRecipeInto(GTRecipe recipe, RecipeMap<?> sourceMap, long runs, FlattenContext ctx,
         Set<Integer> visiting) {
         if (recipe == null || runs <= 0) return true;
 
@@ -1165,11 +1175,11 @@ public final class MTRecipeMaps {
             for (ItemStack input : recipe.mInputs) {
                 if (input == null || input.stackSize <= 0) continue;
                 CircuitComponent cc = getNACComponent(input);
-                long amount = (long) input.stackSize * runs;
+                long amount = Math.multiplyExact((long) input.stackSize, runs);
                 if (cc != null) {
-                    componentNeeds.merge(cc, amount, Long::sum);
+                    componentNeeds.merge(cc, amount, Math::addExact);
                 } else {
-                    ctx.items.add(copyWithAmount(input, amount));
+                    ParallelHelper.addItemsLong(ctx.items, input, amount);
                 }
             }
         }
@@ -1183,12 +1193,12 @@ public final class MTRecipeMaps {
         if (recipe.mFluidInputs != null && !isBoardProcessorMap(sourceMap)) {
             for (FluidStack fluid : recipe.mFluidInputs) {
                 if (fluid == null || fluid.amount <= 0) continue;
-                ctx.fluids.add(copyWithAmount(fluid, (long) fluid.amount * runs));
+                ParallelHelper.addFluidsLong(ctx.fluids, fluid, Math.multiplyExact((long) fluid.amount, runs));
             }
         }
 
-        ctx.duration += (long) recipe.mDuration * runs;
-        ctx.maxEUt = Math.max(ctx.maxEUt, (long) recipe.mEUt * runs);
+        ctx.duration = Math.addExact(ctx.duration, Math.multiplyExact((long) recipe.mDuration, runs));
+        ctx.maxEUt = Math.max(ctx.maxEUt, Math.multiplyExact((long) recipe.mEUt, runs));
         return true;
     }
 
@@ -1200,7 +1210,7 @@ public final class MTRecipeMaps {
         if (producer == null) {
             // No module/Assembly recipe produces this component: it is raw, so use its real item form directly.
             if (component.realComponent != null && component.realComponent.get() != null) {
-                ctx.items.add(copyWithAmount(component.realComponent.get(), amount));
+                ParallelHelper.addItemsLong(ctx.items, component.realComponent.get(), amount);
                 return true;
             }
             return false;
@@ -1208,12 +1218,12 @@ public final class MTRecipeMaps {
 
         GTRecipe producerRecipe = producer.recipe;
         int outputAmount = producer.outputAmount;
-        int runs = (int) Math.max(1, (amount + outputAmount - 1) / outputAmount);
+        long runs = amount / outputAmount + (amount % outputAmount == 0 ? 0 : 1);
 
         // Guard against recursive cycles (for example Assembly Matrix feeding earlier circuit tiers).
         if (!visiting.add(component.metaId)) {
             if (component.realComponent != null && component.realComponent.get() != null) {
-                ctx.items.add(copyWithAmount(component.realComponent.get(), amount));
+                ParallelHelper.addItemsLong(ctx.items, component.realComponent.get(), amount);
                 return true;
             }
             return false;
@@ -1235,6 +1245,8 @@ public final class MTRecipeMaps {
         if (cached != null) return cached;
         for (RecipeMap<?> map : NAC_24_RECIPE_MAPS) {
             for (GTRecipe recipe : map.getAllRecipes()) {
+                if (!recipe.mEnabled || (recipe.mFakeRecipe && map != RecipeMaps.nanochipAssemblyMatrixRecipes))
+                    continue;
                 if (recipe.mOutputs == null || recipe.mOutputs.length == 0) continue;
                 for (int slot = 0; slot < recipe.mOutputs.length; slot++) {
                     ItemStack output = recipe.mOutputs[slot];
@@ -1260,60 +1272,34 @@ public final class MTRecipeMaps {
         return CircuitComponent.tryGetFromFakeStack(stack);
     }
 
-    private static ItemStack copyWithAmount(ItemStack template, long amount) {
-        if (template == null) return null;
-        ItemStack copy = template.copy();
-        copy.stackSize = (int) Math.min(Integer.MAX_VALUE, Math.max(0, amount));
-        return copy;
-    }
-
-    private static FluidStack copyWithAmount(FluidStack template, long amount) {
-        if (template == null) return null;
-        FluidStack copy = template.copy();
-        copy.amount = (int) Math.min(Integer.MAX_VALUE, Math.max(0, amount));
-        return copy;
-    }
-
     private static ItemStack[] mergeSameItem(ItemStack[] stacks) {
-        if (stacks == null) return new ItemStack[0];
-        List<ItemStack> merged = new ArrayList<>();
-        for (ItemStack stack : stacks) {
-            if (stack == null || stack.stackSize <= 0) continue;
-            boolean found = false;
-            for (ItemStack existing : merged) {
-                if (GTUtility.areStacksEqual(stack, existing)) {
-                    long total = (long) existing.stackSize + stack.stackSize;
-                    existing.stackSize = (int) Math.min(Integer.MAX_VALUE, total);
-                    found = true;
-                    break;
-                }
-            }
-            if (!found) merged.add(stack.copy());
+        ArrayList<ItemStack> merged = new ArrayList<>();
+        for (var entry : GTUtility.getItemStackHistogram(Arrays.asList(stacks))
+            .object2LongEntrySet()) {
+            ParallelHelper.addItemsLong(
+                merged,
+                entry.getKey()
+                    .getItemStack(),
+                entry.getLongValue());
         }
         return merged.toArray(new ItemStack[0]);
     }
 
     private static FluidStack[] mergeSameFluid(FluidStack[] stacks) {
-        if (stacks == null) return new FluidStack[0];
-        List<FluidStack> merged = new ArrayList<>();
-        for (FluidStack stack : stacks) {
-            if (stack == null || stack.amount <= 0) continue;
-            boolean found = false;
-            for (FluidStack existing : merged) {
-                if (existing.isFluidEqual(stack)) {
-                    long total = (long) existing.amount + stack.amount;
-                    existing.amount = (int) Math.min(Integer.MAX_VALUE, total);
-                    found = true;
-                    break;
-                }
-            }
-            if (!found) merged.add(stack.copy());
+        ArrayList<FluidStack> merged = new ArrayList<>();
+        for (var entry : GTUtility.getFluidStackHistogram(Arrays.asList(stacks))
+            .object2LongEntrySet()) {
+            ParallelHelper.addFluidsLong(
+                merged,
+                entry.getKey()
+                    .getFluidStack(),
+                entry.getLongValue());
         }
         return merged.toArray(new FluidStack[0]);
     }
 
     private static String recipeSignature(GTRecipe recipe) {
-        Set<String> parts = new TreeSet<>();
+        List<String> parts = new ArrayList<>();
         if (recipe.mOutputs != null) {
             for (ItemStack stack : recipe.mOutputs) {
                 if (stack != null) parts.add("o:" + itemSignature(stack));
@@ -1333,6 +1319,7 @@ public final class MTRecipeMaps {
                 }
             }
         }
+        parts.sort(String::compareTo);
         return String.join("|", parts);
     }
 
@@ -1367,28 +1354,35 @@ public final class MTRecipeMaps {
     private static final class FlattenContext {
 
         private final Map<CircuitComponent, Producer> producerCache = new HashMap<>();
-        private final List<ItemStack> items = new ArrayList<>();
-        private final List<FluidStack> fluids = new ArrayList<>();
+        private final ArrayList<ItemStack> items = new ArrayList<>();
+        private final ArrayList<FluidStack> fluids = new ArrayList<>();
         private long duration = 0;
         private long maxEUt = 0;
     }
 
-    /**
-     * Copies one of GT5U's nanochip pools into MessTech's own copy of it, once. Known sharp edge, left on purpose: the
-     * guard makes every later call a no-op, so a call from {@code CommonProxy#serverStarted} only helps when the first
-     * copy found nothing, and a source pool still being filled never reaches the copy. That is not what breaks the
-     * Wetware Mainframe (an Assembly Line recipe, see {@code populateAssFactoryAssemblyLineRecipes}).
-     */
-    private static void copyPoolIfEmpty(RecipeMap<?> source, RecipeMap<RecipeMapBackend> target) {
-        if (!target.getAllRecipes()
-            .isEmpty()) {
-            return;
-        }
+    private static final Map<RecipeMap<?>, Set<GTRecipe>> copiedNanoScaleRecipes = new IdentityHashMap<>();
 
+    /** Appends source recipes once, including additions made after the first pool population call. */
+    private static void copyNanoScalePool(RecipeMap<?> source, RecipeMap<RecipeMapBackend> target) {
+        Set<GTRecipe> copied = copiedNanoScaleRecipes
+            .computeIfAbsent(source, ignored -> java.util.Collections.newSetFromMap(new IdentityHashMap<>()));
         RecipeCategory defaultCategory = target.getDefaultRecipeCategory();
         for (GTRecipe recipe : source.getAllRecipes()) {
+            if (copied.contains(recipe)) continue;
+            Object[] inputs = Arrays.copyOf(replaceFakeItems(recipe.mInputs), recipe.mInputs.length, Object[].class);
+            if (recipe instanceof GTRecipe.GTRecipe_WithAlt alt && alt.mOreDictAlt != null) {
+                for (int i = 0; i < Math.min(inputs.length, alt.mOreDictAlt.length); i++) {
+                    if (alt.mOreDictIds != null && i < alt.mOreDictIds.length && alt.mOreDictIds[i] >= 0) {
+                        inputs[i] = new OreDictItemStack(
+                            OreDictionary.getOreName(alt.mOreDictIds[i]),
+                            recipe.mInputs[i].stackSize);
+                    } else if (alt.mOreDictAlt[i] != null && alt.mOreDictAlt[i].length > 0) {
+                        inputs[i] = replaceFakeItems(alt.mOreDictAlt[i]);
+                    }
+                }
+            }
             GTRecipeBuilder builder = GTRecipeBuilder.builder()
-                .itemInputs(replaceFakeItems(recipe.mInputs))
+                .itemInputs(inputs)
                 .itemOutputs(replaceFakeItems(recipe.mOutputs))
                 .fluidInputs(recipe.mFluidInputs)
                 .fluidOutputs(recipe.mFluidOutputs)
@@ -1397,6 +1391,21 @@ public final class MTRecipeMaps {
                 .specialValue(recipe.mSpecialValue)
                 .recipeCategory(defaultCategory)
                 .ignoreCollision();
+            if (recipe.mAltFluidInputs != null) {
+                Object[] fluids = Arrays.copyOf(recipe.mFluidInputs, recipe.mFluidInputs.length, Object[].class);
+                for (int i = 0; i < Math.min(fluids.length, recipe.mAltFluidInputs.length); i++) {
+                    if (recipe.mAltFluidInputs[i] != null && recipe.mAltFluidInputs[i].length > 0) {
+                        fluids[i] = new SubstituteFluidStack(recipe.mAltFluidInputs[i]);
+                    }
+                }
+                builder.fluidInputs(fluids);
+            }
+            if (recipe.mInputChances != null) builder.inputChances(recipe.mInputChances.clone());
+            if (recipe.mOutputChances != null) builder.outputChances(recipe.mOutputChances.clone());
+            if (recipe.mFluidInputChances != null) builder.fluidInputChances(recipe.mFluidInputChances.clone());
+            if (recipe.mFluidOutputChances != null) builder.fluidOutputChances(recipe.mFluidOutputChances.clone());
+            if (recipe.isNBTSensitive) builder.nbtSensitive();
+            if (recipe.mSpecialItems != null) builder.special(recipe.mSpecialItems);
             if (recipe.mHidden) builder.hidden();
             if (recipe.mFakeRecipe) builder.fake();
             if (!recipe.mCanBeBuffered) builder.noBuffer();
@@ -1410,7 +1419,13 @@ public final class MTRecipeMaps {
                 builder.metadata((RecipeMetadataKey<Object>) entry.getKey(), entry.getValue());
             }
 
-            builder.addTo(target);
+            // The default emitter calls build(), which discards alternative items and fluids.
+            builder.buildWithAlt()
+                .ifPresent(copy -> {
+                    target.getBackend()
+                        .compileRecipe(copy);
+                    copied.add(recipe);
+                });
         }
     }
 

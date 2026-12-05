@@ -1,37 +1,36 @@
 package com.MessTech.common.machine;
 
+import static com.gtnewhorizon.gtnhlib.util.numberformatting.NumberFormatUtil.formatNumber;
 import static com.gtnewhorizon.structurelib.structure.StructureUtility.ofBlock;
 import static com.gtnewhorizon.structurelib.structure.StructureUtility.transpose;
 import static gregtech.api.enums.Textures.BlockIcons.OVERLAY_FRONT_NANOCHIP_ASSEMBLY_COMPLEX;
 import static gregtech.api.enums.Textures.BlockIcons.OVERLAY_FRONT_NANOCHIP_ASSEMBLY_COMPLEX_ACTIVE;
-import static gregtech.api.util.GTRecipe.GTppRecipeHelper;
 import static gregtech.api.util.GTStructureUtility.ofFrame;
 
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Stream;
 
 import javax.annotation.Nullable;
 
 import net.minecraft.entity.player.EntityPlayer;
-import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagList;
-import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.ChatComponentText;
 import net.minecraft.util.EnumChatFormatting;
 import net.minecraft.util.StatCollector;
-import net.minecraft.world.World;
 import net.minecraftforge.common.util.ForgeDirection;
 import net.minecraftforge.fluids.Fluid;
 import net.minecraftforge.fluids.FluidRegistry;
@@ -40,18 +39,19 @@ import net.minecraftforge.fluids.FluidStack;
 import org.jetbrains.annotations.NotNull;
 
 import com.MessTech.common.gui.MTNanoScaleFoundryGui;
+import com.MessTech.common.machine.Base.MTMultiThreadMachineBase;
 import com.MessTech.common.machine.Base.MTProcessingLogic;
-import com.MessTech.common.machine.Base.TickableParallelismAcrossMultiMachineBase;
 import com.MessTech.common.recipe.MTRecipeMaps;
 import com.gtnewhorizon.structurelib.alignment.constructable.ISurvivalConstructable;
 import com.gtnewhorizon.structurelib.structure.IStructureDefinition;
 import com.gtnewhorizon.structurelib.structure.ISurvivalBuildEnvironment;
 import com.gtnewhorizon.structurelib.structure.StructureDefinition;
 
+import appeng.api.networking.IGrid;
+import appeng.me.GridAccessException;
 import goodgenerator.items.GGMaterial;
 import gregtech.api.casing.Casings;
 import gregtech.api.enums.HatchElement;
-import gregtech.api.enums.ItemList;
 import gregtech.api.enums.Materials;
 import gregtech.api.interfaces.ITexture;
 import gregtech.api.interfaces.metatileentity.IMetaTileEntity;
@@ -62,6 +62,8 @@ import gregtech.api.metatileentity.MetaTileEntity;
 import gregtech.api.metatileentity.implementations.MTEHatchInput;
 import gregtech.api.metatileentity.implementations.MTEHatchInputBus;
 import gregtech.api.metatileentity.implementations.MTEHatchInputBusCompressed;
+import gregtech.api.metatileentity.implementations.MTEHatchInputDebug;
+import gregtech.api.metatileentity.implementations.MTEHatchMultiInput;
 import gregtech.api.modularui2.GTGuiTextures;
 import gregtech.api.recipe.RecipeMap;
 import gregtech.api.recipe.check.CheckRecipeResult;
@@ -70,27 +72,50 @@ import gregtech.api.recipe.metadata.BoardProcessingModuleFluidKey;
 import gregtech.api.recipe.metadata.NanochipAssemblyMatrixTierKey;
 import gregtech.api.render.TextureFactory;
 import gregtech.api.structure.error.StructureError;
+import gregtech.api.util.FluidEjectionHelper;
 import gregtech.api.util.GTRecipe;
 import gregtech.api.util.GTUtility;
-import gregtech.api.util.GTWaila;
 import gregtech.api.util.HatchElementBuilder;
 import gregtech.api.util.MultiblockTooltipBuilder;
+import gregtech.api.util.ParallelHelper;
 import gregtech.api.util.shutdown.ShutDownReasonRegistry;
 import gregtech.common.tileentities.machines.IDualInputHatch;
 import gregtech.common.tileentities.machines.IDualInputInventory;
-import ic2.core.Ic2Items;
+import gregtech.common.tileentities.machines.MTEHatchCraftingInputME;
+import gregtech.common.tileentities.machines.MTEHatchInputBusME;
+import gregtech.common.tileentities.machines.MTEHatchInputME;
 import mcp.mobius.waila.api.IWailaConfigHandler;
 import mcp.mobius.waila.api.IWailaDataAccessor;
+import mcp.mobius.waila.api.SpecialChars;
 import mcp.mobius.waila.overlay.tooltiprenderers.TTRenderStack;
 import tectech.thing.CustomItemList;
 
 /**
  * Nano-Scale Foundry: AIO machine that aggregates all NAC processing in one multiblock.
  */
-public class MTNanoScaleFoundry extends TickableParallelismAcrossMultiMachineBase<MTNanoScaleFoundry>
+public class MTNanoScaleFoundry extends MTMultiThreadMachineBase<MTNanoScaleFoundry>
     implements ISurvivalConstructable, RecipeMapWorkable {
 
     private final Map<String, BoardTankState> boardTanks = new HashMap<>();
+    private final Map<IGrid, Map<GTUtility.ItemId, ItemStack>> meItemSnapshots = new IdentityHashMap<>();
+    private final Map<IGrid, Map<Fluid, FluidStack>> meFluidSnapshots = new IdentityHashMap<>();
+
+    @Override
+    public void startRecipeProcessing() {
+        meItemSnapshots.clear();
+        meFluidSnapshots.clear();
+        super.startRecipeProcessing();
+    }
+
+    @Override
+    public void endRecipeProcessing() {
+        try {
+            super.endRecipeProcessing();
+        } finally {
+            meItemSnapshots.clear();
+            meFluidSnapshots.clear();
+        }
+    }
 
     /** Whether an Astral Array Fabricator has been consumed to unlock the one-step circuit pool mode. */
     private boolean astralArrayUnlocked = false;
@@ -247,7 +272,7 @@ public class MTNanoScaleFoundry extends TickableParallelismAcrossMultiMachineBas
 
     public static String getLocalizedThreadName(String internalName) {
         if (internalName == null || internalName.isEmpty()) return internalName;
-        return StatCollector.translateToLocal("machine.nanoscale.thread." + internalName.toLowerCase());
+        return StatCollector.translateToLocal("machine.nanoscale.thread." + internalName.toLowerCase(Locale.ROOT));
     }
 
     private void initThreads() {
@@ -304,7 +329,7 @@ public class MTNanoScaleFoundry extends TickableParallelismAcrossMultiMachineBas
 
     // region Machine modes
     // Mode 0 (default) runs the 11 NAC pool threads; an Astral Array unlocks mode 1 (main thread, one pool recipe),
-    // switched only while idle and dropping the threads' tasks.
+    // switched only while idle, retaining paused work-thread tasks.
 
     @Override
     public int totalMachineMode() {
@@ -325,9 +350,8 @@ public class MTNanoScaleFoundry extends TickableParallelismAcrossMultiMachineBas
     }
 
     /**
-     * Refuses the switch while active, and mode 1 without the Astral Array (the GUI button is hidden then, the sync
-     * handler is not). Entering mode 1 <b>drops</b> the threads' unfinished tasks without refunding inputs - what
-     * {@code checkProcessing} stopped ticking when the machine was switched off; a running machine never gets here.
+     * Refuses the switch while active and mode 1 without the Astral Array. Unfinished work-thread tasks remain
+     * paused while mode 1 runs and resume when the player switches back.
      */
     @Override
     public void setMachineMode(int index) {
@@ -335,9 +359,6 @@ public class MTNanoScaleFoundry extends TickableParallelismAcrossMultiMachineBas
         if (index == MODE_ONE_STEP_CIRCUIT_POOL && !astralArrayUnlocked) return;
         if (isMachineActive()) return;
         super.setMachineMode(index);
-        if (index == MODE_ONE_STEP_CIRCUIT_POOL) {
-            clearAllTasks();
-        }
     }
 
     /**
@@ -466,6 +487,7 @@ public class MTNanoScaleFoundry extends TickableParallelismAcrossMultiMachineBas
         if (!mMachine || base == null || !base.isAllowedToWork()) {
             mMaxProgresstime = 0;
             mProgresstime = 0;
+            lEUt = 0;
             return CheckRecipeResultRegistry.NO_RECIPE;
         }
 
@@ -484,7 +506,9 @@ public class MTNanoScaleFoundry extends TickableParallelismAcrossMultiMachineBas
             } else {
                 // Main-thread mode: the shared pipeline runs one pool recipe; MTProcessingLogic#findRecipeMatches
                 // resolves that page itself (the pool recipes are fake, so the shared lookup never sees them).
-                return super.checkProcessing();
+                CheckRecipeResult result = super.checkProcessing();
+                if (!result.wasSuccessful()) lEUt = 0;
+                return result;
             }
         }
 
@@ -493,14 +517,14 @@ public class MTNanoScaleFoundry extends TickableParallelismAcrossMultiMachineBas
         // consumption happen inside that wrapper.
         mEfficiency = 10000;
         mEfficiencyIncrease = 10000;
-        mMaxProgresstime = 20;
+        mMaxProgresstime = getMainThreadInterval();
         mProgresstime = 0;
 
         tickThreadScheduler(base, 0);
         updateSlots();
 
         long totalEUt = getTotalThreadEUt();
-        lEUt = (int) (totalEUt > 0 ? -Math.min(Integer.MAX_VALUE, totalEUt) : 0);
+        lEUt = -totalEUt;
         return CheckRecipeResultRegistry.SUCCESSFUL;
     }
 
@@ -521,7 +545,18 @@ public class MTNanoScaleFoundry extends TickableParallelismAcrossMultiMachineBas
                 if (machineMode != MODE_ONE_STEP_CIRCUIT_POOL) return super.findRecipeMatches(map);
                 return MTRecipeMaps.oneStepCircuitPoolRecipes.getAllRecipes()
                     .stream()
+                    .filter(recipe -> recipe.mEnabled)
                     .filter(recipe -> recipe.isRecipeInputEqual(false, false, inputFluids, inputItems));
+            }
+
+            @Override
+            protected @NotNull CheckRecipeResult validateRecipe(@NotNull GTRecipe recipe) {
+                // A locked recipe bypasses findRecipeMatches, so validate its selector against this source too.
+                if (machineMode == MODE_ONE_STEP_CIRCUIT_POOL
+                    && (!recipe.mEnabled || !recipe.isRecipeInputEqual(false, false, inputFluids, inputItems))) {
+                    return CheckRecipeResultRegistry.NO_RECIPE;
+                }
+                return super.validateRecipe(recipe);
             }
 
             @Override
@@ -532,6 +567,49 @@ public class MTNanoScaleFoundry extends TickableParallelismAcrossMultiMachineBas
                 return super.process();
             }
         }.setMaxParallelSupplier(this::getLimitedMaxParallel);
+    }
+
+    @Override
+    protected CheckRecipeResult doCheckRecipe() {
+        if (machineMode != MODE_ONE_STEP_CIRCUIT_POOL) return super.doCheckRecipe();
+        CheckRecipeResult result = CheckRecipeResultRegistry.NO_RECIPE;
+        for (int circuit = 1; circuit <= 9; circuit++) {
+            for (DualInputBinding binding : getThreadDualInputs(circuit)) {
+                CheckRecipeResult found = processOneStepInputs(
+                    circuit,
+                    new ArrayList<>(),
+                    new ArrayList<>(Collections.singletonList(binding)));
+                if (found.wasSuccessful()) return found;
+                if (found != CheckRecipeResultRegistry.NO_RECIPE) result = found;
+            }
+            ArrayList<MTEHatchInputBus> buses = getThreadInputBuses(circuit);
+            if (isInputSeparationEnabled()) {
+                for (MTEHatchInputBus bus : buses) {
+                    CheckRecipeResult found = processOneStepInputs(
+                        circuit,
+                        new ArrayList<>(Collections.singletonList(bus)),
+                        new ArrayList<>());
+                    if (found.wasSuccessful()) return found;
+                    if (found != CheckRecipeResultRegistry.NO_RECIPE) result = found;
+                }
+            } else if (!buses.isEmpty()) {
+                CheckRecipeResult found = processOneStepInputs(circuit, buses, new ArrayList<>());
+                if (found.wasSuccessful()) return found;
+                if (found != CheckRecipeResultRegistry.NO_RECIPE) result = found;
+            }
+        }
+        return result;
+    }
+
+    private CheckRecipeResult processOneStepInputs(int circuit, ArrayList<MTEHatchInputBus> buses,
+        ArrayList<DualInputBinding> dualInputs) {
+        ArrayList<ItemStack> items = getThreadItems(buses, dualInputs);
+        ItemStack selector = GTUtility.getIntegratedCircuit(circuit);
+        selector.stackSize = 0;
+        items.add(selector);
+        processingLogic.setInputItems(items);
+        processingLogic.setInputFluids(getThreadFluidStacks(buses, dualInputs));
+        return processingLogic.process();
     }
 
     @Override
@@ -558,6 +636,33 @@ public class MTNanoScaleFoundry extends TickableParallelismAcrossMultiMachineBas
         ArrayList<DualInputBinding> dualInputs = getThreadDualInputs(circuit);
         if (buses.isEmpty() && dualInputs.isEmpty()) return CheckRecipeResultRegistry.NO_RECIPE;
 
+        CheckRecipeResult result = CheckRecipeResultRegistry.NO_RECIPE;
+        for (DualInputBinding binding : dualInputs) {
+            CheckRecipeResult found = tryStartThread(
+                thread,
+                new ArrayList<>(),
+                new ArrayList<>(Collections.singletonList(binding)));
+            if (found.wasSuccessful()) return found;
+            if (found != CheckRecipeResultRegistry.NO_RECIPE) result = found;
+        }
+        if (isInputSeparationEnabled()) {
+            for (MTEHatchInputBus bus : buses) {
+                CheckRecipeResult found = tryStartThread(
+                    thread,
+                    new ArrayList<>(Collections.singletonList(bus)),
+                    new ArrayList<>());
+                if (found.wasSuccessful()) return found;
+                if (found != CheckRecipeResultRegistry.NO_RECIPE) result = found;
+            }
+        } else if (!buses.isEmpty()) {
+            CheckRecipeResult found = tryStartThread(thread, buses, new ArrayList<>());
+            if (found.wasSuccessful() || found != CheckRecipeResultRegistry.NO_RECIPE) return found;
+        }
+        return result;
+    }
+
+    private ArrayList<ItemStack> getThreadItems(ArrayList<MTEHatchInputBus> buses,
+        ArrayList<DualInputBinding> dualInputs) {
         ArrayList<ItemStack> items = new ArrayList<>();
         for (MTEHatchInputBus bus : buses) {
             appendBusItems(items, bus);
@@ -565,22 +670,36 @@ public class MTNanoScaleFoundry extends TickableParallelismAcrossMultiMachineBas
         for (DualInputBinding binding : dualInputs) {
             items.addAll(binding.items);
         }
-        if (items.isEmpty()) return CheckRecipeResultRegistry.NO_RECIPE;
+        Set<ItemStack> seenItems = Collections.newSetFromMap(new IdentityHashMap<>());
+        items.removeIf(stack -> !seenItems.add(stack));
+        return items;
+    }
+
+    private CheckRecipeResult tryStartThread(WorkThread thread, ArrayList<MTEHatchInputBus> buses,
+        ArrayList<DualInputBinding> dualInputs) {
+        RecipeMap<?> recipeMap = thread.getRecipeMap();
+        ArrayList<ItemStack> items = getThreadItems(buses, dualInputs);
 
         // GT5U color model: a thread sees only fluid hatches matching its input-bus colors, plus uncolored ones.
         ArrayList<FluidStack> fluidStacks = getThreadFluidStacks(buses, dualInputs);
+        if (items.isEmpty() && fluidStacks.isEmpty()) return CheckRecipeResultRegistry.NO_RECIPE;
 
+        ItemStack[] itemInputs = items.toArray(new ItemStack[0]);
+        FluidStack[] fluidInputs = fluidStacks.toArray(new FluidStack[0]);
         GTRecipe recipe = recipeMap.findRecipeQuery()
-            .items(items.toArray(new ItemStack[0]))
-            .fluids(fluidStacks.toArray(new FluidStack[0]))
+            .items(itemInputs)
+            .fluids(fluidInputs)
+            .filter(
+                candidate -> thread.getCircuitNumber() != 4
+                    || getBoardTank(thread) != null && getBoardTank(thread).canProcess(candidate))
             .find();
         if (recipe == null) return CheckRecipeResultRegistry.NO_RECIPE;
 
-        if (thread.getCircuitNumber() == 2) {
-            int recipeTier = recipe.getMetadataOrDefault(NanochipAssemblyMatrixTierKey.INSTANCE, 1);
-            if (getEnergyHatchTier() < recipeTier) {
-                return CheckRecipeResultRegistry.insufficientMachineTier(recipeTier);
-            }
+        long recipeTier = thread.getCircuitNumber() == 2
+            ? recipe.getMetadataOrDefault(NanochipAssemblyMatrixTierKey.INSTANCE, 1)
+            : GTUtility.getTier(recipe.mEUt);
+        if (getEnergyHatchTier() < recipeTier) {
+            return CheckRecipeResultRegistry.insufficientMachineTier((int) recipeTier);
         }
 
         if (thread.getCircuitNumber() == 4) {
@@ -590,32 +709,27 @@ public class MTNanoScaleFoundry extends TickableParallelismAcrossMultiMachineBas
             }
         }
 
-        if (thread.getCircuitNumber() == 9 && getOpticalBoostingWaters(fluidStacks).size() < 2) {
+        OpticalTaskData optical = thread.getCircuitNumber() == 9 ? createOpticalTaskData(fluidStacks) : null;
+        if (thread.getCircuitNumber() == 9 && optical == null) return CheckRecipeResultRegistry.NO_RECIPE;
+        if (thread.getCircuitNumber() == 8 && !hasFluid(fluidStacks, Materials.SuperCoolant.getFluid(1000))) {
             return CheckRecipeResultRegistry.NO_RECIPE;
         }
 
         long availableEUt = getMaxInputEu();
-        long currentEUt = 0;
-        for (WorkThread t : getThreads()) {
-            if (t.isActive()) currentEUt += t.getEUt();
-        }
+        long currentEUt = getTotalThreadEUt();
         if (currentEUt > availableEUt) {
             return CheckRecipeResultRegistry.insufficientPower(currentEUt);
         }
 
         long powerRoom = availableEUt - currentEUt;
-        int[] overclocked = calculateOverclockedTask(thread, recipe, fluidStacks, powerRoom);
-        long perUnitEUt = Math.max(1, overclocked[0]);
-        int duration = Math.max(1, overclocked[1]);
+        long[] overclocked = calculateOverclockedTask(thread, recipe, optical, powerRoom);
+        long perUnitEUt = overclocked[0];
+        int duration = (int) overclocked[1];
         int machineCap = getMaxParallelForThread(thread);
-        double inputParallel = recipe.maxParallelCalculatedByInputs(
-            machineCap,
-            fluidStacks.toArray(new FluidStack[0]),
-            items.toArray(new ItemStack[0]));
-        long powerParallel = powerRoom / perUnitEUt;
+        double inputParallel = recipe.maxParallelCalculatedByInputs(machineCap, fluidInputs, itemInputs);
+        long powerParallel = perUnitEUt == 0 ? machineCap : powerRoom / perUnitEUt;
         // Do not round a fractional inputParallel up to 1: the commit would run the task short of ingredients.
-        int parallel = inputParallel < 1 ? 0
-            : (int) Math.max(1, Math.min(machineCap, Math.min(inputParallel, powerParallel)));
+        int parallel = (int) Math.min(machineCap, Math.min(inputParallel, powerParallel));
 
         if (parallel <= 0 || powerParallel <= 0) {
             // If nothing else is running and even one copy cannot be powered, report insufficient power.
@@ -625,66 +739,34 @@ public class MTNanoScaleFoundry extends TickableParallelismAcrossMultiMachineBas
             return CheckRecipeResultRegistry.NO_RECIPE;
         }
 
-        // Simulate first so a short slot cannot half-consume the inputs; NBT follows GT's rule (see inputSatisfies).
-        boolean ignoreNbt = !recipe.isNBTSensitive;
-        if (recipe.mInputs != null) {
-            for (ItemStack input : recipe.mInputs) {
-                if (input != null && !hasThreadResource(buses, dualInputs, scaleItem(input, parallel), ignoreNbt)) {
-                    return CheckRecipeResultRegistry.NO_RECIPE;
-                }
-            }
+        // Native GT matching and consumption share ore dictionary, NBT, catalysts, substitutes and long costs.
+        if (!recipe.isRecipeInputEqual(false, false, parallel, fluidInputs, itemInputs)) {
+            return CheckRecipeResultRegistry.NO_RECIPE;
         }
-        if (recipe.mFluidInputs != null) {
-            for (FluidStack input : recipe.mFluidInputs) {
-                if (input != null && !depleteThreadFluid(buses, dualInputs, scaleFluid(input, parallel), true)) {
-                    return CheckRecipeResultRegistry.NO_RECIPE;
-                }
-            }
-        }
+        ItemStack[] outputItems = calculateOutputItems(recipe, parallel);
+        FluidStack[] outputFluids = calculateOutputFluids(recipe, parallel);
+        recipe.consumeInput(parallel, fluidInputs, itemInputs);
 
-        // Commit consumption.
-        if (recipe.mInputs != null) {
-            for (ItemStack input : recipe.mInputs) {
-                if (input != null) {
-                    depleteThreadItems(buses, dualInputs, scaleItem(input, parallel), ignoreNbt);
-                }
-            }
-        }
-        if (recipe.mFluidInputs != null) {
-            for (FluidStack input : recipe.mFluidInputs) {
-                if (input != null) depleteThreadFluid(buses, dualInputs, scaleFluid(input, parallel), false);
-            }
-        }
-
-        RecipeTask task = thread.start(
-            duration,
-            recipeMap,
-            scaleOutputItems(recipe.mOutputs, parallel),
-            scaleOutputFluids(recipe.mFluidOutputs, parallel));
+        RecipeTask task = thread.start(duration, recipeMap, outputItems, outputFluids);
         task.setEUt(perUnitEUt * parallel);
         task.setParallel(parallel);
+        task.setInputColors(toColorArray(getThreadColors(buses, dualInputs)));
         if (thread.getCircuitNumber() == 9) {
-            task.setModuleData(createOpticalTaskData(fluidStacks));
+            task.setModuleData(optical);
         } else if (thread.getCircuitNumber() == 4) {
             task.setModuleData(recipe.getMetadataOrDefault(BoardProcessingModuleFluidKey.INSTANCE, 1));
         }
         return CheckRecipeResultRegistry.SUCCESSFUL;
     }
 
-    /**
-     * GT5U's own input-bus circuit recognition: inside the recipe-processing window a bus exposes its inventory
-     * through {@link MTEHatchInputBus#getStackInSlot(int)} - the ME and compressed/quantum buses move their circuit
-     * into a virtual slot for exactly that window, a plain bus keeps it in its circuit slot - and the circuit is
-     * simply the integrated-circuit item among those stacks. No slot index is assumed, so subclasses with a different
-     * layout need no special case.
-     * <p>
-     * The scan walks the slots highest-first, GT's own {@code getStoredInputs} order, so a bus yields its configured
-     * circuit before any integrated circuit stocked in a lower slot.
-     *
-     * @return the circuit number the bus carries, or -1 when it carries none.
-     */
+    /** Reads the configured circuit first, then physical circuits when no configuration exists. */
     private static int getBusCircuitNumber(MTEHatchInputBus bus) {
         if (bus == null) return -1;
+        int configuredSlot = bus instanceof MTEHatchInputBusCompressed ? 0 : bus.getCircuitSlot();
+        if (configuredSlot >= 0 && configuredSlot < bus.mInventory.length) {
+            ItemStack configured = bus.mInventory[configuredSlot];
+            if (GTUtility.isAnyIntegratedCircuit(configured)) return configured.getItemDamage();
+        }
         for (int slot = bus.getSizeInventory() - 1; slot >= 0; slot--) {
             ItemStack stack = bus.getStackInSlot(slot);
             if (GTUtility.isAnyIntegratedCircuit(stack)) return stack.getItemDamage();
@@ -695,17 +777,14 @@ public class MTNanoScaleFoundry extends TickableParallelismAcrossMultiMachineBas
     private void consumeAstralArrayFromBuses() {
         if (astralArrayUnlocked) return;
         ItemStack starArray = CustomItemList.astralArrayFabricator.get(1);
-        for (MTEHatchInputBus bus : GTUtility.filterValidMTEs(mInputBusses)) {
-            if (bus == null) continue;
-            IGregTechTileEntity busTile = bus.getBaseMetaTileEntity();
-            for (int i = busTile.getSizeInventory() - 1; i >= 0; i--) {
-                ItemStack stack = busTile.getStackInSlot(i);
-                if (stack != null && GTUtility.areStacksEqual(stack, starArray)) {
-                    busTile.decrStackSize(i, 1);
-                    // The unlock only makes mode 1 selectable; the machine stays in mode 0 until switched by hand.
+        for (ItemStack stack : getAllStoredInputs()) {
+            if (stack != null && stack.stackSize > 0 && GTUtility.areStacksEqual(stack, starArray)) {
+                stack.stackSize--;
+                afterInputSettlement(() -> {
                     astralArrayUnlocked = true;
-                    return;
-                }
+                    markDirty();
+                });
+                return;
             }
         }
     }
@@ -715,6 +794,7 @@ public class MTNanoScaleFoundry extends TickableParallelismAcrossMultiMachineBas
         ArrayList<MTEHatchInputBus> result = new ArrayList<>();
         for (MTEHatchInputBus bus : GTUtility.filterValidMTEs(mInputBusses)) {
             if (bus == null) continue;
+            if (bus instanceof MTEHatchCraftingInputME) continue;
             if (getBusCircuitNumber(bus) == circuit) {
                 result.add(bus);
             }
@@ -726,12 +806,14 @@ public class MTNanoScaleFoundry extends TickableParallelismAcrossMultiMachineBas
     private static final class DualInputBinding {
 
         private final IDualInputInventory inventory;
+        private final byte color;
         /** Live buffer stacks, not copies. */
         private final ArrayList<ItemStack> items;
 
-        private DualInputBinding(IDualInputInventory inventory, ArrayList<ItemStack> items) {
+        private DualInputBinding(IDualInputHatch hatch, IDualInputInventory inventory, ArrayList<ItemStack> items) {
             this.inventory = inventory;
             this.items = items;
+            this.color = hatch instanceof MetaTileEntity mte ? mte.getColor() : -1;
         }
     }
 
@@ -741,101 +823,56 @@ public class MTNanoScaleFoundry extends TickableParallelismAcrossMultiMachineBas
     }
 
     private void appendBusItems(ArrayList<ItemStack> items, MTEHatchInputBus bus) {
-        IGregTechTileEntity busTile = bus.getBaseMetaTileEntity();
-        if (busTile == null) return;
-        for (int i = busTile.getSizeInventory() - 1; i >= 0; i--) {
-            ItemStack stack = busTile.getStackInSlot(i);
-            // A bus circuit is a selector, not a consumable ingredient (GT matches it as a zero-sized recipe input).
-            if (stack == null || GTUtility.isAnyIntegratedCircuit(stack)) continue;
-            items.add(stack);
-        }
-    }
-
-    /** Whether any source of the thread can cover {@code stack}. */
-    private boolean hasThreadResource(ArrayList<MTEHatchInputBus> buses, ArrayList<DualInputBinding> dualInputs,
-        ItemStack stack, boolean ignoreNbt) {
-        if (stack == null) return false;
-        for (MTEHatchInputBus bus : buses) {
-            if (hasThreadResourceInBus(bus, stack, ignoreNbt)) return true;
-        }
-        for (DualInputBinding binding : dualInputs) {
-            for (ItemStack slotStack : binding.items) {
-                if (inputSatisfies(stack, slotStack, !ignoreNbt) && slotStack.stackSize >= stack.stackSize) {
-                    return true;
-                }
+        Map<GTUtility.ItemId, ItemStack> networkItems = null;
+        if (bus instanceof MTEHatchInputBusME meBus) {
+            try {
+                networkItems = meItemSnapshots.computeIfAbsent(
+                    meBus.getProxy()
+                        .getGrid(),
+                    ignored -> new HashMap<>());
+            } catch (GridAccessException ignored) {
+                // The real manual slot remains usable even when the network is unavailable.
             }
         }
-        return false;
-    }
-
-    /** Consumes {@code stack}; a bus gets its own stack because GT's removal compares NBT. */
-    private boolean depleteThreadItems(ArrayList<MTEHatchInputBus> buses, ArrayList<DualInputBinding> dualInputs,
-        ItemStack stack, boolean ignoreNbt) {
-        if (stack == null) return false;
-        for (MTEHatchInputBus bus : buses) {
-            ItemStack found = findThreadResourceInBus(bus, stack, ignoreNbt);
-            if (found == null) continue;
-            return bus.removeResource(found.copy(), stack.stackSize) != null;
-        }
-        for (DualInputBinding binding : dualInputs) {
-            for (ItemStack slotStack : binding.items) {
-                if (!inputSatisfies(stack, slotStack, !ignoreNbt) || slotStack.stackSize < stack.stackSize) {
-                    continue;
-                }
-                // The buffer is the storage: the hatch settles this against AE when processing ends.
-                slotStack.stackSize -= stack.stackSize;
-                return true;
+        for (int i = bus.getSizeInventory() - 1; i >= 0; i--) {
+            ItemStack stack = bus.getStackInSlot(i);
+            if (stack == null || stack.stackSize <= 0 || GTUtility.isAnyIntegratedCircuit(stack)) continue;
+            if (bus instanceof MTEHatchInputBusME meBus && stack != meBus.mInventory[meBus.getManualSlot()]) {
+                if (networkItems == null) continue;
+                GTUtility.ItemId id = GTUtility.ItemId.createNoCopy(stack);
+                ItemStack canonical = networkItems.get(id);
+                if (canonical == null) networkItems.put(id, stack);
+                else stack = canonical;
             }
+            if (stack != null && stack.stackSize > 0) items.add(stack);
         }
-        return false;
     }
 
-    private ItemStack findThreadResourceInBus(MTEHatchInputBus bus, ItemStack stack, boolean ignoreNbt) {
-        IGregTechTileEntity busTile = bus.getBaseMetaTileEntity();
-        if (busTile == null) return null;
-        for (int i = busTile.getSizeInventory() - 1; i >= 0; i--) {
-            ItemStack slotStack = busTile.getStackInSlot(i);
-            // The bus circuit selects the pool, it is never a consumable ingredient.
-            if (slotStack == null || GTUtility.isAnyIntegratedCircuit(slotStack)) continue;
-            if (inputSatisfies(stack, slotStack, !ignoreNbt) && slotStack.stackSize >= stack.stackSize) {
-                return slotStack;
-            }
-        }
-        return null;
-    }
-
-    private boolean hasThreadResourceInBus(MTEHatchInputBus bus, ItemStack stack, boolean ignoreNbt) {
-        return findThreadResourceInBus(bus, stack, ignoreNbt) != null;
-    }
-
-    /**
-     * GT's input match: NBT is dropped unless the recipe is NBT sensitive or the item always needs it
-     * ({@code GTRecipe#shouldCheckNBT}: fluid cell, data stick, data orb), so a renamed item still matches.
-     */
-    private static boolean inputSatisfies(ItemStack sought, ItemStack other, boolean nbtSensitive) {
-        if (other == null) return false;
-        if (!nbtSensitive && !alwaysMatchNbt(sought)) return GTUtility.areStacksEqual(sought, other, true);
-        return GTUtility.areStacksEqual(sought, other, false);
-    }
-
-    private static boolean alwaysMatchNbt(ItemStack stack) {
-        if (!GTppRecipeHelper || stack == null) return false;
-        return GTUtility.areStacksEqual(stack, Ic2Items.FluidCell.copy(), true)
-            || GTUtility.areStacksEqual(stack, ItemList.Tool_DataStick.get(1L), true)
-            || GTUtility.areStacksEqual(stack, ItemList.Tool_DataOrb.get(1L), true);
-    }
-
-    private Set<Byte> getThreadColors(ArrayList<MTEHatchInputBus> buses) {
+    private Set<Byte> getThreadColors(ArrayList<MTEHatchInputBus> buses, ArrayList<DualInputBinding> dualInputs) {
         Set<Byte> colors = new HashSet<>();
         for (MTEHatchInputBus bus : buses) {
             byte color = bus.getColor();
             if (color != -1) colors.add(color);
         }
+        for (DualInputBinding binding : dualInputs) {
+            if (binding.color != -1) colors.add(binding.color);
+        }
         return colors;
     }
 
-    private ArrayList<MTEHatchInput> getThreadFluidHatches(ArrayList<MTEHatchInputBus> buses) {
-        Set<Byte> colors = getThreadColors(buses);
+    private ArrayList<MTEHatchInput> getThreadFluidHatches(ArrayList<MTEHatchInputBus> buses,
+        ArrayList<DualInputBinding> dualInputs) {
+        return getThreadFluidHatches(getThreadColors(buses, dualInputs));
+    }
+
+    private static byte[] toColorArray(Set<Byte> colors) {
+        byte[] result = new byte[colors.size()];
+        int index = 0;
+        for (byte color : colors) result[index++] = color;
+        return result;
+    }
+
+    private ArrayList<MTEHatchInput> getThreadFluidHatches(Set<Byte> colors) {
         ArrayList<MTEHatchInput> result = new ArrayList<>();
         for (MTEHatchInput hatch : GTUtility.filterValidMTEs(mInputHatches)) {
             byte hatchColor = hatch.getColor();
@@ -848,22 +885,39 @@ public class MTNanoScaleFoundry extends TickableParallelismAcrossMultiMachineBas
 
     private ArrayList<FluidStack> getThreadFluidStacks(ArrayList<MTEHatchInputBus> buses,
         ArrayList<DualInputBinding> dualInputs) {
-        ArrayList<FluidStack> fluids = new ArrayList<>();
-        Set<Byte> colors = getThreadColors(buses);
-        if (colors.isEmpty()) {
-            fluids.addAll(getStoredFluids());
-        } else {
-            for (Byte color : colors) {
-                fluids.addAll(getStoredFluidsForColor(Optional.of(color)));
-            }
-        }
+        return getThreadFluidStacks(dualInputs, getThreadFluidHatches(buses, dualInputs));
+    }
 
-        // A pattern buffer owns its pattern's fluid, which getStoredFluids() does not know about.
-        for (DualInputBinding binding : dualInputs) {
-            for (FluidStack fluid : getDualFluids(binding)) {
-                fluids.add(fluid);
+    private ArrayList<FluidStack> getThreadFluidStacks(ArrayList<DualInputBinding> dualInputs,
+        List<MTEHatchInput> hatches) {
+        ArrayList<FluidStack> fluids = new ArrayList<>();
+        for (MTEHatchInput hatch : hatches) {
+            if (hatch instanceof MTEHatchInputME meHatch) {
+                Map<Fluid, FluidStack> networkFluids;
+                try {
+                    networkFluids = meFluidSnapshots.computeIfAbsent(
+                        meHatch.getProxy()
+                            .getGrid(),
+                        ignored -> new IdentityHashMap<>());
+                } catch (GridAccessException ignored) {
+                    continue;
+                }
+                for (FluidStack fluid : meHatch.getStoredFluids()) {
+                    if (fluid != null) fluids.add(networkFluids.computeIfAbsent(fluid.getFluid(), ignored -> fluid));
+                }
+            } else if (hatch instanceof MTEHatchMultiInput multiInput) {
+                fluids.addAll(Arrays.asList(multiInput.getStoredFluid()));
+            } else if (hatch instanceof MTEHatchInputDebug debugHatch) {
+                for (FluidStack fluid : debugHatch.getFluidList()) {
+                    if (fluid != null) fluids.add(new FluidStack(fluid, Integer.MAX_VALUE));
+                }
+            } else {
+                fluids.add(hatch.getFillableStack());
             }
         }
+        for (DualInputBinding binding : dualInputs) fluids.addAll(getDualFluids(binding));
+        Set<FluidStack> seen = Collections.newSetFromMap(new IdentityHashMap<>());
+        fluids.removeIf(fluid -> fluid == null || fluid.amount <= 0 || !seen.add(fluid));
         return fluids;
     }
 
@@ -878,18 +932,12 @@ public class MTNanoScaleFoundry extends TickableParallelismAcrossMultiMachineBas
         return valid;
     }
 
-    /** The hatch-wide circuit: the first buffer circuit, else the shared (ghost) circuit slot. */
+    /** The shared ghost circuit is the only hatch-wide fallback. Other patterns have independent selectors. */
     private int getDualHatchCircuitNumber(IDualInputHatch hatch) {
-        for (Iterator<? extends IDualInputInventory> it = hatch.inventories(); it.hasNext();) {
-            int circuit = getDualInventoryCircuitNumber(it.next());
-            if (circuit > 0) return circuit;
-        }
         ItemStack[] shared = hatch.getSharedItems();
         if (shared != null) {
             for (ItemStack stack : shared) {
-                if (GTUtility.isAnyIntegratedCircuit(stack) && stack.getItemDamage() > 0) {
-                    return stack.getItemDamage();
-                }
+                if (GTUtility.isAnyIntegratedCircuit(stack)) return stack.getItemDamage();
             }
         }
         return -1;
@@ -900,7 +948,12 @@ public class MTNanoScaleFoundry extends TickableParallelismAcrossMultiMachineBas
         ItemStack[] inputs = inventory.getItemInputs();
         if (inputs == null) return -1;
         for (ItemStack stack : inputs) {
-            if (GTUtility.isAnyIntegratedCircuit(stack) && stack.getItemDamage() > 0) return stack.getItemDamage();
+            if (stack != null && stack.stackSize <= 0 && GTUtility.isAnyIntegratedCircuit(stack)) {
+                return stack.getItemDamage();
+            }
+        }
+        for (ItemStack stack : inputs) {
+            if (GTUtility.isAnyIntegratedCircuit(stack)) return stack.getItemDamage();
         }
         return -1;
     }
@@ -925,9 +978,17 @@ public class MTNanoScaleFoundry extends TickableParallelismAcrossMultiMachineBas
                 IDualInputInventory inventory = it.next();
                 if (inventory == null) continue;
                 int inventoryCircuit = getDualInventoryCircuitNumber(inventory);
-                int bindingCircuit = inventoryCircuit > 0 ? inventoryCircuit : hatchCircuit;
+                int bindingCircuit = inventoryCircuit >= 0 ? inventoryCircuit : hatchCircuit;
                 if (bindingCircuit != circuit) continue;
-                result.add(new DualInputBinding(inventory, getDualItems(inventory)));
+                ArrayList<ItemStack> items = getDualItems(inventory);
+                ItemStack[] shared = hatch.getSharedItems();
+                if (shared != null) {
+                    for (ItemStack stack : shared) {
+                        if (stack != null && stack.stackSize > 0 && !GTUtility.isAnyIntegratedCircuit(stack))
+                            items.add(stack);
+                    }
+                }
+                result.add(new DualInputBinding(hatch, inventory, items));
             }
         }
         return result;
@@ -940,89 +1001,35 @@ public class MTNanoScaleFoundry extends TickableParallelismAcrossMultiMachineBas
         ItemStack[] inputs = inventory.getItemInputs();
         if (inputs == null) return items;
         for (ItemStack stack : inputs) {
-            if (stack == null || stack.stackSize <= 0) continue;
-            if (GTUtility.isAnyIntegratedCircuit(stack)) continue;
+            if (stack == null || stack.stackSize <= 0 || GTUtility.isAnyIntegratedCircuit(stack)) continue;
             items.add(stack);
         }
         return items;
     }
 
-    private ArrayList<MTEHatchInput> getBoardFluidHatches(WorkThread thread) {
-        ArrayList<MTEHatchInputBus> buses = getThreadInputBuses(thread.getCircuitNumber());
-        if (!buses.isEmpty()) {
-            return getThreadFluidHatches(buses);
-        }
-
-        // No bus bound to the Board pool: keep the tank usable when the machine has no input bus at all.
-        if (GTUtility.filterValidMTEs(mInputBusses)
-            .isEmpty()) {
-            return GTUtility.filterValidMTEs(mInputHatches);
-        }
-        return new ArrayList<>();
-    }
-
-    /** Fluid the Board pool may pump into its immersion tanks (the tank drains it; the recipe does not). */
+    /** Bound Board sources, or unpainted fluid hatches while no Board item source is currently available. */
     private ArrayList<FluidStack> getBoardFluidStacks(WorkThread thread) {
         ArrayList<MTEHatchInputBus> buses = getThreadInputBuses(thread.getCircuitNumber());
         ArrayList<DualInputBinding> dualInputs = getThreadDualInputs(thread.getCircuitNumber());
-        if (!buses.isEmpty()) {
-            return getThreadFluidStacks(buses, dualInputs);
-        }
-
-        ArrayList<FluidStack> fluids = new ArrayList<>();
-        if (GTUtility.filterValidMTEs(mInputBusses)
-            .isEmpty()) {
-            fluids.addAll(getStoredFluids());
-        }
-        for (DualInputBinding binding : dualInputs) {
-            fluids.addAll(getDualFluids(binding));
-        }
-        return fluids;
-    }
-
-    private int drainFluidFromHatches(ArrayList<MTEHatchInput> hatches, FluidStack request, boolean simulate) {
-        if (request == null || request.amount <= 0) return 0;
-        int total = 0;
-        int remaining = request.amount;
-        for (MTEHatchInput hatch : hatches) {
-            FluidStack drained = hatch
-                .drain(ForgeDirection.UNKNOWN, new FluidStack(request.getFluid(), remaining), !simulate);
-            if (drained == null || drained.amount <= 0) continue;
-            total += drained.amount;
-            remaining -= drained.amount;
-            if (remaining <= 0) break;
-        }
-        return total;
-    }
-
-    private boolean depleteThreadFluid(ArrayList<MTEHatchInputBus> buses, ArrayList<DualInputBinding> dualInputs,
-        FluidStack fluid, boolean simulate) {
-        if (fluid == null) return false;
-
-        FluidStack remaining = fluid.copy();
-        for (MTEHatchInput hatch : getThreadFluidHatches(buses)) {
-            FluidStack drained = hatch.drain(ForgeDirection.UNKNOWN, remaining, !simulate);
-            if (drained == null || drained.amount <= 0 || drained.getFluid() != fluid.getFluid()) continue;
-            if (drained.amount >= remaining.amount) return true;
-            remaining.amount -= drained.amount;
-        }
-
-        // A pattern buffer owns its fluid; shrinking that stack is the drain.
-        for (DualInputBinding binding : dualInputs) {
-            for (FluidStack stored : getDualFluids(binding)) {
-                if (!stored.isFluidEqual(fluid) || stored.amount < remaining.amount) continue;
-                if (!simulate) stored.amount -= remaining.amount;
-                return true;
+        if (buses.isEmpty() && dualInputs.isEmpty()) {
+            for (RecipeTask task : thread.getTasks()) {
+                if (task.getInputColors() != null) {
+                    Set<Byte> colors = new HashSet<>();
+                    for (byte color : task.getInputColors()) colors.add(color);
+                    return getThreadFluidStacks(dualInputs, getThreadFluidHatches(colors));
+                }
             }
+            ArrayList<MTEHatchInput> commonHatches = getThreadFluidHatches(buses, dualInputs);
+            commonHatches.removeIf(hatch -> hatch.getColor() != -1);
+            return getThreadFluidStacks(dualInputs, commonHatches);
         }
-        return remaining.amount <= 0;
+        return getThreadFluidStacks(buses, dualInputs);
     }
 
-    private float getThreadEuModifier(WorkThread thread, GTRecipe recipe, ArrayList<FluidStack> fluids) {
+    private float getThreadEuModifier(WorkThread thread, GTRecipe recipe, OpticalTaskData optical) {
         return switch (thread.getCircuitNumber()) {
-            case 4 -> getBoardEuModifier(thread, recipe);
             case 5 -> getEtchingEuModifier();
-            case 9 -> getOpticalEuModifier(fluids);
+            case 9 -> optical.euModifier;
             default -> 1.0F;
         };
     }
@@ -1046,14 +1053,6 @@ public class MTNanoScaleFoundry extends TickableParallelismAcrossMultiMachineBas
     /** The immersion fluid a tank of {@code type} takes, or null for a type that does not exist. */
     private static FluidStack boardTankFluid(int type) {
         return type >= 1 && type <= BOARD_TANK_FLUIDS.length ? BOARD_TANK_FLUIDS[type - 1].getFluid(0) : null;
-    }
-
-    /** 1-based type of an immersion fluid, or -1 when the fluid is not one of them. */
-    private static int boardTankType(Fluid fluid) {
-        for (int type = 1; type <= BOARD_TANK_FLUIDS.length; type++) {
-            if (BOARD_TANK_FLUIDS[type - 1].mFluid == fluid) return type;
-        }
-        return -1;
     }
 
     /** The impurity the fluid of {@code type} turns into (GT5U: {@code MTEBoardProcessorModule#fillTank}). */
@@ -1096,15 +1095,62 @@ public class MTNanoScaleFoundry extends TickableParallelismAcrossMultiMachineBas
         return chamber == null ? 0 : chamber.getImpurityPercentage();
     }
 
-    private float getBoardEuModifier(WorkThread thread, GTRecipe recipe) {
-        BoardTankState tank = getBoardTank(thread);
-        return tank == null ? 1.0F : tank.getEuMultiplier(recipe);
+    public FluidStack getBoardTankRequiredFluid(int type) {
+        return boardTankFluid(type);
     }
 
-    private float getThreadSpeedModifier(WorkThread thread, GTRecipe recipe, ArrayList<FluidStack> fluids) {
+    public int getBoardAutoFlushPercentage() {
+        BoardTankState state = getBoardTank(getThread("BoardProcessor"));
+        return state == null ? 100 : state.autoFlushPercentage;
+    }
+
+    public void setBoardAutoFlushPercentage(int percentage) {
+        if (getBaseMetaTileEntity() == null || !getBaseMetaTileEntity().isServerSide()) return;
+        BoardTankState state = getBoardTank(getThread("BoardProcessor"));
+        if (state != null) {
+            state.autoFlushPercentage = Math.max(1, Math.min(100, percentage));
+            markDirty();
+        }
+    }
+
+    /** Queued until the Board task has finished, so its output cannot pollute a replacement bath. */
+    public void requestBoardTankFlush(int type) {
+        if (getBaseMetaTileEntity() == null || !getBaseMetaTileEntity().isServerSide()) return;
+        BoardTankState state = getBoardTank(getThread("BoardProcessor"));
+        BoardTank tank = state == null ? null : state.getTank(type);
+        if (tank != null && tank.fluidAmount > 0) {
+            tank.flushRequested = true;
+            markDirty();
+        }
+    }
+
+    /** 0 empty, 1 below start level, 2 ready, 3 queued flush, 4 waiting for output space. */
+    public int getBoardTankStatus(int type) {
+        BoardTankState state = getBoardTank(getThread("BoardProcessor"));
+        BoardTank tank = state == null ? null : state.getTank(type);
+        if (tank == null || tank.fluidAmount <= 0) return 0;
+        if (tank.pendingFlush != null) return 4;
+        if (tank.flushRequested || tank.getImpurityPercentage() >= getBoardAutoFlushPercentage() / 100.0) return 3;
+        return tank.canProcess() ? 2 : 1;
+    }
+
+    public boolean isThreadAwaitingOutput(int index) {
+        WorkThread thread = getThreadByIndex(index);
+        return thread != null && thread.getTasks()
+            .stream()
+            .anyMatch(RecipeTask::isAwaitingOutput);
+    }
+
+    private float getBoardDurationModifier(WorkThread thread, GTRecipe recipe) {
+        BoardTankState tank = getBoardTank(thread);
+        return tank == null ? 1.0F : tank.getDurationMultiplier(recipe);
+    }
+
+    private float getThreadSpeedModifier(WorkThread thread, GTRecipe recipe, OpticalTaskData optical) {
         return switch (thread.getCircuitNumber()) {
+            case 4 -> getBoardDurationModifier(thread, recipe);
             case 5 -> getEtchingSpeedModifier();
-            case 9 -> getOpticalSpeedModifier(fluids);
+            case 9 -> optical.speedModifier;
             default -> 1.0F;
         };
     }
@@ -1120,126 +1166,68 @@ public class MTNanoScaleFoundry extends TickableParallelismAcrossMultiMachineBas
         return 1.0F / Math.max(1, tier - 9);
     }
 
-    private float getOpticalEuModifier(ArrayList<FluidStack> fluids) {
-        float modifier = 1.0F;
-        boolean grade7 = false;
-        boolean grade8 = false;
-        for (FluidStack fluid : fluids) {
-            if (fluid == null) continue;
-            if (Materials.Grade7PurifiedWater.getFluid(1)
-                .isFluidEqual(fluid)) grade7 = true;
-            if (Materials.Grade8PurifiedWater.getFluid(1)
-                .isFluidEqual(fluid)) grade8 = true;
-        }
-        if (grade7) modifier *= 0.9F;
-        if (grade8) modifier *= 0.7F;
-        return modifier;
-    }
+    private static final Materials[] OPTICAL_WATERS = { Materials.Grade3PurifiedWater, Materials.Grade4PurifiedWater,
+        Materials.Grade5PurifiedWater, Materials.Grade6PurifiedWater, Materials.Grade7PurifiedWater,
+        Materials.Grade8PurifiedWater };
+    private static final int[] OPTICAL_WATER_AMOUNTS = { 1000, 800, 800, 600, 600, 400 };
 
-    private float getOpticalSpeedModifier(ArrayList<FluidStack> fluids) {
-        float modifier = 1.0F;
-        boolean grade5 = false;
-        boolean grade6 = false;
-        for (FluidStack fluid : fluids) {
-            if (fluid == null) continue;
-            if (Materials.Grade5PurifiedWater.getFluid(1)
-                .isFluidEqual(fluid)) grade5 = true;
-            if (Materials.Grade6PurifiedWater.getFluid(1)
-                .isFluidEqual(fluid)) grade6 = true;
+    private static boolean hasFluid(List<FluidStack> inputs, FluidStack request) {
+        long available = 0;
+        for (FluidStack input : inputs) {
+            if (input != null && input.isFluidEqual(request)) available += input.amount;
         }
-        if (grade5) modifier *= 0.9F;
-        if (grade6) modifier *= 0.7F;
-        return modifier;
+        return available >= request.amount;
     }
 
     private OpticalTaskData createOpticalTaskData(ArrayList<FluidStack> fluids) {
-        List<FluidStack> waters = getOpticalBoostingWaters(fluids);
-        if (waters.size() < 2) return null;
-        return new OpticalTaskData(waters.get(0), waters.get(1));
-    }
-
-    private List<FluidStack> getOpticalBoostingWaters(ArrayList<FluidStack> fluids) {
-        List<FluidStack> result = new ArrayList<>();
-        for (FluidStack fluid : fluids) {
-            if (fluid == null || !isOpticalBoostingWater(fluid)) continue;
-            boolean duplicate = false;
-            for (FluidStack existing : result) {
-                if (existing.isFluidEqual(fluid)) {
-                    duplicate = true;
-                    break;
-                }
-            }
-            if (!duplicate) result.add(fluid.copy());
+        ArrayList<FluidStack> waters = new ArrayList<>();
+        for (int i = 0; i < OPTICAL_WATERS.length; i++) {
+            FluidStack water = OPTICAL_WATERS[i].getFluid(OPTICAL_WATER_AMOUNTS[i]);
+            if (hasFluid(fluids, water)) waters.add(water);
+            if (waters.size() == 2) return new OpticalTaskData(waters.get(0), waters.get(1));
         }
-        return result;
+        return null;
     }
 
-    private boolean isOpticalBoostingWater(FluidStack fluid) {
-        return Materials.Grade3PurifiedWater.getFluid(1)
-            .isFluidEqual(fluid)
-            || Materials.Grade4PurifiedWater.getFluid(1)
-                .isFluidEqual(fluid)
-            || Materials.Grade5PurifiedWater.getFluid(1)
-                .isFluidEqual(fluid)
-            || Materials.Grade6PurifiedWater.getFluid(1)
-                .isFluidEqual(fluid)
-            || Materials.Grade7PurifiedWater.getFluid(1)
-                .isFluidEqual(fluid)
-            || Materials.Grade8PurifiedWater.getFluid(1)
-                .isFluidEqual(fluid);
-    }
-
-    private int[] calculateOverclockedTask(WorkThread thread, GTRecipe recipe, ArrayList<FluidStack> fluids,
+    private long[] calculateOverclockedTask(WorkThread thread, GTRecipe recipe, OpticalTaskData optical,
         long powerRoom) {
-        double duration = recipe.mDuration * getSpeedBonus() * getThreadSpeedModifier(thread, recipe, fluids);
-        double eut = recipe.mEUt * getEuModifier() * getThreadEuModifier(thread, recipe, fluids);
-
-        long energyTier = getEnergyHatchTier();
-        long recipeTier = GTUtility.getTier(recipe.mEUt);
-        int maxOverclocks = (int) Math.max(0, energyTier - recipeTier);
-
+        double duration = recipe.mDuration * getSpeedBonus() * getThreadSpeedModifier(thread, recipe, optical);
+        double eut = recipe.mEUt * getEuModifier() * getThreadEuModifier(thread, recipe, optical);
+        long recipeTier = thread.getCircuitNumber() == 2
+            ? recipe.getMetadataOrDefault(NanochipAssemblyMatrixTierKey.INSTANCE, 1)
+            : GTUtility.getTier(recipe.mEUt);
+        int maxOverclocks = (int) Math.max(0, getEnergyHatchTier() - recipeTier);
         for (int i = 0; i < maxOverclocks; i++) {
-            // Do not overclock below 5 seconds, and do not let a single task exceed remaining power.
-            if (duration / 2.0 < 100) break;
-            double nextEut = eut * 2.0;
-            if (nextEut > powerRoom) break;
+            if (duration / 2.0 < 100 || eut * 2.0 > powerRoom) break;
             duration /= 2.0;
-            eut = nextEut;
+            eut *= 2.0;
         }
-
-        return new int[] { (int) Math.ceil(eut), (int) Math.ceil(duration) };
+        return new long[] { Math.max(0, (long) Math.ceil(eut)),
+            Math.max(1, Math.min(Integer.MAX_VALUE, (long) Math.ceil(duration))) };
     }
 
-    private static ItemStack scaleItem(ItemStack stack, int parallel) {
-        ItemStack copy = stack.copy();
-        long amount = (long) copy.stackSize * parallel;
-        copy.stackSize = (int) Math.min(Integer.MAX_VALUE, amount);
-        return copy;
-    }
-
-    private static FluidStack scaleFluid(FluidStack stack, int parallel) {
-        FluidStack copy = stack.copy();
-        long amount = (long) copy.amount * parallel;
-        copy.amount = (int) Math.min(Integer.MAX_VALUE, amount);
-        return copy;
-    }
-
-    private static ItemStack[] scaleOutputItems(ItemStack[] outputs, int parallel) {
-        if (outputs == null) return null;
-        ItemStack[] result = new ItemStack[outputs.length];
-        for (int i = 0; i < outputs.length; i++) {
-            result[i] = outputs[i] == null ? null : scaleItem(outputs[i], parallel);
+    private static ItemStack[] calculateOutputItems(GTRecipe recipe, int parallel) {
+        ArrayList<ItemStack> outputs = new ArrayList<>();
+        for (int i = 0; i < recipe.mOutputs.length; i++) {
+            ItemStack output = recipe.mOutputs[i];
+            if (output == null) continue;
+            long multiplier = ParallelHelper
+                .calculateIntegralChancedOutputMultiplier(recipe.getOutputChance(i), parallel);
+            ParallelHelper.addItemsLong(outputs, output, (long) output.stackSize * multiplier);
         }
-        return result;
+        return outputs.toArray(new ItemStack[0]);
     }
 
-    private static FluidStack[] scaleOutputFluids(FluidStack[] outputs, int parallel) {
-        if (outputs == null) return null;
-        FluidStack[] result = new FluidStack[outputs.length];
-        for (int i = 0; i < outputs.length; i++) {
-            result[i] = outputs[i] == null ? null : scaleFluid(outputs[i], parallel);
+    private static FluidStack[] calculateOutputFluids(GTRecipe recipe, int parallel) {
+        ArrayList<FluidStack> outputs = new ArrayList<>();
+        for (int i = 0; i < recipe.mFluidOutputs.length; i++) {
+            FluidStack output = recipe.mFluidOutputs[i];
+            if (output == null) continue;
+            long multiplier = ParallelHelper
+                .calculateIntegralChancedOutputMultiplier(recipe.getFluidOutputChance(i), parallel);
+            ParallelHelper.addFluidsLong(outputs, output, (long) output.amount * multiplier);
         }
-        return result;
+        return outputs.toArray(new FluidStack[0]);
     }
 
     public int getThreadProgressTime(int index) {
@@ -1325,18 +1313,89 @@ public class MTNanoScaleFoundry extends TickableParallelismAcrossMultiMachineBas
     }
 
     @Override
-    protected void onTaskTick(WorkThread thread, RecipeTask task) {
-        if (thread.getCircuitNumber() == 9 && task.getModuleData() instanceof OpticalTaskData data) {
-            ArrayList<MTEHatchInput> hatches = getThreadFluidHatches(getThreadInputBuses(thread.getCircuitNumber()));
-            for (FluidStack water : data.waters) {
-                int amount = (int) (data.waterDiscount * water.amount);
-                if (amount <= 0) continue;
-                int drained = drainFluidFromHatches(hatches, new FluidStack(water.getFluid(), amount), false);
-                if (drained < amount) {
-                    stopMachine(ShutDownReasonRegistry.outOfFluid(water));
+    protected boolean onTaskTick(WorkThread thread, RecipeTask task) {
+        if (task.getProgressTime() % 20 != 0) return true;
+        if (thread.getCircuitNumber() != 8 && thread.getCircuitNumber() != 9) return true;
+        startRecipeProcessing();
+        try {
+            ArrayList<MTEHatchInputBus> buses = getThreadInputBuses(thread.getCircuitNumber());
+            ArrayList<DualInputBinding> buffers = getThreadDualInputs(thread.getCircuitNumber());
+            if (task.getInputColors() == null) task.setInputColors(toColorArray(getThreadColors(buses, buffers)));
+            Set<Byte> colors = new HashSet<>();
+            for (byte color : task.getInputColors()) colors.add(color);
+            ArrayList<FluidStack> inputs = getThreadFluidStacks(buffers, getThreadFluidHatches(colors));
+            List<FluidStack> requests;
+            if (thread.getCircuitNumber() == 8) {
+                requests = Collections.singletonList(Materials.SuperCoolant.getFluid(1000));
+            } else {
+                // Older saves did not retain the chosen water pair. Rebuild it once before resuming the task.
+                if (!(task.getModuleData() instanceof OpticalTaskData)) {
+                    OpticalTaskData restored = createOpticalTaskData(inputs);
+                    if (restored == null) {
+                        stopMachine(ShutDownReasonRegistry.outOfFluid(OPTICAL_WATERS[0].getFluid(1000)));
+                        return false;
+                    }
+                    task.setModuleData(restored);
+                }
+                requests = ((OpticalTaskData) task.getModuleData()).getConsumption();
+            }
+            // Validate every request first so a missing second water cannot consume the first one repeatedly.
+            for (FluidStack request : requests) {
+                if (!hasFluid(inputs, request)) {
+                    stopMachine(ShutDownReasonRegistry.outOfFluid(request));
+                    return false;
+                }
+            }
+            for (FluidStack request : requests) {
+                int remaining = request.amount;
+                for (FluidStack input : inputs) {
+                    if (!input.isFluidEqual(request)) continue;
+                    int taken = Math.min(input.amount, remaining);
+                    input.amount -= taken;
+                    remaining -= taken;
+                    if (remaining == 0) break;
+                }
+            }
+        } finally {
+            endRecipeProcessing();
+        }
+        return wasLastInputSettlementSuccessful() && getBaseMetaTileEntity().isAllowedToWork();
+    }
+
+    @Override
+    protected void writeTaskData(WorkThread thread, RecipeTask task, NBTTagCompound entry) {
+        if (task.getModuleData() instanceof Integer type) entry.setInteger("boardType", type);
+        if (task.getModuleData() instanceof OpticalTaskData optical) {
+            NBTTagList waters = new NBTTagList();
+            for (FluidStack water : optical.waters) waters.appendTag(water.writeToNBT(new NBTTagCompound()));
+            entry.setTag("opticalWaters", waters);
+        }
+    }
+
+    @Override
+    protected void readTaskData(WorkThread thread, RecipeTask task, NBTTagCompound entry) {
+        if (thread.getCircuitNumber() == 4) {
+            int type = entry.hasKey("boardType") ? entry.getInteger("boardType") : getSavedBoardType(task);
+            task.setModuleData(type);
+        }
+        NBTTagList waters = entry.getTagList("opticalWaters", 10);
+        if (thread.getCircuitNumber() == 9 && waters.tagCount() == 2) {
+            FluidStack first = FluidStack.loadFluidStackFromNBT(waters.getCompoundTagAt(0));
+            FluidStack second = FluidStack.loadFluidStackFromNBT(waters.getCompoundTagAt(1));
+            if (first != null && second != null) task.setModuleData(new OpticalTaskData(first, second));
+        }
+    }
+
+    private int getSavedBoardType(RecipeTask task) {
+        ItemStack[] outputs = task.getOutputItems();
+        if (outputs != null && outputs.length > 0) {
+            for (GTRecipe recipe : MTRecipeMaps.nanoScaleFoundryBoardProcessorRecipes.getAllRecipes()) {
+                if (recipe.mOutputs.length > 0 && GTUtility.areStacksEqual(outputs[0], recipe.mOutputs[0], true)) {
+                    return recipe.getMetadataOrDefault(BoardProcessingModuleFluidKey.INSTANCE, 1);
                 }
             }
         }
+        return 1;
     }
 
     @Override
@@ -1344,9 +1403,13 @@ public class MTNanoScaleFoundry extends TickableParallelismAcrossMultiMachineBas
         if (thread.getCircuitNumber() == 4) {
             BoardTankState tank = getBoardTank(thread);
             ItemStack[] outputs = task.getOutputItems();
-            if (tank != null && outputs != null && outputs.length > 0 && outputs[0] != null) {
+            if (tank != null && outputs != null) {
+                long processed = 0;
+                for (ItemStack output : outputs) {
+                    if (output != null) processed += output.stackSize;
+                }
                 int type = task.getModuleData() instanceof Integer integer ? integer : 1;
-                tank.addProcessed(type, outputs[0].stackSize);
+                tank.addProcessed(type, processed);
             }
         }
     }
@@ -1376,6 +1439,7 @@ public class MTNanoScaleFoundry extends TickableParallelismAcrossMultiMachineBas
         }
 
         boardTanks.clear();
+        boardTanks.put("BoardProcessor", new BoardTankState());
         if (!aNBT.hasKey("nsfBoardTanks")) return;
         NBTTagList tankList = aNBT.getTagList("nsfBoardTanks", 10);
         for (int i = 0; i < tankList.tagCount(); i++) {
@@ -1402,18 +1466,6 @@ public class MTNanoScaleFoundry extends TickableParallelismAcrossMultiMachineBas
         }
     }
 
-    /**
-     * Whether a bus only publishes its circuit inside GT's recipe-processing window. Plain, ME and debug buses
-     * expose their circuit slot at any time; GT5U's compressed/quantum bus keeps its whole inventory behind the
-     * processing phase and therefore does not.
-     */
-    private boolean needsRecipeProcessingWindowForCircuit() {
-        for (MTEHatchInputBus bus : GTUtility.filterValidMTEs(mInputBusses)) {
-            if (bus instanceof MTEHatchInputBusCompressed) return true;
-        }
-        return false;
-    }
-
     private void tickBoardTanks() {
         for (WorkThread thread : getThreads()) {
             if (thread.getCircuitNumber() != 4) continue;
@@ -1424,183 +1476,69 @@ public class MTNanoScaleFoundry extends TickableParallelismAcrossMultiMachineBas
     }
 
     @Override
-    public void onPostTick(IGregTechTileEntity aBaseMetaTileEntity, long aTick) {
-        if (aBaseMetaTileEntity.isServerSide() && aTick % 20 == 0 && mMaxProgresstime > 0) {
-            if (needsRecipeProcessingWindowForCircuit()) {
-                // The Board pool resolves its buses by the circuit each bus carries, and a compressed/quantum bus
-                // only publishes it inside GT's recipe-processing window. The machine is always mid-cycle here, so
-                // opening one for the tank fill is lossless: the fill consumes nothing and the buses' own
-                // endRecipeProcessing therefore has no delta to commit.
-                startRecipeProcessing();
-                try {
-                    tickBoardTanks();
-                } finally {
-                    endRecipeProcessing();
-                }
-            } else {
+    public void onPostTick(IGregTechTileEntity base, long tick) {
+        if (base.isServerSide() && base.isAllowedToWork()
+            && tick % 20 == 0
+            && machineMode == MODE_THREADS
+            && mMachine) {
+            startRecipeProcessing();
+            try {
                 tickBoardTanks();
+            } finally {
+                endRecipeProcessing();
             }
         }
-        super.onPostTick(aBaseMetaTileEntity, aTick);
+        super.onPostTick(base, tick);
     }
 
     @Override
-    public void getWailaNBTData(EntityPlayerMP player, TileEntity tile, NBTTagCompound tag, World world, int x, int y,
-        int z) {
-        super.getWailaNBTData(player, tile, tag, world, x, y, z);
-        // Mode 1 has no threads: the standard progress bar and mode line suffice - only the "main thread" marker
-        // travels here.
-        if (machineMode == MODE_ONE_STEP_CIRCUIT_POOL) {
-            tag.setBoolean("oneStepMainThread", true);
-            tag.setBoolean("isSneaking", player.isSneaking());
-            return;
-        }
-        NBTTagList list = new NBTTagList();
-        int index = 1;
-        for (WorkThread thread : getThreads()) {
-            NBTTagCompound entry = new NBTTagCompound();
-            entry.setString("name", thread.getName());
-            entry.setInteger("index", index);
-            entry.setBoolean("active", thread.isActive());
-            if (thread.isActive()) {
-                RecipeTask first = thread.getTasks()
-                    .isEmpty() ? null
-                        : thread.getTasks()
-                            .get(0);
-                entry.setInteger("progress", first == null ? 0 : first.getProgressTime());
-                entry.setInteger("max", first == null ? 0 : first.getMaxProgressTime());
-                entry.setLong("eut", thread.getEUt());
-                entry.setInteger("parallel", thread.getParallel());
-
-                if (first != null && first.getOutputItems() != null) {
-                    ItemStack[] outputs = first.getOutputItems();
-                    entry.setInteger("outCount", outputs.length);
-                    for (int o = 0; o < outputs.length; o++) {
-                        if (outputs[o] == null) continue;
-                        entry.setString("outName" + o, outputs[o].getDisplayName());
-                        entry.setInteger("outAmount" + o, outputs[o].stackSize);
-                    }
-                }
-            }
-            if (thread.getCircuitNumber() == 4) {
-                BoardTankState tank = getBoardTank(thread);
-                entry.setBoolean("board", true);
-                entry.setInteger("boardTankCount", getBoardTankTypeCount());
-                for (int type = 1; type <= getBoardTankTypeCount(); type++) {
-                    BoardTank chamber = tank == null ? null : tank.getTank(type);
-                    entry.setInteger("tankFluid" + type, chamber == null ? 0 : chamber.fluidAmount);
-                    entry.setInteger(
-                        "tankImpurity" + type,
-                        chamber == null ? 0 : (int) Math.round(chamber.getImpurityPercentage() * 100));
-                    if (chamber != null && chamber.storedFluid != null) {
-                        entry.setString(
-                            "tankFluidName" + type,
-                            chamber.storedFluid.getFluid()
-                                .getName());
-                        entry.setString(
-                            "tankFluidIcon" + type,
-                            TTRenderStack.create(GTUtility.getFluidDisplayStack(chamber.storedFluid, false), true));
-                    }
-                }
-            }
-            list.appendTag(entry);
-            index++;
-        }
-        tag.setTag("threads", list);
-        // Expanding the per-thread detail is the player's choice, so it travels with the tooltip (like AE's
-        // WirelessDataProvider does for its hub's device list).
-        tag.setBoolean("isSneaking", player.isSneaking());
+    protected boolean usesThreadedProcessing() {
+        return machineMode != MODE_ONE_STEP_CIRCUIT_POOL;
     }
 
     @Override
-    public void getWailaBody(ItemStack itemStack, List<String> currentTip, IWailaDataAccessor accessor,
-        IWailaConfigHandler config) {
-        super.getWailaBody(itemStack, currentTip, accessor, config);
-        NBTTagCompound tag = accessor.getNBTData();
-        if (tag.getBoolean("oneStepMainThread")) {
-            // super already printed the main-thread progress bar and the "running mode" line.
+    protected String getWailaThreadName(String name) {
+        return getLocalizedThreadName(name);
+    }
+
+    @Override
+    protected void writeWailaThreadDetails(WorkThread thread, NBTTagCompound entry) {
+        if (thread.getCircuitNumber() != 4) return;
+        BoardTankState tank = getBoardTank(thread);
+        entry.setBoolean("board", true);
+        entry.setInteger("boardTankCount", getBoardTankTypeCount());
+        for (int type = 1; type <= getBoardTankTypeCount(); type++) {
+            BoardTank chamber = tank == null ? null : tank.getTank(type);
+            entry.setInteger("tankFluid" + type, chamber == null ? 0 : chamber.fluidAmount);
+            entry.setInteger(
+                "tankImpurity" + type,
+                chamber == null ? 0 : (int) Math.round(chamber.getImpurityPercentage() * 100));
+            if (chamber != null && chamber.storedFluid != null) {
+                entry.setString(
+                    "tankFluidName" + type,
+                    chamber.storedFluid.getFluid()
+                        .getName());
+                entry.setString(
+                    "tankFluidIcon" + type,
+                    TTRenderStack.create(GTUtility.getFluidDisplayStack(chamber.storedFluid, false), true));
+            }
+        }
+    }
+
+    @Override
+    protected void addWailaThreadDetails(NBTTagCompound entry, List<String> currentTip) {
+        if (entry.getBoolean("board")) addBoardTankTip(entry, currentTip);
+    }
+
+    @Override
+    public void getExtraWailaBody(ItemStack itemStack, List<String> currentTip, NBTTagCompound tag,
+        IWailaDataAccessor accessor, IWailaConfigHandler config) {
+        super.getExtraWailaBody(itemStack, currentTip, tag, accessor, config);
+        if (tag.hasKey("machineMode") && tag.getInteger("machineMode") == MODE_ONE_STEP_CIRCUIT_POOL
+            && !tag.getBoolean("incompleteStructure")) {
             currentTip.add(
                 EnumChatFormatting.GOLD + StatCollector.translateToLocal("machine.nanoscale.status.mainthread")
                     + EnumChatFormatting.RESET);
-            return;
-        }
-        if (!tag.hasKey("threads")) return;
-
-        NBTTagList list = tag.getTagList("threads", 10);
-
-        // Collapsed the tooltip reads like an ordinary multiblock's: one progress bar, summed over the active threads,
-        // so a dozen threads do not become a dozen bars. Sneaking expands the per-thread lines below.
-        if (!tag.getBoolean("isSneaking")) {
-            long progress = 0;
-            long max = 0;
-            for (int i = 0; i < list.tagCount(); i++) {
-                NBTTagCompound entry = list.getCompoundTagAt(i);
-                if (!entry.getBoolean("active")) continue;
-                progress += entry.getInteger("progress");
-                max += entry.getInteger("max");
-            }
-            currentTip.add(
-                GTWaila.getMachineProgressString(
-                    max > 0,
-                    (int) Math.min(Integer.MAX_VALUE, max),
-                    (int) Math.min(Integer.MAX_VALUE, progress)));
-            return;
-        }
-
-        for (int i = 0; i < list.tagCount(); i++) {
-            NBTTagCompound entry = list.getCompoundTagAt(i);
-            int index = entry.getInteger("index");
-            String name = getLocalizedThreadName(entry.getString("name"));
-            boolean active = entry.getBoolean("active");
-
-            if (!active) {
-                currentTip.add(
-                    EnumChatFormatting.GRAY + "#"
-                        + index
-                        + " "
-                        + name
-                        + ": "
-                        + EnumChatFormatting.DARK_GRAY
-                        + StatCollector.translateToLocal("GT5U.waila.machine.idle")
-                        + EnumChatFormatting.RESET);
-                if (entry.getBoolean("board")) {
-                    addBoardTankTip(entry, currentTip);
-                }
-                continue;
-            }
-
-            currentTip.add(
-                EnumChatFormatting.AQUA + "#"
-                    + index
-                    + " "
-                    + name
-                    + EnumChatFormatting.RESET
-                    + EnumChatFormatting.GRAY
-                    + " | "
-                    + EnumChatFormatting.WHITE
-                    + entry.getInteger("parallel")
-                    + StatCollector.translateToLocal("machine.nanoscale.unit.parallel")
-                    + " "
-                    + EnumChatFormatting.RED
-                    + entry.getLong("eut")
-                    + StatCollector.translateToLocal("machine.nanoscale.unit.eut"));
-            if (entry.getBoolean("board")) {
-                addBoardTankTip(entry, currentTip);
-            }
-            currentTip.add(
-                GTWaila.getMachineProgressString(true, true, entry.getInteger("max"), entry.getInteger("progress")));
-
-            int outCount = entry.getInteger("outCount");
-            for (int o = 0; o < outCount; o++) {
-                if (!entry.hasKey("outName" + o)) continue;
-                currentTip.add(
-                    "  " + EnumChatFormatting.AQUA
-                        + entry.getString("outName" + o)
-                        + EnumChatFormatting.RESET
-                        + " x "
-                        + EnumChatFormatting.GOLD
-                        + entry.getInteger("outAmount" + o));
-            }
         }
     }
 
@@ -1615,12 +1553,9 @@ public class MTNanoScaleFoundry extends TickableParallelismAcrossMultiMachineBas
         for (int type = 1; type <= count; type++) {
             int amount = entry.getInteger("tankFluid" + type);
             if (amount <= 0) continue;
+            if (!any) currentTip.add(EnumChatFormatting.GRAY + immersionLabel + EnumChatFormatting.RESET);
             any = true;
-            StringBuilder line = new StringBuilder().append(EnumChatFormatting.GRAY)
-                .append(immersionLabel)
-                .append(' ')
-                .append(type)
-                .append(": ");
+            StringBuilder line = new StringBuilder("  ");
             if (entry.hasKey("tankFluidIcon" + type)) {
                 line.append(entry.getString("tankFluidIcon" + type));
             }
@@ -1631,19 +1566,19 @@ public class MTNanoScaleFoundry extends TickableParallelismAcrossMultiMachineBas
                 line.append(EnumChatFormatting.AQUA)
                     .append(displayName)
                     .append(EnumChatFormatting.RESET);
-                line.append(EnumChatFormatting.GRAY)
-                    .append(": ")
-                    .append(EnumChatFormatting.AQUA)
-                    .append(amount)
-                    .append(StatCollector.translateToLocal("machine.nanoscale.unit.liter"));
             }
-            line.append(EnumChatFormatting.GRAY)
+            line.append(SpecialChars.TAB)
+                .append(EnumChatFormatting.AQUA)
+                .append(formatNumber(amount))
+                .append(StatCollector.translateToLocal("machine.nanoscale.unit.liter"))
+                .append(EnumChatFormatting.GRAY)
                 .append(" | ")
                 .append(impurityLabel)
                 .append(": ")
                 .append(EnumChatFormatting.RED)
                 .append(entry.getInteger("tankImpurity" + type))
-                .append(StatCollector.translateToLocal("machine.nanoscale.unit.percent"));
+                .append(StatCollector.translateToLocal("machine.nanoscale.unit.percent"))
+                .append(EnumChatFormatting.RESET);
             currentTip.add(line.toString());
         }
         if (!any) {
@@ -1767,31 +1702,37 @@ public class MTNanoScaleFoundry extends TickableParallelismAcrossMultiMachineBas
         return Integer.MAX_VALUE;
     }
 
-    private class OpticalTaskData {
+    private static class OpticalTaskData {
 
         private final List<FluidStack> waters;
-        private final float waterDiscount;
+        private float waterDiscount = 1.0F;
+        private float speedModifier = 1.0F;
+        private float euModifier = 1.0F;
 
         OpticalTaskData(FluidStack first, FluidStack second) {
-            this.waters = Arrays.asList(first, second);
-            this.waterDiscount = calculateWaterDiscount(first, second);
+            waters = Arrays.asList(first.copy(), second.copy());
+            for (FluidStack water : waters) {
+                if (Materials.Grade3PurifiedWater.getFluid(1)
+                    .isFluidEqual(water)) waterDiscount *= 0.8F;
+                if (Materials.Grade4PurifiedWater.getFluid(1)
+                    .isFluidEqual(water)) waterDiscount *= 0.6F;
+                if (Materials.Grade5PurifiedWater.getFluid(1)
+                    .isFluidEqual(water)) speedModifier *= 0.9F;
+                if (Materials.Grade6PurifiedWater.getFluid(1)
+                    .isFluidEqual(water)) speedModifier *= 0.7F;
+                if (Materials.Grade7PurifiedWater.getFluid(1)
+                    .isFluidEqual(water)) euModifier *= 0.9F;
+                if (Materials.Grade8PurifiedWater.getFluid(1)
+                    .isFluidEqual(water)) euModifier *= 0.7F;
+            }
         }
 
-        private float calculateWaterDiscount(FluidStack a, FluidStack b) {
-            float discount = 1.0F;
-            if (Materials.Grade3PurifiedWater.getFluid(1)
-                .isFluidEqual(a)
-                || Materials.Grade3PurifiedWater.getFluid(1)
-                    .isFluidEqual(b)) {
-                discount *= 0.8F;
+        List<FluidStack> getConsumption() {
+            ArrayList<FluidStack> result = new ArrayList<>();
+            for (FluidStack water : waters) {
+                result.add(new FluidStack(water, (int) (water.amount * waterDiscount)));
             }
-            if (Materials.Grade4PurifiedWater.getFluid(1)
-                .isFluidEqual(a)
-                || Materials.Grade4PurifiedWater.getFluid(1)
-                    .isFluidEqual(b)) {
-                discount *= 0.6F;
-            }
-            return discount;
+            return result;
         }
     }
 
@@ -1817,23 +1758,28 @@ public class MTNanoScaleFoundry extends TickableParallelismAcrossMultiMachineBas
         boolean canProcess(GTRecipe recipe) {
             int type = recipe.getMetadataOrDefault(BoardProcessingModuleFluidKey.INSTANCE, 1);
             BoardTank tank = getTank(type);
-            return tank != null && tank.canProcess();
+            return tank != null && tank.canProcess() && tank.getImpurityPercentage() < autoFlushPercentage / 100.0;
         }
 
-        float getEuMultiplier(GTRecipe recipe) {
+        float getDurationMultiplier(GTRecipe recipe) {
             int type = recipe.getMetadataOrDefault(BoardProcessingModuleFluidKey.INSTANCE, 1);
             BoardTank tank = getTank(type);
-            return tank == null ? 1.0F : tank.getEuMultiplier();
+            return tank == null ? 1.0F : tank.getDurationMultiplier();
         }
 
-        void addProcessed(int type, int amount) {
+        void addProcessed(int type, long amount) {
             BoardTank tank = getTank(type);
             if (tank != null) tank.addProcessed(amount);
         }
 
         void tick(MTNanoScaleFoundry machine, WorkThread thread) {
             for (BoardTank tank : tanks.values()) {
-                if (tank.getImpurityPercentage() >= autoFlushPercentage / 100.0) {
+                boolean inUse = thread.getTasks()
+                    .stream()
+                    .anyMatch(
+                        task -> task.getModuleData() instanceof Integer type ? type == tank.type : tank.type == 1);
+                if (!inUse && (tank.flushRequested || tank.pendingFlush != null
+                    || tank.getImpurityPercentage() >= autoFlushPercentage / 100.0)) {
                     tank.flush(machine);
                 }
             }
@@ -1841,15 +1787,8 @@ public class MTNanoScaleFoundry extends TickableParallelismAcrossMultiMachineBas
         }
 
         void fillTanks(MTNanoScaleFoundry machine, WorkThread thread) {
-            ArrayList<MTEHatchInput> hatches = machine.getBoardFluidHatches(thread);
-            ArrayList<DualInputBinding> dualInputs = machine.getThreadDualInputs(thread.getCircuitNumber());
-            if (hatches.isEmpty() && dualInputs.isEmpty()) return;
-
-            for (FluidStack fluid : machine.getBoardFluidStacks(thread)) {
-                if (fluid == null) continue;
-                BoardTank tank = getTank(boardTankType(fluid.getFluid()));
-                if (tank != null) tank.fill(hatches, dualInputs);
-            }
+            ArrayList<FluidStack> fluids = machine.getBoardFluidStacks(thread);
+            for (BoardTank tank : tanks.values()) tank.fill(fluids);
         }
 
         void writeToNBT(NBTTagCompound tag) {
@@ -1860,7 +1799,11 @@ public class MTNanoScaleFoundry extends TickableParallelismAcrossMultiMachineBas
                 tankTag.setInteger("type", tank.type);
                 tankTag.setInteger("fluidAmount", tank.fluidAmount);
                 tankTag.setInteger("impurityAmount", tank.impurityAmount);
-                tankTag.setInteger("processedItems", tank.processedItems);
+                tankTag.setLong("processedItemsLong", tank.processedItems);
+                tankTag.setBoolean("flushRequested", tank.flushRequested);
+                if (tank.pendingFlush != null) {
+                    tankTag.setTag("pendingFlush", tank.pendingFlush.writeToNBT(new NBTTagCompound()));
+                }
                 if (tank.storedFluid != null) {
                     tankTag.setTag("stored", tank.storedFluid.writeToNBT(new NBTTagCompound()));
                 }
@@ -1873,21 +1816,35 @@ public class MTNanoScaleFoundry extends TickableParallelismAcrossMultiMachineBas
         }
 
         void readFromNBT(NBTTagCompound tag) {
-            autoFlushPercentage = tag.getInteger("autoFlush");
+            autoFlushPercentage = tag.hasKey("autoFlush") ? Math.max(1, Math.min(100, tag.getInteger("autoFlush")))
+                : 100;
             NBTTagList list = tag.getTagList("tanks", 10);
             for (int i = 0; i < list.tagCount(); i++) {
                 NBTTagCompound tankTag = list.getCompoundTagAt(i);
                 BoardTank tank = getTank(tankTag.getInteger("type"));
                 if (tank == null) continue;
-                tank.fluidAmount = tankTag.getInteger("fluidAmount");
-                tank.impurityAmount = tankTag.getInteger("impurityAmount");
-                tank.processedItems = tankTag.getInteger("processedItems");
+                tank.fluidAmount = Math.max(0, Math.min(CAPACITY, tankTag.getInteger("fluidAmount")));
+                tank.impurityAmount = Math.max(0, Math.min(tank.fluidAmount, tankTag.getInteger("impurityAmount")));
+                tank.flushRequested = tankTag.getBoolean("flushRequested");
+                tank.processedItems = Math.max(
+                    0,
+                    tankTag.hasKey("processedItemsLong") ? tankTag.getLong("processedItemsLong")
+                        : tankTag.getInteger("processedItems"));
                 tank.storedFluid = tankTag.hasKey("stored")
                     ? FluidStack.loadFluidStackFromNBT(tankTag.getCompoundTag("stored"))
                     : null;
                 tank.impurityFluid = tankTag.hasKey("impurity")
                     ? FluidStack.loadFluidStackFromNBT(tankTag.getCompoundTag("impurity"))
                     : null;
+                tank.pendingFlush = tankTag.hasKey("pendingFlush")
+                    ? FluidStack.loadFluidStackFromNBT(tankTag.getCompoundTag("pendingFlush"))
+                    : null;
+                // The numeric amount is authoritative. Rebuild derived fluid stacks, including older saves
+                // with missing impurity tags that would otherwise remain stuck at 100% forever.
+                FluidStack required = boardTankFluid(tank.type);
+                tank.storedFluid = tank.fluidAmount > 0 && required != null ? new FluidStack(required, tank.fluidAmount)
+                    : null;
+                tank.updateImpurityFluid();
             }
         }
     }
@@ -1899,21 +1856,23 @@ public class MTNanoScaleFoundry extends TickableParallelismAcrossMultiMachineBas
         private FluidStack impurityFluid;
         private int fluidAmount;
         private int impurityAmount;
-        private int processedItems;
+        private long processedItems;
+        private FluidStack pendingFlush;
+        private boolean flushRequested;
 
         BoardTank(int type) {
             this.type = type;
         }
 
         boolean canProcess() {
-            if (storedFluid == null || fluidAmount <= 0) return false;
+            if (flushRequested || pendingFlush != null || storedFluid == null || fluidAmount <= 0) return false;
             if (getFillPercentage() < 0.5) return false;
             if (getImpurityPercentage() >= 1.0) return false;
             FluidStack required = boardTankFluid(type);
             return required != null && storedFluid.isFluidEqual(required);
         }
 
-        float getEuMultiplier() {
+        float getDurationMultiplier() {
             double impurity = getImpurityPercentage();
             if (impurity <= 0.15) {
                 return (float) (0.7 + impurity * 2);
@@ -1932,81 +1891,67 @@ public class MTNanoScaleFoundry extends TickableParallelismAcrossMultiMachineBas
             return (double) impurityAmount / fluidAmount;
         }
 
-        void addProcessed(int amount) {
-            processedItems += amount;
-            while (processedItems >= BoardTankState.IMPURITY_THRESHOLD && storedFluid != null) {
-                processedItems -= BoardTankState.IMPURITY_THRESHOLD;
-                int increase = (int) Math.min(
-                    BoardTankState.IMPURITY_INCREASE * (1 / Math.pow(getFillPercentage(), 1.5)),
-                    fluidAmount - impurityAmount);
-                impurityAmount += increase;
-                if (impurityFluid != null) {
-                    impurityFluid.amount = impurityAmount;
-                }
+        void addProcessed(long amount) {
+            if (storedFluid == null || amount <= 0) {
+                processedItems = amount > Long.MAX_VALUE - processedItems ? Long.MAX_VALUE : processedItems + amount;
+                return;
             }
+            long total = amount > Long.MAX_VALUE - processedItems ? Long.MAX_VALUE : processedItems + amount;
+            long increments = total / BoardTankState.IMPURITY_THRESHOLD;
+            processedItems = total % BoardTankState.IMPURITY_THRESHOLD;
+            if (increments == 0) return;
+            int increase = (int) (BoardTankState.IMPURITY_INCREASE / Math.pow(getFillPercentage(), 1.5));
+            long available = fluidAmount - impurityAmount;
+            long impurityIncrease = increase <= 0 || increments > available / increase ? available
+                : increments * increase;
+            impurityAmount += (int) impurityIncrease;
+            updateImpurityFluid();
         }
 
-        void fill(ArrayList<MTEHatchInput> hatches, ArrayList<DualInputBinding> dualInputs) {
-            final FluidStack required = boardTankFluid(type);
+        void fill(ArrayList<FluidStack> inputs) {
+            if (flushRequested || pendingFlush != null) return;
+            FluidStack required = boardTankFluid(type);
             if (required == null) return;
-            if (storedFluid == null) {
-                int drained = drain(hatches, dualInputs, new FluidStack(required, BoardTankState.CAPACITY));
-                if (drained > 0) {
-                    storedFluid = new FluidStack(required, drained);
-                    fluidAmount = drained;
+            int collected = 0;
+            for (FluidStack input : inputs) {
+                if (!input.isFluidEqual(required)) continue;
+                int taken = Math.min(input.amount, BoardTankState.CAPACITY - fluidAmount - collected);
+                if (taken <= 0) continue;
+                input.amount -= taken;
+                collected += taken;
+            }
+            if (collected > 0) {
+                int committed = collected;
+                afterInputSettlement(() -> {
+                    fluidAmount += committed;
+                    storedFluid = new FluidStack(required, fluidAmount);
                     updateImpurityFluid();
-                }
-            } else {
-                int missing = BoardTankState.CAPACITY - fluidAmount;
-                if (missing <= 0) return;
-                int drained = drain(hatches, dualInputs, new FluidStack(storedFluid.getFluid(), missing));
-                if (drained > 0) {
-                    storedFluid.amount += drained;
-                    fluidAmount = storedFluid.amount;
-                }
+                    markDirty();
+                });
             }
         }
 
         void flush(MTNanoScaleFoundry machine) {
             if (storedFluid == null || impurityFluid == null) return;
-            impurityAmount = fluidAmount;
-            FluidStack toFlush = new FluidStack(
-                impurityFluid.getFluid(),
-                impurityFluid.getFluid() == Materials.PrismaticGas.mFluid ? impurityAmount / 4 : impurityAmount);
-            machine.addOutputPartial(toFlush);
+            if (pendingFlush == null) {
+                impurityAmount = fluidAmount;
+                pendingFlush = new FluidStack(
+                    impurityFluid.getFluid(),
+                    impurityFluid.getFluid() == Materials.PrismaticGas.mFluid ? impurityAmount / 4 : impurityAmount);
+            }
+            FluidEjectionHelper output = new FluidEjectionHelper(
+                machine.getOutputHatches(new FluidStack[] { pendingFlush }),
+                true);
+            output.ejectStack(pendingFlush);
+            output.commit();
+            if (pendingFlush.amount > 0) return;
+            pendingFlush = null;
             storedFluid = null;
             impurityFluid = null;
             fluidAmount = 0;
             impurityAmount = 0;
             processedItems = 0;
-        }
-
-        /** Drains from fluid hatches first, then from the Board pool's pattern buffers. */
-        private int drain(ArrayList<MTEHatchInput> hatches, ArrayList<DualInputBinding> dualInputs,
-            FluidStack request) {
-            if (request == null || request.amount <= 0) return 0;
-            int drainedTotal = 0;
-            int remaining = request.amount;
-            for (MTEHatchInput hatch : hatches) {
-                FluidStack toDrain = new FluidStack(request.getFluid(), remaining);
-                FluidStack drained = hatch.drain(ForgeDirection.UNKNOWN, toDrain, true);
-                if (drained == null || drained.amount <= 0) continue;
-                drainedTotal += drained.amount;
-                remaining -= drained.amount;
-                if (remaining <= 0) return drainedTotal;
-            }
-            for (DualInputBinding binding : dualInputs) {
-                for (FluidStack stored : getDualFluids(binding)) {
-                    if (!stored.isFluidEqual(request)) continue;
-                    int taken = Math.min(stored.amount, remaining);
-                    if (taken <= 0) continue;
-                    stored.amount -= taken;
-                    drainedTotal += taken;
-                    remaining -= taken;
-                    if (remaining <= 0) return drainedTotal;
-                }
-            }
-            return drainedTotal;
+            flushRequested = false;
         }
 
         private void updateImpurityFluid() {
