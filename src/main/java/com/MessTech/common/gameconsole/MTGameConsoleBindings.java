@@ -3,7 +3,10 @@ package com.MessTech.common.gameconsole;
 import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.List;
@@ -158,15 +161,23 @@ public final class MTGameConsoleBindings {
         return keys == null || slot < 0 || slot >= keys.length ? -1 : keys[slot];
     }
 
-    /** Sets one slot; a negative {@code key} clears it. Refuses to leave a key used twice. */
-    public void set(final Action action, final int slot, final int key) {
+    /** Sets one slot; a negative {@code key} clears it. Refuses duplicate and reserved keys. */
+    public boolean set(final Action action, final int slot, final int key) {
+        if (action == null || slot < 0 || slot >= SLOTS_PER_ACTION
+            || (key >= 0 && (key >= Keyboard.KEYBOARD_SIZE || isReservedKey(key)))) {
+            return false;
+        }
         if (key >= 0) {
             clearKeyEverywhere(key);
         }
         final int[] keys = bindings.computeIfAbsent(action, a -> emptySlots());
-        if (slot >= 0 && slot < keys.length) {
-            keys[slot] = key;
-        }
+        keys[slot] = key;
+        return true;
+    }
+
+    private static boolean isReservedKey(final int key) {
+        return key == Keyboard.KEY_NONE || key == Keyboard.KEY_ESCAPE || key == Keyboard.KEY_BACK
+            || key == Keyboard.KEY_DELETE || key == Keyboard.KEY_F1;
     }
 
     private void clearKeyEverywhere(final int key) {
@@ -256,19 +267,21 @@ public final class MTGameConsoleBindings {
      * config, so DOOM's own KEYS page can never diverge from this file.
      */
     public void apply(final DoomMain<?, ?> doom) {
-        // The ten slots DOOM reads out of gamekeydown get their reference scan codes back; the player's keys reach them
-        // through aliases instead.
-        doom.key_up = ScanCode.SC_W.ordinal();
-        doom.key_down = ScanCode.SC_S.ordinal();
-        doom.key_left = ScanCode.SC_A.ordinal();
-        doom.key_right = ScanCode.SC_D.ordinal();
-        doom.key_strafeleft = ScanCode.SC_COMMA.ordinal();
-        doom.key_straferight = ScanCode.SC_PERIOD.ordinal();
-        doom.key_fire = ScanCode.SC_LCTRL.ordinal();
-        doom.key_use = ScanCode.SC_E.ordinal();
-        doom.key_speed = ScanCode.SC_LSHIFT.ordinal();
-        doom.key_strafe = ScanCode.SC_LALT.ordinal();
+        // No physical key emits SC_NULL. The configured keys below drive the real action slots through aliases, so
+        // leaving the original reference codes here would make the defaults continue working after a rebind.
+        final int unbound = ScanCode.SC_NULL.ordinal();
+        doom.key_up = unbound;
+        doom.key_down = unbound;
+        doom.key_left = unbound;
+        doom.key_right = unbound;
+        doom.key_strafeleft = unbound;
+        doom.key_straferight = unbound;
+        doom.key_fire = unbound;
+        doom.key_use = unbound;
+        doom.key_speed = unbound;
+        doom.key_strafe = unbound;
         doom.key_recordstop = ScanCode.SC_Q.ordinal();
+        Arrays.fill(doom.key_numbers, unbound);
 
         extraScanCodes.clear();
         for (final Action action : Action.values()) {
@@ -323,7 +336,6 @@ public final class MTGameConsoleBindings {
                 if (action == null) {
                     continue;
                 }
-                final int[] keys = emptySlots();
                 // The file writes a "# W / UP" comment after the codes; drop it before parsing, or the second key would
                 // parse as garbage and come back unbound.
                 String value = trimmed.substring(equals + 1);
@@ -331,16 +343,35 @@ public final class MTGameConsoleBindings {
                 if (comment >= 0) {
                     value = value.substring(0, comment);
                 }
-                final String[] parts = value.split(",");
-                for (int i = 0; i < keys.length && i < parts.length; i++) {
+                final String[] parts = value.split(",", -1);
+                if (parts.length != SLOTS_PER_ACTION) {
+                    MessTech.LOG.warn("Game console: ignoring malformed binding for {} in {}", action.id, file);
+                    continue;
+                }
+                final int[] keys = emptySlots();
+                boolean valid = true;
+                for (int i = 0; i < keys.length; i++) {
                     try {
                         final int key = Integer.parseInt(parts[i].trim());
-                        keys[i] = key > 0 ? key : -1;
+                        if (key < 0) {
+                            keys[i] = -1;
+                        } else if (key < Keyboard.KEYBOARD_SIZE && !isReservedKey(key)) {
+                            keys[i] = key;
+                        } else {
+                            valid = false;
+                            break;
+                        }
                     } catch (final NumberFormatException ignored) {
-                        // Leave the slot empty.
+                        valid = false;
+                        break;
                     }
                 }
-                bindings.bindings.put(action, keys);
+                if (valid) {
+                    bindings.set(action, 0, keys[0]);
+                    bindings.set(action, 1, keys[1]);
+                } else {
+                    MessTech.LOG.warn("Game console: ignoring invalid binding for {} in {}", action.id, file);
+                }
             }
         } catch (final IOException e) {
             MessTech.LOG.warn("Game console: could not read {}", file, e);
@@ -349,6 +380,9 @@ public final class MTGameConsoleBindings {
     }
 
     public void save(final File file) {
+        if (file == null) {
+            return;
+        }
         final StringBuilder text = new StringBuilder(HEADER);
         for (final Action action : Action.values()) {
             text.append(action.id)
@@ -368,18 +402,36 @@ public final class MTGameConsoleBindings {
                 .append(names.length() == 0 ? "(unbound)" : names)
                 .append('\n');
         }
+        Path temporary = null;
         try {
-            final File parent = file.getParentFile();
-            if (parent != null && !parent.isDirectory()) {
-                // noinspection ResultOfMethodCallIgnored
-                parent.mkdirs();
+            final Path target = file.toPath().toAbsolutePath();
+            final Path parent = target.getParent();
+            if (parent != null) {
+                Files.createDirectories(parent);
+                temporary = Files.createTempFile(parent, target.getFileName().toString() + ".", ".tmp");
+            } else {
+                throw new IOException("Binding file has no parent directory: " + target);
             }
-            Files.write(
-                file.toPath(),
-                text.toString()
-                    .getBytes(StandardCharsets.UTF_8));
+            Files.write(temporary, text.toString().getBytes(StandardCharsets.UTF_8));
+            try {
+                Files.move(
+                    temporary,
+                    target,
+                    StandardCopyOption.ATOMIC_MOVE,
+                    StandardCopyOption.REPLACE_EXISTING);
+            } catch (final AtomicMoveNotSupportedException e) {
+                Files.move(temporary, target, StandardCopyOption.REPLACE_EXISTING);
+            }
         } catch (final IOException e) {
             MessTech.LOG.warn("Game console: could not write {}", file, e);
+        } finally {
+            if (temporary != null) {
+                try {
+                    Files.deleteIfExists(temporary);
+                } catch (final IOException e) {
+                    MessTech.LOG.warn("Game console: could not remove temporary binding file {}", temporary, e);
+                }
+            }
         }
     }
 }

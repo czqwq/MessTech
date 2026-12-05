@@ -19,6 +19,7 @@ import net.minecraft.util.StatCollector;
 import net.minecraftforge.common.util.ForgeDirection;
 
 import com.MessTech.common.block.MTBlocks;
+import com.MessTech.common.gui.MTAICGui;
 import com.MessTech.common.machine.Base.MTWirelessMultiMachineBase;
 import com.MessTech.common.util.MTStructureBlocks;
 import com.gtnewhorizon.structurelib.alignment.constructable.ISurvivalConstructable;
@@ -40,6 +41,8 @@ import gregtech.api.interfaces.IIconContainer;
 import gregtech.api.interfaces.ITexture;
 import gregtech.api.interfaces.metatileentity.IMetaTileEntity;
 import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
+import gregtech.api.modularui2.GTGuiTheme;
+import gregtech.api.modularui2.GTGuiThemes;
 import gregtech.api.recipe.RecipeMap;
 import gregtech.api.recipe.RecipeMaps;
 import gregtech.api.recipe.check.CheckRecipeResult;
@@ -48,21 +51,22 @@ import gregtech.api.structure.error.StructureError;
 import gregtech.api.threads.RunnableMachineUpdate;
 import gregtech.api.util.HatchElementBuilder;
 import gregtech.api.util.MultiblockTooltipBuilder;
+import gregtech.common.gui.modularui.multiblock.base.MTEMultiBlockBaseGui;
 import team.chisel.init.ChiselBlocks;
 import tectech.thing.casing.TTCasingsContainer;
 import tectech.thing.metaTileEntity.multi.base.render.TTRenderedExtendedFacingTexture;
 
 /**
- * 集成工业系统（Automated Industry Complex，AIC）—— UXV 级多方块，机型骨架 / 结构定义阶段。
+ * 集成工业系统（Automated Industry Complex，AIC）—— UXV 级多方块与模块连接控制器。
  * <p>
- * 结构数据在 {@link AICStructureString}（145 x 43 x 41，tower-first 扫描，已由预览器生成）。本类目前只做：
+ * 结构数据在 {@link AICStructureString}（145 x 43 x 41，tower-first 扫描）。本类负责：
  * <ul>
  * <li>结构 piece 注册与方块映射（Chisel / GT5U / 原版；后续用自建 AIC 机壳替换部分占位）；</li>
- * <li>仓室占位（0..6 字母）与控制器偏移；</li>
- * <li>tooltip / 纹理 / 自动搭建接口的最小骨架。</li>
+ * <li>仓室位（0..6 字母）、控制器偏移与 8/12/16 模块连接；</li>
+ * <li>神锻风格 GUI、环动画控制、自动搭建与状态持久化。</li>
  * </ul>
  * 三道旋转环是独立结构 piece（神锻 T1/T2/T3 机壳），成型时清空并交给 TESR 动态渲染，结构失效/拆除时复原；
- * 尚未完成：配方与并行逻辑、16 个制造舱子机器、环等级对应的数值加成。
+ * 各模块独立加工和无线扣电；控制器按环等级解锁模块连接数量。
  * <p>
  * 方块映射（字母见 AICStructureString 文件头）：
  * <ul>
@@ -114,6 +118,7 @@ public class MTAIC extends MTWirelessMultiMachineBase<MTAIC> implements ISurviva
     private int ringTier;
     /** 成型后为 true：实体环已清空，由 TESR 绘制动态环 + 核心球。 */
     private boolean rendererActive;
+    private boolean ringRotationEnabled = true;
 
     /** '~' 控制器在原始扫描中的偏移（由 AICStructureString 生成时写入）。 */
     private static final int HORIZONTAL_OFFSET = AICStructureString.HORIZONTAL_OFFSET;
@@ -264,6 +269,7 @@ public class MTAIC extends MTWirelessMultiMachineBase<MTAIC> implements ISurviva
 
     @Override
     public void checkMachine(IGregTechTileEntity aBaseMetaTileEntity, ItemStack aStack, List<StructureError> errors) {
+        disconnectAllModules();
         moduleHatches.clear();
         final boolean wasActive = rendererActive;
         if (!checkPiece(STRUCTURE_PIECE_MAIN, HORIZONTAL_OFFSET, VERTICAL_OFFSET, DEPTH_OFFSET, errors)) {
@@ -327,6 +333,47 @@ public class MTAIC extends MTWirelessMultiMachineBase<MTAIC> implements ISurviva
         return moduleHatches;
     }
 
+    public int getRingTier() {
+        return rendererActive ? ringTier : 0;
+    }
+
+    /** Main structure and ring I unlock eight sockets; subsequent rings add four each. */
+    public int getModuleLimit() {
+        return rendererActive ? Math.min(MAX_MODULE_COUNT, 4 + 4 * ringTier) : 0;
+    }
+
+    public int getConnectedModuleCount() {
+        int count = 0;
+        for (MTEAICModuleBase module : moduleHatches) {
+            if (module != null && module.isConnected()) count++;
+        }
+        return count;
+    }
+
+    public boolean isRingRotationEnabled() {
+        return ringRotationEnabled;
+    }
+
+    public void setRingRotationEnabled(boolean enabled) {
+        if (ringRotationEnabled == enabled) return;
+        ringRotationEnabled = enabled;
+        final IGregTechTileEntity base = getBaseMetaTileEntity();
+        if (base != null && base.isServerSide()) {
+            markDirty();
+            updateRendererTile();
+        }
+    }
+
+    @Override
+    protected MTEMultiBlockBaseGui<?> getGui() {
+        return new MTAICGui(this);
+    }
+
+    @Override
+    public GTGuiTheme getGuiTheme() {
+        return GTGuiThemes.GORGE;
+    }
+
     /** 模块 hatch adder，对应神锻的 MTEForgeOfGods#addModuleToMachineList。 */
     public boolean addModuleToMachineList(IGregTechTileEntity tileEntity, int baseCasingIndex) {
         if (tileEntity == null) return false;
@@ -350,7 +397,7 @@ public class MTAIC extends MTWirelessMultiMachineBase<MTAIC> implements ISurviva
     }
 
     /**
-     * 成型且<b>正在运转</b>时把模块列表同步给模块机器；超过 16 个或控制器停机/结构失效时断开全部模块。
+     * 成型且正在运转时，按稳定的模块槽扫描顺序连接环等级允许的 8/12/16 个模块；其余模块待机。
      * <p>
      * 与神锻一致：{@code MTEForgeOfGods#onPostTick} 只在 {@code data.getInternalBattery() > 0}（炉子真正在烧）
      * 时调用 {@code module.connect()}，电池耗尽时 {@code reduceBattery} 会把模块全部 disconnect。这里的"运转"
@@ -360,11 +407,12 @@ public class MTAIC extends MTWirelessMultiMachineBase<MTAIC> implements ISurviva
     private void updateModuleConnections() {
         final boolean controllerRunning = mMachine && getBaseMetaTileEntity() != null
             && getBaseMetaTileEntity().isActive();
-        final boolean canConnect = controllerRunning && moduleHatches.size() <= MAX_MODULE_COUNT;
+        int remaining = controllerRunning ? getModuleLimit() : 0;
         for (MTEAICModuleBase module : moduleHatches) {
             if (module == null) continue;
-            if (canConnect) {
+            if (remaining > 0) {
                 module.connect();
+                remaining--;
             } else {
                 module.disconnect();
             }
@@ -397,7 +445,6 @@ public class MTAIC extends MTWirelessMultiMachineBase<MTAIC> implements ISurviva
         if (mMachine && mMaxProgresstime <= 0 && aBaseMetaTileEntity.isAllowedToWork()) {
             checkRecipe();
         }
-        // 神锻式：控制器每 5 秒维护一次模块连接；AIC 每 16 tick 刷新一次即可。
         // 每 20 tick：先直接探 16 个模块槽（不触发全结构扫描），再同步连接状态。
         if (aTick % 20 == 0) {
             probeModuleSockets();
@@ -409,6 +456,7 @@ public class MTAIC extends MTWirelessMultiMachineBase<MTAIC> implements ISurviva
     private void probeModuleSockets() {
         final IGregTechTileEntity base = getBaseMetaTileEntity();
         if (base == null || base.getWorld() == null) return;
+        final List<MTEAICModuleBase> detected = new ArrayList<>();
         for (Vec3Impl abc : MODULE_SOCKET_OFFSETS) {
             final Vec3Impl offset = getExtendedFacing().getWorldOffset(abc);
             final TileEntity tile = base.getWorld()
@@ -418,10 +466,15 @@ public class MTAIC extends MTWirelessMultiMachineBase<MTAIC> implements ISurviva
                     base.getZCoord() + offset.get2());
             if (!(tile instanceof IGregTechTileEntity gte)) continue;
             final IMetaTileEntity mte = gte.getMetaTileEntity();
-            if (mte instanceof MTEAICModuleBase module && !moduleHatches.contains(module)) {
-                moduleHatches.add(module);
+            if (mte instanceof MTEAICModuleBase module && !detected.contains(module)) {
+                detected.add(module);
             }
         }
+        for (MTEAICModuleBase previous : moduleHatches) {
+            if (previous != null && !detected.contains(previous)) previous.disconnect();
+        }
+        moduleHatches.clear();
+        moduleHatches.addAll(detected);
     }
 
     /** 结构数据里 16 个 '0' 相对控制器的 (A,B,C)。 */
@@ -499,6 +552,7 @@ public class MTAIC extends MTWirelessMultiMachineBase<MTAIC> implements ISurviva
             RunnableMachineUpdate.setEnabled(wasEnabled);
         }
         rendererActive = false;
+        disconnectAllModules();
         updateRendererTile();
     }
 
@@ -514,7 +568,7 @@ public class MTAIC extends MTWirelessMultiMachineBase<MTAIC> implements ISurviva
                 base.getYCoord() + offset.get1(),
                 base.getZCoord() + offset.get2());
         if (tile instanceof TileEntityAICCore core) {
-            core.setRendererState(rendererActive, ringTier, axisRotation());
+            core.setRendererState(rendererActive, ringTier, axisRotation(), ringRotationEnabled);
         }
     }
 
@@ -621,6 +675,7 @@ public class MTAIC extends MTWirelessMultiMachineBase<MTAIC> implements ISurviva
         super.saveNBTData(aNBT);
         aNBT.setBoolean("AICRendererActive", rendererActive);
         aNBT.setByte("AICRingTier", (byte) ringTier);
+        aNBT.setBoolean("AICRingRotation", ringRotationEnabled);
     }
 
     @Override
@@ -629,6 +684,13 @@ public class MTAIC extends MTWirelessMultiMachineBase<MTAIC> implements ISurviva
         rendererActive = aNBT.getBoolean("AICRendererActive");
         ringTier = Math.max(0, Math.min(AICRingStructure.RING_COUNT, aNBT.getByte("AICRingTier")));
         if (rendererActive && ringTier <= 0) ringTier = 1;
+        ringRotationEnabled = !aNBT.hasKey("AICRingRotation") || aNBT.getBoolean("AICRingRotation");
+    }
+
+    @Override
+    public void setItemNBT(NBTTagCompound nbt) {
+        super.setItemNBT(nbt);
+        nbt.setBoolean("AICRingRotation", ringRotationEnabled);
     }
 
     @Override
@@ -679,10 +741,11 @@ public class MTAIC extends MTWirelessMultiMachineBase<MTAIC> implements ISurviva
         MultiblockTooltipBuilder tt = new MultiblockTooltipBuilder();
         tt.addMachineType(StatCollector.translateToLocal("machine.aic.machinetype"))
             .addSeparator()
-            .addInfo(EnumChatFormatting.AQUA + StatCollector.translateToLocal("machine.aic.tooltip.0"))
-            .addInfo(EnumChatFormatting.GRAY + StatCollector.translateToLocal("machine.aic.tooltip.1"))
-            .addInfo(EnumChatFormatting.DARK_AQUA + StatCollector.translateToLocal("machine.aic.tooltip.2"))
-            .addInfo(EnumChatFormatting.DARK_AQUA + StatCollector.translateToLocal("machine.aic.tooltip.3"))
+            .addInfo(StatCollector.translateToLocal("machine.aic.tooltip.0"))
+            .addInfo(StatCollector.translateToLocal("machine.aic.tooltip.1"))
+            .addInfo(StatCollector.translateToLocal("machine.aic.tooltip.2"))
+            .addInfo(StatCollector.translateToLocal("machine.aic.tooltip.3"))
+            .addInfo(StatCollector.translateToLocal("machine.aic.tooltip.4"))
             .addStructureInfo(EnumChatFormatting.YELLOW + StatCollector.translateToLocal("machine.aic.structure"))
             .toolTipFinisher();
         return tt;

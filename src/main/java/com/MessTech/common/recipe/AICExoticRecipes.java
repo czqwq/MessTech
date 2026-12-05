@@ -19,16 +19,14 @@ import tectech.loader.recipe.Godforge;
 /**
  * 把神锻奇异模块的两个独立池转换成 AIC 配方（不是全部已注册等离子）：
  * <ul>
- * <li>磁物质池：{@code exoticModuleMagmatterItemMap} 的全部粉状指示物 → 等离子 129600 L，
- * 再加时间/空间流体各 100000 L，输出 59600 L 磁物质（电路板 1）；</li>
- * <li>夸克胶子池：{@code exoticModulePlasmaItemMap} 的粉 → 等离子 129600 L，
- * {@code exoticModulePlasmaFluidMap} 的流体 → 等离子 100000 L，输出 50000 L 简并态（电路板 2）。</li>
+ * <li>磁物质池：粉侧等离子各 32400 L，时间/空间各 25000 L，输出 238400 L 磁物质（电路板 1）；</li>
+ * <li>夸克胶子池：粉侧等离子各 32400 L，流体侧等离子各 25000 L，输出 200000 L 简并态（电路板 2）。</li>
  * </ul>
  */
 public final class AICExoticRecipes {
 
-    private static final int DUST_PLASMA = 129600;
-    private static final int FLUID_PLASMA = 100000;
+    private static final int DUST_PLASMA = 32400;
+    private static final int FLUID_PLASMA = 25000;
 
     private AICExoticRecipes() {}
 
@@ -40,15 +38,15 @@ public final class AICExoticRecipes {
         addFluidPlasmas(quark, Godforge.exoticModulePlasmaFluidMap.keySet());
 
         // 时间 / 空间（放大化空间）流体：磁物质池必有
-        addUnique(magmatter, Materials.Time.getMolten(100000));
-        addUnique(magmatter, Materials.Space.getMolten(100000));
+        addUnique(magmatter, Materials.Time.getMolten(FLUID_PLASMA));
+        addUnique(magmatter, Materials.Space.getMolten(FLUID_PLASMA));
 
         if (!magmatter.isEmpty()) {
             GTValues.RA.stdBuilder()
                 .itemInputs(GTUtility.getIntegratedCircuit(1))
                 .fluidInputs(magmatter.toArray(new FluidStack[0]))
-                .fluidOutputs(Materials.MagMatter.getMolten(59600))
-                .duration(20)
+                .fluidOutputs(Materials.MagMatter.getMolten(238400))
+                .duration(1)
                 .eut(TierEU.RECIPE_MAX)
                 .addTo(MTRecipeMaps.aicExoticModuleRecipes);
         }
@@ -56,8 +54,8 @@ public final class AICExoticRecipes {
             GTValues.RA.stdBuilder()
                 .itemInputs(GTUtility.getIntegratedCircuit(2))
                 .fluidInputs(quark.toArray(new FluidStack[0]))
-                .fluidOutputs(Materials.QuarkGluonPlasma.getFluid(50000))
-                .duration(20)
+                .fluidOutputs(Materials.QuarkGluonPlasma.getFluid(200000))
+                .duration(1)
                 .eut(TierEU.RECIPE_MAX)
                 .addTo(MTRecipeMaps.aicExoticModuleRecipes);
         }

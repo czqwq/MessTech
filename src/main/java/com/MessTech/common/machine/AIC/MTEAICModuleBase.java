@@ -42,7 +42,7 @@ import tectech.thing.casing.TTCasingsContainer;
  * <ul>
  * <li>并行 = {@link Integer#MAX_VALUE}（INT 上限）</li>
  * <li>无线电网供电（无能源仓）</li>
- * <li>固定加工耗时 1 秒（20 tick）</li>
+ * <li>默认加工耗时 1 秒（20 tick）；等离子/奇异模块覆盖性能参数</li>
  * </ul>
  * 模块结构直接使用神锻模块的 7×7×13 shape（A = Phonon Conduit，B = I/O 仓，C..G = 神锻机壳）。
  * 具体的等离子/奇异模块注册时继承本类。
@@ -111,6 +111,23 @@ public abstract class MTEAICModuleBase extends MTWirelessMultiMachineBase<MTEAIC
     /** 模块所属分组；具体模块返回自己的 {@link AICModuleGroup}。 */
     public abstract AICModuleGroup getModuleGroup();
 
+    protected int getCycleDuration() {
+        return 20;
+    }
+
+    protected int getWirelessEnergyDivisor() {
+        return 1;
+    }
+
+    protected boolean hasExpandedParallelPower() {
+        return false;
+    }
+
+    /** A private recipe copy may change yields without modifying a shared GT recipe map. */
+    protected GTRecipe getProcessingRecipe(GTRecipe recipe) {
+        return recipe;
+    }
+
     public void connect() {
         isConnected = true;
     }
@@ -177,7 +194,7 @@ public abstract class MTEAICModuleBase extends MTWirelessMultiMachineBase<MTEAIC
     }
 
     /**
-     * 所有 AIC 模块共用的处理逻辑：固定 20 tick、无线扣电、INT 并行、无超频。
+     * 所有 AIC 模块共用的处理逻辑：模块自定周期、无线扣电、INT 并行、无超频。
      */
     @Override
     public CheckRecipeResult checkProcessing() {
@@ -203,7 +220,21 @@ public abstract class MTEAICModuleBase extends MTWirelessMultiMachineBase<MTEAIC
 
             @Override
             protected ParallelHelper createParallelHelper(GTRecipe recipe) {
-                final ParallelHelper helper = super.createParallelHelper(recipe);
+                final GTRecipe effectiveRecipe = getProcessingRecipe(recipe);
+                // A fixed one-tick module must not inherit the global one-long-batch calculator's duration cap.
+                final ParallelHelper helper = hasExpandedParallelPower()
+                    ? new ParallelHelper().setRecipe(effectiveRecipe)
+                        .setItemInputs(inputItems)
+                        .setFluidInputs(inputFluids)
+                        .setAvailableEUt(availableVoltage * availableAmperage)
+                        .setMachine(machine, protectItems, protectFluids)
+                        .setRecipeLocked(recipeLockableMachine, isRecipeLocked)
+                        .setMaxParallel(maxParallel)
+                        .setEUtModifier(euModifier)
+                        .enableBatchMode(batchSize)
+                        .setConsumption(true)
+                        .setOutputCalculation(true)
+                    : super.createParallelHelper(effectiveRecipe);
                 if (isEnableWireless()) helper.setConsumption(false);
                 return helper;
             }
@@ -215,7 +246,7 @@ public abstract class MTEAICModuleBase extends MTWirelessMultiMachineBase<MTEAIC
 
             @Override
             protected double calculateDuration(GTRecipe recipe, ParallelHelper helper, OverclockCalculator calculator) {
-                return 20;
+                return getCycleDuration();
             }
 
             @Override
@@ -224,7 +255,7 @@ public abstract class MTEAICModuleBase extends MTWirelessMultiMachineBase<MTEAIC
                     final CheckRecipeResult result = startWirelessRecipe(
                         recipe,
                         calculatedParallels,
-                        getProcessingVoltage(),
+                        Math.max(1L, getProcessingVoltage() / getWirelessEnergyDivisor()),
                         duration,
                         inputFluids,
                         inputItems);
@@ -263,7 +294,10 @@ public abstract class MTEAICModuleBase extends MTWirelessMultiMachineBase<MTEAIC
     @Override
     protected void setupWirelessProcessingPowerLogic(ProcessingLogic logic) {
         logic.setAvailableVoltage(getProcessingVoltage());
-        logic.setAvailableAmperage(1);
+        logic.setAvailableAmperage(
+            hasExpandedParallelPower()
+                ? Math.max(1L, Math.min(Integer.MAX_VALUE, Long.MAX_VALUE / getProcessingVoltage()))
+                : 1);
         logic.setAmperageOC(false);
     }
 

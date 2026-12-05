@@ -86,7 +86,7 @@ public class RenderAICCore extends TileEntitySpecialRenderer {
 
         drawCore(time);
         drawCorona();
-        drawRings(time, core.getRingTier(), core.getAxisRotation() * 90F);
+        drawRings(core.getRingAnimationTime(partialTicks), core.getRingTier(), core.getAxisRotation() * 90F);
 
         GL11.glColor4f(1F, 1F, 1F, 1F);
         GL11.glDisable(GL11.GL_BLEND);

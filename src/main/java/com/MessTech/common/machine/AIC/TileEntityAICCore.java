@@ -21,6 +21,22 @@ public class TileEntityAICCore extends TileEntity {
     private int ringTier;
     /** 舰轴（本地 X 轴）在世界的旋转：0=+X, 1=-Z, 2=-X, 3=+Z。 */
     private int axisRotation;
+    private boolean ringRotationEnabled = true;
+    private long ringAnimationTicks;
+    private long ringAnimationEpoch;
+
+    private long currentTick() {
+        return worldObj == null ? ringAnimationEpoch : worldObj.getTotalWorldTime();
+    }
+
+    private long elapsedRingTicks() {
+        return ringAnimationTicks + (ringRotationEnabled ? Math.max(0, currentTick() - ringAnimationEpoch) : 0);
+    }
+
+    public float getRingAnimationTime(float partialTicks) {
+        // All three angular speeds repeat after 3600 ticks; keep float precision in old worlds.
+        return (elapsedRingTicks() % 3600) + (ringRotationEnabled ? partialTicks : 0);
+    }
 
     public boolean isRendererActive() {
         return rendererActive;
@@ -35,8 +51,12 @@ public class TileEntityAICCore extends TileEntity {
     }
 
     /** 服务端调用：写入渲染状态并同步到客户端。 */
-    public void setRendererState(boolean active, int tier, int rotation) {
-        if (rendererActive == active && ringTier == tier && axisRotation == rotation) return;
+    public void setRendererState(boolean active, int tier, int rotation, boolean rotating) {
+        if (rendererActive == active && ringTier == tier && axisRotation == rotation && ringRotationEnabled == rotating)
+            return;
+        ringAnimationTicks = elapsedRingTicks();
+        ringAnimationEpoch = currentTick();
+        ringRotationEnabled = rotating;
         rendererActive = active;
         ringTier = Math.max(0, Math.min(3, tier));
         axisRotation = rotation & 3;
@@ -73,6 +93,9 @@ public class TileEntityAICCore extends TileEntity {
         nbt.setBoolean("AICActive", rendererActive);
         nbt.setByte("AICTier", (byte) ringTier);
         nbt.setByte("AICRotation", (byte) axisRotation);
+        nbt.setBoolean("AICRingRotation", ringRotationEnabled);
+        nbt.setLong("AICRingAnimationTicks", elapsedRingTicks());
+        nbt.setLong("AICRingAnimationEpoch", currentTick());
     }
 
     @Override
@@ -81,6 +104,9 @@ public class TileEntityAICCore extends TileEntity {
         rendererActive = nbt.getBoolean("AICActive");
         ringTier = Math.max(0, Math.min(3, nbt.getByte("AICTier")));
         axisRotation = nbt.getByte("AICRotation") & 3;
+        ringRotationEnabled = !nbt.hasKey("AICRingRotation") || nbt.getBoolean("AICRingRotation");
+        ringAnimationTicks = nbt.getLong("AICRingAnimationTicks");
+        ringAnimationEpoch = nbt.getLong("AICRingAnimationEpoch");
     }
 
     @Override
