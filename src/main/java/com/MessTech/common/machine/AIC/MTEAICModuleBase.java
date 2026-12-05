@@ -51,7 +51,7 @@ public abstract class MTEAICModuleBase extends MTWirelessMultiMachineBase<MTEAIC
     implements ISurvivalConstructable {
 
     /** 神锻模块结构（13 层 × 7×7，控制器在前端中心）。 */
-    private static final String[][] MODULE_SHAPE = {
+    protected static final String[][] MODULE_SHAPE = {
         { "       ", "  BBB  ", " BBBBB ", " BB~BB ", " BBBBB ", "  BBB  ", "       " },
         { "  CCC  ", " CFFFC ", "CFFFFFC", "CFFFFFC", "CFFFFFC", " CFFFC ", "  CCC  " },
         { "       ", "       ", "   E   ", "  EAE  ", "   E   ", "       ", "       " },

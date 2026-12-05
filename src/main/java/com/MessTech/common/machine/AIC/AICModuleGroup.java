@@ -20,7 +20,8 @@ public enum AICModuleGroup {
     /** 奇异物质 / 特殊加工类模块（对应神锻 Exotic Module）。 */
     EXOTIC("machine.aic.module_group.exotic", 4),
     /** 奇异物质的磁物质模式（对应神锻 Exotic Module 的 magmatter 模式，单独计一组）。 */
-    EXOTIC_MAGMATTER("machine.aic.module_group.exotic_magmatter", 5);
+    EXOTIC_MAGMATTER("machine.aic.module_group.exotic_magmatter", 5),
+    ASSEMBLY("machine.aic.module_group.assembly", 1);
 
     private final String langKey;
     private final int weight;

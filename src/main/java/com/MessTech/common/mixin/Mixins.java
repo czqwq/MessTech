@@ -18,6 +18,10 @@ import cpw.mods.fml.relauncher.Side;
 @SuppressWarnings("unused")
 public enum Mixins {
 
+    ASSEMBLY_STRUCTURE_CAPTURE(new MixinClass("MixinMTEEnhancedMultiBlockBase_AssemblyCapture")
+        .setClass("MixinMTEEnhancedMultiBlockBase_AssemblyCapture")
+        .setPhase(Phase.LATE)),
+
     /** AppleCore is a required dependency. Its public setters use generated FoodStats accessors. */
     NOURISHMENT_MUTATORS(
         new MixinClass("MixinAppleCoreMutator_Nourishment").setClass("MixinAppleCoreMutator_Nourishment")

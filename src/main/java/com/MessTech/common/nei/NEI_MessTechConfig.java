@@ -41,6 +41,13 @@ public class NEI_MessTechConfig implements IConfigureNEI {
     @Override
     public void loadConfig() {
         MTNEICollapsibleItems.load();
+        net.minecraftforge.common.MinecraftForge.EVENT_BUS.register(new AssemblyRecipeImport());
+        API.registerRecipeHandler(new AssemblyStructureNEIHandler());
+        API.registerUsageHandler(new AssemblyStructureNEIHandler());
+        API.addRecipeCatalyst(MTItemList.MTAICAssemblyModule.get(1), AssemblyStructureNEIHandler.ID);
+        API.addRecipeCatalyst(
+            new net.minecraft.item.ItemStack(com.MessTech.common.items.MTItems.debugProcessingModule),
+            AssemblyStructureNEIHandler.ID);
 
         API.addRecipeCatalyst(
             MTItemList.SpaceModulePumpInfinity.get(1),

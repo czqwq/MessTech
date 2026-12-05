@@ -100,6 +100,7 @@ public class GTRecipes {
         MTWirelessRecipes.load();
         // AIC exotic module recipe pool, converted from every plasmaizable material.
         AICExoticRecipes.load();
+        MTAssemblyModuleRecipes.load();
         GTValues.RA.stdBuilder()
             .itemInputs(
                 ItemList.Machine_LV_Assembler.get(1),

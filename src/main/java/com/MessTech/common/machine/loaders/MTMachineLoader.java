@@ -10,6 +10,7 @@ import com.MessTech.common.block.AssMatrixBlock;
 import com.MessTech.common.items.MTItemList;
 import com.MessTech.common.items.MTItems;
 import com.MessTech.common.machine.AIC.MTAIC;
+import com.MessTech.common.machine.AIC.MTAICAssemblyModule;
 import com.MessTech.common.machine.AIC.MTAICExoticModule;
 import com.MessTech.common.machine.AIC.MTAICPlasmaModule;
 import com.MessTech.common.machine.Base.IMTModule;
@@ -31,6 +32,7 @@ import com.MessTech.common.machine.MTReactor;
 import com.MessTech.common.machine.MTSmallEssentiaSmeltery;
 import com.MessTech.common.machine.MTSmallMolecularArcaneAssembler;
 import com.MessTech.common.machine.MTSpaceElevator;
+import com.MessTech.common.machine.hatch.MTAssemblyUplinkHatch;
 import com.MessTech.common.machine.hatch.MTEHatchPatternAccess;
 import com.MessTech.common.machine.hatch.MTHatchRack;
 import com.MessTech.common.machine.hatch.MTInventoryInputBusME;
@@ -38,6 +40,7 @@ import com.MessTech.common.machine.hatch.MTInventoryInputHatchME;
 import com.MessTech.common.machine.hatch.MTModuleEuHatch;
 import com.MessTech.common.machine.hatch.MTModuleParallelHatch;
 import com.MessTech.common.machine.hatch.MTModuleSpeedHatch;
+import com.MessTech.common.machine.hatch.MTProcessingModuleHatch;
 import com.MessTech.common.machine.hatch.MTReactorAccessHatch;
 import com.MessTech.common.machine.hatch.MTReactorCoolantInputHatch;
 import com.MessTech.common.machine.hatch.MTReactorHeatHatch;
@@ -356,6 +359,21 @@ public class MTMachineLoader {
             new MTBabyAssembler(MT_ID + 85, "MTBabyAssembler", translateToLocal("machine.babyassembler.name"))
                 .getStackForm(1L));
         brandAsModuleProject(MTItemList.MTBabyAssembler);
+
+        MTItemList.MTAICAssemblyModule.set(
+            new MTAICAssemblyModule(MT_ID + 86, "AICAssemblyModule", translateToLocal("machine.aic.assembly.name"))
+                .getStackForm(1));
+        MTItemList.MTProcessingModuleHatch.set(
+            new MTProcessingModuleHatch(
+                MT_ID + 87,
+                "ProcessingModuleHatch",
+                translateToLocal("machine.aic.processingmodulehatch.name")).getStackForm(1));
+        MTItemList.MTAssemblyUplinkHatch.set(
+            new MTAssemblyUplinkHatch(
+                MT_ID + 88,
+                "AssemblyUplinkHatch",
+                translateToLocal("machine.aic.assemblyuplink.name")).getStackForm(1));
+        AuthorDynamic.registerOn(AuthorDynamic.author_czqwq(), MTItemList.MTAICAssemblyModule.get(1));
 
         // Module hatches: speed, EU discount and parallel control, one variant per tier IV..MAX. IDs go out per family
         // so a tier can be added without shifting the others; no author name - the brand line is the modular look.

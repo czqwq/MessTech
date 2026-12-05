@@ -313,7 +313,7 @@ public class MTLargeEssentiaGenerator extends MTGeneratorMultiBase<MTLargeEssent
         mEfficiency = 10000;
         mMaxProgresstime = 1;
         convertEssentia(getVoltageLimit(), getAmpLimit());
-        return CheckRecipeResultRegistry.GENERATING;
+        return lEUt > 0 ? CheckRecipeResultRegistry.GENERATING : CheckRecipeResultRegistry.NO_RECIPE;
     }
 
     /**
@@ -370,7 +370,7 @@ public class MTLargeEssentiaGenerator extends MTGeneratorMultiBase<MTLargeEssent
 
     private long airEssentia(Aspect aspect) {
         long base = MTEssentiaEnergyData.getAspectFuelValue(aspect);
-        int ceo = (int) MTEssentiaEnergyData.getAspectCeo(aspect) * 8;
+        int ceo = (int) (MTEssentiaEnergyData.getAspectCeo(aspect) * 8);
         double multiplier = 0;
         if (deplete(Materials.LiquidAir.getFluid(ceo))) multiplier = 1.5D;
         else if (deplete(Materials.Air.getGas(ceo))) multiplier = 1.0D;
@@ -379,7 +379,7 @@ public class MTLargeEssentiaGenerator extends MTGeneratorMultiBase<MTLargeEssent
 
     private long thermalEssentia(Aspect aspect) {
         long base = MTEssentiaEnergyData.getAspectFuelValue(aspect);
-        int ceo = (int) MTEssentiaEnergyData.getAspectCeo(aspect) * 2;
+        int ceo = (int) (MTEssentiaEnergyData.getAspectCeo(aspect) * 2);
         double multiplier = 0;
         if (deplete(Materials.SuperCoolant.getFluid(ceo))) multiplier = 9.0D;
         else if (deplete(FluidRegistry.getFluidStack("cryotheum", ceo))) multiplier = 5.0D;
@@ -392,7 +392,7 @@ public class MTLargeEssentiaGenerator extends MTGeneratorMultiBase<MTLargeEssent
 
     private long unstableEssentia(Aspect aspect) {
         long base = MTEssentiaEnergyData.getAspectFuelValue(aspect);
-        int ceo = (int) MTEssentiaEnergyData.getAspectCeo(aspect) * 4;
+        int ceo = (int) (MTEssentiaEnergyData.getAspectCeo(aspect) * 4);
         double multiplier = 0;
         if (deplete(WerkstoffLoader.Xenon.getFluidOrGas(ceo))) multiplier = 4.0D;
         else if (deplete(WerkstoffLoader.Krypton.getFluidOrGas(ceo))) multiplier = 3.0D;
@@ -405,7 +405,7 @@ public class MTLargeEssentiaGenerator extends MTGeneratorMultiBase<MTLargeEssent
 
     private long victusEssentia(Aspect aspect) {
         long base = MTEssentiaEnergyData.getAspectFuelValue(aspect);
-        int ceo = (int) MTEssentiaEnergyData.getAspectCeo(aspect) * 18;
+        int ceo = (int) (MTEssentiaEnergyData.getAspectCeo(aspect) * 18);
         double multiplier = 1.0D;
         if (deplete(FluidRegistry.getFluidStack("xpjuice", ceo))) multiplier = 2.0D;
         else if (deplete(FluidRegistry.getFluidStack("lifeessence", ceo))) multiplier = 6.0D;
@@ -414,7 +414,7 @@ public class MTLargeEssentiaGenerator extends MTGeneratorMultiBase<MTLargeEssent
 
     private long taintedEssentia(Aspect aspect) {
         long base = MTEssentiaEnergyData.getAspectFuelValue(aspect);
-        int ceo = (int) MTEssentiaEnergyData.getAspectCeo(aspect) * 3;
+        int ceo = (int) (MTEssentiaEnergyData.getAspectCeo(aspect) * 3);
         double multiplier = 1.0D;
         int fluxChance = 2000;
         if (deplete(FluidRegistry.getFluidStack("fluidpure", ceo))) {
@@ -440,7 +440,7 @@ public class MTLargeEssentiaGenerator extends MTGeneratorMultiBase<MTLargeEssent
 
     private long mechanicEssentia(Aspect aspect) {
         long base = MTEssentiaEnergyData.getAspectFuelValue(aspect);
-        int ceo = (int) MTEssentiaEnergyData.getAspectCeo(aspect) * 20;
+        int ceo = (int) (MTEssentiaEnergyData.getAspectCeo(aspect) * 20);
         double multiplier = 0;
         if (deplete(Materials.Lubricant.getFluid(ceo))) multiplier = 1.0D;
         return (long) (base * multiplier);
@@ -448,7 +448,7 @@ public class MTLargeEssentiaGenerator extends MTGeneratorMultiBase<MTLargeEssent
 
     private long spiritEssentia(Aspect aspect) {
         long base = MTEssentiaEnergyData.getAspectFuelValue(aspect);
-        int ceo = (int) MTEssentiaEnergyData.getAspectCeo(aspect) * 2;
+        int ceo = (int) (MTEssentiaEnergyData.getAspectCeo(aspect) * 2);
         double multiplier = 1.0D;
         if (deplete(FluidRegistry.getFluidStack("witchery:fluidspirit", ceo))) {
             multiplier = 10D * (1 + mStableValue / 100D);
@@ -460,7 +460,7 @@ public class MTLargeEssentiaGenerator extends MTGeneratorMultiBase<MTLargeEssent
 
     private long radiationEssentia(Aspect aspect) {
         long base = MTEssentiaEnergyData.getAspectFuelValue(aspect);
-        int ceo = (int) MTEssentiaEnergyData.getAspectCeo(aspect) * 6;
+        int ceo = (int) (MTEssentiaEnergyData.getAspectCeo(aspect) * 6);
         double multiplier = 1.0D;
         if (deplete(Materials.Caesium.getMolten(ceo))) multiplier = 2.0D;
         else if (deplete(Materials.Uranium235.getMolten(ceo))) multiplier = 3.0D;
@@ -492,12 +492,15 @@ public class MTLargeEssentiaGenerator extends MTGeneratorMultiBase<MTLargeEssent
             AspectList aspects = hatch.getAspects();
             for (Aspect aspect : aspects.getAspects()) {
                 if (!isValidEssentia(aspect)) continue;
-                while (eu <= capacity && aspects.getAmount(aspect) > 0) {
+                int available = aspects.getAmount(aspect);
+                int consumed = 0;
+                while (eu <= capacity && consumed < available) {
                     long added = saturatedMultiply(getPerAspectEnergy(aspect), mStableValue) / 25;
                     if (added <= 0) break;
                     eu = saturatedAdd(eu, added);
-                    aspects.reduce(aspect, 1);
+                    consumed++;
                 }
+                if (consumed > 0) hatch.takeFromContainer(aspect, consumed);
             }
         }
 

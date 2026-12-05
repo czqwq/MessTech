@@ -35,6 +35,8 @@ dependencies {
     implementation(rfg.deobf('curse.maven:advsolar-362768:2885953'))
     implementation ("net.industrial-craft:industrialcraft-2:2.2.828-experimental:dev")
     compileOnlyApi(gtnhDev("AspectRecipeIndex"))
+    //Prevent that fucking crash
+    runtimeOnlyNonPublishable(gtnhDev("BetterCrashes"))
 
     implementation(deobfCurse('witchery-69673:2234410'))
     implementation(gtnhDev("WitcheryExtras"))

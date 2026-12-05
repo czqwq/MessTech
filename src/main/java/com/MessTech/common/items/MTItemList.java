@@ -17,6 +17,9 @@ public enum MTItemList {
     MTAIC,
     /** AIC 等离子模块（神锻等离子模块结构/配方，INT 并行 + 无线 + 固定 1s）。 */
     MTAICPlasmaModule,
+    MTAICAssemblyModule,
+    MTProcessingModuleHatch,
+    MTAssemblyUplinkHatch,
     /** AIC 奇异模块（神锻奇异模块结构；电路板 1/2 选择磁物质/简并态）。 */
     MTAICExoticModule,
     MTComputingCenter,

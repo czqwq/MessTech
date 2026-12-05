@@ -122,6 +122,12 @@ public final class MTItems {
      * pool carry it as a non-consumed input.
      */
     public static final MTItemCombProcessingModule combProcessingModule = new MTItemCombProcessingModule();
+    public static final MTItemProcessingModule processingModule = new MTItemProcessingModule();
+    public static final MTItemProcessingModule debugProcessingModule = new MTItemProcessingModule(
+        "messtech.debugProcessingModule",
+        "processing_module_debug",
+        true);
+    public static final MTItemAssemblyPattern assemblyPattern = new MTItemAssemblyPattern();
 
     private MTItems() {}
 
@@ -135,6 +141,9 @@ public final class MTItems {
         GameRegistry.registerItem(gameConsole, "GameConsole");
         GameRegistry.registerItem(essentiaUpgrade, "MTEssentiaUpgrade");
         GameRegistry.registerItem(combProcessingModule, "CombProcessingModule");
+        GameRegistry.registerItem(processingModule, "ProcessingModule");
+        GameRegistry.registerItem(debugProcessingModule, "DebugProcessingModule");
+        GameRegistry.registerItem(assemblyPattern, "AssemblyWorkflowPattern");
         MTItemList.UltimatePatternTerminal.set(new ItemStack(ultimatePatternTerminal, 1));
         MTItemList.GameConsole.set(new ItemStack(gameConsole, 1));
         MTItemList.MTEssentiaUpgrade.set(new ItemStack(essentiaUpgrade, 1));

@@ -139,6 +139,9 @@ end to end - `knowledge.md` alone is over a thousand lines. Find a section with 
 - 11. Splitter（分流器）
 - 给 Nano-Scale Foundry 定数值时的建议锚点
 
+### `docs/aic-integrated-assembly.md` - AIC 集成装配模块
+- 结构封装与加工模块仓、120 组流程编辑、上行仓 AE 合成与 long 缓存、数值及原生能力边界
+
 ### `docs/mochadoom-console.md` - 游戏机 / Mocha Doom port（Chinese）
 - 0-7. 可行性研究：Mocha Doom 源码规模与包结构（444 文件 / 86,761 行，无第三方依赖，GPLv3）、
   可替换的宿主接口（`DoomGraphicSystem` / `IDoomSystem` / `IDoomSound` / `ISoundDriver` / `IMusic`）、
