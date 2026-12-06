@@ -2533,9 +2533,10 @@ A GT5U tool item with an animated rainbow icon and three pinned numbers (耐久 
     `/scoreboard` 一致）；目标没有该 objective 的分数就算不匹配（不创建分数）。
   - `name=`：玩家名 / 自定义名精确匹配；没有自定义名的实体额外接受注册名（大小写不敏感），因为 1.7.10 没有
     en_US 的类型描述字符串可用（中文客户端下 `name=Zombie` 仍然可用）。
-- **击杀语义**：`EntityLivingBase` 走 1.7.10 原版 `/kill` 的 `attackEntityFrom(DamageSource.outOfWorld,
-  Float.MAX_VALUE)`（`outOfWorld` 绕过护甲、允许在创造模式生效）；非生物实体（掉落物、箭、TNT、船、经验球）
-  直接 `setDead()`，对应 1.20.1 `Entity#kill` 的 `remove(KILLED)`。成功提示按 1.20.1 分成
+- **击杀语义**：`EntityLivingBase` 走 `MTKill.INSTANCE` 的 `MTKillBase` 真杀阶梯，伤害来源是独立的 MessTech `/kill`
+  分支（死亡提示 `death.attack.messtech.kill`），调用者实体会记为击杀来源。这样保留护甲模组允许的 `infinity`
+  类型及逐级击杀逻辑，避免原版 `outOfWorld` 伤害被装备防住；控制台等无实体来源的执行也可正常生成死亡提示。
+  非生物实体（掉落物、箭、TNT、船、经验球）直接 `setDead()`，对应 1.20.1 `Entity#kill` 的 `remove(KILLED)`。成功提示按 1.20.1 分成
   `commands.kill.success.single` / `.multiple`。
 - **文案**：中英 lang 都加了 `commands.kill.usage.targets`、`commands.kill.success.*` 和一组沿用 1.20.1 key
   名的 `argument.entity.*` / `argument.range.*` 解析错误。配置项在 `messtech.config.commands.override_kill`。

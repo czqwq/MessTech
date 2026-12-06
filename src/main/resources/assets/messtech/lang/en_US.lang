@@ -1187,6 +1187,8 @@ messtech.nei.collapsible.parallel=Parallel Control Modules
 messtech.nei.collapsible.nac=NAC Components
 
 # --- /kill entity selectors (ported from 1.20.1; see MTCommandKill / MTEntitySelectorParser) ---
+death.attack.messtech.kill=%1$s was executed by /kill
+messtech.kill.failed=/kill could not kill %s
 commands.kill.usage.targets=/kill [targets]
 commands.kill.success.single=Killed %s
 commands.kill.success.multiple=Killed %s entities

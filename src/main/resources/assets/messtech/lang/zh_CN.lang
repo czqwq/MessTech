@@ -1185,6 +1185,8 @@ messtech.nei.collapsible.parallel=并行控制模块
 messtech.nei.collapsible.nac=NAC 部件
 
 # --- /kill 实体选择器（从 1.20.1 移植；见 MTCommandKill / MTEntitySelectorParser） ---
+death.attack.messtech.kill=%1$s 被 /kill 处决了
+messtech.kill.failed=/kill 无法杀死 %s
 commands.kill.usage.targets=/kill [目标]
 commands.kill.success.single=已杀死 %s
 commands.kill.success.multiple=已杀死 %s 个实体
