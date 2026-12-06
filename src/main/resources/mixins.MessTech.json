@@ -15,7 +15,8 @@
     "MixinEnumChatFormatting_TextEffect",
     "MixinFontRenderer_TextEffect",
     "MixinGuiNewChat_TextEffect",
-    "MixinGuiTextField_TextEffect"
+    "MixinGuiTextField_TextEffect",
+    "MixinLanguageManager_GptLanguage"
   ],
   "server": [
     "MixinMinecraftServer_ProfileCached",

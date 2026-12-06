@@ -163,7 +163,8 @@ public final class MTGameConsoleBindings {
 
     /** Sets one slot; a negative {@code key} clears it. Refuses duplicate and reserved keys. */
     public boolean set(final Action action, final int slot, final int key) {
-        if (action == null || slot < 0 || slot >= SLOTS_PER_ACTION
+        if (action == null || slot < 0
+            || slot >= SLOTS_PER_ACTION
             || (key >= 0 && (key >= Keyboard.KEYBOARD_SIZE || isReservedKey(key)))) {
             return false;
         }
@@ -176,8 +177,10 @@ public final class MTGameConsoleBindings {
     }
 
     private static boolean isReservedKey(final int key) {
-        return key == Keyboard.KEY_NONE || key == Keyboard.KEY_ESCAPE || key == Keyboard.KEY_BACK
-            || key == Keyboard.KEY_DELETE || key == Keyboard.KEY_F1;
+        return key == Keyboard.KEY_NONE || key == Keyboard.KEY_ESCAPE
+            || key == Keyboard.KEY_BACK
+            || key == Keyboard.KEY_DELETE
+            || key == Keyboard.KEY_F1;
     }
 
     private void clearKeyEverywhere(final int key) {
@@ -404,21 +407,25 @@ public final class MTGameConsoleBindings {
         }
         Path temporary = null;
         try {
-            final Path target = file.toPath().toAbsolutePath();
+            final Path target = file.toPath()
+                .toAbsolutePath();
             final Path parent = target.getParent();
             if (parent != null) {
                 Files.createDirectories(parent);
-                temporary = Files.createTempFile(parent, target.getFileName().toString() + ".", ".tmp");
+                temporary = Files.createTempFile(
+                    parent,
+                    target.getFileName()
+                        .toString() + ".",
+                    ".tmp");
             } else {
                 throw new IOException("Binding file has no parent directory: " + target);
             }
-            Files.write(temporary, text.toString().getBytes(StandardCharsets.UTF_8));
+            Files.write(
+                temporary,
+                text.toString()
+                    .getBytes(StandardCharsets.UTF_8));
             try {
-                Files.move(
-                    temporary,
-                    target,
-                    StandardCopyOption.ATOMIC_MOVE,
-                    StandardCopyOption.REPLACE_EXISTING);
+                Files.move(temporary, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
             } catch (final AtomicMoveNotSupportedException e) {
                 Files.move(temporary, target, StandardCopyOption.REPLACE_EXISTING);
             }

@@ -146,7 +146,8 @@ public class GuiGameConsole extends GuiScreen {
                     .set(capturing, capturingSlot, -1);
                 capturing = null;
             } else if (keyCode != Keyboard.KEY_NONE) {
-                if (host.getBindings().set(capturing, capturingSlot, keyCode)) {
+                if (host.getBindings()
+                    .set(capturing, capturingSlot, keyCode)) {
                     capturing = null;
                 }
             }
@@ -223,15 +224,14 @@ public class GuiGameConsole extends GuiScreen {
             if (hits(StatCollector.translateToLocal(KEY_RESET), barResetX, barY, mouseX, mouseY)) {
                 host.getBindings()
                     .resetToDefaults();
-            } else if (keyPage > 0
-                && hits(StatCollector.translateToLocal(KEY_PREV), barPrevX, barY, mouseX, mouseY)) {
+            } else if (keyPage > 0 && hits(StatCollector.translateToLocal(KEY_PREV), barPrevX, barY, mouseX, mouseY)) {
                 keyPage--;
             } else if (keyPage + 1 < pageCount()
                 && hits(StatCollector.translateToLocal(KEY_NEXT), barNextX, barY, mouseX, mouseY)) {
-                keyPage++;
-            } else if (hits(StatCollector.translateToLocal(KEY_BACK), barBackX, barY, mouseX, mouseY)) {
-                closeKeyScreen();
-            }
+                    keyPage++;
+                } else if (hits(StatCollector.translateToLocal(KEY_BACK), barBackX, barY, mouseX, mouseY)) {
+                    closeKeyScreen();
+                }
         }
     }
 
@@ -465,7 +465,9 @@ public class GuiGameConsole extends GuiScreen {
         final String next = StatCollector.translateToLocal(KEY_NEXT);
         final int spacing = 4;
         final int clusterWidth = this.fontRendererObj.getStringWidth(previous) + spacing
-            + this.fontRendererObj.getStringWidth(page) + spacing + this.fontRendererObj.getStringWidth(next);
+            + this.fontRendererObj.getStringWidth(page)
+            + spacing
+            + this.fontRendererObj.getStringWidth(next);
         int x = panelX + panelWidth / 2 - clusterWidth / 2;
         this.barPrevX = x;
         x += this.fontRendererObj.getStringWidth(previous) + spacing;
@@ -486,7 +488,8 @@ public class GuiGameConsole extends GuiScreen {
         final int right = panelX + panelWidth - 8;
 
         final List<Action> actions = currentActions();
-        final boolean weaponPage = !actions.isEmpty() && actions.get(0).isWeapon();
+        final boolean weaponPage = !actions.isEmpty() && actions.get(0)
+            .isWeapon();
         final String title = StatCollector.translateToLocal(weaponPage ? KEY_TITLE_WEAPONS : KEY_TITLE_ACTIONS);
         this.fontRendererObj.drawStringWithShadow(title, left, panelY + 6, 0xFFFFFF);
 
