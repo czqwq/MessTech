@@ -76,6 +76,8 @@ public class MTAICPlasmaModule extends MTEAICModuleBase {
             .addMachineType(StatCollector.translateToLocal("machine.aic.plasmamodule.machinetype"))
             .addInfo(StatCollector.translateToLocal("machine.aic.plasmamodule.info"))
             .addInfo(StatCollector.translateToLocal("machine.aic.module.boosted.stats"))
+            .addInfo(StatCollector.translateToLocal("machine.aic.module.boosted.energy"))
+            .addInfo(StatCollector.translateToLocal("machine.aic.module.requirements"))
             .addStructureInfo(StatCollector.translateToLocal("machine.aic.module.structure"))
             .toolTipFinisher();
     }

@@ -57,7 +57,7 @@ import tectech.thing.casing.TTCasingsContainer;
 import tectech.thing.metaTileEntity.multi.base.render.TTRenderedExtendedFacingTexture;
 
 /**
- * 集成工业系统（Automated Industry Complex，AIC）—— UXV 级多方块与模块连接控制器。
+ * 集成工业系统（Automated Industry Complex，AIC）—— UIV 级多方块与模块连接控制器。
  * <p>
  * 结构数据在 {@link AICStructureString}（145 x 43 x 41，tower-first 扫描）。本类负责：
  * <ul>

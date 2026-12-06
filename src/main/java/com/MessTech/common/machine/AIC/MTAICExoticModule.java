@@ -61,6 +61,8 @@ public class MTAICExoticModule extends MTEAICModuleBase {
             .addInfo(StatCollector.translateToLocal("machine.aic.exoticmodule.circuit1"))
             .addInfo(StatCollector.translateToLocal("machine.aic.exoticmodule.circuit2"))
             .addInfo(StatCollector.translateToLocal("machine.aic.module.boosted.stats"))
+            .addInfo(StatCollector.translateToLocal("machine.aic.module.boosted.energy"))
+            .addInfo(StatCollector.translateToLocal("machine.aic.module.requirements"))
             .addStructureInfo(StatCollector.translateToLocal("machine.aic.module.structure"))
             .toolTipFinisher();
     }

@@ -1170,6 +1170,8 @@ public final class MTAICAssemblyModule extends MTEAICModuleBase {
             .addInfo(StatCollector.translateToLocal("aic.assembly.tooltip.1"))
             .addInfo(StatCollector.translateToLocal("aic.assembly.tooltip.2"))
             .addInfo(StatCollector.translateToLocal("aic.assembly.tooltip.3"))
+            .addInfo(StatCollector.translateToLocal("aic.assembly.tooltip.4"))
+            .addInfo(StatCollector.translateToLocal("machine.aic.module.requirements"))
             .addStructureInfo(StatCollector.translateToLocal("machine.aic.module.structure"))
             .addStructureInfo(StatCollector.translateToLocal("aic.assembly.structure.hatches"))
             .toolTipFinisher();

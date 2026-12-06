@@ -112,21 +112,22 @@ public final class MTAssemblyModuleRecipes {
             600,
             36864);
 
-        research(
-            CustomItemList.Machine_Multi_ForgeOfGods.get(1),
+        // UIV entry point: pay in component quantity rather than higher-tier controllers or ring casings.
+        TTRecipeAdder.addResearchableAssemblylineRecipe(
+            ItemList.Field_Generator_UIV.get(1),
+            33_554_432,
+            16384,
+            (int) TierEU.RECIPE_UIV,
+            1,
+            new Object[] { ItemList.Hull_UIV.get(8), circuit(Materials.UIV, 32), ItemList.Field_Generator_UIV.get(16),
+                ItemList.Robot_Arm_UIV.get(16), ItemList.Sensor_UIV.get(8), ItemList.Emitter_UIV.get(8),
+                part(OrePrefixes.frameGt, Materials.Infinity, 16), part(OrePrefixes.plateDense, Materials.Infinity, 16),
+                part(OrePrefixes.wireGt16, Materials.SuperconductorUIV, 16) },
+            new FluidStack[] { MaterialMisc.MUTATED_LIVING_SOLDER.getFluidStack(18432),
+                Materials.Infinity.getMolten(9216), Materials.Lubricant.getFluid(64000) },
             MTItemList.MTAIC.get(1),
-            new Object[] { CustomItemList.Machine_Multi_ForgeOfGods.get(1), ItemList.Hull_UXV.get(8),
-                circuit(Materials.UXV, 32), ItemList.Field_Generator_UXV.get(16), ItemList.Robot_Arm_UXV.get(16),
-                ItemList.Sensor_UXV.get(16), ItemList.Emitter_UXV.get(16),
-                CustomItemList.Godforge_StellarEnergySiphonCasing.get(32),
-                CustomItemList.Godforge_GravitonFlowModulatorTier3.get(8),
-                part(OrePrefixes.frameGt, Materials.SpaceTime, 32),
-                part(OrePrefixes.plateDense, Materials.Infinity, 16) },
-            TierEU.RECIPE_UXV,
-            67_108_864,
-            32768,
-            600,
-            36864);
+            300 * 20,
+            (int) TierEU.RECIPE_UIV);
     }
 
     private static Object[] circuit(Materials tier, int count) {
