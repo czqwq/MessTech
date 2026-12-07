@@ -7,6 +7,7 @@ Process rules for anyone working in this repo - human or agent. The detailed, pe
 
 ## Docs index
 
+- `docs/ender-essentia-conduit.md` - 末影源质导管：EIO 导管束 / TC4 接口、64 点/tick 共享抽取预算、颜色通道、NEI 源质过滤与配方。
 - `docs/gpt-language.md` - GPT语（简体中文）：`gpt_CN.lang`、原版语言入口、中文后备与翻译边界。
 
 `docs/` is the long-form knowledge base: check the section you need and read that one, rather than a whole file

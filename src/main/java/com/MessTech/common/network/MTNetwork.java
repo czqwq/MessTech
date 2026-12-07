@@ -28,6 +28,7 @@ public final class MTNetwork {
         registerServerbound(PatternImportHandler.class);
         // Appended after PatternImportHandler so the ids of existing packets never shift (see the class javadoc).
         registerServerbound(OpenWirelessPickerPacket.class);
+        registerServerbound(com.MessTech.common.conduit.MTEssentiaConnectionPacket.class);
     }
 
     public static <T extends ServerboundPacket> void registerServerbound(Class<T> packet) {

@@ -7,6 +7,8 @@ package com.MessTech.common.mixin;
 public enum TargetMod {
 
     ANGELICA("Angelica", "angelica"),
+    ENDER_IO("Ender IO", "EnderIO"),
+    THAUMCRAFT("Thaumcraft", "Thaumcraft"),
     /** Applied Energistics 2, the target of the ultra dense channel/controller mixins. */
     APPLIED_ENERGISTICS2("Applied Energistics 2", "appliedenergistics2"),
     GTNH_INTERGALACTIC("GTNH Intergalactic", "gtnhintergalactic"),

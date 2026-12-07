@@ -30,6 +30,9 @@ dependencies {
     implementation(gtnhDev("Botania"))
     implementation(gtnhDev("Draconic-Evolution"))
     implementation(gtnhDev("EnderIO"))
+    // Ender IO's IConduitBundle inherits these optional APIs. Required only to compile the essentia conduit bridge.
+    compileOnly(rfg.deobf('curse.maven:mekanism-268560:2475797')) { transitive = false }
+    compileOnly(rfg.deobf('maven.modrinth:immibis-microblocks:59.1.2')) { transitive = false }
     implementation(gtnhDev("Eternal-Singularity"))
     implementation(gtnhDev("supersolarpanels"))
     implementation(rfg.deobf('curse.maven:advsolar-362768:2885953'))

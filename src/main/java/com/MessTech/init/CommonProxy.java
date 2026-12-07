@@ -90,6 +90,7 @@ public class CommonProxy implements IGuiHandler {
         MTNetwork.register();
         NetworkRegistry.INSTANCE.registerGuiHandler(MessTech.instance, this);
         MTItems.registerItems();
+        com.MessTech.common.conduit.MTEssentiaConduits.preInit();
         // Wireless ME network: the binding tool item, its GUI factory, the server-side link runtime and the
         // left-click unbind listener. The core block/tile entity go in postInit with the other blocks (MTBlocks).
         MTWirelessContent.preInit();

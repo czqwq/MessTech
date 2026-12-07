@@ -47,6 +47,7 @@ public class ClientProxy extends CommonProxy {
     @Override
     public void preInit(FMLPreInitializationEvent event) {
         super.preInit(event);
+        com.MessTech.common.conduit.MTEssentiaConduitClient.init();
         // Chaos Matter's look: a client-side material renderer, attached like GT's own Materials.initClient attaches
         // the
         // Infinity/TranscendentMetal ones.

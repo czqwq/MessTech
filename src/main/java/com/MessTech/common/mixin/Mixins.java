@@ -18,6 +18,24 @@ import cpw.mods.fml.relauncher.Side;
 @SuppressWarnings("unused")
 public enum Mixins {
 
+    ENDER_ESSENTIA_CONDUIT(new MixinClass("MixinConduitBundle_Essentia").setClass("MixinConduitBundle_Essentia")
+        .setPhase(Phase.LATE)
+        .addTargetMod(TargetMod.ENDER_IO)
+        .addTargetMod(TargetMod.THAUMCRAFT),
+        new MixinClass("MixinConduitOffsets_Essentia").setClass("MixinConduitOffsets_Essentia")
+            .setPhase(Phase.LATE)
+            .addTargetMod(TargetMod.ENDER_IO)
+            .addTargetMod(TargetMod.THAUMCRAFT),
+        new MixinClass("MixinConduitTabFactory_Essentia").setClass("MixinConduitTabFactory_Essentia")
+            .setPhase(Phase.LATE)
+            .addTargetMod(TargetMod.ENDER_IO)
+            .addTargetMod(TargetMod.THAUMCRAFT)
+            .addCondition(Side.CLIENT.equals(FMLLaunchHandler.side())),
+        new MixinClass("MixinGuiExternalConnection_Essentia").setClass("MixinGuiExternalConnection_Essentia")
+            .setPhase(Phase.LATE)
+            .addTargetMod(TargetMod.ENDER_IO, TargetMod.THAUMCRAFT, TargetMod.NOT_ENOUGH_ITEMS)
+            .addCondition(Side.CLIENT.equals(FMLLaunchHandler.side()))),
+
     ASSEMBLY_STRUCTURE_CAPTURE(new MixinClass("MixinMTEEnhancedMultiBlockBase_AssemblyCapture")
         .setClass("MixinMTEEnhancedMultiBlockBase_AssemblyCapture")
         .setPhase(Phase.LATE)),

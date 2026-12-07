@@ -94,6 +94,7 @@ import thaumicenergistics.api.ThEApi;
 public class GTRecipes {
 
     public static void loadRecipes() {
+        com.MessTech.common.conduit.MTEssentiaConduits.recipes();
         // The ultra dense AE2 controllers/cables (compressor, IV, 1 hour). See docs/ultra-ae2.md.
         com.MessTech.common.ae2.MTUltraAeRecipes.load();
         // The wireless ME network core and binding tool (ported from GTLCore's MachineRecipe.java:918-936).
