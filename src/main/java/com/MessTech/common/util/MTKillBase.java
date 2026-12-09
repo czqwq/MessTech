@@ -358,6 +358,7 @@ public abstract class MTKillBase {
         @Override
         public IChatComponent func_151519_b(EntityLivingBase victim) {
             Entity killer = getEntity() != null ? getEntity() : getSourceOfDamage();
+            if (killer == null) return new ChatComponentTranslation(this.deathMessageKey, victim.func_145748_c_());
             return new ChatComponentTranslation(this.deathMessageKey, victim.func_145748_c_(), killer.func_145748_c_());
         }
     }

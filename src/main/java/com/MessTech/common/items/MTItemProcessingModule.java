@@ -1,0 +1,131 @@
+package com.MessTech.common.items;
+
+import java.util.List;
+
+import net.minecraft.client.renderer.texture.IIconRegister;
+import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.item.Item;
+import net.minecraft.item.ItemStack;
+import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.util.IIcon;
+import net.minecraft.util.StatCollector;
+
+import com.MessTech.common.machine.AIC.assembly.AssemblyMachineCatalog.Configuration;
+
+import cpw.mods.fml.relauncher.Side;
+import cpw.mods.fml.relauncher.SideOnly;
+import gregtech.api.GregTechAPI;
+
+public final class MTItemProcessingModule extends Item {
+
+    private final boolean debugVariant;
+    private final String iconBase;
+    private IIcon blank;
+    private IIcon packed;
+
+    public MTItemProcessingModule() {
+        this("messtech.processingModule", "processing_module", false);
+    }
+
+    public MTItemProcessingModule(String unlocalizedName, String iconBase, boolean debugVariant) {
+        this.debugVariant = debugVariant;
+        this.iconBase = iconBase;
+        setUnlocalizedName(unlocalizedName);
+        setCreativeTab(GregTechAPI.TAB_GREGTECH);
+        setMaxStackSize(1);
+    }
+
+    public boolean isDebugVariant() {
+        return debugVariant;
+    }
+
+    public static boolean isDebug(ItemStack stack) {
+        return isPacked(stack) && ((MTItemProcessingModule) stack.getItem()).debugVariant
+            && stack.getTagCompound()
+                .getCompoundTag("assembly")
+                .getBoolean("debug");
+    }
+
+    public static boolean isPacked(ItemStack stack) {
+        return stack != null && stack.stackSize == 1
+            && stack.getItem() instanceof MTItemProcessingModule
+            && stack.hasTagCompound()
+            && !stack.getTagCompound()
+                .getCompoundTag("assembly")
+                .getBoolean("display")
+            && stack.getTagCompound()
+                .getCompoundTag("assembly")
+                .getLong("quantity") > 0;
+    }
+
+    public static long quantity(ItemStack stack) {
+        return isPacked(stack) ? stack.getTagCompound()
+            .getCompoundTag("assembly")
+            .getLong("quantity") : 0;
+    }
+
+    public static ItemStack create(Configuration configuration, long quantity) {
+        return create(configuration, quantity, false);
+    }
+
+    public static ItemStack create(Configuration configuration, long quantity, boolean debug) {
+        ItemStack stack = new ItemStack(debug ? MTItems.debugProcessingModule : MTItems.processingModule);
+        NBTTagCompound tag = new NBTTagCompound();
+        tag.setInteger("version", 2);
+        tag.setTag(
+            "controller",
+            configuration.controller()
+                .writeToNBT(new NBTTagCompound()));
+        tag.setTag(
+            "materials",
+            configuration.materials()
+                .write());
+        tag.setInteger("profile", configuration.profile());
+        tag.setLong("quantity", quantity);
+        tag.setBoolean("debug", debug);
+        stack.setTagCompound(new NBTTagCompound());
+        stack.getTagCompound()
+            .setTag("assembly", tag);
+        return stack;
+    }
+
+    @Override
+    @SideOnly(Side.CLIENT)
+    public void registerIcons(IIconRegister register) {
+        blank = register.registerIcon("messtech:" + iconBase + "_blank");
+        packed = register.registerIcon("messtech:" + iconBase + "_packed");
+    }
+
+    @Override
+    @SideOnly(Side.CLIENT)
+    public IIcon getIconIndex(ItemStack stack) {
+        return isPacked(stack) || stack.hasTagCompound() && stack.getTagCompound()
+            .getCompoundTag("assembly")
+            .getBoolean("display") ? packed : blank;
+    }
+
+    @Override
+    @SideOnly(Side.CLIENT)
+    public IIcon getIconFromDamage(int damage) {
+        return blank;
+    }
+
+    @Override
+    @SideOnly(Side.CLIENT)
+    public void addInformation(ItemStack stack, EntityPlayer player, List<String> tooltip, boolean advanced) {
+        tooltip.add(StatCollector.translateToLocal("aic.assembly.module.help"));
+        if (debugVariant) tooltip.add(StatCollector.translateToLocal("aic.assembly.debugModule.help"));
+        if (stack.hasTagCompound() && stack.getTagCompound()
+            .getCompoundTag("assembly")
+            .getBoolean("display")) {
+            tooltip.add(StatCollector.translateToLocal("aic.assembly.module.display"));
+        }
+        if (isPacked(stack)) {
+            NBTTagCompound tag = stack.getTagCompound()
+                .getCompoundTag("assembly");
+            ItemStack controller = ItemStack.loadItemStackFromNBT(tag.getCompoundTag("controller"));
+            if (controller != null) tooltip.add(controller.getDisplayName());
+            tooltip.add(StatCollector.translateToLocalFormatted("aic.assembly.module.quantity", quantity(stack)));
+        }
+    }
+}

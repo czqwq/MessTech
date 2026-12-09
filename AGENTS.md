@@ -7,6 +7,9 @@ Process rules for anyone working in this repo - human or agent. The detailed, pe
 
 ## Docs index
 
+- `docs/ender-essentia-conduit.md` - 末影源质导管：EIO 导管束 / TC4 接口、64 点/tick 共享抽取预算、颜色通道、NEI 源质过滤与配方。
+- `docs/gpt-language.md` - GPT语（简体中文）：`gpt_CN.lang`、原版语言入口、中文后备与翻译边界。
+
 `docs/` is the long-form knowledge base: check the section you need and read that one, rather than a whole file
 end to end - `knowledge.md` alone is over a thousand lines. Find a section with `grep -n '^#' docs/<file>.md`.
 
@@ -138,6 +141,9 @@ end to end - `knowledge.md` alone is over a thousand lines. Find a section with 
 - 10. Biological Coordinator（生物协调器）
 - 11. Splitter（分流器）
 - 给 Nano-Scale Foundry 定数值时的建议锚点
+
+### `docs/aic-integrated-assembly.md` - AIC 集成装配模块
+- 结构封装与加工模块仓、120 组流程编辑、上行仓 AE 合成与 long 缓存、数值及原生能力边界
 
 ### `docs/mochadoom-console.md` - 游戏机 / Mocha Doom port（Chinese）
 - 0-7. 可行性研究：Mocha Doom 源码规模与包结构（444 文件 / 86,761 行，无第三方依赖，GPLv3）、

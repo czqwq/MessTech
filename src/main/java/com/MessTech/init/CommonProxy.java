@@ -16,11 +16,13 @@ import com.MessTech.common.entity.MTEntityDEBlast;
 import com.MessTech.common.entity.MTEntityPiggy;
 import com.MessTech.common.entity.MTEntityVoidstarArrow;
 import com.MessTech.common.galacticraft.MTGalacticraftSpaceHandler;
+import com.MessTech.common.items.MTAngelWingsFlight;
 import com.MessTech.common.items.MTItems;
 import com.MessTech.common.machine.MTMiningPlantRegistry;
 import com.MessTech.common.machine.loaders.MTMachineLoader;
 import com.MessTech.common.network.MTNetwork;
 import com.MessTech.common.parts.PartUltimatePatternTerminal;
+import com.MessTech.common.potion.MTSustenanceEffects;
 import com.MessTech.common.process.MTProcessHandler;
 import com.MessTech.common.recipe.MTAssemblyLineProbe;
 import com.MessTech.common.recipe.MTChemicalTwisterRecipes;
@@ -89,6 +91,8 @@ public class CommonProxy implements IGuiHandler {
         MTNetwork.register();
         NetworkRegistry.INSTANCE.registerGuiHandler(MessTech.instance, this);
         MTItems.registerItems();
+        MTAngelWingsFlight.init();
+        com.MessTech.common.conduit.MTEssentiaConduits.preInit();
         // Wireless ME network: the binding tool item, its GUI factory, the server-side link runtime and the
         // left-click unbind listener. The core block/tile entity go in postInit with the other blocks (MTBlocks).
         MTWirelessContent.preInit();
@@ -132,9 +136,13 @@ public class CommonProxy implements IGuiHandler {
     public void init(FMLInitializationEvent event) {
         MT_LOG.info("I'm a info here watching you");
         RecipeMessFood.register();
+        MTItems.angelWings.registerRecipes();
     }
 
+    public void updateAngelWingsFlight(int entityId, boolean flying) {}
+
     public void postInit(FMLPostInitializationEvent event) {
+        MTSustenanceEffects.register();
         MT_LOG.info("Loading Machine!");
         MTBlocks.registerBlocks();
         MTMachineLoader.loadMachines();
@@ -147,6 +155,7 @@ public class CommonProxy implements IGuiHandler {
     }
 
     public void serverStarting(FMLServerStartingEvent event) {
+        MTSustenanceEffects.verifyRegistration();
         MT_LOG.debug("Hello the mess world!");
         // /messtech - see MTCommand. Commands belong to this event, not to preInit.
         event.registerServerCommand(new MTCommand());

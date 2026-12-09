@@ -3,19 +3,26 @@ package com.MessTech.common.machine.hatch;
 import static net.minecraft.util.StatCollector.translateToLocal;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.EnumSet;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 import javax.annotation.Nullable;
 
+import net.minecraft.entity.item.EntityItem;
 import net.minecraft.inventory.InventoryCrafting;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.nbt.NBTTagList;
 import net.minecraft.world.World;
 import net.minecraftforge.common.util.ForgeDirection;
 
 import com.MessTech.common.machine.MTSmallMolecularArcaneAssembler;
 import com.MessTech.common.recipe.MTArcaneAssemblyRecipes;
+import com.MessTech.common.recipe.MTArcaneAssemblyRecipes.PatternMatch;
 
 import appeng.api.config.Actionable;
 import appeng.api.networking.GridFlags;
@@ -32,12 +39,14 @@ import appeng.api.networking.security.IActionHost;
 import appeng.api.networking.security.MachineSource;
 import appeng.api.storage.IMEMonitor;
 import appeng.api.storage.data.IAEItemStack;
+import appeng.api.storage.data.IAEStack;
 import appeng.api.util.AECableType;
 import appeng.api.util.DimensionalCoord;
 import appeng.items.misc.ItemEncodedPattern;
 import appeng.me.GridAccessException;
 import appeng.me.helpers.AENetworkProxy;
 import appeng.me.helpers.IGridProxyable;
+import appeng.util.inv.MEInventoryCrafting;
 import appeng.util.item.AEItemStack;
 import gregtech.api.casing.Casings;
 import gregtech.api.enums.Textures;
@@ -47,6 +56,7 @@ import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
 import gregtech.api.metatileentity.MetaTileEntity;
 import gregtech.api.metatileentity.implementations.MTEHatchInputBus;
 import gregtech.api.render.TextureFactory;
+import gregtech.api.util.GTUtility.ItemId;
 
 /**
  * Pattern access hatch (样板访问仓) of the Small Molecular Arcane Assembler: an AE2 crafting medium that stores encoded
@@ -56,7 +66,9 @@ import gregtech.api.render.TextureFactory;
  * The hatch is the machine's AE network node (the controller itself has no grid proxy), so AE cables connect directly
  * to it. It reads the pattern's condensed inputs/outputs, checks them against the machine's recipe pool and registers
  * the pattern with the network; the AE crafting CPU then extracts the ingredients and pushes the pattern into the
- * hatch, which hands the job to the machine. The machine pays the aspects with EU, crafts for the pool's duration and
+ * hatch, which buffers the delivered materials by pattern and actual ingredient variant. The controller pays the
+ * aspects
+ * and consumes the materials when it starts a batch, then
  * injects the results (plus non-consumed inputs) back into the ME network through this hatch.
  *
  * <p>
@@ -76,6 +88,27 @@ public class MTEHatchPatternAccess extends MTEHatchInputBus implements ICrafting
 
     private static final IIconContainer PATTERN_PROVIDER_OVERLAY = Textures.BlockIcons.OVERLAY_HATCH_PATTERN_PROVIDER;
 
+    /** One operation's exact ingredients, shared by all matching dispatches in this buffer. */
+    public record BufferedInputs(ItemId pattern, Map<ItemId, Integer> materials) {
+
+        private static BufferedInputs of(ItemStack pattern, List<ItemStack> unitInputs) {
+            Map<ItemId, Integer> materials = new LinkedHashMap<>();
+            for (ItemStack stack : unitInputs) {
+                materials.merge(ItemId.create(stack), stack.stackSize, Integer::sum);
+            }
+            return new BufferedInputs(ItemId.create(pattern), Map.copyOf(materials));
+        }
+
+        public List<ItemStack> unitInputs() {
+            List<ItemStack> stacks = new ArrayList<>(materials.size());
+            materials.forEach((item, amount) -> stacks.add(item.getItemStack(amount)));
+            return stacks;
+        }
+    }
+
+    private final Map<BufferedInputs, Long> bufferedInputs = new LinkedHashMap<>();
+    private final Map<BufferedInputs, Long> bufferedInputsView = Collections.unmodifiableMap(bufferedInputs);
+    private final Map<ICraftingPatternDetails, PatternMatch> advertisedPatterns = new HashMap<>();
     @Nullable
     private AENetworkProxy gridProxy;
     @Nullable
@@ -172,15 +205,20 @@ public class MTEHatchPatternAccess extends MTEHatchInputBus implements ICrafting
     }
 
     /**
-     * @return whether the stack is an encoded AE2 pattern whose inputs and outputs describe one recipe of the machine's
-     *         arcane pool. Patterns that do not describe a recipe are rejected on insertion.
+     * @return whether the encoded AE2 pattern describes one or more operations of a recipe in the arcane pool.
      */
     public static boolean isValidArcanePattern(@Nullable ItemStack stack, @Nullable World world) {
         if (world == null) return false;
         final ICraftingPatternDetails details = getPatternDetails(stack, world);
-        return details != null
-            && MTArcaneAssemblyRecipes.findRecipeForPattern(condensedInputs(details), condensedOutputs(details))
-                != null;
+        return details != null && matchPattern(details) != null;
+    }
+
+    @Nullable
+    private static PatternMatch matchPattern(ICraftingPatternDetails details) {
+        PatternMatch pattern = MTArcaneAssemblyRecipes.findRecipeForPattern(
+            itemStacks(details.getCondensedAEInputs()),
+            itemStacks(details.getCondensedAEOutputs()));
+        return pattern != null && (!details.isCraftable() || pattern.operations() == 1) ? pattern : null;
     }
 
     @Nullable
@@ -191,21 +229,13 @@ public class MTEHatchPatternAccess extends MTEHatchInputBus implements ICrafting
         return encoded.getPatternForItem(stack, world);
     }
 
-    public static List<ItemStack> condensedInputs(ICraftingPatternDetails details) {
-        return copyStacks(details.getCondensedInputs());
-    }
-
-    public static List<ItemStack> condensedOutputs(ICraftingPatternDetails details) {
-        return copyStacks(details.getCondensedOutputs());
-    }
-
-    private static List<ItemStack> copyStacks(IAEItemStack[] stacks) {
-        final List<ItemStack> result = new ArrayList<>(stacks == null ? 0 : stacks.length);
+    private static List<IAEItemStack> itemStacks(IAEStack<?>[] stacks) {
+        final List<IAEItemStack> result = new ArrayList<>(stacks == null ? 0 : stacks.length);
         if (stacks == null) return result;
-        for (IAEItemStack stack : stacks) {
+        for (IAEStack<?> stack : stacks) {
             if (stack == null) continue;
-            final ItemStack itemStack = stack.getItemStack();
-            if (itemStack != null) result.add(itemStack.copy());
+            if (!(stack instanceof IAEItemStack item) || item.getStackSize() <= 0) return List.of();
+            result.add(item);
         }
         return result;
     }
@@ -234,6 +264,7 @@ public class MTEHatchPatternAccess extends MTEHatchInputBus implements ICrafting
 
     @Override
     public void provideCrafting(ICraftingProviderHelper craftingTracker) {
+        advertisedPatterns.clear();
         if (!isCraftingAvailable()) return;
         final World world = getSafeWorld();
         if (world == null) return;
@@ -241,9 +272,10 @@ public class MTEHatchPatternAccess extends MTEHatchInputBus implements ICrafting
         for (int slot = 0; slot < getSizeInventory(); slot++) {
             final ItemStack stack = getStackInSlot(slot);
             final ICraftingPatternDetails details = getPatternDetails(stack, world);
-            if (details != null
-                && MTArcaneAssemblyRecipes.findRecipeForPattern(condensedInputs(details), condensedOutputs(details))
-                    != null) {
+            if (details == null) continue;
+            PatternMatch match = matchPattern(details);
+            if (match != null) {
+                advertisedPatterns.put(details, match);
                 craftingTracker.addCraftingOption(this, details);
             }
         }
@@ -252,20 +284,65 @@ public class MTEHatchPatternAccess extends MTEHatchInputBus implements ICrafting
     @Override
     public boolean pushPattern(ICraftingPatternDetails patternDetails, InventoryCrafting table) {
         final MTSmallMolecularArcaneAssembler machine = controller;
-        if (machine == null) return false;
+        if (machine == null || !machine.canAcceptPatternInputs() || !getProxy().isActive()) return false;
 
-        final List<ItemStack> provided = new ArrayList<>(table.getSizeInventory());
+        PatternMatch pattern = advertisedPatterns.get(patternDetails);
+        if (pattern == null) return false;
+
+        final List<IAEItemStack> provided = new ArrayList<>(table.getSizeInventory());
         for (int slot = 0; slot < table.getSizeInventory(); slot++) {
-            final ItemStack stack = table.getStackInSlot(slot);
-            if (stack != null) provided.add(stack.copy());
+            final IAEStack<?> stack = table instanceof MEInventoryCrafting crafting ? crafting.getAEStackInSlot(slot)
+                : AEItemStack.create(table.getStackInSlot(slot));
+            if (stack == null) continue;
+            if (!(stack instanceof IAEItemStack item)) return false;
+            provided.add(item);
         }
-        return machine.pushArcanePattern(this, condensedOutputs(patternDetails), provided);
+
+        List<ItemStack> unitInputs = MTArcaneAssemblyRecipes.matchProvidedInputs(pattern, provided);
+        if (unitInputs.isEmpty()) return false;
+        BufferedInputs buffered = BufferedInputs.of(patternDetails.getPattern(), unitInputs);
+        long queued = bufferedInputs.getOrDefault(buffered, 0L);
+        int largestInput = unitInputs.stream()
+            .mapToInt(stack -> stack.stackSize)
+            .max()
+            .orElseThrow();
+        if (pattern.operations() > Long.MAX_VALUE / largestInput - queued) return false;
+
+        bufferedInputs.put(buffered, queued + pattern.operations());
+        markDirty();
+        machine.onPatternInputsChanged();
+        return true;
     }
 
     @Override
     public boolean isBusy() {
         final MTSmallMolecularArcaneAssembler machine = controller;
-        return machine == null || machine.isArcanePatternBusy() || !getProxy().isActive();
+        return machine == null || !machine.canAcceptPatternInputs() || !getProxy().isActive();
+    }
+
+    public Map<BufferedInputs, Long> getBufferedInputs() {
+        return bufferedInputsView;
+    }
+
+    @Nullable
+    public PatternMatch resolveBufferedPattern(BufferedInputs buffered) {
+        ICraftingPatternDetails details = getPatternDetails(
+            buffered.pattern()
+                .getItemStack(),
+            getSafeWorld());
+        if (details == null) return null;
+        PatternMatch advertised = advertisedPatterns.get(details);
+        return advertised != null ? advertised : matchPattern(details);
+    }
+
+    public void takeBufferedInputs(BufferedInputs buffered, long operations) {
+        long remaining = bufferedInputs.get(buffered) - operations;
+        if (remaining == 0) {
+            bufferedInputs.remove(buffered);
+        } else {
+            bufferedInputs.put(buffered, remaining);
+        }
+        markDirty();
     }
 
     /**
@@ -273,31 +350,61 @@ public class MTEHatchPatternAccess extends MTEHatchInputBus implements ICrafting
      *
      * @return the stacks the network did not accept (empty when everything went in).
      */
-    public List<ItemStack> injectIntoNetwork(List<ItemStack> stacks) {
-        final List<ItemStack> remaining = new ArrayList<>(stacks.size());
-        if (stacks.isEmpty()) return remaining;
+    public List<IAEItemStack> injectIntoNetwork(List<IAEItemStack> stacks) {
+        if (stacks.isEmpty()) return stacks;
 
         final AENetworkProxy proxy = getProxy();
-        if (!proxy.isActive()) {
-            remaining.addAll(stacks);
-            return remaining;
-        }
+        if (!proxy.isActive()) return stacks;
+        final IMEMonitor<IAEItemStack> inventory;
         try {
-            final IMEMonitor<IAEItemStack> inventory = proxy.getStorage()
+            inventory = proxy.getStorage()
                 .getItemInventory();
-            final MachineSource source = new MachineSource((IActionHost) getBaseMetaTileEntity());
-            for (ItemStack stack : stacks) {
-                if (stack == null) continue;
-                final IAEItemStack rest = inventory.injectItems(AEItemStack.create(stack), Actionable.MODULATE, source);
-                if (rest == null || rest.getStackSize() <= 0) continue;
-                final ItemStack left = rest.getItemStack();
-                if (left != null) remaining.add(left);
-            }
         } catch (GridAccessException e) {
-            remaining.clear();
-            remaining.addAll(stacks);
+            return stacks;
         }
-        return remaining;
+
+        final List<IAEItemStack> remaining = new ArrayList<>(stacks.size());
+        final MachineSource source = new MachineSource((IActionHost) getBaseMetaTileEntity());
+        boolean changed = false;
+        for (IAEItemStack stack : stacks) {
+            final IAEItemStack rest = inventory.injectItems(stack.copy(), Actionable.MODULATE, source);
+            long left = rest == null ? 0 : rest.getStackSize();
+            if (left > 0) remaining.add(rest);
+            changed |= left != stack.getStackSize();
+        }
+        return changed ? remaining : stacks;
+    }
+
+    @Override
+    public void onBlockDestroyed() {
+        IGregTechTileEntity base = getBaseMetaTileEntity();
+        if (base != null && base.isServerSide()) {
+            for (Map.Entry<BufferedInputs, Long> entry : bufferedInputs.entrySet()) {
+                List<IAEItemStack> refund = new ArrayList<>();
+                for (ItemStack stack : entry.getKey()
+                    .unitInputs()) {
+                    refund.add(
+                        AEItemStack.create(stack)
+                            .setStackSize(stack.stackSize * entry.getValue()));
+                }
+                for (IAEItemStack remaining : injectIntoNetwork(refund)) {
+                    ItemStack stack = remaining.getItemStack();
+                    for (long left = remaining.getStackSize(); left > 0; left -= stack.stackSize) {
+                        stack.stackSize = (int) Math.min(left, Math.clamp(stack.getMaxStackSize(), 1, Byte.MAX_VALUE));
+                        base.getWorld()
+                            .spawnEntityInWorld(
+                                new EntityItem(
+                                    base.getWorld(),
+                                    base.getXCoord() + 0.5,
+                                    base.getYCoord() + 0.5,
+                                    base.getZCoord() + 0.5,
+                                    stack.copy()));
+                    }
+                }
+            }
+            bufferedInputs.clear();
+        }
+        super.onBlockDestroyed();
     }
     // endregion
 
@@ -348,7 +455,9 @@ public class MTEHatchPatternAccess extends MTEHatchInputBus implements ICrafting
     }
 
     @Override
-    public void gridChanged() {}
+    public void gridChanged() {
+        markPatternsDirty();
+    }
 
     @Override
     public void securityBreak() {}
@@ -382,12 +491,44 @@ public class MTEHatchPatternAccess extends MTEHatchInputBus implements ICrafting
     public void saveNBTData(NBTTagCompound aNBT) {
         super.saveNBTData(aNBT);
         getProxy().writeToNBT(aNBT);
+        NBTTagList buffered = new NBTTagList();
+        bufferedInputs.forEach((inputs, count) -> {
+            NBTTagCompound entry = new NBTTagCompound();
+            entry.setTag(
+                "pattern",
+                inputs.pattern()
+                    .getItemStack()
+                    .writeToNBT(new NBTTagCompound()));
+            NBTTagList materials = new NBTTagList();
+            for (ItemStack stack : inputs.unitInputs()) materials.appendTag(stack.writeToNBT(new NBTTagCompound()));
+            entry.setTag("materials", materials);
+            entry.setLong("operations", count);
+            buffered.appendTag(entry);
+        });
+        aNBT.setTag("bufferedArcaneInputs", buffered);
     }
 
     @Override
     public void loadNBTData(NBTTagCompound aNBT) {
         super.loadNBTData(aNBT);
         if (aNBT.hasKey("proxy")) getProxy().readFromNBT(aNBT);
+        bufferedInputs.clear();
+        NBTTagList buffered = aNBT.getTagList("bufferedArcaneInputs", 10);
+        for (int i = 0; i < buffered.tagCount(); i++) {
+            NBTTagCompound entry = buffered.getCompoundTagAt(i);
+            ItemStack pattern = ItemStack.loadItemStackFromNBT(entry.getCompoundTag("pattern"));
+            long count = entry.getLong("operations");
+            if (pattern == null || count <= 0) continue;
+            NBTTagList materials = entry.getTagList("materials", 10);
+            List<ItemStack> unitInputs = new ArrayList<>(materials.tagCount());
+            for (int j = 0; j < materials.tagCount(); j++) {
+                ItemStack stack = ItemStack.loadItemStackFromNBT(materials.getCompoundTagAt(j));
+                if (stack != null && stack.stackSize > 0) unitInputs.add(stack);
+            }
+            if (unitInputs.size() == materials.tagCount() && !unitInputs.isEmpty()) {
+                bufferedInputs.put(BufferedInputs.of(pattern, unitInputs), count);
+            }
+        }
         markPatternsDirty();
     }
 

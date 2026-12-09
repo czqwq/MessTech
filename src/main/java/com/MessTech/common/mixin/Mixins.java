@@ -18,6 +18,33 @@ import cpw.mods.fml.relauncher.Side;
 @SuppressWarnings("unused")
 public enum Mixins {
 
+    ENDER_ESSENTIA_CONDUIT(new MixinClass("MixinConduitBundle_Essentia").setClass("MixinConduitBundle_Essentia")
+        .setPhase(Phase.LATE)
+        .addTargetMod(TargetMod.ENDER_IO)
+        .addTargetMod(TargetMod.THAUMCRAFT),
+        new MixinClass("MixinConduitOffsets_Essentia").setClass("MixinConduitOffsets_Essentia")
+            .setPhase(Phase.LATE)
+            .addTargetMod(TargetMod.ENDER_IO)
+            .addTargetMod(TargetMod.THAUMCRAFT),
+        new MixinClass("MixinConduitTabFactory_Essentia").setClass("MixinConduitTabFactory_Essentia")
+            .setPhase(Phase.LATE)
+            .addTargetMod(TargetMod.ENDER_IO)
+            .addTargetMod(TargetMod.THAUMCRAFT)
+            .addCondition(Side.CLIENT.equals(FMLLaunchHandler.side())),
+        new MixinClass("MixinGuiExternalConnection_Essentia").setClass("MixinGuiExternalConnection_Essentia")
+            .setPhase(Phase.LATE)
+            .addTargetMod(TargetMod.ENDER_IO, TargetMod.THAUMCRAFT, TargetMod.NOT_ENOUGH_ITEMS)
+            .addCondition(Side.CLIENT.equals(FMLLaunchHandler.side()))),
+
+    ASSEMBLY_STRUCTURE_CAPTURE(new MixinClass("MixinMTEEnhancedMultiBlockBase_AssemblyCapture")
+        .setClass("MixinMTEEnhancedMultiBlockBase_AssemblyCapture")
+        .setPhase(Phase.LATE)),
+
+    /** AppleCore is a required dependency. Its public setters use generated FoodStats accessors. */
+    NOURISHMENT_MUTATORS(
+        new MixinClass("MixinAppleCoreMutator_Nourishment").setClass("MixinAppleCoreMutator_Nourishment")
+            .setPhase(Phase.LATE)),
+
     /**
      * Makes Spice of Life treat every distinct mess food (i.e. every ordered ingredient list) as a separate food.
      * Applied only when Spice of Life is present.
@@ -49,6 +76,12 @@ public enum Mixins {
     NEI_TEXT_EFFECTS(new MixinClass("MixinFormattedTextField_TextEffect").setClass("MixinFormattedTextField_TextEffect")
         .setPhase(Phase.LATE)
         .addTargetMod(TargetMod.NOT_ENOUGH_ITEMS)),
+
+    YSMU_ANGEL_WINGS(new MixinClass("MixinGeoReplacedEntityRenderer_AngelWings")
+        .setClass("MixinGeoReplacedEntityRenderer_AngelWings")
+        .setPhase(Phase.LATE)
+        .addTargetMod(TargetMod.YSMU)
+        .addCondition(Side.CLIENT.equals(FMLLaunchHandler.side()))),
 
     /**
      * The 「无线网络」 (wireless ME network) tab ported from GTLCore: every AE2 based GT hatch GUI gets a tab that lists

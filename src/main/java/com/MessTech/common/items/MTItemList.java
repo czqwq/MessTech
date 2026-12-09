@@ -13,6 +13,15 @@ import gregtech.api.interfaces.metatileentity.IMetaTileEntity;
 public enum MTItemList {
 
     MTDTPF,
+    /** 集成工业系统 (Automated Industry Complex, AIC): UXV 级多方块，结构阶段骨架。 */
+    MTAIC,
+    /** AIC 等离子模块（神锻等离子模块结构/配方，INT 并行 + 无线 + 固定 1s）。 */
+    MTAICPlasmaModule,
+    MTAICAssemblyModule,
+    MTProcessingModuleHatch,
+    MTAssemblyUplinkHatch,
+    /** AIC 奇异模块（神锻奇异模块结构；电路板 1/2 选择磁物质/简并态）。 */
+    MTAICExoticModule,
     MTComputingCenter,
     MTHatchRack,
     MTAssFactory,
@@ -120,7 +129,8 @@ public enum MTItemList {
     /** 无线ME网络绑定工具 (Wireless ME Network Binding Tool): saves a network and binds ME hatches to it. */
     WirelessNetworkBindingTool,
     /** LEG upgrade item (源质发电机升级), 10 metadata values. */
-    MTEssentiaUpgrade;
+    MTEssentiaUpgrade,
+    MTBabyAssembler;
 
     /** Reactor access hatches ordered EV..UIV (index {@code tier - MTReactorAccessHatch.MIN_TIER}). */
     public static final MTItemList[] REACTOR_ACCESS_HATCHES = { MTReactorAccessHatch_EV, MTReactorAccessHatch_IV,

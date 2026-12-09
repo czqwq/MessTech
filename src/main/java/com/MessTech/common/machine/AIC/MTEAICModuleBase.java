@@ -1,0 +1,363 @@
+package com.MessTech.common.machine.AIC;
+
+import static com.gtnewhorizon.structurelib.structure.StructureUtility.ofBlock;
+
+import java.util.List;
+
+import net.minecraft.client.renderer.texture.IIconRegister;
+import net.minecraft.nbt.NBTTagCompound;
+import net.minecraftforge.common.util.ForgeDirection;
+
+import org.jetbrains.annotations.NotNull;
+
+import com.MessTech.common.machine.Base.MTProcessingLogic;
+import com.MessTech.common.machine.Base.MTWirelessMultiMachineBase;
+import com.gtnewhorizon.structurelib.alignment.constructable.ISurvivalConstructable;
+import com.gtnewhorizon.structurelib.structure.IStructureDefinition;
+import com.gtnewhorizon.structurelib.structure.ISurvivalBuildEnvironment;
+import com.gtnewhorizon.structurelib.structure.StructureDefinition;
+
+import cpw.mods.fml.relauncher.Side;
+import cpw.mods.fml.relauncher.SideOnly;
+import gregtech.api.enums.HatchElement;
+import gregtech.api.enums.Mods;
+import gregtech.api.enums.Textures;
+import gregtech.api.interfaces.IIconContainer;
+import gregtech.api.interfaces.ITexture;
+import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
+import gregtech.api.logic.ProcessingLogic;
+import gregtech.api.recipe.check.CheckRecipeResult;
+import gregtech.api.recipe.check.CheckRecipeResultRegistry;
+import gregtech.api.render.TextureFactory;
+import gregtech.api.structure.error.StructureError;
+import gregtech.api.util.GTRecipe;
+import gregtech.api.util.HatchElementBuilder;
+import gregtech.api.util.OverclockCalculator;
+import gregtech.api.util.ParallelHelper;
+import gregtech.common.gui.modularui.multiblock.base.MTEMultiBlockBaseGui;
+import tectech.thing.casing.TTCasingsContainer;
+
+/**
+ * AIC 模块机器基类：移植神锻 {@code MTEBaseModule} 的模块连接与结构，但数值改为
+ * <ul>
+ * <li>并行 = {@link Integer#MAX_VALUE}（INT 上限）</li>
+ * <li>无线电网供电（无能源仓）</li>
+ * <li>默认加工耗时 1 秒（20 tick）；等离子/奇异模块覆盖性能参数</li>
+ * </ul>
+ * 模块结构直接使用神锻模块的 7×7×13 shape（A = Phonon Conduit，B = I/O 仓，C..G = 神锻机壳）。
+ * 具体的等离子/奇异模块注册时继承本类。
+ */
+public abstract class MTEAICModuleBase extends MTWirelessMultiMachineBase<MTEAICModuleBase>
+    implements ISurvivalConstructable {
+
+    /** 神锻模块结构（13 层 × 7×7，控制器在前端中心）。 */
+    protected static final String[][] MODULE_SHAPE = {
+        { "       ", "  BBB  ", " BBBBB ", " BB~BB ", " BBBBB ", "  BBB  ", "       " },
+        { "  CCC  ", " CFFFC ", "CFFFFFC", "CFFFFFC", "CFFFFFC", " CFFFC ", "  CCC  " },
+        { "       ", "       ", "   E   ", "  EAE  ", "   E   ", "       ", "       " },
+        { "       ", "       ", "   E   ", "  EAE  ", "   E   ", "       ", "       " },
+        { "       ", "       ", "   E   ", "  EAE  ", "   E   ", "       ", "       " },
+        { "       ", "       ", "   E   ", "  EAE  ", "   E   ", "       ", "       " },
+        { "       ", "       ", "   E   ", "  EAE  ", "   E   ", "       ", "       " },
+        { "       ", "       ", "       ", "   D   ", "       ", "       ", "       " },
+        { "       ", "       ", "       ", "   D   ", "       ", "       ", "       " },
+        { "       ", "       ", "       ", "   D   ", "       ", "       ", "       " },
+        { "       ", "       ", "       ", "   D   ", "       ", "       ", "       " },
+        { "       ", "       ", "       ", "   D   ", "       ", "       ", "       " },
+        { "       ", "       ", "       ", "   G   ", "       ", "       ", "       " } };
+
+    private static final String STRUCTURE_PIECE_MAIN = "main";
+    private static final int HORIZONTAL_OFFSET = 3;
+    private static final int VERTICAL_OFFSET = 3;
+    private static final int DEPTH_OFFSET = 0;
+
+    /** 神锻模块的机壳贴图页（与 MTEBaseModule.TEXTURE_INDEX 相同），模块 I/O 仓也按它染色。 */
+    private static final int TEXTURE_INDEX = 960;
+    private static IIconContainer ScreenON;
+    private static IIconContainer ScreenOFF;
+
+    protected static final IStructureDefinition<MTEAICModuleBase> MODULE_STRUCTURE = StructureDefinition
+        .<MTEAICModuleBase>builder()
+        .addShape(STRUCTURE_PIECE_MAIN, MODULE_SHAPE)
+        .addElement('A', ofBlock(TTCasingsContainer.GodforgeCasings, 8))
+        .addElement(
+            'B',
+            HatchElementBuilder.<MTEAICModuleBase>builder()
+                .atLeast(
+                    HatchElement.InputBus,
+                    HatchElement.OutputBus,
+                    HatchElement.InputHatch,
+                    HatchElement.OutputHatch)
+                .casingIndex(TEXTURE_INDEX)
+                .hint(1)
+                .buildAndChain(ofBlock(TTCasingsContainer.GodforgeCasings, 0)))
+        .addElement('C', ofBlock(TTCasingsContainer.GodforgeCasings, 0))
+        .addElement('D', ofBlock(TTCasingsContainer.GodforgeCasings, 1))
+        .addElement('E', ofBlock(TTCasingsContainer.GodforgeCasings, 2))
+        .addElement('F', ofBlock(TTCasingsContainer.GodforgeCasings, 3))
+        .addElement('G', ofBlock(TTCasingsContainer.GodforgeCasings, 4))
+        .build();
+
+    protected boolean isConnected = false;
+
+    public MTEAICModuleBase(int aID, String aName, String aNameRegional) {
+        super(aID, aName, aNameRegional);
+    }
+
+    public MTEAICModuleBase(String aName) {
+        super(aName);
+    }
+
+    /** 模块所属分组；具体模块返回自己的 {@link AICModuleGroup}。 */
+    public abstract AICModuleGroup getModuleGroup();
+
+    protected int getCycleDuration() {
+        return 20;
+    }
+
+    protected int getWirelessEnergyDivisor() {
+        return 1;
+    }
+
+    protected boolean hasExpandedParallelPower() {
+        return false;
+    }
+
+    /** A private recipe copy may change yields without modifying a shared GT recipe map. */
+    protected GTRecipe getProcessingRecipe(GTRecipe recipe) {
+        return recipe;
+    }
+
+    public void connect() {
+        isConnected = true;
+    }
+
+    public void disconnect() {
+        isConnected = false;
+    }
+
+    public boolean isConnected() {
+        return isConnected;
+    }
+
+    public void setConnected(boolean connected) {
+        this.isConnected = connected;
+    }
+
+    @Override
+    public IStructureDefinition<MTEAICModuleBase> getStructureDefinition() {
+        return MODULE_STRUCTURE;
+    }
+
+    @Override
+    public void checkMachine(IGregTechTileEntity aBaseMetaTileEntity, net.minecraft.item.ItemStack aStack,
+        List<StructureError> errors) {
+        if (!checkPiece(STRUCTURE_PIECE_MAIN, HORIZONTAL_OFFSET, VERTICAL_OFFSET, DEPTH_OFFSET, errors)) return;
+        checkHasAnyInput(errors);
+        checkHasAnyOutput(errors);
+    }
+
+    @Override
+    public void construct(net.minecraft.item.ItemStack stackSize, boolean hintsOnly) {
+        buildPiece(STRUCTURE_PIECE_MAIN, stackSize, hintsOnly, HORIZONTAL_OFFSET, VERTICAL_OFFSET, DEPTH_OFFSET);
+    }
+
+    @Override
+    public int survivalConstruct(net.minecraft.item.ItemStack stackSize, int elementBudget,
+        ISurvivalBuildEnvironment env) {
+        return survivalBuildPiece(
+            STRUCTURE_PIECE_MAIN,
+            stackSize,
+            HORIZONTAL_OFFSET,
+            VERTICAL_OFFSET,
+            DEPTH_OFFSET,
+            elementBudget,
+            env,
+            false,
+            true);
+    }
+
+    @Override
+    public void onFirstTick(IGregTechTileEntity aBaseMetaTileEntity) {
+        super.onFirstTick(aBaseMetaTileEntity);
+        // 模块没有能源仓，全部走无线电网。
+        setEnableWirelessFunc(true);
+        setEnableWireless(true);
+    }
+
+    @Override
+    public void onPostTick(IGregTechTileEntity aBaseMetaTileEntity, long aTick) {
+        // 与神锻一致：只有被控制器连接的模块才继续 tick / 加工。
+        if (aBaseMetaTileEntity.isServerSide()) {
+            super.onPostTick(aBaseMetaTileEntity, aTick);
+        }
+    }
+
+    /**
+     * 所有 AIC 模块共用的处理逻辑：模块自定周期、无线扣电、INT 并行、无超频。
+     */
+    @Override
+    public CheckRecipeResult checkProcessing() {
+        if (!isConnected) {
+            mMaxProgresstime = 0;
+            mProgresstime = 0;
+            return CheckRecipeResultRegistry.NO_RECIPE;
+        }
+        return super.checkProcessing();
+    }
+
+    @Override
+    protected ProcessingLogic createProcessingLogic() {
+        return new MTProcessingLogic() {
+
+            @Override
+            public CheckRecipeResult process() {
+                setEuModifier(1.0F);
+                setSpeedBonus(getSpeedBonus());
+                setOverclock(2, 4);
+                return super.process();
+            }
+
+            @Override
+            protected ParallelHelper createParallelHelper(GTRecipe recipe) {
+                final GTRecipe effectiveRecipe = getProcessingRecipe(recipe);
+                // A fixed one-tick module must not inherit the global one-long-batch calculator's duration cap.
+                final ParallelHelper helper = hasExpandedParallelPower()
+                    ? new ParallelHelper().setRecipe(effectiveRecipe)
+                        .setItemInputs(inputItems)
+                        .setFluidInputs(inputFluids)
+                        .setAvailableEUt(availableVoltage * availableAmperage)
+                        .setMachine(machine, protectItems, protectFluids)
+                        .setRecipeLocked(recipeLockableMachine, isRecipeLocked)
+                        .setMaxParallel(maxParallel)
+                        .setEUtModifier(euModifier)
+                        .enableBatchMode(batchSize)
+                        .setConsumption(true)
+                        .setOutputCalculation(true)
+                    : super.createParallelHelper(effectiveRecipe);
+                if (isEnableWireless()) helper.setConsumption(false);
+                return helper;
+            }
+
+            @Override
+            protected OverclockCalculator createOverclockCalculator(GTRecipe recipe) {
+                return OverclockCalculator.ofNoOverclock(recipe);
+            }
+
+            @Override
+            protected double calculateDuration(GTRecipe recipe, ParallelHelper helper, OverclockCalculator calculator) {
+                return getCycleDuration();
+            }
+
+            @Override
+            protected CheckRecipeResult onRecipeStart(GTRecipe recipe) {
+                if (isEnableWireless()) {
+                    final CheckRecipeResult result = startWirelessRecipe(
+                        recipe,
+                        calculatedParallels,
+                        Math.max(1L, getProcessingVoltage() / getWirelessEnergyDivisor()),
+                        duration,
+                        inputFluids,
+                        inputItems);
+                    if (!result.wasSuccessful()) return result;
+                    overwriteCalculatedEut(0);
+                }
+                return CheckRecipeResultRegistry.SUCCESSFUL;
+            }
+        }.setMaxParallelSupplier(() -> Integer.MAX_VALUE);
+    }
+
+    @Override
+    protected void setProcessingLogicPower(ProcessingLogic logic) {
+        super.setProcessingLogicPower(logic);
+        if (isEnableWireless()) {
+            setupWirelessProcessingPowerLogic(logic);
+        }
+    }
+
+    @Override
+    public int getMaxParallelRecipes() {
+        return Integer.MAX_VALUE;
+    }
+
+    /** 功率面板填入的处理电压（EU/t），无线扣电按它算；对应神锻模块的 processingVoltage。 */
+    private long processingVoltage = 2_000_000_000L;
+
+    public long getProcessingVoltage() {
+        return processingVoltage;
+    }
+
+    public void setProcessingVoltage(long value) {
+        this.processingVoltage = Math.max(1L, value);
+    }
+
+    @Override
+    protected void setupWirelessProcessingPowerLogic(ProcessingLogic logic) {
+        logic.setAvailableVoltage(getProcessingVoltage());
+        logic.setAvailableAmperage(
+            hasExpandedParallelPower()
+                ? Math.max(1L, Math.min(Integer.MAX_VALUE, Long.MAX_VALUE / getProcessingVoltage()))
+                : 1);
+        logic.setAmperageOC(false);
+    }
+
+    @Override
+    protected boolean isEnablePerfectOverclock() {
+        return false;
+    }
+
+    @Override
+    protected float getSpeedBonus() {
+        return 1.0F;
+    }
+
+    @Override
+    protected @NotNull MTEMultiBlockBaseGui<?> getGui() {
+        return new MTAICModuleGui<>(this);
+    }
+
+    /** 与神锻 {@code MTEBaseModule#getTexture} 相同：神锻模块机壳 + 正面屏幕贴图（运行/停机两种）。 */
+    @Override
+    public ITexture[] getTexture(IGregTechTileEntity aBaseMetaTileEntity, ForgeDirection side, ForgeDirection facing,
+        int colorIndex, boolean aActive, boolean aRedstone) {
+        if (side == facing) {
+            if (aActive) return new ITexture[] { Textures.BlockIcons.getCasingTextureForId(TEXTURE_INDEX),
+                TextureFactory.builder()
+                    .addIcon(ScreenON)
+                    .extFacing()
+                    .build(),
+                TextureFactory.builder()
+                    .addIcon(ScreenON)
+                    .extFacing()
+                    .glow()
+                    .build() };
+            return new ITexture[] { Textures.BlockIcons.getCasingTextureForId(TEXTURE_INDEX), TextureFactory.builder()
+                .addIcon(ScreenOFF)
+                .extFacing()
+                .build() };
+        }
+        return new ITexture[] { Textures.BlockIcons.getCasingTextureForId(TEXTURE_INDEX) };
+    }
+
+    @Override
+    @SideOnly(Side.CLIENT)
+    public void registerIcons(IIconRegister aBlockIconRegister) {
+        ScreenON = Textures.BlockIcons.custom(Mods.GregTech.resourceDomain, "iconsets/GODFORGE_MODULE_ACTIVE");
+        ScreenOFF = Textures.BlockIcons.custom(Mods.GregTech.resourceDomain, "iconsets/SCREEN_OFF");
+        super.registerIcons(aBlockIconRegister);
+    }
+
+    @Override
+    public void saveNBTData(NBTTagCompound aNBT) {
+        super.saveNBTData(aNBT);
+        aNBT.setBoolean("AICModuleConnected", isConnected);
+        aNBT.setLong("AICProcessingVoltage", processingVoltage);
+    }
+
+    @Override
+    public void loadNBTData(NBTTagCompound aNBT) {
+        super.loadNBTData(aNBT);
+        isConnected = aNBT.getBoolean("AICModuleConnected");
+        if (aNBT.hasKey("AICProcessingVoltage")) processingVoltage = Math.max(1L, aNBT.getLong("AICProcessingVoltage"));
+    }
+}

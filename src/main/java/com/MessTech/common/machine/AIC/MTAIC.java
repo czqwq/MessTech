@@ -1,0 +1,785 @@
+package com.MessTech.common.machine.AIC;
+
+import static com.gtnewhorizon.structurelib.structure.StructureUtility.isAir;
+import static com.gtnewhorizon.structurelib.structure.StructureUtility.ofBlock;
+import static com.gtnewhorizon.structurelib.structure.StructureUtility.transpose;
+import static gregtech.api.util.GTStructureUtility.chainAllGlasses;
+import static gregtech.api.util.GTStructureUtility.ofFrame;
+
+import java.util.ArrayList;
+import java.util.List;
+
+import net.minecraft.client.renderer.texture.IIconRegister;
+import net.minecraft.init.Blocks;
+import net.minecraft.item.ItemStack;
+import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.tileentity.TileEntity;
+import net.minecraft.util.EnumChatFormatting;
+import net.minecraft.util.StatCollector;
+import net.minecraftforge.common.util.ForgeDirection;
+
+import com.MessTech.common.block.MTBlocks;
+import com.MessTech.common.gui.MTAICGui;
+import com.MessTech.common.machine.Base.MTWirelessMultiMachineBase;
+import com.MessTech.common.util.MTStructureBlocks;
+import com.gtnewhorizon.structurelib.alignment.constructable.ISurvivalConstructable;
+import com.gtnewhorizon.structurelib.structure.IStructureDefinition;
+import com.gtnewhorizon.structurelib.structure.IStructureElement;
+import com.gtnewhorizon.structurelib.structure.ISurvivalBuildEnvironment;
+import com.gtnewhorizon.structurelib.structure.StructureDefinition;
+import com.gtnewhorizon.structurelib.util.Vec3Impl;
+
+import cpw.mods.fml.relauncher.Side;
+import cpw.mods.fml.relauncher.SideOnly;
+import gregtech.api.casing.Casings;
+import gregtech.api.enums.HatchElement;
+import gregtech.api.enums.Materials;
+import gregtech.api.enums.Mods;
+import gregtech.api.enums.Textures;
+import gregtech.api.interfaces.IHatchElement;
+import gregtech.api.interfaces.IIconContainer;
+import gregtech.api.interfaces.ITexture;
+import gregtech.api.interfaces.metatileentity.IMetaTileEntity;
+import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
+import gregtech.api.modularui2.GTGuiTheme;
+import gregtech.api.modularui2.GTGuiThemes;
+import gregtech.api.recipe.RecipeMap;
+import gregtech.api.recipe.RecipeMaps;
+import gregtech.api.recipe.check.CheckRecipeResult;
+import gregtech.api.recipe.check.CheckRecipeResultRegistry;
+import gregtech.api.structure.error.StructureError;
+import gregtech.api.threads.RunnableMachineUpdate;
+import gregtech.api.util.HatchElementBuilder;
+import gregtech.api.util.MultiblockTooltipBuilder;
+import gregtech.common.gui.modularui.multiblock.base.MTEMultiBlockBaseGui;
+import team.chisel.init.ChiselBlocks;
+import tectech.thing.casing.TTCasingsContainer;
+import tectech.thing.metaTileEntity.multi.base.render.TTRenderedExtendedFacingTexture;
+
+/**
+ * 集成工业系统（Automated Industry Complex，AIC）—— UIV 级多方块与模块连接控制器。
+ * <p>
+ * 结构数据在 {@link AICStructureString}（145 x 43 x 41，tower-first 扫描）。本类负责：
+ * <ul>
+ * <li>结构 piece 注册与方块映射（Chisel / GT5U / 原版；后续用自建 AIC 机壳替换部分占位）；</li>
+ * <li>仓室位（0..6 字母）、控制器偏移与 8/12/16 模块连接；</li>
+ * <li>神锻风格 GUI、环动画控制、自动搭建与状态持久化。</li>
+ * </ul>
+ * 三道旋转环是独立结构 piece（神锻 T1/T2/T3 机壳），成型时清空并交给 TESR 动态渲染，结构失效/拆除时复原；
+ * 各模块独立加工和无线扣电；控制器按环等级解锁模块连接数量。
+ * <p>
+ * 方块映射（字母见 AICStructureString 文件头）：
+ * <ul>
+ * <li>A 鎏白装甲板 - 原版 石英块 Blocks.quartz_block:0（纯白）</li>
+ * <li>B 曜黑舱壳 - 原版 煤炭块 Blocks.coal_block:0（纯黑）</li>
+ * <li>C 暗铁结构钢 - GT5U 黑钢框架（ofFrame(Materials.BlackSteel)）</li>
+ * <li>D 赤金饰条 - 原版 金块 Blocks.gold_block:0（纯金）</li>
+ * <li>E 能量辉光槽 - 原版 萤石 Blocks.glowstone:0（暖光）</li>
+ * <li>F 观察窗玻璃 - GT5U chainAllGlasses()（BOROGLASS 通道）</li>
+ * <li>G 模组舱体 - 原版 石英块（纯白）</li>
+ * <li>H 模组接口 - 原版 煤炭块（曜黑）</li>
+ * <li>I 警戒黄 - Chisel factoryblock:6（Yellow-Black Hazard Block）</li>
+ * <li>J 散热鳍片 - 原版 煤炭块（曜黑）</li>
+ * <li>K 超导绕组铜 - 原版 金块（赤金）</li>
+ * <li>L 绕组辉光 - Chisel technical:8（Glowing Vents）</li>
+ * <li>M 环笼白梁 - 原版 石英块（纯白）</li>
+ * <li>N 无线能量穹顶 - 原版 金块（赤金）</li>
+ * <li>O 等离子接口 - Chisel neonite:14（Orange Glow）</li>
+ * <li>P..T 模块徽记 - Chisel hexPlating:14/2/4/6/13（橙/绿/蓝/青/紫）</li>
+ * <li>U 舷号标记 - 原版 石英块（纯白）</li>
+ * <li>V 舰艏金辉 - Chisel neonite:11（Yellow Glow）</li>
+ * <li>W 舱内货箱 - Chisel factoryblock:9（Fancy Metal Box）</li>
+ * <li>7 神锻机壳 meta0（Trim） - 模块位包边 / 模块槽 / 奇点方块 / 接口面板包边</li>
+ * <li>9 神锻机壳 meta3（Outer） - 模块 5×5 背景 / 接口面板底板</li>
+ * <li>0 模块槽 ×16（4 道模块肋环 × 4 方向，单格凸出，fallback 奇点强化恒星屏蔽机壳）</li>
+ * <li>1 通用仓室位 ×4（接口面板，不限定仓型，fallback Stellar Energy Siphon Casing）</li>
+ * </ul>
+ */
+public class MTAIC extends MTWirelessMultiMachineBase<MTAIC> implements ISurvivalConstructable {
+
+    // region Structure pieces and offsets
+
+    private static final String STRUCTURE_PIECE_MAIN = AICStructureString.PIECE_MAIN;
+
+    // 三道环是独立的结构 piece（像神锻那样：实体环 / 空气校验环两份形状），成型时清空、关闭时复原。
+    private static final String[] STRUCTURE_PIECE_RING = { "ring_1", "ring_2", "ring_3" };
+    private static final String[] STRUCTURE_PIECE_RING_AIR = { "ring_1_air", "ring_2_air", "ring_3_air" };
+
+    /** 结构定义里环带字母：神锻 T1/T2/T3 的 Graviton Flow Modulator 机壳。 */
+    private static final int[] RING_CASING_META = { 5, 6, 7 };
+
+    /** AIC 固定 16 个模块槽（4 道肋环 × 4 方向）。 */
+    public static final int MAX_MODULE_COUNT = 16;
+
+    /** 通过模块 hatch 连接的模块机器（神锻 moduleHatches 的对应物）。 */
+    private final List<MTEAICModuleBase> moduleHatches = new ArrayList<>();
+
+    /** 已解锁的环等级（1..3）；0 表示尚未成型。 */
+    private int ringTier;
+    /** 成型后为 true：实体环已清空，由 TESR 绘制动态环 + 核心球。 */
+    private boolean rendererActive;
+    private boolean ringRotationEnabled = true;
+
+    /** '~' 控制器在原始扫描中的偏移（由 AICStructureString 生成时写入）。 */
+    private static final int HORIZONTAL_OFFSET = AICStructureString.HORIZONTAL_OFFSET;
+    private static final int VERTICAL_OFFSET = AICStructureString.VERTICAL_OFFSET;
+    /**
+     * 深度偏移。StructureLib 的 C 轴是 F-->B（从正面指向背面），而 AIC 的扫描数据是 preview 的 Z 顺序；
+     * 若直接用 raw Z 下标（38），船体会落到控制器的 +Z（玩家一侧）。这里把每个 piece 的 Z 切片反转，
+     * 偏移相应改成 (DEPTH-1) - 38 = 2，世界坐标就回到 preview 坐标（控制器 (8,15,38)，船体向 -Z 展开）。
+     */
+    private static final int DEPTH_OFFSET = AICStructureString.DEPTH - 1 - AICStructureString.DEPTH_OFFSET;
+
+    /** 反转 tower-first shape 的深度（Z）切片顺序，配合 {@link #DEPTH_OFFSET} 把 C 轴对齐到 -Z。 */
+    private static String[][] reverseDepth(String[][] shape) {
+        final String[][] out = new String[shape.length][];
+        for (int y = 0; y < shape.length; y++) {
+            final String[] rows = shape[y];
+            final String[] reversed = new String[rows.length];
+            for (int z = 0; z < rows.length; z++) {
+                reversed[z] = rows[rows.length - 1 - z];
+            }
+            out[y] = reversed;
+        }
+        return out;
+    }
+
+    // endregion
+
+    // region Structure definition
+
+    private static final IStructureDefinition<MTAIC> STRUCTURE_DEFINITION = buildStructureDefinition();
+
+    private static IStructureDefinition<MTAIC> buildStructureDefinition() {
+        final int casingIndex = Casings.UXVMachineCasing.textureId;
+        return StructureDefinition.<MTAIC>builder()
+            .addShape(STRUCTURE_PIECE_MAIN, transpose(reverseDepth(AICStructureString.shape())))
+            .addShape(STRUCTURE_PIECE_RING[0], transpose(reverseDepth(AICRingStructure.RING[0])))
+            .addShape(STRUCTURE_PIECE_RING_AIR[0], transpose(reverseDepth(AICRingStructure.RING_AIR[0])))
+            .addShape(STRUCTURE_PIECE_RING[1], transpose(reverseDepth(AICRingStructure.RING[1])))
+            .addShape(STRUCTURE_PIECE_RING_AIR[1], transpose(reverseDepth(AICRingStructure.RING_AIR[1])))
+            .addShape(STRUCTURE_PIECE_RING[2], transpose(reverseDepth(AICRingStructure.RING[2])))
+            .addShape(STRUCTURE_PIECE_RING_AIR[2], transpose(reverseDepth(AICRingStructure.RING_AIR[2])))
+            // ---- 舰体 / 装饰方块 ----
+            .addElement('A', ofBlock(Blocks.quartz_block, 0))
+            .addElement('B', ofBlock(Blocks.coal_block, 0))
+            .addElement('C', ofFrame(Materials.BlackSteel))
+            .addElement('D', ofBlock(Blocks.gold_block, 0))
+            .addElement('E', ofBlock(Blocks.glowstone, 0))
+            .addElement('F', chainAllGlasses())
+            .addElement('G', ofBlock(Blocks.quartz_block, 0))
+            .addElement('H', ofBlock(Blocks.coal_block, 0))
+            .addElement('I', chiselBlock(ChiselBlocks.factoryblock, 6))
+            .addElement('J', ofBlock(Blocks.coal_block, 0))
+            .addElement('K', ofBlock(Blocks.gold_block, 0))
+            .addElement('L', chiselBlock(ChiselBlocks.technical, 8))
+            .addElement('M', ofBlock(Blocks.quartz_block, 0))
+            .addElement('N', ofBlock(Blocks.gold_block, 0))
+            .addElement('O', chiselBlock(ChiselBlocks.neonite, 14))
+            .addElement('P', chiselBlock(ChiselBlocks.hexPlating, 14))
+            .addElement('Q', chiselBlock(ChiselBlocks.hexPlating, 2))
+            .addElement('R', chiselBlock(ChiselBlocks.hexPlating, 4))
+            .addElement('S', chiselBlock(ChiselBlocks.hexPlating, 6))
+            .addElement('T', chiselBlock(ChiselBlocks.hexPlating, 13))
+            .addElement('U', ofBlock(Blocks.quartz_block, 0))
+            .addElement('V', chiselBlock(ChiselBlocks.neonite, 11))
+            .addElement('W', chiselBlock(ChiselBlocks.factoryblock, 9))
+            // X/Y/Z: 环 I/II/III 的环带（神锻三级 Graviton Flow Modulator 机壳）
+            .addElement('X', ofBlock(TTCasingsContainer.GodforgeCasings, RING_CASING_META[0]))
+            .addElement('Y', ofBlock(TTCasingsContainer.GodforgeCasings, RING_CASING_META[1]))
+            .addElement('Z', ofBlock(TTCasingsContainer.GodforgeCasings, RING_CASING_META[2]))
+            // 7: 控制器旁的突出接口面板底板（UXV 机壳，仓室集中安装在它上面）
+            .addElement('7', ofBlock(TTCasingsContainer.GodforgeCasings, 0))
+            .addElement('9', ofBlock(TTCasingsContainer.GodforgeCasings, 3))
+            // '-': 环 AIR 校验 piece 的"必须为空气"格。
+            .addElement('-', isAir())
+            // 8: 协议核心渲染锚点（隐形方块，TESR 在它上面画核心球与旋转环）。
+            .addElement('8', ofBlock(MTBlocks.aicCore, 0))
+            // ---- 仓室占位（0..6，后续换成真正的 hatch / 模块元素）----
+            // '0'：16 个模块槽（4 道肋环 × 4 方向），只接受 AIC 模块机器（神锻 moduleElement 的对应物）。
+            .addElement(
+                '0',
+                HatchElementBuilder.<MTAIC>builder()
+                    .atLeast(AICModuleHatchElement.Module)
+                    .casingIndex(Casings.SingularityReinforcedStellarShieldingCasing.textureId)
+                    .hint(1)
+                    .buildAndChain(
+                        ofBlock(
+                            Casings.SingularityReinforcedStellarShieldingCasing.getBlock(),
+                            Casings.SingularityReinforcedStellarShieldingCasing.getBlockMeta())))
+            // '1'：控制器旁接口面板的 4 个通用仓室位，不限定具体仓型；空位显示 Stellar Energy Siphon Casing。
+            .addElement(
+                '1',
+                hatchGroup(
+                    2,
+                    // casingIndex 与 fallback 都用 Stellar Energy Siphon Casing（GodforgeCasings meta4，964）：
+                    // 空位与面板背景（meta3/963）区分开，装上的仓室也按同一套贴图染色。
+                    Casings.StellarEnergySiphonCasing,
+                    Casings.StellarEnergySiphonCasing,
+                    HatchElement.InputBus,
+                    HatchElement.OutputBus,
+                    HatchElement.InputHatch,
+                    HatchElement.OutputHatch))
+            .build();
+    }
+
+    /**
+     * Chisel 方块是可选的：若某个 @ObjectHolder 字段没有注入（例如注册名与字段名不同），退回到 UXV 机壳，
+     * 而不是让 StructureLib 的 ofBlock 抛 IllegalArgumentException 导致整个 mod 加载失败。
+     * （Chisel 的 circuits 字段就注册为 futuraCircuit，直接引用会得到 null。）
+     */
+    private static IStructureElement<MTAIC> chiselBlock(net.minecraft.block.Block block, int meta) {
+        return MTStructureBlocks.ofBlockOrAir(
+            MTStructureBlocks.BlockCandidate.of(block, meta),
+            MTStructureBlocks.BlockCandidate
+                .of(Casings.UXVMachineCasing.getBlock(), Casings.UXVMachineCasing.getBlockMeta()));
+    }
+
+    /**
+     * 一个仓室占位元素：允许列出的仓室，否则放 casing 方块。casingIndex / hint 与 tooltip 分组一致。
+     * <p>
+     * TODO: '0' 的 16 个模块槽在制造舱子机器定义之后改成模块控制器 adder。
+     */
+    @SafeVarargs
+    private static IStructureElement<MTAIC> hatchGroup(int hint, Casings casing, Casings fallback,
+        IHatchElement<? super MTAIC>... elements) {
+        return HatchElementBuilder.<MTAIC>builder()
+            .atLeast(elements)
+            .casingIndex(casing.textureId)
+            .hint(hint)
+            .buildAndChain(ofBlock(fallback.getBlock(), fallback.getBlockMeta()));
+    }
+
+    // endregion
+
+    // region Construction / lifecycle
+
+    public MTAIC(int aID, String aName, String aNameRegional) {
+        super(aID, aName, aNameRegional);
+    }
+
+    public MTAIC(String aName) {
+        super(aName);
+    }
+
+    @Override
+    public IStructureDefinition<MTAIC> getStructureDefinition() {
+        return STRUCTURE_DEFINITION;
+    }
+
+    @Override
+    public void checkMachine(IGregTechTileEntity aBaseMetaTileEntity, ItemStack aStack, List<StructureError> errors) {
+        disconnectAllModules();
+        moduleHatches.clear();
+        final boolean wasActive = rendererActive;
+        if (!checkPiece(STRUCTURE_PIECE_MAIN, HORIZONTAL_OFFSET, VERTICAL_OFFSET, DEPTH_OFFSET, errors)) {
+            if (wasActive) deactivateRenderer();
+            return;
+        }
+        checkHasAnyInput(errors);
+        checkHasAnyOutput(errors);
+        if (!errors.isEmpty()) {
+            if (wasActive) deactivateRenderer();
+            return;
+        }
+
+        if (!wasActive) {
+            // 成型前：环 I 必须实体存在；环 II/III 可选，检测到几级就解锁几级（神锻式）。
+            if (!checkRingPiece(0, errors)) return;
+            int detected = 1;
+            for (int tier = 1; tier < AICRingStructure.RING_COUNT; tier++) {
+                if (checkRingPiece(tier, new ArrayList<>())) {
+                    detected = tier + 1;
+                } else {
+                    break;
+                }
+            }
+            ringTier = detected;
+            activateRenderer();
+            return;
+        }
+
+        // 成型后：环区域必须是空气；玩家在空位补建下一级实体环即可在线升级（神锻式）。
+        for (int tier = 0; tier < ringTier; tier++) {
+            if (!checkRingAirPiece(tier, errors)) {
+                deactivateRenderer();
+                return;
+            }
+        }
+        if (ringTier < AICRingStructure.RING_COUNT) {
+            final int next = ringTier;
+            if (checkRingPiece(next, new ArrayList<>())) {
+                ringTier = next + 1;
+                final boolean wasEnabled = RunnableMachineUpdate.isEnabled();
+                RunnableMachineUpdate.setEnabled(false);
+                try {
+                    buildPiece(
+                        STRUCTURE_PIECE_RING_AIR[next],
+                        null,
+                        false,
+                        RING_OFFSETS(next)[0],
+                        RING_OFFSETS(next)[1],
+                        RING_OFFSETS(next)[2]);
+                } finally {
+                    RunnableMachineUpdate.setEnabled(wasEnabled);
+                }
+                updateRendererTile();
+            }
+        }
+    }
+
+    /** @return 当前已连接的模块机器列表（结构扫描时由模块 hatch 填充）。 */
+    public List<MTEAICModuleBase> getModuleHatches() {
+        return moduleHatches;
+    }
+
+    public int getRingTier() {
+        return rendererActive ? ringTier : 0;
+    }
+
+    /** Main structure and ring I unlock eight sockets; subsequent rings add four each. */
+    public int getModuleLimit() {
+        return rendererActive ? Math.min(MAX_MODULE_COUNT, 4 + 4 * ringTier) : 0;
+    }
+
+    public int getConnectedModuleCount() {
+        int count = 0;
+        for (MTEAICModuleBase module : moduleHatches) {
+            if (module != null && module.isConnected()) count++;
+        }
+        return count;
+    }
+
+    public boolean isRingRotationEnabled() {
+        return ringRotationEnabled;
+    }
+
+    public void setRingRotationEnabled(boolean enabled) {
+        if (ringRotationEnabled == enabled) return;
+        ringRotationEnabled = enabled;
+        final IGregTechTileEntity base = getBaseMetaTileEntity();
+        if (base != null && base.isServerSide()) {
+            markDirty();
+            updateRendererTile();
+        }
+    }
+
+    @Override
+    protected MTEMultiBlockBaseGui<?> getGui() {
+        return new MTAICGui(this);
+    }
+
+    @Override
+    public GTGuiTheme getGuiTheme() {
+        return GTGuiThemes.GORGE;
+    }
+
+    /** 模块 hatch adder，对应神锻的 MTEForgeOfGods#addModuleToMachineList。 */
+    public boolean addModuleToMachineList(IGregTechTileEntity tileEntity, int baseCasingIndex) {
+        if (tileEntity == null) return false;
+        final IMetaTileEntity metaTileEntity = tileEntity.getMetaTileEntity();
+        if (metaTileEntity instanceof MTEAICModuleBase module) {
+            if (!moduleHatches.contains(module)) {
+                moduleHatches.add(module);
+            }
+            return true;
+        }
+        return false;
+    }
+
+    /** @return 某一模块组的已连接模块数量（神锻 composition 分类的对应实现）。 */
+    public int getModuleCount(AICModuleGroup group) {
+        int count = 0;
+        for (MTEAICModuleBase module : moduleHatches) {
+            if (module != null && module.getModuleGroup() == group) count++;
+        }
+        return count;
+    }
+
+    /**
+     * 成型且正在运转时，按稳定的模块槽扫描顺序连接环等级允许的 8/12/16 个模块；其余模块待机。
+     * <p>
+     * 与神锻一致：{@code MTEForgeOfGods#onPostTick} 只在 {@code data.getInternalBattery() > 0}（炉子真正在烧）
+     * 时调用 {@code module.connect()}，电池耗尽时 {@code reduceBattery} 会把模块全部 disconnect。这里的"运转"
+     * 就是 GT 的 active 状态：{@code MTEMultiBlockBase#onPostTick} 用 {@code mMaxProgresstime > 0} 设置
+     * {@code IGregTechTileEntity#isActive()}，所以控制器必须有成功的 {@link #checkProcessing()} 在跑。
+     */
+    private void updateModuleConnections() {
+        final boolean controllerRunning = mMachine && getBaseMetaTileEntity() != null
+            && getBaseMetaTileEntity().isActive();
+        int remaining = controllerRunning ? getModuleLimit() : 0;
+        for (MTEAICModuleBase module : moduleHatches) {
+            if (module == null) continue;
+            if (remaining > 0) {
+                module.connect();
+                remaining--;
+            } else {
+                module.disconnect();
+            }
+        }
+    }
+
+    private void disconnectAllModules() {
+        for (MTEAICModuleBase module : moduleHatches) {
+            if (module != null) module.disconnect();
+        }
+    }
+
+    private int machineUpdateCooldown;
+
+    @Override
+    public void onMachineBlockUpdate() {
+        // 模块建造会经 GT 机器方块洪泛反复打到控制器；全结构扫描 2 万+格，5 秒限流一次。
+        if (machineUpdateCooldown > 0) return;
+        machineUpdateCooldown = 100;
+        super.onMachineBlockUpdate();
+    }
+
+    @Override
+    public void onPostTick(IGregTechTileEntity aBaseMetaTileEntity, long aTick) {
+        super.onPostTick(aBaseMetaTileEntity, aTick);
+        if (!aBaseMetaTileEntity.isServerSide()) return;
+        if (machineUpdateCooldown > 0) machineUpdateCooldown--;
+        // GT 的配方检查是事件驱动的，而控制器没有配方输入、没有仓室会 push 检查请求：
+        // 成型后在这里主动补一次，让 1 秒控制周期一直续上（active 状态 = 模块连接条件）。
+        if (mMachine && mMaxProgresstime <= 0 && aBaseMetaTileEntity.isAllowedToWork()) {
+            checkRecipe();
+        }
+        // 每 20 tick：先直接探 16 个模块槽（不触发全结构扫描），再同步连接状态。
+        if (aTick % 20 == 0) {
+            probeModuleSockets();
+            updateModuleConnections();
+        }
+    }
+
+    /** 直接探测 16 个模块槽上的模块控制器，避免依赖 GT 机器方块洪泛（原版/Chisel 方块会断路）。 */
+    private void probeModuleSockets() {
+        final IGregTechTileEntity base = getBaseMetaTileEntity();
+        if (base == null || base.getWorld() == null) return;
+        final List<MTEAICModuleBase> detected = new ArrayList<>();
+        for (Vec3Impl abc : MODULE_SOCKET_OFFSETS) {
+            final Vec3Impl offset = getExtendedFacing().getWorldOffset(abc);
+            final TileEntity tile = base.getWorld()
+                .getTileEntity(
+                    base.getXCoord() + offset.get0(),
+                    base.getYCoord() + offset.get1(),
+                    base.getZCoord() + offset.get2());
+            if (!(tile instanceof IGregTechTileEntity gte)) continue;
+            final IMetaTileEntity mte = gte.getMetaTileEntity();
+            if (mte instanceof MTEAICModuleBase module && !detected.contains(module)) {
+                detected.add(module);
+            }
+        }
+        for (MTEAICModuleBase previous : moduleHatches) {
+            if (previous != null && !detected.contains(previous)) previous.disconnect();
+        }
+        moduleHatches.clear();
+        moduleHatches.addAll(detected);
+    }
+
+    /** 结构数据里 16 个 '0' 相对控制器的 (A,B,C)。 */
+    private static final List<Vec3Impl> MODULE_SOCKET_OFFSETS = collectModuleSocketOffsets();
+
+    private static List<Vec3Impl> collectModuleSocketOffsets() {
+        final List<Vec3Impl> out = new ArrayList<>();
+        final String[][] shape = AICStructureString.shape();
+        for (int y = 0; y < shape.length; y++) {
+            final String[] layer = shape[y];
+            for (int z = 0; z < layer.length; z++) {
+                final String row = layer[z];
+                for (int x = 0; x < row.length(); x++) {
+                    if (row.charAt(x) == '0') out.add(
+                        new Vec3Impl(
+                            x - HORIZONTAL_OFFSET,
+                            y - VERTICAL_OFFSET,
+                            AICStructureString.DEPTH - 1 - z - DEPTH_OFFSET));
+                }
+            }
+        }
+        return out;
+    }
+
+    private static int[] RING_OFFSETS(int tier) {
+        return AICRingStructure.OFFSETS[tier];
+    }
+
+    private boolean checkRingPiece(int tier, List<StructureError> errors) {
+        final int[] offset = RING_OFFSETS(tier);
+        return checkPiece(STRUCTURE_PIECE_RING[tier], offset[0], offset[1], offset[2], errors);
+    }
+
+    private boolean checkRingAirPiece(int tier, List<StructureError> errors) {
+        final int[] offset = RING_OFFSETS(tier);
+        return checkPiece(STRUCTURE_PIECE_RING_AIR[tier], offset[0], offset[1], offset[2], errors);
+    }
+
+    /** 成型：清空实体环，交给 TESR 画动态环 + 核心球。 */
+    private void activateRenderer() {
+        rendererActive = true;
+        final boolean wasEnabled = RunnableMachineUpdate.isEnabled();
+        RunnableMachineUpdate.setEnabled(false);
+        try {
+            for (int tier = 0; tier < ringTier; tier++) {
+                buildPiece(
+                    STRUCTURE_PIECE_RING_AIR[tier],
+                    null,
+                    false,
+                    RING_OFFSETS(tier)[0],
+                    RING_OFFSETS(tier)[1],
+                    RING_OFFSETS(tier)[2]);
+            }
+        } finally {
+            RunnableMachineUpdate.setEnabled(wasEnabled);
+        }
+        updateRendererTile();
+    }
+
+    /** 失效 / 拆除：把实体环复原回世界，关闭 TESR。 */
+    private void deactivateRenderer() {
+        final boolean wasEnabled = RunnableMachineUpdate.isEnabled();
+        RunnableMachineUpdate.setEnabled(false);
+        try {
+            for (int tier = 0; tier < Math.max(1, ringTier); tier++) {
+                buildPiece(
+                    STRUCTURE_PIECE_RING[tier],
+                    null,
+                    false,
+                    RING_OFFSETS(tier)[0],
+                    RING_OFFSETS(tier)[1],
+                    RING_OFFSETS(tier)[2]);
+            }
+        } finally {
+            RunnableMachineUpdate.setEnabled(wasEnabled);
+        }
+        rendererActive = false;
+        disconnectAllModules();
+        updateRendererTile();
+    }
+
+    /** 把 active / 环等级 / 舰轴旋转同步给核心渲染方块。 */
+    private void updateRendererTile() {
+        final IGregTechTileEntity base = getBaseMetaTileEntity();
+        if (base == null || base.getWorld() == null) return;
+        // 核心块在结构里的 (h,v,d) 相对控制器为 (105,-11,-18)（核心位于环 II 轴心 x=113）。
+        final Vec3Impl offset = getExtendedFacing().getWorldOffset(new Vec3Impl(105, -11, 18));
+        final TileEntity tile = base.getWorld()
+            .getTileEntity(
+                base.getXCoord() + offset.get0(),
+                base.getYCoord() + offset.get1(),
+                base.getZCoord() + offset.get2());
+        if (tile instanceof TileEntityAICCore core) {
+            core.setRendererState(rendererActive, ringTier, axisRotation(), ringRotationEnabled);
+        }
+    }
+
+    /** 舰轴（本地 +X）在世界里的朝向 -> 0/90/180/270（绕 Y 旋转）。 */
+    private int axisRotation() {
+        final Vec3Impl dir = getExtendedFacing().getWorldOffset(new Vec3Impl(1, 0, 0));
+        if (dir.get0() == 1) return 0;
+        if (dir.get2() == -1) return 1;
+        if (dir.get0() == -1) return 2;
+        return 3;
+    }
+
+    @Override
+    public void construct(ItemStack stackSize, boolean hintsOnly) {
+        buildPiece(STRUCTURE_PIECE_MAIN, stackSize, hintsOnly, HORIZONTAL_OFFSET, VERTICAL_OFFSET, DEPTH_OFFSET);
+        // stackSize.stackSize = 要搭建的环等级（1..3），和神锻的环 piece 一致。
+        final int tiers = Math
+            .max(1, Math.min(AICRingStructure.RING_COUNT, stackSize == null ? 1 : stackSize.stackSize));
+        for (int tier = 0; tier < tiers; tier++) {
+            buildPiece(
+                STRUCTURE_PIECE_RING[tier],
+                stackSize,
+                hintsOnly,
+                RING_OFFSETS(tier)[0],
+                RING_OFFSETS(tier)[1],
+                RING_OFFSETS(tier)[2]);
+        }
+    }
+
+    @Override
+    public int survivalConstruct(ItemStack stackSize, int elementBudget, ISurvivalBuildEnvironment env) {
+        if (mMachine) return -1;
+        int budget = elementBudget;
+        int built = survivalBuildPiece(
+            STRUCTURE_PIECE_MAIN,
+            stackSize,
+            HORIZONTAL_OFFSET,
+            VERTICAL_OFFSET,
+            DEPTH_OFFSET,
+            budget,
+            env,
+            false,
+            false);
+        if (built <= 0) return built;
+        budget -= built;
+        final int tiers = Math
+            .max(1, Math.min(AICRingStructure.RING_COUNT, stackSize == null ? 1 : stackSize.stackSize));
+        for (int tier = 0; tier < tiers && budget > 0; tier++) {
+            final int pieceBuilt = survivalBuildPiece(
+                STRUCTURE_PIECE_RING[tier],
+                stackSize,
+                RING_OFFSETS(tier)[0],
+                RING_OFFSETS(tier)[1],
+                RING_OFFSETS(tier)[2],
+                budget,
+                env,
+                false,
+                false);
+            if (pieceBuilt <= 0) break;
+            built += pieceBuilt;
+            budget -= pieceBuilt;
+        }
+        return built;
+    }
+
+    @Override
+    public IMetaTileEntity newMetaEntity(IGregTechTileEntity aTileEntity) {
+        return new MTAIC(mName);
+    }
+
+    // endregion
+
+    @Override
+    public void onFirstTick(IGregTechTileEntity aBaseMetaTileEntity) {
+        super.onFirstTick(aBaseMetaTileEntity);
+        // 无线电网供电：机器没有能源仓，默认开启无线模式。
+        setEnableWirelessFunc(true);
+        setEnableWireless(true);
+    }
+
+    /**
+     * AIC 控制器不加工物品，但必须真的"运转"：{@code MTEMultiBlockBase#onPostTick} 用
+     * {@code mMaxProgresstime > 0} 设置机器的 active 状态，而模块只在控制器 active 时才会被连接
+     * （见 {@link #updateModuleConnections()}）。所以这里让控制器跑一个无输入、无输出、不耗电的 1 秒控制周期，
+     * 一直保持 active；各模块的电力由它们自己的无线电网路径扣。
+     * <p>
+     * 只返回 CYCLE_IDLE 是不够的：CYCLE_IDLE 不会设置 {@code mMaxProgresstime}，控制器永远不进入 active 状态。
+     */
+    @Override
+    public CheckRecipeResult checkProcessing() {
+        if (!mMachine) return CheckRecipeResultRegistry.NO_RECIPE;
+        mMaxProgresstime = 20;
+        mProgresstime = 0;
+        mEUt = 0;
+        mEfficiency = 10000;
+        mEfficiencyIncrease = 10000;
+        mOutputItems = null;
+        mOutputFluids = null;
+        return CheckRecipeResultRegistry.SUCCESSFUL;
+    }
+
+    @Override
+    public void saveNBTData(NBTTagCompound aNBT) {
+        super.saveNBTData(aNBT);
+        aNBT.setBoolean("AICRendererActive", rendererActive);
+        aNBT.setByte("AICRingTier", (byte) ringTier);
+        aNBT.setBoolean("AICRingRotation", ringRotationEnabled);
+    }
+
+    @Override
+    public void loadNBTData(NBTTagCompound aNBT) {
+        super.loadNBTData(aNBT);
+        rendererActive = aNBT.getBoolean("AICRendererActive");
+        ringTier = Math.max(0, Math.min(AICRingStructure.RING_COUNT, aNBT.getByte("AICRingTier")));
+        if (rendererActive && ringTier <= 0) ringTier = 1;
+        ringRotationEnabled = !aNBT.hasKey("AICRingRotation") || aNBT.getBoolean("AICRingRotation");
+    }
+
+    @Override
+    public void setItemNBT(NBTTagCompound nbt) {
+        super.setItemNBT(nbt);
+        nbt.setBoolean("AICRingRotation", ringRotationEnabled);
+    }
+
+    @Override
+    public void onRemoval() {
+        disconnectAllModules();
+        // 神锻式复原：控制器被拆掉时把实体环放回去，而不是永久留空。
+        try {
+            final IGregTechTileEntity base = getBaseMetaTileEntity();
+            if (rendererActive && base != null && base.getWorld() != null) {
+                deactivateRenderer();
+            }
+        } catch (RuntimeException ignored) {
+            // 拆除过程中的渲染状态复原失败不应阻止控制器掉落
+        }
+        super.onRemoval();
+    }
+
+    // region Placeholder logic (to be replaced by the AIC processing implementation)
+
+    /** TODO: 换成集成工业系统自己的配方池（多配方类型 / 模块分发）。 */
+    @Override
+    public RecipeMap<?> getRecipeMap() {
+        return RecipeMaps.assemblerRecipes;
+    }
+
+    @Override
+    protected boolean isEnablePerfectOverclock() {
+        return false;
+    }
+
+    @Override
+    protected float getSpeedBonus() {
+        return 1;
+    }
+
+    @Override
+    public int getMaxParallelRecipes() {
+        // TODO: 16 个制造舱 + 三道环的并行公式。
+        return 64;
+    }
+
+    // endregion
+
+    // region Tooltip / textures
+
+    @Override
+    protected MultiblockTooltipBuilder createTooltip() {
+        MultiblockTooltipBuilder tt = new MultiblockTooltipBuilder();
+        tt.addMachineType(StatCollector.translateToLocal("machine.aic.machinetype"))
+            .addSeparator()
+            .addInfo(StatCollector.translateToLocal("machine.aic.tooltip.0"))
+            .addInfo(StatCollector.translateToLocal("machine.aic.tooltip.1"))
+            .addInfo(StatCollector.translateToLocal("machine.aic.tooltip.2"))
+            .addInfo(StatCollector.translateToLocal("machine.aic.tooltip.3"))
+            .addInfo(StatCollector.translateToLocal("machine.aic.tooltip.4"))
+            .addStructureInfo(EnumChatFormatting.YELLOW + StatCollector.translateToLocal("machine.aic.structure"))
+            .toolTipFinisher();
+        return tt;
+    }
+
+    /** 神锻控制器底板：MTEForgeOfGods 用 TEXTURE_INDEX(960) + 1 = 961。 */
+    private static final int FOG_CONTROLLER_TEXTURE_INDEX = 961;
+    private static IIconContainer SpaceElevatorScreenON;
+    private static IIconContainer SpaceElevatorScreenOFF;
+
+    @Override
+    @SideOnly(Side.CLIENT)
+    public void registerIcons(IIconRegister aBlockIconRegister) {
+        // 太空电梯（TTMultiblockBase.ScreenON/ScreenOFF）用的同一组 overlay。
+        SpaceElevatorScreenON = Textures.BlockIcons
+            .custom(Mods.GregTech.resourceDomain, "iconsets/EM_CONTROLLER_ACTIVE");
+        SpaceElevatorScreenOFF = Textures.BlockIcons.custom(Mods.GregTech.resourceDomain, "iconsets/EM_CONTROLLER");
+        super.registerIcons(aBlockIconRegister);
+    }
+
+    /**
+     * 控制器贴图：底板用神锻控制器（961），正面 overlay 换成太空电梯的 EM_CONTROLLER /
+     * EM_CONTROLLER_ACTIVE（与 {@code MTSpaceElevator#getTexture}、{@code TTMultiblockBase} 的 ScreenON/OFF 相同）。
+     */
+    @Override
+    public ITexture[] getTexture(IGregTechTileEntity aBaseMetaTileEntity, ForgeDirection side, ForgeDirection facing,
+        int colorIndex, boolean aActive, boolean aRedstone) {
+        final ITexture base = Textures.BlockIcons.getCasingTextureForId(FOG_CONTROLLER_TEXTURE_INDEX);
+        if (side == facing) {
+            return new ITexture[] { base,
+                new TTRenderedExtendedFacingTexture(aActive ? SpaceElevatorScreenON : SpaceElevatorScreenOFF) };
+        }
+        return new ITexture[] { base };
+    }
+
+    // endregion
+}

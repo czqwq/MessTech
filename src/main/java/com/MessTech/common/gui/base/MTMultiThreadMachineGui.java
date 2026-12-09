@@ -1,6 +1,6 @@
 package com.MessTech.common.gui.base;
 
-import com.MessTech.common.machine.Base.TickableParallelismAcrossMultiMachineBase;
+import com.MessTech.common.machine.Base.MTMultiThreadMachineBase;
 import com.cleanroommc.modularui.api.drawable.IKey;
 import com.cleanroommc.modularui.api.widget.IWidget;
 import com.cleanroommc.modularui.screen.ModularPanel;
@@ -16,20 +16,19 @@ import com.cleanroommc.modularui.widgets.layout.Flow;
 import gregtech.api.modularui2.GTGuiTextures;
 
 /**
- * Base GUI for {@link TickableParallelismAcrossMultiMachineBase} machines: one MUI2 progress bar per thread, enabled
+ * Base GUI for {@link MTMultiThreadMachineBase} machines: one MUI2 progress bar per thread, enabled
  * only while that thread is active. The MT logo comes from {@link MTMultiMachineBaseGui}.
  */
-public class TickableParallelismMultiMachineBaseGui<T extends TickableParallelismAcrossMultiMachineBase<T>>
-    extends MTMultiMachineBaseGui<T> {
+public class MTMultiThreadMachineGui<T extends MTMultiThreadMachineBase<T>> extends MTMultiMachineBaseGui<T> {
 
-    public TickableParallelismMultiMachineBaseGui(T multiblock) {
+    public MTMultiThreadMachineGui(T multiblock) {
         super(multiblock);
     }
 
     @Override
     public void registerSyncValues(PanelSyncManager syncManager) {
         super.registerSyncValues(syncManager);
-        syncManager.syncValue("tickableThreadStatus", new StringSyncValue(multiblock::getThreadStatusText));
+        syncManager.syncValue("threadStatus", new StringSyncValue(multiblock::getThreadStatusText));
 
         int count = multiblock.getMaxThreadCount();
         for (int i = 0; i < count; i++) {

@@ -89,8 +89,9 @@ public class GuiGameConsole extends GuiScreen {
 
     /** True while the key screen is showing instead of the game. */
     private boolean keyScreen;
-    /** 0 = movement and actions, 1 = weapons. */
+    /** The visible page across all actions. */
     private int keyPage;
+    private int keyRowsPerPage = 1;
     /** The binding slot waiting for a key press, or null. */
     private Action capturing;
     private int capturingSlot;
@@ -98,7 +99,9 @@ public class GuiGameConsole extends GuiScreen {
     /** Bottom bar geometry, recomputed while drawing. */
     private int barY;
     private int barResetX;
+    private int barPrevX;
     private int barPageX;
+    private int barNextX;
     private int barBackX;
 
     public GuiGameConsole() {
@@ -120,6 +123,7 @@ public class GuiGameConsole extends GuiScreen {
         this.panelHeight = height;
         this.panelX = (this.width - width) / 2;
         this.panelY = (this.height - height) / 2;
+        configureKeyScreenLayout();
     }
 
     /**
@@ -142,9 +146,10 @@ public class GuiGameConsole extends GuiScreen {
                     .set(capturing, capturingSlot, -1);
                 capturing = null;
             } else if (keyCode != Keyboard.KEY_NONE) {
-                host.getBindings()
-                    .set(capturing, capturingSlot, keyCode);
-                capturing = null;
+                if (host.getBindings()
+                    .set(capturing, capturingSlot, keyCode)) {
+                    capturing = null;
+                }
             }
             return;
         }
@@ -199,6 +204,7 @@ public class GuiGameConsole extends GuiScreen {
             return;
         }
 
+        configureKeyScreenLayout();
         final List<Action> actions = currentActions();
         final int right = panelX + panelWidth - 8;
         int y = panelY + 20;
@@ -218,11 +224,14 @@ public class GuiGameConsole extends GuiScreen {
             if (hits(StatCollector.translateToLocal(KEY_RESET), barResetX, barY, mouseX, mouseY)) {
                 host.getBindings()
                     .resetToDefaults();
-            } else if (hits(StatCollector.translateToLocal(pageKey()), barPageX, barY, mouseX, mouseY)) {
-                keyPage = keyPage == 0 ? 1 : 0;
-            } else if (hits(StatCollector.translateToLocal(KEY_BACK), barBackX, barY, mouseX, mouseY)) {
-                closeKeyScreen();
-            }
+            } else if (keyPage > 0 && hits(StatCollector.translateToLocal(KEY_PREV), barPrevX, barY, mouseX, mouseY)) {
+                keyPage--;
+            } else if (keyPage + 1 < pageCount()
+                && hits(StatCollector.translateToLocal(KEY_NEXT), barNextX, barY, mouseX, mouseY)) {
+                    keyPage++;
+                } else if (hits(StatCollector.translateToLocal(KEY_BACK), barBackX, barY, mouseX, mouseY)) {
+                    closeKeyScreen();
+                }
         }
     }
 
@@ -420,22 +429,72 @@ public class GuiGameConsole extends GuiScreen {
     }
 
     private List<Action> currentActions() {
-        return keyPage == 1 ? MTGameConsoleBindings.WEAPON_ACTIONS : MTGameConsoleBindings.MOVEMENT_ACTIONS;
+        final int movementPages = pagesFor(MTGameConsoleBindings.MOVEMENT_ACTIONS);
+        if (keyPage < movementPages) {
+            final int start = keyPage * keyRowsPerPage;
+            return MTGameConsoleBindings.MOVEMENT_ACTIONS
+                .subList(start, Math.min(MTGameConsoleBindings.MOVEMENT_ACTIONS.size(), start + keyRowsPerPage));
+        }
+
+        final int weaponPage = keyPage - movementPages;
+        final int start = weaponPage * keyRowsPerPage;
+        return MTGameConsoleBindings.WEAPON_ACTIONS
+            .subList(start, Math.min(MTGameConsoleBindings.WEAPON_ACTIONS.size(), start + keyRowsPerPage));
     }
 
-    private String pageKey() {
-        return keyPage == 0 ? KEY_NEXT : KEY_PREV;
+    private int pageCount() {
+        return pagesFor(MTGameConsoleBindings.MOVEMENT_ACTIONS) + pagesFor(MTGameConsoleBindings.WEAPON_ACTIONS);
+    }
+
+    private int pagesFor(final List<Action> actions) {
+        return (actions.size() + keyRowsPerPage - 1) / keyRowsPerPage;
+    }
+
+    private void configureKeyScreenLayout() {
+        this.barY = panelY + panelHeight - 12;
+        final boolean showNote = panelHeight >= 68;
+        final int listBottom = showNote ? barY - 12 : barY - 2;
+        final int availableHeight = listBottom - (panelY + 20) + 2;
+        final int actionCount = MTGameConsoleBindings.MOVEMENT_ACTIONS.size()
+            + MTGameConsoleBindings.WEAPON_ACTIONS.size();
+        this.keyRowsPerPage = Math.max(1, Math.min(actionCount, availableHeight / ROW_HEIGHT));
+        this.keyPage = Math.min(this.keyPage, pageCount() - 1);
+
+        final String previous = StatCollector.translateToLocal(KEY_PREV);
+        final String page = (keyPage + 1) + "/" + pageCount();
+        final String next = StatCollector.translateToLocal(KEY_NEXT);
+        final int spacing = 4;
+        final int clusterWidth = this.fontRendererObj.getStringWidth(previous) + spacing
+            + this.fontRendererObj.getStringWidth(page)
+            + spacing
+            + this.fontRendererObj.getStringWidth(next);
+        int x = panelX + panelWidth / 2 - clusterWidth / 2;
+        this.barPrevX = x;
+        x += this.fontRendererObj.getStringWidth(previous) + spacing;
+        this.barPageX = x;
+        x += this.fontRendererObj.getStringWidth(page) + spacing;
+        this.barNextX = x;
+
+        final int left = panelX + 8;
+        final int right = panelX + panelWidth - 8;
+        this.barResetX = left + 4;
+        final String back = StatCollector.translateToLocal(KEY_BACK);
+        this.barBackX = right - this.fontRendererObj.getStringWidth(back) - 4;
     }
 
     private void drawKeyScreen(final int mouseX, final int mouseY) {
+        configureKeyScreenLayout();
         final int left = panelX + 8;
         final int right = panelX + panelWidth - 8;
 
-        final String title = StatCollector.translateToLocal(keyPage == 1 ? KEY_TITLE_WEAPONS : KEY_TITLE_ACTIONS);
+        final List<Action> actions = currentActions();
+        final boolean weaponPage = !actions.isEmpty() && actions.get(0)
+            .isWeapon();
+        final String title = StatCollector.translateToLocal(weaponPage ? KEY_TITLE_WEAPONS : KEY_TITLE_ACTIONS);
         this.fontRendererObj.drawStringWithShadow(title, left, panelY + 6, 0xFFFFFF);
 
         int y = panelY + 20;
-        for (final Action action : currentActions()) {
+        for (final Action action : actions) {
             drawRect(left, y - 1, right, y + ROW_HEIGHT - 2, COLOUR_ROW);
             this.fontRendererObj
                 .drawString(StatCollector.translateToLocal(action.labelKey()), left + 4, y + 1, COLOUR_TEXT);
@@ -470,17 +529,19 @@ public class GuiGameConsole extends GuiScreen {
 
         final String note = StatCollector.translateToLocal(KEY_NOTE);
         final String reset = StatCollector.translateToLocal(KEY_RESET);
-        final String page = StatCollector.translateToLocal(pageKey());
+        final String previous = StatCollector.translateToLocal(KEY_PREV);
+        final String page = (keyPage + 1) + "/" + pageCount();
+        final String next = StatCollector.translateToLocal(KEY_NEXT);
         final String back = StatCollector.translateToLocal(KEY_BACK);
 
-        this.barY = panelY + panelHeight - 20;
-        this.fontRendererObj.drawString(note, left, barY - 10, COLOUR_TEXT_DIM);
+        if (panelHeight >= 68) {
+            this.fontRendererObj.drawString(note, left, barY - 10, COLOUR_TEXT_DIM);
+        }
 
-        this.barResetX = left + 4;
-        this.barPageX = panelX + panelWidth / 2 - 20;
-        this.barBackX = right - this.fontRendererObj.getStringWidth(back) - 4;
         drawBarLabel(reset, barResetX, mouseX, mouseY);
-        drawBarLabel(page, barPageX, mouseX, mouseY);
+        drawBarLabel(previous, barPrevX, mouseX, mouseY);
+        this.fontRendererObj.drawString(page, barPageX, barY, COLOUR_TEXT);
+        drawBarLabel(next, barNextX, mouseX, mouseY);
         drawBarLabel(back, barBackX, mouseX, mouseY);
     }
 

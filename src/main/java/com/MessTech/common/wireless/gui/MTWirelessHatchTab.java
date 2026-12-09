@@ -37,6 +37,7 @@ import com.cleanroommc.modularui.value.sync.PanelSyncManager;
 import com.cleanroommc.modularui.value.sync.StringSyncValue;
 import com.cleanroommc.modularui.widget.ParentWidget;
 import com.cleanroommc.modularui.widget.Widget;
+import com.cleanroommc.modularui.widget.sizer.Unit;
 import com.cleanroommc.modularui.widgets.ButtonWidget;
 import com.cleanroommc.modularui.widgets.TextWidget;
 
@@ -49,7 +50,8 @@ import gregtech.api.metatileentity.implementations.MTEHatch;
 
 /**
  * The 「无线网络」 tab that every AE2 based GregTech hatch GUI gets: a 24x24 tab hanging on the left outside of the
- * machine panel and the network list popup it opens.
+ * machine panel and the network list popup it opens. The popup opens next to the machine panel (left of the tab, top
+ * aligned with the panel) instead of covering the machine GUI; the player can still drag it wherever they like.
  *
  * <p>
  * This is the 1.7.10 counterpart of GTLCore's {@code WirelessAeTargetMenu}/{@code WirelessAeTargetScreen}. The tab is
@@ -109,10 +111,18 @@ public final class MTWirelessHatchTab {
     /** The 16x16 icon is centered inside the 24x24 tab panel. */
     private static final int TAB_ICON_OFFSET = (TAB_SIZE - MTWirelessGuiStyle.TAB_SIZE) / 2;
 
-    // Network list popup: same width as the standard machine panel so it can safely replace it on screen. The 172x172
-    // Flux content area is centered horizontally (176 wide panel, 2 px on each side).
+    // Network list popup: 176x172 Flux panel whose 172x172 content area is centered horizontally (2 px on each side).
+    // It opens hanging off the left side of the machine panel instead of covering it: the popup's right edge stops a
+    // couple of pixels left of the 24x24 tab (which stays visible and clickable), so the machine GUI stays fully
+    // readable while the list is open. The popup is still draggable; this is only where it appears the first time.
     private static final int NETWORK_PANEL_WIDTH = 176;
     private static final int NETWORK_PANEL_HEIGHT = 172;
+    /** Air between the popup's right edge and the tab, so the tab outline is not covered by the popup. */
+    private static final int NETWORK_PANEL_GAP = 2;
+    /** Popup's left edge relative to the machine panel: the whole popup sits left of the tab. */
+    private static final int NETWORK_PANEL_LEFT = TAB_OFFSET_X - NETWORK_PANEL_WIDTH - NETWORK_PANEL_GAP;
+    /** Smallest distance the popup keeps from the screen's left edge when {@link #NETWORK_PANEL_LEFT} does not fit. */
+    private static final int NETWORK_PANEL_SCREEN_MARGIN = 2;
     private static final int CONTENT_X = (NETWORK_PANEL_WIDTH - MTWirelessGuiStyle.CONTENT_SIZE) / 2;
     private static final int CONTENT_Y = (NETWORK_PANEL_HEIGHT - MTWirelessGuiStyle.CONTENT_SIZE) / 2;
 
@@ -247,7 +257,7 @@ public final class MTWirelessHatchTab {
             .disableThemeBackground(true)
             .disableHoverThemeBackground(true)
             .relative(mainPanel)
-            .left(0)
+            .left(() -> networkPanelLeft(mainPanel), Unit.Measure.PIXEL)
             .top(0);
 
         // Rounded Flux background plus the frame tinted with the bound network's color (DEFAULT when unbound).
@@ -302,6 +312,17 @@ public final class MTWirelessHatchTab {
             .left(CONTENT_X + ROW_X + DISCONNECT_WIDTH + BUTTON_GAP)
             .top(CONTENT_Y + BUTTON_Y));
         return panel;
+    }
+
+    /**
+     * Left offset of the popup relative to the machine panel. Normally {@link #NETWORK_PANEL_LEFT}, i.e. the popup sits
+     * entirely left of the 24x24 tab and cannot cover the machine GUI. On narrow GUI scales (e.g. 480x270 logical at
+     * GUI scale 4) a centred machine panel leaves less than 204 px of room, so the popup would open half off-screen;
+     * there it slides right until it touches the screen edge and overlaps the machine panel instead of being clipped.
+     */
+    private static double networkPanelLeft(ModularPanel mainPanel) {
+        int machinePanelX = mainPanel.getArea().x;
+        return Math.max(NETWORK_PANEL_LEFT, NETWORK_PANEL_SCREEN_MARGIN - machinePanelX);
     }
 
     // ------------------------------------------------------------------ text helpers
