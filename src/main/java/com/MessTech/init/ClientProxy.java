@@ -3,6 +3,7 @@ package com.MessTech.init;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.entity.RenderArrow;
 import net.minecraft.client.resources.IReloadableResourceManager;
+import net.minecraft.entity.Entity;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.item.ItemStack;
 import net.minecraft.world.World;
@@ -13,6 +14,7 @@ import net.minecraftforge.oredict.OreDictionary;
 
 import com.MessTech.client.command.MTTextEffectCommand;
 import com.MessTech.client.recipe.MTClientRecipePools;
+import com.MessTech.client.render.MTAngelWingsRenderer;
 import com.MessTech.client.text.EffectTextRenderer;
 import com.MessTech.client.text.effect.BuiltinTextEffects;
 import com.MessTech.common.entity.MTEntityPiggy;
@@ -68,6 +70,7 @@ public class ClientProxy extends CommonProxy {
         // The worn piggy: vanilla cannot draw a plain item on the head (only blocks and skulls), so the helmet slot is
         // watched and the pig drawn over the head from inside the player's model.
         MTPiggyHatRenderer.init();
+        MTAngelWingsRenderer.init();
         // PigRegisterOn: the animated "PigTech" tooltip line (wildcard damage = every variant), behind the same static
         // "Add by:" prefix; no author line, unlike AuthorDynamic.registerOn.
         MTPigTech.pigRegisterOn(new ItemStack(MTItems.piggy, 1, OreDictionary.WILDCARD_VALUE));
@@ -104,6 +107,18 @@ public class ClientProxy extends CommonProxy {
         // The wireless binding tool's picker key bind: the tool can be worn in a Baubles accessory slot, where it never
         // sees an item right click (MTWirelessKeyBindings sends the open-picker packet).
         com.MessTech.client.MTWirelessKeyBindings.init();
+    }
+
+    @Override
+    public void updateAngelWingsFlight(int entityId, boolean flying) {
+        Minecraft minecraft = Minecraft.getMinecraft();
+        minecraft.func_152344_a(() -> {
+            if (minecraft.theWorld == null) return;
+            Entity entity = minecraft.theWorld.getEntityByID(entityId);
+            if (entity instanceof EntityPlayer player && player != minecraft.thePlayer) {
+                MTAngelWingsRenderer.setRemoteFlight(player, flying);
+            }
+        });
     }
 
     @Override

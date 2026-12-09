@@ -77,6 +77,12 @@ public enum Mixins {
         .setPhase(Phase.LATE)
         .addTargetMod(TargetMod.NOT_ENOUGH_ITEMS)),
 
+    YSMU_ANGEL_WINGS(new MixinClass("MixinGeoReplacedEntityRenderer_AngelWings")
+        .setClass("MixinGeoReplacedEntityRenderer_AngelWings")
+        .setPhase(Phase.LATE)
+        .addTargetMod(TargetMod.YSMU)
+        .addCondition(Side.CLIENT.equals(FMLLaunchHandler.side()))),
+
     /**
      * The 「无线网络」 (wireless ME network) tab ported from GTLCore: every AE2 based GT hatch GUI gets a tab that lists
      * the accessible wireless networks and connects/disconnects the hatch. The first mixin injects the tab attachment

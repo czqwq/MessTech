@@ -16,6 +16,7 @@ import com.MessTech.common.entity.MTEntityDEBlast;
 import com.MessTech.common.entity.MTEntityPiggy;
 import com.MessTech.common.entity.MTEntityVoidstarArrow;
 import com.MessTech.common.galacticraft.MTGalacticraftSpaceHandler;
+import com.MessTech.common.items.MTAngelWingsFlight;
 import com.MessTech.common.items.MTItems;
 import com.MessTech.common.machine.MTMiningPlantRegistry;
 import com.MessTech.common.machine.loaders.MTMachineLoader;
@@ -90,6 +91,7 @@ public class CommonProxy implements IGuiHandler {
         MTNetwork.register();
         NetworkRegistry.INSTANCE.registerGuiHandler(MessTech.instance, this);
         MTItems.registerItems();
+        MTAngelWingsFlight.init();
         com.MessTech.common.conduit.MTEssentiaConduits.preInit();
         // Wireless ME network: the binding tool item, its GUI factory, the server-side link runtime and the
         // left-click unbind listener. The core block/tile entity go in postInit with the other blocks (MTBlocks).
@@ -134,7 +136,10 @@ public class CommonProxy implements IGuiHandler {
     public void init(FMLInitializationEvent event) {
         MT_LOG.info("I'm a info here watching you");
         RecipeMessFood.register();
+        MTItems.angelWings.registerRecipes();
     }
+
+    public void updateAngelWingsFlight(int entityId, boolean flying) {}
 
     public void postInit(FMLPostInitializationEvent event) {
         MTSustenanceEffects.register();

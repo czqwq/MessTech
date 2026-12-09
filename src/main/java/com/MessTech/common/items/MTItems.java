@@ -98,6 +98,7 @@ public final class MTItems {
     public static final ItemMessFood messFood = new ItemMessFood();
 
     public static final MTItemPiggy piggy = new MTItemPiggy();
+    public static final MTItemAngelWings angelWings = new MTItemAngelWings();
 
     /** The Voidstar Piercer (混沌终焉·虚无贯星弓): a bow whose arrows blast a tunnel through everything they fly into. */
     public static final MTItemVoidstarBow voidstarBow = new MTItemVoidstarBow();
@@ -136,6 +137,7 @@ public final class MTItems {
         GameRegistry.registerItem(nacComponentItem, "MTNACComponentItem");
         GameRegistry.registerItem(messFood, "MessFood");
         GameRegistry.registerItem(piggy, "MTItemPiggy");
+        GameRegistry.registerItem(angelWings, "AngelWings");
         GameRegistry.registerItem(voidstarBow, "VoidstarBow");
         GameRegistry.registerItem(ultimatePatternTerminal, "UltimatePatternTerminal");
         GameRegistry.registerItem(gameConsole, "GameConsole");

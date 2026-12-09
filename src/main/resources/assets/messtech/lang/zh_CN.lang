@@ -1634,3 +1634,7 @@ messtech.essentiaConduit.gui.inputChannel=抽取通道颜色
 messtech.essentiaConduit.gui.outputChannel=输出通道颜色
 messtech.essentiaConduit.gui.filter=源质过滤
 messtech.essentiaConduit.gui.drag=从 NEI 拖入源质以标记
+item.messtech.angelWings.none.name=天使之翼（无）
+item.messtech.angelWings.ema.name=天使之翼（EMA）
+messtech.angelWings.flight=§7项链饰品 · 佩戴可创造飞行。§r
+messtech.angelWings.ema=§d樱羽艾玛的骨翼§r

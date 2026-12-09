@@ -1636,3 +1636,7 @@ messtech.essentiaConduit.gui.inputChannel=Extraction channel color
 messtech.essentiaConduit.gui.outputChannel=Insertion channel color
 messtech.essentiaConduit.gui.filter=Aspect filter
 messtech.essentiaConduit.gui.drag=Drag essentia from NEI to set the filter
+item.messtech.angelWings.none.name=Angel Wings (None)
+item.messtech.angelWings.ema.name=Angel Wings (EMA)
+messtech.angelWings.flight=§7Amulet · Wear to allow creative flight.§r
+messtech.angelWings.ema=§dSakuraba Ema's bone wings§r
