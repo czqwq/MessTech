@@ -8,6 +8,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -299,13 +300,12 @@ public class SpaceModuleMinerInfinity extends SpaceModuleInfinityBase<SpaceModul
         if (!isMountedOnFormedElevator()) {
             return CheckRecipeResultRegistry.NO_RECIPE;
         }
-        // Bracketing is required for ME fluid hatches to report their real drainable amounts.
-        startRecipeProcessing();
-        try {
-            return startBatchedProcessing();
-        } finally {
-            endRecipeProcessing();
-        }
+        return startBatchedProcessing();
+    }
+
+    @Override
+    protected boolean usesElevatorInputs() {
+        return true;
     }
 
     @Override
@@ -362,6 +362,8 @@ public class SpaceModuleMinerInfinity extends SpaceModuleInfinityBase<SpaceModul
             allFluids.addAll(linkedElevatorStoredFluids());
         }
         allFluids.addAll(getStoredFluidsWithDualInput());
+        var seenFluids = Collections.newSetFromMap(new IdentityHashMap<FluidStack, Boolean>());
+        allFluids.removeIf(fluid -> fluid == null || !seenFluids.add(fluid));
         FluidStack[] fluidInputs = allFluids.toArray(new FluidStack[0]);
         if (itemInputs.length == 0 || fluidInputs.length == 0) {
             return CheckRecipeResultRegistry.NO_RECIPE;
@@ -418,24 +420,22 @@ public class SpaceModuleMinerInfinity extends SpaceModuleInfinityBase<SpaceModul
             return SimpleCheckRecipeResult.ofFailure("insufficient_computation");
         }
         int maxParallels = Math.min(parallel, compParallels);
+        long recipePlasmaUsage = 0;
+        for (FluidStack input : recipe.mFluidInputs) {
+            if (getPlasmaTierType(input) == plasmaTier) recipePlasmaUsage += Math.max(0, input.amount);
+        }
         maxParallels = Math.min(
             maxParallels,
-            (int) (getTotalPlasmaAmount(fluidInputs, plasmaTier) / Math.max(1, plasmaUsage * plasmaModifier)));
+            (int) (getTotalPlasmaAmount(fluidInputs, plasmaTier)
+                / Math.max(1.0, recipePlasmaUsage + plasmaUsage * (double) plasmaModifier)));
+        // Apply the output work bound before consuming inputs, so outputs and materials use the same batch size.
+        maxParallels = Math.min(maxParallels, Math.max(1, (int) (MAX_OUTPUT_ITERATIONS / Math.max(1, data.maxSize))));
         if (maxParallels <= 0) {
             return SimpleCheckRecipeResult.ofFailure("no_plasma");
         }
 
-        // Same ParallelHelper path as the original module: it caps by inputs and consumes the item/fluid inputs once
-        // the parallels are known.
-        ParallelHelper helper = new ParallelHelper().setMaxParallel(maxParallels)
-            .setRecipe(recipe)
-            .setFluidInputs(fluidInputs)
-            .setItemInputs(itemInputs)
-            .setAvailableEUt(Long.MAX_VALUE / 4)
-            .setMachine(this, false, false)
-            .setConsumption(true)
-            .build();
-        maxParallels = helper.getCurrentParallel();
+        // Mining owns its duration and power calculation. Match inputs without adding voltage overclocks.
+        maxParallels = (int) recipe.maxParallelCalculatedByInputs(maxParallels, fluidInputs, itemInputs);
         if (maxParallels <= 0) {
             return CheckRecipeResultRegistry.NO_RECIPE;
         }
@@ -451,16 +451,21 @@ public class SpaceModuleMinerInfinity extends SpaceModuleInfinityBase<SpaceModul
         costingEU = cost;
         costingEUText = String.valueOf(cost);
 
-        int plasmaToConsume = (int) Math.ceil(maxParallels * plasmaUsage * plasmaModifier);
-        if (plasmaToConsume > 0) {
-            depleteInput(new FluidStack(plasma.getFluid(), plasmaToConsume), false);
+        recipe.consumeInput(maxParallels, fluidInputs, itemInputs);
+        long plasmaToConsume = (long) Math.ceil((double) maxParallels * plasmaUsage * plasmaModifier);
+        for (FluidStack input : fluidInputs) {
+            if (getPlasmaTierType(input) != plasmaTier) continue;
+            int take = (int) Math.min(plasmaToConsume, input.amount);
+            input.amount -= take;
+            plasmaToConsume -= take;
+            if (plasmaToConsume == 0) break;
         }
 
         mOutputItems = generateOutputs(recipe, data, maxParallels, plasmaTier);
         mOutputFluids = null;
         // Wireless power was already deducted in one lump; don't drain energy hatches too.
         lEUt = 0;
-        eRequiredData = (int) Math.ceil(data.computation * maxParallels * compModifier);
+        eRequiredData = (int) Math.ceil((double) data.computation * maxParallels * compModifier);
         // Keep TT's view consistent with the reservation above, so its timeout does not fire a false loss.
         eAvailableData = Math.max(eAvailableData, availableData);
         eComputationTimeout = 100;

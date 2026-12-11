@@ -572,21 +572,23 @@ public class MTParallelHelper extends ParallelHelper {
             return;
         }
         ArrayList<FluidStack> toOutput = new ArrayList<>();
-        fluidOutputs = new FluidStack[recipe.mFluidOutputs.length];
-        for (int i = 0; i < recipe.mFluidOutputs.length; i++) {
+        for (int i = 0; i < truncatedFluidOutputs.length; i++) {
             if (recipe.getFluidOutput(i) != null) {
                 FluidStack tFluid = recipe.getFluidOutput(i)
                     .copy();
-                long amount = (long) tFluid.amount * currentParallel;
+                long amount = (long) tFluid.amount * calculateIntegralChancedOutputMultiplier(
+                    (int) (recipe.getFluidOutputChance(i) * chanceMultiplier), currentParallel);
                 while (amount >= Integer.MAX_VALUE) {
                     FluidStack fluid = tFluid.copy();
                     fluid.amount = Integer.MAX_VALUE;
                     toOutput.add(fluid);
                     amount -= Integer.MAX_VALUE;
                 }
-                FluidStack fluid = tFluid.copy();
-                fluid.amount = (int) amount;
-                toOutput.add(fluid);
+                if (amount > 0) {
+                    FluidStack fluid = tFluid.copy();
+                    fluid.amount = (int) amount;
+                    toOutput.add(fluid);
+                }
             }
         }
         fluidOutputs = toOutput.toArray(new FluidStack[0]);

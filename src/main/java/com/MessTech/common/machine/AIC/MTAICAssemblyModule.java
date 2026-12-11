@@ -27,6 +27,7 @@ import org.jetbrains.annotations.NotNull;
 import com.MessTech.common.items.MTItemProcessingModule;
 import com.MessTech.common.items.MTItems;
 import com.MessTech.common.machine.AIC.assembly.AssemblyBusInputs;
+import com.MessTech.common.machine.AIC.assembly.AssemblyMETransaction;
 import com.MessTech.common.machine.AIC.assembly.AssemblyMachineCatalog;
 import com.MessTech.common.machine.AIC.assembly.AssemblyPatternEncoding;
 import com.MessTech.common.machine.AIC.assembly.AssemblyRecipeConditions;
@@ -707,6 +708,7 @@ public final class MTAICAssemblyModule extends MTEAICModuleBase {
         AssemblyBusInputs selected = null;
         BigInteger paid = BigInteger.ZERO;
         boolean committed = false;
+        AssemblyMETransaction transaction = new AssemblyMETransaction();
         try {
             var compiled = workflow(busWorkflow).compile();
             if (compiled.outputs()
@@ -785,11 +787,19 @@ public final class MTAICAssemblyModule extends MTEAICModuleBase {
         } catch (RuntimeException invalid) {
             status = "aic.assembly.status.invalid";
         } finally {
-            if (selected != null && !committed) {
-                selected.restoreLocalInputs();
-                if (paid.signum() > 0) addEUToGlobalEnergyMap(ownerUUID, paid);
+            try {
+                if (selected != null && !committed) {
+                    selected.restoreLocalInputs();
+                    busPending.addAll(transaction.rollback(), 1);
+                    if (paid.signum() > 0) addEUToGlobalEnergyMap(ownerUUID, paid);
+                    busRunning = new AssemblyResources();
+                    busRemainingTicks = busTotalTicks = 0;
+                    markDirty();
+                }
+            } finally {
+                transaction.close();
+                updateSlots();
             }
-            updateSlots();
         }
     }
 

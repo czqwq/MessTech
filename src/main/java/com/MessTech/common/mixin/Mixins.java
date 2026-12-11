@@ -36,6 +36,10 @@ public enum Mixins {
             .addTargetMod(TargetMod.ENDER_IO, TargetMod.THAUMCRAFT, TargetMod.NOT_ENOUGH_ITEMS)
             .addCondition(Side.CLIENT.equals(FMLLaunchHandler.side()))),
 
+    ASSEMBLY_ME_TRANSACTION(
+        new MixinClass("MixinMEHatch_AssemblyTransaction").setClass("MixinMEHatch_AssemblyTransaction")
+            .setPhase(Phase.LATE)),
+
     ASSEMBLY_STRUCTURE_CAPTURE(new MixinClass("MixinMTEEnhancedMultiBlockBase_AssemblyCapture")
         .setClass("MixinMTEEnhancedMultiBlockBase_AssemblyCapture")
         .setPhase(Phase.LATE)),

@@ -252,7 +252,7 @@ AIC 位于 `(38,20,-1630)`，`mActive=1`、`mMaxProgresstime=20`。
 CRIB／双输入仓按每个 `IDualInputInventory` 分组，不把不同样板的材料拼在一起。
 普通输入总线／仓室沿用 GT 的合并读取与 ME 去重。开始工作前先完成全量匹配、计算真实并行并预付 EU；
 原生 ME 输入还必须完成 `startRecipeProcessing/endRecipeProcessing` 的延后提取，成功后才保存产物与周期。
-原生 ME 提取失败时不生成产物，恢复本地栈并退回本批无线 EU；原生提取器的网络侧部分失败恢复能力仍受 GT 实现限制。
+原生 ME 提取失败时不生成产物，恢复本地栈并退回本批无线 EU。`AssemblyMETransaction` 通过 ME 输入仓／总线的提取调用记录实际扣料量，失败时退回原网络；网络拒收的余量转入持久化的 `assemblyBusPending`，通过输出总线／仓室退料。
 
 产物保存在 `assemblyBusRunning`／`assemblyBusPending`，时间、批数、流程名、已付电量也入 NBT。
 停机、AIC 断连或结构失效暂停计时；总线与上行仓共用机器的原生启停开关。

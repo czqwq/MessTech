@@ -42,6 +42,7 @@ import gregtech.api.logic.ProcessingLogic;
 import gregtech.api.metatileentity.implementations.MTEHatchInput;
 import gregtech.api.metatileentity.implementations.MTEHatchInputBus;
 import gregtech.api.metatileentity.implementations.MTEHatchMultiInput;
+import gregtech.api.metatileentity.implementations.MTEMultiBlockBase;
 import gregtech.api.recipe.RecipeMap;
 import gregtech.api.recipe.check.CheckRecipeResult;
 import gregtech.api.recipe.check.CheckRecipeResultRegistry;
@@ -84,6 +85,7 @@ public abstract class SpaceModuleInfinityBase<T extends SpaceModuleInfinityBase<
     protected TileEntitySpaceElevator parentElevator;
     /** @return the MessTech Space Elevator that mounted this module, or null. */
     protected MTSpaceElevator messTechElevator;
+    private MTEMultiBlockBase processingElevator;
 
     private int crossRecipeParallel = 1;
     protected boolean shutdownRequestedDuringBatch = false;
@@ -207,6 +209,35 @@ public abstract class SpaceModuleInfinityBase<T extends SpaceModuleInfinityBase<
             return parentElevator.getStoredFluids();
         }
         return Collections.emptyList();
+    }
+
+    protected boolean usesElevatorInputs() {
+        return false;
+    }
+
+    @Override
+    public void startRecipeProcessing() {
+        super.startRecipeProcessing();
+        if (usesElevatorInputs()) {
+            processingElevator = messTechElevator != null ? messTechElevator : parentElevator;
+            if (processingElevator != null) {
+                processingElevator.setCheckRecipeResult(CheckRecipeResultRegistry.SUCCESSFUL);
+                processingElevator.startRecipeProcessing();
+            }
+        }
+    }
+
+    @Override
+    public void endRecipeProcessing() {
+        try {
+            if (processingElevator != null) {
+                processingElevator.endRecipeProcessing();
+                setResultIfFailure(processingElevator.getCheckRecipeResult());
+            }
+        } finally {
+            processingElevator = null;
+            super.endRecipeProcessing();
+        }
     }
 
     /** @return true while mounted on a formed elevator whose motor tier is at least {@code getNeededMotorTier()}. */
@@ -495,7 +526,14 @@ public abstract class SpaceModuleInfinityBase<T extends SpaceModuleInfinityBase<
     public boolean onRunningTick(ItemStack aStack) {
         boolean result = super.onRunningTick(aStack);
         if (result && batchRemainingTasks > 0) {
-            if (generateOneBatchTask()) {
+            boolean generated;
+            startRecipeProcessing();
+            try {
+                generated = generateOneBatchTask();
+            } finally {
+                endRecipeProcessing();
+            }
+            if (generated && mMaxProgresstime > 0) {
                 batchRemainingTasks--;
             } else {
                 batchRemainingTasks = 0;
@@ -594,8 +632,17 @@ public abstract class SpaceModuleInfinityBase<T extends SpaceModuleInfinityBase<
         CheckRecipeResult result = doCheckRecipe();
         if (!result.wasSuccessful()) return result;
 
-        long calculatedEut = processingLogic.getCalculatedEut();
-        int duration = Math.max(1, processingLogic.getDuration());
+        if (processingLogic.getOutputItems() != null) {
+            mOutputItems = ArrayUtils.addAll(mOutputItems, processingLogic.getOutputItems());
+        }
+        if (processingLogic.getOutputFluids() != null) {
+            mOutputFluids = ArrayUtils.addAll(mOutputFluids, processingLogic.getOutputFluids());
+        }
+        return CheckRecipeResultRegistry.SUCCESSFUL;
+    }
+
+    /** Called after simulation, before committing the matching recipe's inputs. */
+    protected CheckRecipeResult payWirelessRecipe(long calculatedEut, int duration) {
         BigInteger cost = BigInteger.valueOf(Math.max(0, calculatedEut))
             .multiply(BigInteger.valueOf(duration));
 
@@ -611,12 +658,6 @@ public abstract class SpaceModuleInfinityBase<T extends SpaceModuleInfinityBase<
             costingEUText = String.valueOf(costingEU);
         }
 
-        if (processingLogic.getOutputItems() != null) {
-            mOutputItems = ArrayUtils.addAll(mOutputItems, processingLogic.getOutputItems());
-        }
-        if (processingLogic.getOutputFluids() != null) {
-            mOutputFluids = ArrayUtils.addAll(mOutputFluids, processingLogic.getOutputFluids());
-        }
         return CheckRecipeResultRegistry.SUCCESSFUL;
     }
 
@@ -630,19 +671,14 @@ public abstract class SpaceModuleInfinityBase<T extends SpaceModuleInfinityBase<
         CheckRecipeResult failure = CheckRecipeResultRegistry.NO_RECIPE;
         boolean anySuccess = false;
 
-        startRecipeProcessing();
-        try {
-            for (int i = 0; i < maxCycles; i++) {
-                CheckRecipeResult result = wirelessModeProcessOnce();
-                if (!result.wasSuccessful()) {
-                    failure = result;
-                    break;
-                }
-                anySuccess = true;
-                updateSlots();
+        for (int i = 0; i < maxCycles; i++) {
+            CheckRecipeResult result = wirelessModeProcessOnce();
+            if (!result.wasSuccessful()) {
+                failure = result;
+                break;
             }
-        } finally {
-            endRecipeProcessing();
+            anySuccess = true;
+            updateSlots();
         }
 
         if (!anySuccess) {
