@@ -105,6 +105,45 @@ public enum Mixins {
             .setPhase(Phase.LATE)
             .addCondition(Side.CLIENT.equals(FMLLaunchHandler.side()))),
 
+    /** Exact totals across normal AE inventories; each extraction and AE's public quantity stay within long. */
+    AE_AGGREGATE_COUNTS(new MixinClass("MixinAEStack_LargeCount").setClass("MixinAEStack_LargeCount")
+        .setPhase(Phase.LATE)
+        .addTargetMod(TargetMod.APPLIED_ENERGISTICS2),
+        new MixinClass("MixinAEItemStack_LargeCount").setClass("MixinAEItemStack_LargeCount")
+            .setPhase(Phase.LATE)
+            .addTargetMod(TargetMod.APPLIED_ENERGISTICS2),
+        new MixinClass("MixinAEFluidStack_LargeCount").setClass("MixinAEFluidStack_LargeCount")
+            .setPhase(Phase.LATE)
+            .addTargetMod(TargetMod.APPLIED_ENERGISTICS2),
+        new MixinClass("MixinAEItemList_LargeCount").setClass("MixinAEItemList_LargeCount")
+            .setPhase(Phase.LATE)
+            .addTargetMod(TargetMod.APPLIED_ENERGISTICS2),
+        new MixinClass("MixinAEFluidList_LargeCount").setClass("MixinAEFluidList_LargeCount")
+            .setPhase(Phase.LATE)
+            .addTargetMod(TargetMod.APPLIED_ENERGISTICS2),
+        new MixinClass("MixinAEPlatform_QuantityDivision").setClass("MixinAEPlatform_QuantityDivision")
+            .setPhase(Phase.LATE)
+            .addTargetMod(TargetMod.APPLIED_ENERGISTICS2),
+        new MixinClass("MixinAEPlatform_InventoryChanges").setClass("MixinAEPlatform_InventoryChanges")
+            .setPhase(Phase.LATE)
+            .addTargetMod(TargetMod.APPLIED_ENERGISTICS2),
+        new MixinClass("MixinAEItemSorters_LargeCount").setClass("MixinAEItemSorters_LargeCount")
+            .setPhase(Phase.LATE)
+            .addTargetMod(TargetMod.APPLIED_ENERGISTICS2)
+            .addCondition(Side.CLIENT.equals(FMLLaunchHandler.side())),
+        new MixinClass("MixinAEStack_LargeCountRender").setClass("MixinAEStack_LargeCountRender")
+            .setPhase(Phase.LATE)
+            .addTargetMod(TargetMod.APPLIED_ENERGISTICS2)
+            .addCondition(Side.CLIENT.equals(FMLLaunchHandler.side())),
+        new MixinClass("MixinAEItemRepo_LargeCount").setClass("MixinAEItemRepo_LargeCount")
+            .setPhase(Phase.LATE)
+            .addTargetMod(TargetMod.APPLIED_ENERGISTICS2)
+            .addCondition(Side.CLIENT.equals(FMLLaunchHandler.side())),
+        new MixinClass("MixinAEGuiMEMonitorable_LargeCount").setClass("MixinAEGuiMEMonitorable_LargeCount")
+            .setPhase(Phase.LATE)
+            .addTargetMod(TargetMod.APPLIED_ENERGISTICS2)
+            .addCondition(Side.CLIENT.equals(FMLLaunchHandler.side()))),
+
     /**
      * The ultra dense AE2 content (超致密ME控制器 / 超致密ME中子注入控制器 / 超致密压缩ME线缆 / 压缩ME玻璃线缆):
      * AE2 natively caps a cable node at 8 or 32 channels and every controller face at 32 channels, so the requested

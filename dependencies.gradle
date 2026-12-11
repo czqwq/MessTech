@@ -9,6 +9,7 @@ dependencies {
     }
     implementation(gtnhDev("GT5-Unofficial"))
     implementation(gtnhDev("Applied-Energistics-2-Unofficial"))
+    testImplementation("junit:junit:4.13.2")
     // Baubles Expanded (GTNH's 1.7.10 baubles fork) backs the wireless binding tool's dedicated accessory slot.
     implementation(gtnhDev("Baubles-Expanded"))
     implementation(gtnhDev("NewHorizonsCoreMod"))
