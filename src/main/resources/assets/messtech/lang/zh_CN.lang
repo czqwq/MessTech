@@ -38,7 +38,7 @@ machine.dtpf.machinetype=等离子聚变堆，DTPF
 machine.dtpf.tooltip.flavour=§7线圈与外壳必须同级
 machine.dtpf.tooltip.runtime.header=§6持续运行：
 machine.dtpf.tooltip.runtime.time=§7· 有线模式连续运行 §b3600s§7 后，耗电与时长各 §b减半§7
-machine.dtpf.tooltip.runtime.parallel=§7· 有线并行 = §b(1+机器等级-配方等级)×64§7；配方等级 = 配方电压等级-5（最低 §b1§7），并行最低 §b1§7
+machine.dtpf.tooltip.runtime.parallel=§7· 能源仓和结构等级限制可执行配方等级，有线并行 = §b(1+机器等级-配方等级)×64§7；
 machine.dtpf.tooltip.wireless.header=§6无线模式：
 machine.dtpf.tooltip.wireless.enable=§7· 需要控制器槽内的 §b星阵§7 与 §eMK-V§7 结构；从拥有者的无线电网取电，禁止使用能源仓
 machine.dtpf.tooltip.wireless.rate=§7· 耗电与时长固定为 §a0.75 倍§7，不享受持续运行增益

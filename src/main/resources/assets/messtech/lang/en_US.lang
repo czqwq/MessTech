@@ -38,7 +38,7 @@ machine.dtpf.machinetype=Plasma Fusion, DTPF
 machine.dtpf.tooltip.flavour=§7Coils and casings must share a tier
 machine.dtpf.tooltip.runtime.header=§6Runtime:
 machine.dtpf.tooltip.runtime.time=§7· Wired mode: EU/t and duration each §bhalved§7 after §b3600s§7 of continuous running
-machine.dtpf.tooltip.runtime.parallel=§7· Wired parallel = §b(1+machine tier-recipe tier)×64§7; recipe tier = recipe voltage tier-5 (min §b1§7), parallel min §b1§7
+machine.dtpf.tooltip.runtime.parallel=§7· Energy hatch and structure tiers limit executable recipe tiers; Wired parallel = §b(1+machine tier-recipe tier)×64§7;
 machine.dtpf.tooltip.wireless.header=§6Wireless Mode:
 machine.dtpf.tooltip.wireless.enable=§7· Requires an §bAstral Array§7 in the controller slot and an §eMK-V§7 structure; draws from the owner's wireless network, with no energy hatches allowed
 machine.dtpf.tooltip.wireless.rate=§7· EU/t and duration fixed at §a0.75×§7; no continuous-running bonus
