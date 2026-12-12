@@ -1639,6 +1639,9 @@ them, and that logger (`Gregtech.general.loggingOreDict`) is off by default.
   accepts int-sized chunks and an ME hatch can accept long quantities. Space freed in a hatch lets pending
   output drain, and only that slot waits before it can start another batch. A Tier V elevator is required.
   The GUI syncs each slot's active or pending amount as a long and shows the exact amount on hover.
+  Active output tooltips use `GTUtility.appendRate` with the synced `maxProgressTime` to show per-tick,
+  per-second, per-minute, per-hour and per-day production. Pending output only shows the remaining amount;
+  it is not treated as a complete batch when calculating rates.
 - Textures: original pump module front screen + `OVERLAY_SIDE_PUMP_MODULE` engraving.
 
 ### Miner port status (latest)

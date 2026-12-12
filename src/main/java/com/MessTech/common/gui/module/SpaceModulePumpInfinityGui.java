@@ -73,9 +73,11 @@ public class SpaceModulePumpInfinityGui extends SpaceModuleInfinityGui {
     @Override
     protected ListWidget<IWidget, ?> createTerminalTextWidget(PanelSyncManager syncManager, ModularPanel parent) {
         ListWidget<IWidget, ?> terminal = super.createTerminalTextWidget(syncManager, parent);
+        IntSyncValue duration = syncManager.findSyncHandler("maxProgressTime", IntSyncValue.class);
         for (int i = 0; i < SpaceModulePumpInfinity.PARALLEL_RECIPES; i++) {
             GenericSyncValue<?, ?> sync = syncManager.findSyncHandler("pumpOutput" + i, GenericSyncValue.class);
             Supplier<OutputPreview> output = () -> (OutputPreview) sync.getValue();
+            Supplier<String> tooltip = () -> formatOutputTooltip(output.get(), duration.getIntValue());
             terminal.child(
                 Flow.row()
                     .fullWidth()
@@ -92,15 +94,28 @@ public class SpaceModulePumpInfinityGui extends SpaceModuleInfinityGui {
                                             .fluid(),
                                     null))
                             .size(14)
-                            .marginRight(2))
+                            .marginRight(2)
+                            .tooltipAutoUpdate(true)
+                            .tooltip(t -> t.addLine(tooltip.get())))
                     .child(
                         IKey.dynamic(() -> formatOutput(output.get(), false))
                             .asWidget()
-                            .scale(0.7f))
+                            .scale(0.7f)
+                            .tooltipAutoUpdate(true)
+                            .tooltip(t -> t.addLine(tooltip.get())))
                     .tooltipAutoUpdate(true)
-                    .tooltip(tooltip -> tooltip.addLine(formatOutput(output.get(), true))));
+                    .tooltip(t -> t.addLine(tooltip.get())));
         }
         return terminal;
+    }
+
+    private static String formatOutputTooltip(OutputPreview output, int duration) {
+        if (output == null) return "";
+        // Pending amounts shrink as hatches accept fluid, so they cannot represent a production rate.
+        if (output.pending() || output.amount() <= 0 || duration <= 0) return formatOutput(output, true);
+        return output.fluid()
+            .getLocalizedName() + "\n"
+            + GTUtility.appendRate(true, output.amount(), false, duration);
     }
 
     private static String formatOutput(OutputPreview output, boolean exact) {
