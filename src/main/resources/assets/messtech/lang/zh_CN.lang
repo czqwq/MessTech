@@ -35,16 +35,15 @@ machine.dtpf.wireless.parallel=无线并行
 
 # --- MTDTPF tooltip ---
 machine.dtpf.machinetype=等离子聚变堆，DTPF
-machine.dtpf.tooltip.desc=§7由反应堆线圈与聚变机器外壳搭建的大型聚变控制器，直接使用大型聚变配方池
-machine.dtpf.tooltip.flavour=§7线圈和外壳必须同一等级，否则它只会对你报结构错误
+machine.dtpf.tooltip.flavour=§7线圈与外壳必须同级
 machine.dtpf.tooltip.runtime.header=§6持续运行：
-machine.dtpf.tooltip.runtime.time=§7· 有线模式连续运行 §b3600s§7 后进入满效率：耗电与配方时长各 §b减半§7
+machine.dtpf.tooltip.runtime.time=§7· 有线模式连续运行 §b3600s§7 后，耗电与时长各 §b减半§7
 machine.dtpf.tooltip.runtime.parallel=§7· 有线并行 = §b(1+机器等级-配方等级)×64§7；配方等级 = 配方电压等级-5（最低 §b1§7），并行最低 §b1§7
 machine.dtpf.tooltip.wireless.header=§6无线模式：
-machine.dtpf.tooltip.wireless.enable=§7· 控制器槽放入 §b星阵§7 且结构达到 §eMK-V§7 后解锁无线模式，直接从拥有者的无线电网中消耗EU；无线模式不允许使用能源仓
-machine.dtpf.tooltip.wireless.rate=§7· 固定耗电/时长 §a0.75§7；无线模式下 §b3600s§7 满效率增益禁用
+machine.dtpf.tooltip.wireless.enable=§7· 需要控制器槽内的 §b星阵§7 与 §eMK-V§7 结构；从拥有者的无线电网取电，禁止使用能源仓
+machine.dtpf.tooltip.wireless.rate=§7· 耗电与时长固定为 §a0.75 倍§7，不享受持续运行增益
 machine.dtpf.tooltip.overclock.header=§6超频：
-machine.dtpf.tooltip.overclock.tier=§7· 超频比随结构等级变化：§eMK-I..MK-III§7 §b2/4§7，§eMK-IV§7 §b4/4§7（无损），§eMK-V§7 §b4/2§7（特殊，总能量减半）
+machine.dtpf.tooltip.overclock.tier=§7· 超频比：§eMK-I..MK-III§7 §b2/2§7，§eMK-IV§7 §b4/4§7，§eMK-V§7 §b4/2§7
 
 # --- MTDTPF 机器名
 machine.dtpf.name=超维度等离子聚变堆

@@ -35,16 +35,15 @@ machine.dtpf.wireless.parallel=Wireless Parallel
 
 # --- MTDTPF tooltip ---
 machine.dtpf.machinetype=Plasma Fusion, DTPF
-machine.dtpf.tooltip.desc=§7A large fusion controller built from reactor coils and fusion machine casings, running the Large Fusion recipe pool
-machine.dtpf.tooltip.flavour=§7Coils and casings must share a tier, or it will just tell you the structure is wrong
+machine.dtpf.tooltip.flavour=§7Coils and casings must share a tier
 machine.dtpf.tooltip.runtime.header=§6Runtime:
-machine.dtpf.tooltip.runtime.time=§7· In wired mode, §b3600s§7 of continuous running reaches full efficiency: EU/t and recipe duration each §bhalved§7
+machine.dtpf.tooltip.runtime.time=§7· Wired mode: EU/t and duration each §bhalved§7 after §b3600s§7 of continuous running
 machine.dtpf.tooltip.runtime.parallel=§7· Wired parallel = §b(1+machine tier-recipe tier)×64§7; recipe tier = recipe voltage tier-5 (min §b1§7), parallel min §b1§7
 machine.dtpf.tooltip.wireless.header=§6Wireless Mode:
-machine.dtpf.tooltip.wireless.enable=§7· Unlocks with an §bAstral Array§7 in the controller slot and structure tier §eMK-V§7; power comes straight from the owner's wireless network, and no energy hatch is allowed
-machine.dtpf.tooltip.wireless.rate=§7· Fixed §a0.75×§7 EU and duration discount; the §b3600s§7 full-efficiency bonus is disabled in wireless mode
+machine.dtpf.tooltip.wireless.enable=§7· Requires an §bAstral Array§7 in the controller slot and an §eMK-V§7 structure; draws from the owner's wireless network, with no energy hatches allowed
+machine.dtpf.tooltip.wireless.rate=§7· EU/t and duration fixed at §a0.75×§7; no continuous-running bonus
 machine.dtpf.tooltip.overclock.header=§6Overclock:
-machine.dtpf.tooltip.overclock.tier=§7· Overclock ratio scales with tier: §eMK-I..MK-III§7 §b2/4§7, §eMK-IV§7 §b4/4§7 (lossless), §eMK-V§7 §b4/2§7 (special, total energy halved)
+machine.dtpf.tooltip.overclock.tier=§7· Overclock ratio: §eMK-I..MK-III§7 §b2/2§7, §eMK-IV§7 §b4/4§7, §eMK-V§7 §b4/2§7
 
 # --- MTDTPF Machine Name ---
 machine.dtpf.name=Dimensionally Transcendent Plasma Fusion Computer
