@@ -22,6 +22,26 @@ public final class MTAssemblyModuleRecipes {
     private MTAssemblyModuleRecipes() {}
 
     public static void load() {
+        industrial(
+            ItemList.BeamCrafter.get(1),
+            MTItemList.MTAICParticleCaptureModule.get(1),
+            ItemList.Field_Generator_UIV.get(8),
+            ItemList.Emitter_UIV.get(8));
+        industrial(
+            ItemList.Machine_IV_Bender.get(1),
+            MTItemList.MTAICPrecisionFormingModule.get(1),
+            ItemList.Robot_Arm_UIV.get(8),
+            ItemList.Electric_Motor_UIV.get(8));
+        industrial(
+            ItemList.Machine_Multi_LargeChemicalReactor.get(1),
+            MTItemList.MTAICContinuousChemicalModule.get(1),
+            ItemList.Electric_Pump_UIV.get(16),
+            ItemList.Field_Generator_UIV.get(4));
+        industrial(
+            ItemList.Machine_IV_Centrifuge.get(1),
+            MTItemList.MTAICPhaseSeparationModule.get(1),
+            ItemList.Electric_Motor_UIV.get(8),
+            ItemList.Sensor_UIV.get(8));
         research(
             ItemList.Sensor_UIV.get(1),
             new ItemStack(MTItems.processingModule),
@@ -127,6 +147,25 @@ public final class MTAssemblyModuleRecipes {
                 Materials.Infinity.getMolten(9216), Materials.Lubricant.getFluid(64000) },
             MTItemList.MTAIC.get(1),
             300 * 20,
+            (int) TierEU.RECIPE_UIV);
+    }
+
+    private static void industrial(ItemStack controller, ItemStack output, ItemStack firstPart, ItemStack secondPart) {
+        ItemStack controllers = controller.copy();
+        controllers.stackSize = 4;
+        TTRecipeAdder.addResearchableAssemblylineRecipe(
+            controller,
+            16_777_216,
+            8192,
+            (int) TierEU.RECIPE_UIV,
+            1,
+            new Object[] { controllers, ItemList.Hull_UIV.get(4), circuit(Materials.UIV, 16), firstPart, secondPart,
+                part(OrePrefixes.frameGt, Materials.Infinity, 8), part(OrePrefixes.plateDense, Materials.Infinity, 8),
+                part(OrePrefixes.wireGt16, Materials.SuperconductorUIV, 8) },
+            new FluidStack[] { MaterialMisc.MUTATED_LIVING_SOLDER.getFluidStack(9216),
+                Materials.Infinity.getMolten(9216), Materials.Lubricant.getFluid(64000) },
+            output,
+            180 * 20,
             (int) TierEU.RECIPE_UIV);
     }
 

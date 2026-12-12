@@ -7,6 +7,8 @@ import net.minecraft.network.play.server.S35PacketUpdateTileEntity;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.AxisAlignedBB;
 
+import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
+
 /**
  * 协议核心渲染方块的 TileEntity。服务端由 {@code MTAIC} 在结构成型/失效时写入
  * （active + 环等级 + 舰轴旋转），再通过 S35 同步给客户端 TESR。
@@ -24,6 +26,28 @@ public class TileEntityAICCore extends TileEntity {
     private boolean ringRotationEnabled = true;
     private long ringAnimationTicks;
     private long ringAnimationEpoch;
+    private boolean hasController;
+    private int controllerX, controllerY, controllerZ;
+
+    public void setController(int x, int y, int z) {
+        if (hasController && controllerX == x && controllerY == y && controllerZ == z) return;
+        hasController = true;
+        controllerX = x;
+        controllerY = y;
+        controllerZ = z;
+        markDirty();
+    }
+
+    @Override
+    public void updateEntity() {
+        if (worldObj.isRemote || !rendererActive || !hasController || worldObj.getTotalWorldTime() % 20 != 0) return;
+        if (!worldObj.blockExists(controllerX, controllerY, controllerZ)) return;
+        final TileEntity tile = worldObj.getTileEntity(controllerX, controllerY, controllerZ);
+        if (!(tile instanceof IGregTechTileEntity base) || !(base.getMetaTileEntity() instanceof MTAIC aic)
+            || !aic.ownsRenderer(xCoord, yCoord, zCoord)) {
+            setRendererState(false, 0, axisRotation, ringRotationEnabled);
+        }
+    }
 
     private long currentTick() {
         return worldObj == null ? ringAnimationEpoch : worldObj.getTotalWorldTime();
@@ -68,7 +92,7 @@ public class TileEntityAICCore extends TileEntity {
 
     @Override
     public boolean canUpdate() {
-        return false;
+        return true;
     }
 
     @Override
@@ -96,6 +120,10 @@ public class TileEntityAICCore extends TileEntity {
         nbt.setBoolean("AICRingRotation", ringRotationEnabled);
         nbt.setLong("AICRingAnimationTicks", elapsedRingTicks());
         nbt.setLong("AICRingAnimationEpoch", currentTick());
+        nbt.setBoolean("AICHasController", hasController);
+        nbt.setInteger("AICControllerX", controllerX);
+        nbt.setInteger("AICControllerY", controllerY);
+        nbt.setInteger("AICControllerZ", controllerZ);
     }
 
     @Override
@@ -107,6 +135,10 @@ public class TileEntityAICCore extends TileEntity {
         ringRotationEnabled = !nbt.hasKey("AICRingRotation") || nbt.getBoolean("AICRingRotation");
         ringAnimationTicks = nbt.getLong("AICRingAnimationTicks");
         ringAnimationEpoch = nbt.getLong("AICRingAnimationEpoch");
+        hasController = nbt.getBoolean("AICHasController");
+        controllerX = nbt.getInteger("AICControllerX");
+        controllerY = nbt.getInteger("AICControllerY");
+        controllerZ = nbt.getInteger("AICControllerZ");
     }
 
     @Override

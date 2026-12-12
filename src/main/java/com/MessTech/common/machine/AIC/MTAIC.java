@@ -7,12 +7,17 @@ import static gregtech.api.util.GTStructureUtility.chainAllGlasses;
 import static gregtech.api.util.GTStructureUtility.ofFrame;
 
 import java.util.ArrayList;
+import java.util.Iterator;
 import java.util.List;
 
+import net.minecraft.block.Block;
 import net.minecraft.client.renderer.texture.IIconRegister;
+import net.minecraft.entity.item.EntityItem;
+import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.init.Blocks;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.nbt.NBTTagList;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.EnumChatFormatting;
 import net.minecraft.util.StatCollector;
@@ -22,7 +27,9 @@ import com.MessTech.common.block.MTBlocks;
 import com.MessTech.common.gui.MTAICGui;
 import com.MessTech.common.machine.Base.MTWirelessMultiMachineBase;
 import com.MessTech.common.util.MTStructureBlocks;
+import com.gtnewhorizon.structurelib.alignment.IAlignmentLimits;
 import com.gtnewhorizon.structurelib.alignment.constructable.ISurvivalConstructable;
+import com.gtnewhorizon.structurelib.alignment.enumerable.ExtendedFacing;
 import com.gtnewhorizon.structurelib.structure.IStructureDefinition;
 import com.gtnewhorizon.structurelib.structure.IStructureElement;
 import com.gtnewhorizon.structurelib.structure.ISurvivalBuildEnvironment;
@@ -48,6 +55,8 @@ import gregtech.api.recipe.RecipeMaps;
 import gregtech.api.recipe.check.CheckRecipeResult;
 import gregtech.api.recipe.check.CheckRecipeResultRegistry;
 import gregtech.api.structure.error.StructureError;
+import gregtech.api.structure.error.StructureErrorRegistry;
+import gregtech.api.structure.error.StructureErrors;
 import gregtech.api.threads.RunnableMachineUpdate;
 import gregtech.api.util.HatchElementBuilder;
 import gregtech.api.util.MultiblockTooltipBuilder;
@@ -119,6 +128,30 @@ public class MTAIC extends MTWirelessMultiMachineBase<MTAIC> implements ISurviva
     /** 成型后为 true：实体环已清空，由 TESR 绘制动态环 + 核心球。 */
     private boolean rendererActive;
     private boolean ringRotationEnabled = true;
+    private ExtendedFacing ringFacing;
+    private boolean waitingForChunks;
+    private final List<RingBlock> pendingRingBlocks = new ArrayList<>();
+    private final List<RingBlock> storedRingBlocks = new ArrayList<>();
+
+    private record RingBlock(int x, int y, int z, char material) {
+
+        Block block() {
+            return switch (material) {
+                case 'D' -> Blocks.gold_block;
+                case 'E' -> Blocks.glowstone;
+                default -> TTCasingsContainer.GodforgeCasings;
+            };
+        }
+
+        int meta() {
+            return switch (material) {
+                case 'X' -> 5;
+                case 'Y' -> 6;
+                case 'Z' -> 7;
+                default -> 0;
+            };
+        }
+    }
 
     /** '~' 控制器在原始扫描中的偏移（由 AICStructureString 生成时写入）。 */
     private static final int HORIZONTAL_OFFSET = AICStructureString.HORIZONTAL_OFFSET;
@@ -268,9 +301,71 @@ public class MTAIC extends MTWirelessMultiMachineBase<MTAIC> implements ISurviva
     }
 
     @Override
+    public boolean checkStructure(boolean forceReset, IGregTechTileEntity base) {
+        if (base.isServerSide() && !areStructureChunksLoaded()) {
+            waitingForChunks = true;
+            disconnectAllModules();
+            return mMachine;
+        }
+        return super.checkStructure(forceReset, base);
+    }
+
+    private boolean areStructureChunksLoaded() {
+        final IGregTechTileEntity base = getBaseMetaTileEntity();
+        if (base == null || base.getWorld() == null) return false;
+        int minX = Integer.MAX_VALUE, minZ = Integer.MAX_VALUE;
+        int maxX = Integer.MIN_VALUE, maxZ = Integer.MIN_VALUE;
+        for (int x : new int[] { -HORIZONTAL_OFFSET, AICStructureString.WIDTH - 1 - HORIZONTAL_OFFSET }) {
+            for (int y : new int[] { -VERTICAL_OFFSET, AICStructureString.HEIGHT - 1 - VERTICAL_OFFSET }) {
+                for (int z : new int[] { -DEPTH_OFFSET, AICStructureString.DEPTH - 1 - DEPTH_OFFSET }) {
+                    final Vec3Impl offset = getExtendedFacing().getWorldOffset(new Vec3Impl(x, y, z));
+                    minX = Math.min(minX, base.getXCoord() + offset.get0());
+                    maxX = Math.max(maxX, base.getXCoord() + offset.get0());
+                    minZ = Math.min(minZ, base.getZCoord() + offset.get2());
+                    maxZ = Math.max(maxZ, base.getZCoord() + offset.get2());
+                }
+            }
+        }
+        return base.getWorld()
+            .checkChunksExist(minX, 0, minZ, maxX, 255, maxZ);
+    }
+
+    @Override
+    public boolean onWrenchRightClick(ForgeDirection side, ForgeDirection wrenchingSide, EntityPlayer player, float x,
+        float y, float z, ItemStack tool) {
+        if (rendererActive || !pendingRingBlocks.isEmpty()) return false;
+        return super.onWrenchRightClick(side, wrenchingSide, player, x, y, z, tool);
+    }
+
+    @Override
+    public void setExtendedFacing(ExtendedFacing facing) {
+        if (rendererActive || (pendingRingBlocks != null && !pendingRingBlocks.isEmpty())) return;
+        super.setExtendedFacing(facing);
+    }
+
+    @Override
+    public IAlignmentLimits getAlignmentLimits() {
+        final IAlignmentLimits limits = super.getAlignmentLimits();
+        return (direction, rotation, flip) -> limits.isNewExtendedFacingValid(direction, rotation, flip)
+            && ((!rendererActive && (pendingRingBlocks == null || pendingRingBlocks.isEmpty()))
+                || ExtendedFacing.of(direction, rotation, flip) == getExtendedFacing());
+    }
+
+    @Override
     public void checkMachine(IGregTechTileEntity aBaseMetaTileEntity, ItemStack aStack, List<StructureError> errors) {
         disconnectAllModules();
         moduleHatches.clear();
+        if (!areStructureChunksLoaded()) {
+            waitingForChunks = true;
+            errors.add(StructureErrorRegistry.BLOCK_NOT_LOADED);
+            return;
+        }
+        waitingForChunks = false;
+        restorePendingRingBlocks();
+        if (!pendingRingBlocks.isEmpty()) {
+            errors.add(StructureErrors.of("machine.aic.structure.ring_obstructed"));
+            return;
+        }
         final boolean wasActive = rendererActive;
         if (!checkPiece(STRUCTURE_PIECE_MAIN, HORIZONTAL_OFFSET, VERTICAL_OFFSET, DEPTH_OFFSET, errors)) {
             if (wasActive) deactivateRenderer();
@@ -295,7 +390,7 @@ public class MTAIC extends MTWirelessMultiMachineBase<MTAIC> implements ISurviva
                 }
             }
             ringTier = detected;
-            activateRenderer();
+            if (!activateRenderer()) errors.add(StructureErrors.of("machine.aic.structure.ring_obstructed"));
             return;
         }
 
@@ -306,25 +401,18 @@ public class MTAIC extends MTWirelessMultiMachineBase<MTAIC> implements ISurviva
                 return;
             }
         }
-        if (ringTier < AICRingStructure.RING_COUNT) {
+        while (ringTier < AICRingStructure.RING_COUNT) {
             final int next = ringTier;
             if (checkRingPiece(next, new ArrayList<>())) {
-                ringTier = next + 1;
-                final boolean wasEnabled = RunnableMachineUpdate.isEnabled();
-                RunnableMachineUpdate.setEnabled(false);
-                try {
-                    buildPiece(
-                        STRUCTURE_PIECE_RING_AIR[next],
-                        null,
-                        false,
-                        RING_OFFSETS(next)[0],
-                        RING_OFFSETS(next)[1],
-                        RING_OFFSETS(next)[2]);
-                } finally {
-                    RunnableMachineUpdate.setEnabled(wasEnabled);
+                if (!captureRing(next)) {
+                    deactivateRenderer();
+                    errors.add(StructureErrors.of("machine.aic.structure.ring_obstructed"));
+                    return;
                 }
+                ringTier = next + 1;
+                markDirty();
                 updateRendererTile();
-            }
+            } else break;
         }
     }
 
@@ -405,7 +493,9 @@ public class MTAIC extends MTWirelessMultiMachineBase<MTAIC> implements ISurviva
      * {@code IGregTechTileEntity#isActive()}，所以控制器必须有成功的 {@link #checkProcessing()} 在跑。
      */
     private void updateModuleConnections() {
-        final boolean controllerRunning = mMachine && getBaseMetaTileEntity() != null
+        final boolean controllerRunning = !waitingForChunks && rendererActive
+            && mMachine
+            && getBaseMetaTileEntity() != null
             && getBaseMetaTileEntity().isActive();
         int remaining = controllerRunning ? getModuleLimit() : 0;
         for (MTEAICModuleBase module : moduleHatches) {
@@ -426,29 +516,50 @@ public class MTAIC extends MTWirelessMultiMachineBase<MTAIC> implements ISurviva
     }
 
     private int machineUpdateCooldown;
+    private boolean machineUpdatePending;
 
     @Override
     public void onMachineBlockUpdate() {
         // 模块建造会经 GT 机器方块洪泛反复打到控制器；全结构扫描 2 万+格，5 秒限流一次。
-        if (machineUpdateCooldown > 0) return;
+        if (machineUpdateCooldown > 0) {
+            machineUpdatePending = true;
+            return;
+        }
         machineUpdateCooldown = 100;
         super.onMachineBlockUpdate();
     }
 
     @Override
     public void onPostTick(IGregTechTileEntity aBaseMetaTileEntity, long aTick) {
+        if (aBaseMetaTileEntity.isServerSide() && aTick % 20 == 0) {
+            if (!areStructureChunksLoaded()) {
+                waitingForChunks = true;
+                disconnectAllModules();
+            } else if (waitingForChunks || !pendingRingBlocks.isEmpty()) {
+                checkStructure(true, aBaseMetaTileEntity);
+            }
+        }
+        if (aBaseMetaTileEntity.isServerSide() && waitingForChunks) {
+            aBaseMetaTileEntity.setActive(false);
+            return;
+        }
         super.onPostTick(aBaseMetaTileEntity, aTick);
         if (!aBaseMetaTileEntity.isServerSide()) return;
         if (machineUpdateCooldown > 0) machineUpdateCooldown--;
+        if (machineUpdateCooldown == 0 && machineUpdatePending) {
+            machineUpdatePending = false;
+            onMachineBlockUpdate();
+        }
         // GT 的配方检查是事件驱动的，而控制器没有配方输入、没有仓室会 push 检查请求：
         // 成型后在这里主动补一次，让 1 秒控制周期一直续上（active 状态 = 模块连接条件）。
-        if (mMachine && mMaxProgresstime <= 0 && aBaseMetaTileEntity.isAllowedToWork()) {
+        if (!waitingForChunks && mMachine && mMaxProgresstime <= 0 && aBaseMetaTileEntity.isAllowedToWork()) {
             checkRecipe();
         }
         // 每 20 tick：先直接探 16 个模块槽（不触发全结构扫描），再同步连接状态。
         if (aTick % 20 == 0) {
             probeModuleSockets();
             updateModuleConnections();
+            updateRendererTile();
         }
     }
 
@@ -459,6 +570,12 @@ public class MTAIC extends MTWirelessMultiMachineBase<MTAIC> implements ISurviva
         final List<MTEAICModuleBase> detected = new ArrayList<>();
         for (Vec3Impl abc : MODULE_SOCKET_OFFSETS) {
             final Vec3Impl offset = getExtendedFacing().getWorldOffset(abc);
+            if (!base.getWorld()
+                .blockExists(
+                    base.getXCoord() + offset.get0(),
+                    base.getYCoord() + offset.get1(),
+                    base.getZCoord() + offset.get2()))
+                continue;
             final TileEntity tile = base.getWorld()
                 .getTileEntity(
                     base.getXCoord() + offset.get0(),
@@ -513,47 +630,104 @@ public class MTAIC extends MTWirelessMultiMachineBase<MTAIC> implements ISurviva
         return checkPiece(STRUCTURE_PIECE_RING_AIR[tier], offset[0], offset[1], offset[2], errors);
     }
 
-    /** 成型：清空实体环，交给 TESR 画动态环 + 核心球。 */
-    private void activateRenderer() {
-        rendererActive = true;
+    private List<RingBlock> ringBlocks(int tier) {
+        final List<RingBlock> blocks = new ArrayList<>();
+        final IGregTechTileEntity base = getBaseMetaTileEntity();
+        final ExtendedFacing facing = ringFacing == null ? getExtendedFacing() : ringFacing;
+        final String[][] shape = AICRingStructure.RING[tier];
+        final int[] origin = RING_OFFSETS(tier);
+        for (int y = 0; y < shape.length; y++) {
+            for (int z = 0; z < shape[y].length; z++) {
+                final String row = shape[y][z];
+                for (int x = 0; x < row.length(); x++) {
+                    final char material = row.charAt(x);
+                    if (material == ' ') continue;
+                    final Vec3Impl offset = facing.getWorldOffset(
+                        new Vec3Impl(x - origin[0], y - origin[1], shape[y].length - 1 - z - origin[2]));
+                    blocks.add(
+                        new RingBlock(
+                            base.getXCoord() + offset.get0(),
+                            base.getYCoord() + offset.get1(),
+                            base.getZCoord() + offset.get2(),
+                            material));
+                }
+            }
+        }
+        return blocks;
+    }
+
+    /** Only remove verified ring blocks, and keep a ledger of every successful removal. */
+    private boolean captureRing(int tier) {
+        final var world = getBaseMetaTileEntity().getWorld();
+        final List<RingBlock> blocks = ringBlocks(tier);
+        for (RingBlock cell : blocks) {
+            if (!world.blockExists(cell.x, cell.y, cell.z) || world.getBlock(cell.x, cell.y, cell.z) != cell.block()
+                || world.getBlockMetadata(cell.x, cell.y, cell.z) != cell.meta()
+                || world.getTileEntity(cell.x, cell.y, cell.z) != null) return false;
+        }
         final boolean wasEnabled = RunnableMachineUpdate.isEnabled();
         RunnableMachineUpdate.setEnabled(false);
         try {
-            for (int tier = 0; tier < ringTier; tier++) {
-                buildPiece(
-                    STRUCTURE_PIECE_RING_AIR[tier],
-                    null,
-                    false,
-                    RING_OFFSETS(tier)[0],
-                    RING_OFFSETS(tier)[1],
-                    RING_OFFSETS(tier)[2]);
+            for (RingBlock cell : blocks) {
+                if (!world.setBlock(cell.x, cell.y, cell.z, Blocks.air, 0, 2)) return false;
+                storedRingBlocks.add(cell);
+                markDirty();
             }
         } finally {
             RunnableMachineUpdate.setEnabled(wasEnabled);
         }
+        return true;
+    }
+
+    /** 成型：清空实体环，交给 TESR 画动态环 + 核心球。 */
+    private boolean activateRenderer() {
+        ringFacing = getExtendedFacing();
+        for (int tier = 0; tier < ringTier; tier++) {
+            if (!captureRing(tier)) {
+                deactivateRenderer();
+                return false;
+            }
+        }
+        rendererActive = true;
+        markDirty();
         updateRendererTile();
+        return true;
     }
 
     /** 失效 / 拆除：把实体环复原回世界，关闭 TESR。 */
     private void deactivateRenderer() {
+        pendingRingBlocks.addAll(storedRingBlocks);
+        storedRingBlocks.clear();
+        rendererActive = false;
+        markDirty();
+        disconnectAllModules();
+        updateRendererTile();
+        restorePendingRingBlocks();
+    }
+
+    private void restorePendingRingBlocks() {
+        if (pendingRingBlocks.isEmpty()) {
+            if (!rendererActive) ringFacing = null;
+            return;
+        }
+        final var world = getBaseMetaTileEntity().getWorld();
         final boolean wasEnabled = RunnableMachineUpdate.isEnabled();
         RunnableMachineUpdate.setEnabled(false);
         try {
-            for (int tier = 0; tier < Math.max(1, ringTier); tier++) {
-                buildPiece(
-                    STRUCTURE_PIECE_RING[tier],
-                    null,
-                    false,
-                    RING_OFFSETS(tier)[0],
-                    RING_OFFSETS(tier)[1],
-                    RING_OFFSETS(tier)[2]);
+            for (Iterator<RingBlock> it = pendingRingBlocks.iterator(); it.hasNext();) {
+                final RingBlock cell = it.next();
+                if (!world.blockExists(cell.x, cell.y, cell.z)) continue;
+                if (world.getBlock(cell.x, cell.y, cell.z) != Blocks.air
+                    || world.getTileEntity(cell.x, cell.y, cell.z) != null) continue;
+                if (world.setBlock(cell.x, cell.y, cell.z, cell.block(), cell.meta(), 2)) {
+                    it.remove();
+                    markDirty();
+                }
             }
         } finally {
             RunnableMachineUpdate.setEnabled(wasEnabled);
         }
-        rendererActive = false;
-        disconnectAllModules();
-        updateRendererTile();
+        if (pendingRingBlocks.isEmpty() && !rendererActive) ringFacing = null;
     }
 
     /** 把 active / 环等级 / 舰轴旋转同步给核心渲染方块。 */
@@ -561,15 +735,33 @@ public class MTAIC extends MTWirelessMultiMachineBase<MTAIC> implements ISurviva
         final IGregTechTileEntity base = getBaseMetaTileEntity();
         if (base == null || base.getWorld() == null) return;
         // 核心块在结构里的 (h,v,d) 相对控制器为 (105,-11,-18)（核心位于环 II 轴心 x=113）。
-        final Vec3Impl offset = getExtendedFacing().getWorldOffset(new Vec3Impl(105, -11, 18));
+        final ExtendedFacing facing = ringFacing == null ? getExtendedFacing() : ringFacing;
+        final Vec3Impl offset = facing.getWorldOffset(new Vec3Impl(105, -11, 18));
+        if (!base.getWorld()
+            .blockExists(
+                base.getXCoord() + offset.get0(),
+                base.getYCoord() + offset.get1(),
+                base.getZCoord() + offset.get2()))
+            return;
         final TileEntity tile = base.getWorld()
             .getTileEntity(
                 base.getXCoord() + offset.get0(),
                 base.getYCoord() + offset.get1(),
                 base.getZCoord() + offset.get2());
         if (tile instanceof TileEntityAICCore core) {
+            core.setController(base.getXCoord(), base.getYCoord(), base.getZCoord());
             core.setRendererState(rendererActive, ringTier, axisRotation(), ringRotationEnabled);
         }
+    }
+
+    boolean ownsRenderer(int x, int y, int z) {
+        if (!rendererActive) return false;
+        final IGregTechTileEntity base = getBaseMetaTileEntity();
+        final ExtendedFacing facing = ringFacing == null ? getExtendedFacing() : ringFacing;
+        final Vec3Impl offset = facing.getWorldOffset(new Vec3Impl(105, -11, 18));
+        return base != null && base.getXCoord() + offset.get0() == x
+            && base.getYCoord() + offset.get1() == y
+            && base.getZCoord() + offset.get2() == z;
     }
 
     /** 舰轴（本地 +X）在世界里的朝向 -> 0/90/180/270（绕 Y 旋转）。 */
@@ -583,11 +775,14 @@ public class MTAIC extends MTWirelessMultiMachineBase<MTAIC> implements ISurviva
 
     @Override
     public void construct(ItemStack stackSize, boolean hintsOnly) {
-        buildPiece(STRUCTURE_PIECE_MAIN, stackSize, hintsOnly, HORIZONTAL_OFFSET, VERTICAL_OFFSET, DEPTH_OFFSET);
+        if (!hintsOnly && !pendingRingBlocks.isEmpty()) return;
+        if (!rendererActive) {
+            buildPiece(STRUCTURE_PIECE_MAIN, stackSize, hintsOnly, HORIZONTAL_OFFSET, VERTICAL_OFFSET, DEPTH_OFFSET);
+        }
         // stackSize.stackSize = 要搭建的环等级（1..3），和神锻的环 piece 一致。
         final int tiers = Math
             .max(1, Math.min(AICRingStructure.RING_COUNT, stackSize == null ? 1 : stackSize.stackSize));
-        for (int tier = 0; tier < tiers; tier++) {
+        for (int tier = rendererActive ? ringTier : 0; tier < tiers; tier++) {
             buildPiece(
                 STRUCTURE_PIECE_RING[tier],
                 stackSize,
@@ -600,38 +795,37 @@ public class MTAIC extends MTWirelessMultiMachineBase<MTAIC> implements ISurviva
 
     @Override
     public int survivalConstruct(ItemStack stackSize, int elementBudget, ISurvivalBuildEnvironment env) {
-        if (mMachine) return -1;
-        int budget = elementBudget;
-        int built = survivalBuildPiece(
-            STRUCTURE_PIECE_MAIN,
-            stackSize,
-            HORIZONTAL_OFFSET,
-            VERTICAL_OFFSET,
-            DEPTH_OFFSET,
-            budget,
-            env,
-            false,
-            false);
-        if (built <= 0) return built;
-        budget -= built;
+        if (!pendingRingBlocks.isEmpty() || !areStructureChunksLoaded()) return 0;
+        if (!rendererActive) {
+            final int built = survivalBuildPiece(
+                STRUCTURE_PIECE_MAIN,
+                stackSize,
+                HORIZONTAL_OFFSET,
+                VERTICAL_OFFSET,
+                DEPTH_OFFSET,
+                elementBudget,
+                env,
+                false,
+                false);
+            // -1 means this piece is complete; continue with the next piece.
+            if (built >= 0) return built;
+        }
         final int tiers = Math
             .max(1, Math.min(AICRingStructure.RING_COUNT, stackSize == null ? 1 : stackSize.stackSize));
-        for (int tier = 0; tier < tiers && budget > 0; tier++) {
+        for (int tier = rendererActive ? ringTier : 0; tier < tiers; tier++) {
             final int pieceBuilt = survivalBuildPiece(
                 STRUCTURE_PIECE_RING[tier],
                 stackSize,
                 RING_OFFSETS(tier)[0],
                 RING_OFFSETS(tier)[1],
                 RING_OFFSETS(tier)[2],
-                budget,
+                elementBudget,
                 env,
                 false,
                 false);
-            if (pieceBuilt <= 0) break;
-            built += pieceBuilt;
-            budget -= pieceBuilt;
+            if (pieceBuilt >= 0) return pieceBuilt;
         }
-        return built;
+        return -1;
     }
 
     @Override
@@ -644,6 +838,15 @@ public class MTAIC extends MTWirelessMultiMachineBase<MTAIC> implements ISurviva
     @Override
     public void onFirstTick(IGregTechTileEntity aBaseMetaTileEntity) {
         super.onFirstTick(aBaseMetaTileEntity);
+        if (aBaseMetaTileEntity.isServerSide()) {
+            if (ringFacing == null && rendererActive) ringFacing = getExtendedFacing();
+            if (rendererActive && storedRingBlocks.isEmpty()) {
+                // Older saves only recorded the hidden ring tier.
+                for (int tier = 0; tier < ringTier; tier++) storedRingBlocks.addAll(ringBlocks(tier));
+                markDirty();
+            }
+            updateRendererTile();
+        }
         // 无线电网供电：机器没有能源仓，默认开启无线模式。
         setEnableWirelessFunc(true);
         setEnableWireless(true);
@@ -659,7 +862,7 @@ public class MTAIC extends MTWirelessMultiMachineBase<MTAIC> implements ISurviva
      */
     @Override
     public CheckRecipeResult checkProcessing() {
-        if (!mMachine) return CheckRecipeResultRegistry.NO_RECIPE;
+        if (!mMachine || waitingForChunks || !rendererActive) return CheckRecipeResultRegistry.NO_RECIPE;
         mMaxProgresstime = 20;
         mProgresstime = 0;
         mEUt = 0;
@@ -676,6 +879,9 @@ public class MTAIC extends MTWirelessMultiMachineBase<MTAIC> implements ISurviva
         aNBT.setBoolean("AICRendererActive", rendererActive);
         aNBT.setByte("AICRingTier", (byte) ringTier);
         aNBT.setBoolean("AICRingRotation", ringRotationEnabled);
+        if (ringFacing != null) aNBT.setInteger("AICRingFacing", ringFacing.getIndex());
+        aNBT.setTag("AICStoredRingBlocks", writeRingBlocks(storedRingBlocks));
+        aNBT.setTag("AICPendingRingBlocks", writeRingBlocks(pendingRingBlocks));
     }
 
     @Override
@@ -685,6 +891,38 @@ public class MTAIC extends MTWirelessMultiMachineBase<MTAIC> implements ISurviva
         ringTier = Math.max(0, Math.min(AICRingStructure.RING_COUNT, aNBT.getByte("AICRingTier")));
         if (rendererActive && ringTier <= 0) ringTier = 1;
         ringRotationEnabled = !aNBT.hasKey("AICRingRotation") || aNBT.getBoolean("AICRingRotation");
+        ringFacing = aNBT.hasKey("AICRingFacing") ? ExtendedFacing.byIndex(aNBT.getInteger("AICRingFacing")) : null;
+        readRingBlocks(aNBT.getTagList("AICStoredRingBlocks", 10), storedRingBlocks);
+        readRingBlocks(aNBT.getTagList("AICPendingRingBlocks", 10), pendingRingBlocks);
+    }
+
+    private static NBTTagList writeRingBlocks(List<RingBlock> blocks) {
+        final NBTTagList list = new NBTTagList();
+        for (RingBlock cell : blocks) {
+            final NBTTagCompound tag = new NBTTagCompound();
+            tag.setInteger("x", cell.x);
+            tag.setInteger("y", cell.y);
+            tag.setInteger("z", cell.z);
+            tag.setByte("material", (byte) cell.material);
+            list.appendTag(tag);
+        }
+        return list;
+    }
+
+    private static void readRingBlocks(NBTTagList list, List<RingBlock> blocks) {
+        blocks.clear();
+        for (int i = 0; i < list.tagCount(); i++) {
+            final NBTTagCompound tag = list.getCompoundTagAt(i);
+            final char material = (char) tag.getByte("material");
+            if ("DEXYZ".indexOf(material) < 0) continue;
+            blocks.add(new RingBlock(tag.getInteger("x"), tag.getInteger("y"), tag.getInteger("z"), material));
+        }
+    }
+
+    @Override
+    public void onUnload() {
+        disconnectAllModules();
+        super.onUnload();
     }
 
     @Override
@@ -696,14 +934,30 @@ public class MTAIC extends MTWirelessMultiMachineBase<MTAIC> implements ISurviva
     @Override
     public void onRemoval() {
         disconnectAllModules();
-        // 神锻式复原：控制器被拆掉时把实体环放回去，而不是永久留空。
-        try {
-            final IGregTechTileEntity base = getBaseMetaTileEntity();
-            if (rendererActive && base != null && base.getWorld() != null) {
-                deactivateRenderer();
+        final IGregTechTileEntity base = getBaseMetaTileEntity();
+        if (base != null && base.isServerSide() && base.getWorld() != null) {
+            if (rendererActive || !storedRingBlocks.isEmpty()) deactivateRenderer();
+            restorePendingRingBlocks();
+            // Occupied/unloaded cells cannot be restored. Return their materials at the controller.
+            final int[] counts = new int[5];
+            for (RingBlock cell : pendingRingBlocks) counts["DEXYZ".indexOf(cell.material)]++;
+            for (int i = 0; i < counts.length; i++) {
+                final RingBlock material = new RingBlock(0, 0, 0, "DEXYZ".charAt(i));
+                while (counts[i] > 0) {
+                    final int amount = Math.min(64, counts[i]);
+                    if (!base.getWorld()
+                        .spawnEntityInWorld(
+                            new EntityItem(
+                                base.getWorld(),
+                                base.getXCoord() + 0.5,
+                                base.getYCoord() + 0.5,
+                                base.getZCoord() + 0.5,
+                                new ItemStack(material.block(), amount, material.meta()))))
+                        break;
+                    counts[i] -= amount;
+                }
             }
-        } catch (RuntimeException ignored) {
-            // 拆除过程中的渲染状态复原失败不应阻止控制器掉落
+            pendingRingBlocks.clear();
         }
         super.onRemoval();
     }

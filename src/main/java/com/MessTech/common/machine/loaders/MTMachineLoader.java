@@ -11,8 +11,12 @@ import com.MessTech.common.items.MTItemList;
 import com.MessTech.common.items.MTItems;
 import com.MessTech.common.machine.AIC.MTAIC;
 import com.MessTech.common.machine.AIC.MTAICAssemblyModule;
+import com.MessTech.common.machine.AIC.MTAICContinuousChemicalModule;
 import com.MessTech.common.machine.AIC.MTAICExoticModule;
+import com.MessTech.common.machine.AIC.MTAICParticleCaptureModule;
+import com.MessTech.common.machine.AIC.MTAICPhaseSeparationModule;
 import com.MessTech.common.machine.AIC.MTAICPlasmaModule;
+import com.MessTech.common.machine.AIC.MTAICPrecisionFormingModule;
 import com.MessTech.common.machine.Base.IMTModule;
 import com.MessTech.common.machine.BosesCraftingArray;
 import com.MessTech.common.machine.MTAssFactory;
@@ -374,6 +378,31 @@ public class MTMachineLoader {
                 "AssemblyUplinkHatch",
                 translateToLocal("machine.aic.assemblyuplink.name")).getStackForm(1));
         AuthorDynamic.registerOn(AuthorDynamic.author_czqwq(), MTItemList.MTAICAssemblyModule.get(1));
+
+        MTItemList.MTAICPrecisionFormingModule.set(
+            new MTAICPrecisionFormingModule(
+                MT_ID + 89,
+                "AICPrecisionFormingModule",
+                translateToLocal("machine.aic.forming.name")).getStackForm(1));
+        MTItemList.MTAICContinuousChemicalModule.set(
+            new MTAICContinuousChemicalModule(
+                MT_ID + 90,
+                "AICContinuousChemicalModule",
+                translateToLocal("machine.aic.chemical.name")).getStackForm(1));
+        MTItemList.MTAICPhaseSeparationModule.set(
+            new MTAICPhaseSeparationModule(
+                MT_ID + 91,
+                "AICPhaseSeparationModule",
+                translateToLocal("machine.aic.separation.name")).getStackForm(1));
+        AuthorDynamic.registerOn(AuthorDynamic.author_czqwq(), MTItemList.MTAICPrecisionFormingModule.get(1));
+        AuthorDynamic.registerOn(AuthorDynamic.author_czqwq(), MTItemList.MTAICContinuousChemicalModule.get(1));
+        AuthorDynamic.registerOn(AuthorDynamic.author_czqwq(), MTItemList.MTAICPhaseSeparationModule.get(1));
+        MTItemList.MTAICParticleCaptureModule.set(
+            new MTAICParticleCaptureModule(
+                MT_ID + 92,
+                "AICParticleCaptureModule",
+                translateToLocal("machine.aic.particle.name")).getStackForm(1));
+        AuthorDynamic.registerOn(AuthorDynamic.author_czqwq(), MTItemList.MTAICParticleCaptureModule.get(1));
 
         // Module hatches: speed, EU discount and parallel control, one variant per tier IV..MAX. IDs go out per family
         // so a tier can be added without shifting the others; no author name - the brand line is the modular look.
