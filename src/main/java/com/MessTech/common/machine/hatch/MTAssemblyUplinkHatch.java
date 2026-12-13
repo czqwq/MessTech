@@ -23,6 +23,7 @@ import com.MessTech.common.machine.AIC.assembly.AssemblyCraftingMedium;
 import com.MessTech.common.machine.AIC.assembly.AssemblyResources;
 import com.MessTech.common.machine.AIC.assembly.AssemblyStoredMaterials;
 import com.MessTech.common.machine.AIC.assembly.AssemblyWorkflow;
+import com.MessTech.common.pattern.MachinePatternMedium;
 import com.cleanroommc.modularui.api.drawable.IKey;
 import com.cleanroommc.modularui.factory.PosGuiData;
 import com.cleanroommc.modularui.screen.ModularPanel;
@@ -64,7 +65,8 @@ import mcp.mobius.waila.api.IWailaConfigHandler;
 import mcp.mobius.waila.api.IWailaDataAccessor;
 
 /** AE crafting medium. Materials, paid running work and undelivered outputs belong to the accepting hatch. */
-public final class MTAssemblyUplinkHatch extends MTEHatchInputBus implements ICraftingProvider, IGridProxyable {
+public final class MTAssemblyUplinkHatch extends MTEHatchInputBus
+    implements ICraftingProvider, IGridProxyable, MachinePatternMedium.Bulk {
 
     private static IIconContainer overlay;
 
@@ -106,16 +108,18 @@ public final class MTAssemblyUplinkHatch extends MTEHatchInputBus implements ICr
         final NBTTagCompound snapshot;
         final AssemblyWorkflow workflow;
         final AssemblyWorkflow.Compiled compiled;
+        final AssemblyResources declaredOutputs;
         final long maximumQueued;
         long checkedRevision = Long.MIN_VALUE;
         boolean valid;
         Job queued;
 
-        Advertisement(int slot, AssemblyWorkflow workflow) {
+        Advertisement(int slot, AssemblyWorkflow workflow, MTAICAssemblyModule controller) {
             this.slot = slot;
             snapshot = workflow.write();
             this.workflow = AssemblyWorkflow.read(snapshot);
             compiled = this.workflow.compile();
+            declaredOutputs = controller.declaredOutputs(slot, compiled);
             maximumQueued = Math.min(
                 compiled.inputs()
                     .maximumMultiplier(),
@@ -132,7 +136,8 @@ public final class MTAssemblyUplinkHatch extends MTEHatchInputBus implements ICr
                     .equals(snapshot)
                     && controller.hasModules(compiled)
                     && controller.hasRecipeEnvironment(compiled)
-                    && compiled.voltage() <= controller.getProcessingVoltage();
+                    && compiled.voltage() <= controller.getProcessingVoltage()
+                    && declaredOutputs.same(controller.declaredOutputs(slot, compiled));
             }
             return valid;
         }
@@ -374,7 +379,7 @@ public final class MTAssemblyUplinkHatch extends MTEHatchInputBus implements ICr
             AssemblyWorkflow workflow = controller.workflow(i);
             if (!workflow.published) continue;
             try {
-                Advertisement offer = new Advertisement(i, workflow);
+                Advertisement offer = new Advertisement(i, workflow, controller);
                 AssemblyWorkflow.Compiled compiled = offer.compiled;
                 if (compiled.inputs()
                     .isEmpty()
@@ -387,7 +392,7 @@ public final class MTAssemblyUplinkHatch extends MTEHatchInputBus implements ICr
                 tag.setString("hatch", identity.toString());
                 tag.setInteger("slot", i);
                 tag.setTag("workflow", offer.snapshot);
-                ItemStack pattern = MTItemAssemblyPattern.create(tag, compiled.inputs(), compiled.outputs());
+                ItemStack pattern = MTItemAssemblyPattern.create(tag, compiled.inputs(), offer.declaredOutputs);
                 ICraftingPatternDetails details = ((MTItemAssemblyPattern) pattern.getItem())
                     .getPatternForItem(pattern, getBaseMetaTileEntity().getWorld());
                 if (details == null) continue;
@@ -417,9 +422,11 @@ public final class MTAssemblyUplinkHatch extends MTEHatchInputBus implements ICr
     }
 
     /**
-     * ProgHatches calls this after the first ordinary push. The table is a one-pattern prototype, NOT an additional
-     * inventory to consume. Its CPU mixin reserves the extra inputs and debits exactly the returned pattern count.
+     * The table is a single-pattern prototype. The local CPU adapter includes the first batch in maxTodo; ProgHatches
+     * calls after an ordinary push and requests only extra batches. Each caller accounts for exactly this call's
+     * result.
      */
+    @Override
     public int[] pushPatternMulti(ICraftingPatternDetails details, InventoryCrafting table, int maxTodo) {
         if (maxTodo <= 0 || !available() || !controller.dispatchBudgetAvailable()) return new int[] { 0 };
         Advertisement offer = advertised.get(details);
@@ -436,6 +443,11 @@ public final class MTAssemblyUplinkHatch extends MTEHatchInputBus implements ICr
         } catch (RuntimeException invalid) {
             return new int[] { 0 };
         }
+    }
+
+    @Override
+    public long batchInputLimit() {
+        return Long.MAX_VALUE;
     }
 
     private static AssemblyResources providedResources(InventoryCrafting table) {

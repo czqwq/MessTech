@@ -19,7 +19,6 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagList;
 import net.minecraft.tileentity.TileEntity;
-import net.minecraft.util.EnumChatFormatting;
 import net.minecraft.util.StatCollector;
 import net.minecraft.world.World;
 import net.minecraftforge.fluids.FluidStack;
@@ -45,17 +44,17 @@ import gregtech.api.recipe.check.CheckRecipeResultRegistry;
 import gregtech.api.recipe.check.SimpleCheckRecipeResult;
 import gregtech.api.util.GTRecipe;
 import gregtech.api.util.GTUtility;
-import gregtech.api.util.GTWaila;
 import gregtech.api.util.ItemEjectionHelper;
 import gregtech.api.util.MultiblockTooltipBuilder;
 import gregtech.api.util.ParallelHelper;
 import gregtech.api.util.VoidProtectionHelper;
+import gregtech.api.util.shutdown.ShutDownReason;
+import gregtech.api.util.shutdown.ShutDownReasonRegistry;
 import gregtech.common.gui.modularui.multiblock.base.MTEMultiBlockBaseGui;
 import gregtech.common.tileentities.machines.IDualInputHatch;
 import gregtech.common.tileentities.machines.IRecipeProcessingAwareHatch;
 import mcp.mobius.waila.api.IWailaConfigHandler;
 import mcp.mobius.waila.api.IWailaDataAccessor;
-import mcp.mobius.waila.overlay.tooltiprenderers.TTRenderStack;
 
 /** Prepaid native recipes with persistent long outputs and transactional stocking-ME input extraction. */
 public abstract class MTAICIndustrialModule extends MTEAICModuleBase {
@@ -152,7 +151,7 @@ public abstract class MTAICIndustrialModule extends MTEAICModuleBase {
 
     @Override
     public boolean showRecipeTextInGUI() {
-        return false;
+        return true;
     }
 
     @Override
@@ -175,7 +174,7 @@ public abstract class MTAICIndustrialModule extends MTEAICModuleBase {
     }
 
     protected boolean ready() {
-        return mStartUpCheck < 0 && mMachine && isConnected() && getBaseMetaTileEntity().isAllowedToWork();
+        return mStartUpCheck < 0 && mMachine && isConnected();
     }
 
     public int remainingTicks() {
@@ -190,9 +189,38 @@ public abstract class MTAICIndustrialModule extends MTEAICModuleBase {
         return runningParallel;
     }
 
+    public boolean isIndustrialActive() {
+        return ready() && hasIndustrialTask();
+    }
+
+    /** Use GT's own output arrays and long-to-stack splitting, as the FOG modules do. */
+    private void syncNativeOutputs() {
+        ArrayList<ItemStack> items = new ArrayList<>();
+        ArrayList<FluidStack> fluids = new ArrayList<>();
+        for (IAEStack<?> output : running.stacks()) {
+            if (output instanceof IAEItemStack item) {
+                ParallelHelper.addItemsLong(items, item.getItemStack(), output.getStackSize());
+            } else {
+                ParallelHelper.addFluidsLong(fluids, ((IAEFluidStack) output).getFluidStack(), output.getStackSize());
+            }
+        }
+        mOutputItems = items.toArray(new ItemStack[0]);
+        mOutputFluids = fluids.toArray(new FluidStack[0]);
+    }
+
     public String paidEnergy() {
-        return costingEU.bitLength() < 24 ? String.format("%,d", costingEU)
-            : new BigDecimal(costingEU).round(new MathContext(4))
+        return formatEnergy(costingEU);
+    }
+
+    public String averageEnergy() {
+        return formatEnergy(
+            costingEU.add(BigInteger.valueOf(Math.max(1, totalTicks) - 1))
+                .divide(BigInteger.valueOf(Math.max(1, totalTicks))));
+    }
+
+    private static String formatEnergy(BigInteger energy) {
+        return energy.bitLength() < 24 ? String.format("%,d", energy)
+            : new BigDecimal(energy).round(new MathContext(4))
                 .stripTrailingZeros()
                 .toEngineeringString();
     }
@@ -513,6 +541,7 @@ public abstract class MTAICIndustrialModule extends MTEAICModuleBase {
             commitOutputs(recipe, identity, plan);
             onBatchStarted(recipe, identity);
             running = plan.resources;
+            syncNativeOutputs();
             remainingTicks = totalTicks = ticks;
             runningParallel = parallel;
             runningMode = machineMode;
@@ -633,6 +662,7 @@ public abstract class MTAICIndustrialModule extends MTEAICModuleBase {
         super.onPostTick(base, tick);
         if (!base.isServerSide()) return;
         if (!ready()) {
+            if (mStartUpCheck < 0 && hasIndustrialTask()) stopMachine(ShutDownReasonRegistry.NONE);
             onIdleTick();
             syncNativeProgress();
             base.setActive(false);
@@ -655,7 +685,15 @@ public abstract class MTAICIndustrialModule extends MTEAICModuleBase {
             markDirty();
         }
         if (remainingTicks == 0 && pending.isEmpty()) {
-            if (searchCooldown > 0) searchCooldown--;
+            if (totalTicks != 0 || runningParallel != 0 || costingEU.signum() != 0) {
+                totalTicks = runningParallel = 0;
+                costingEU = BigInteger.ZERO;
+                costingEUText = "0";
+                markDirty();
+            }
+            if (!base.isAllowedToWork()) {
+                searchCooldown = 0;
+            } else if (searchCooldown > 0) searchCooldown--;
             else {
                 startBatch();
                 searchCooldown = remainingTicks > 0 ? 0 : 19;
@@ -669,9 +707,15 @@ public abstract class MTAICIndustrialModule extends MTEAICModuleBase {
     }
 
     private void syncNativeProgress() {
-        boolean active = ready() && remainingTicks > 0;
+        boolean active = isIndustrialActive();
         mMaxProgresstime = active ? totalTicks : 0;
         mProgresstime = active ? totalTicks - remainingTicks : 0;
+        if (active) {
+            if (mOutputItems == null && mOutputFluids == null) syncNativeOutputs();
+        } else {
+            mOutputItems = null;
+            mOutputFluids = null;
+        }
         mEfficiency = active ? 10000 : 0;
     }
 
@@ -694,78 +738,34 @@ public abstract class MTAICIndustrialModule extends MTEAICModuleBase {
     }
 
     @Override
+    public void stopMachine(ShutDownReason reason) {
+        super.stopMachine(reason);
+        running = new AssemblyResources();
+        remainingTicks = totalTicks = runningParallel = 0;
+        costingEU = BigInteger.ZERO;
+        costingEUText = "0";
+        markDirty();
+    }
+
+    @Override
     public void getWailaNBTData(EntityPlayerMP player, TileEntity tile, NBTTagCompound tag, World world, int x, int y,
         int z) {
         super.getWailaNBTData(player, tile, tag, world, x, y, z);
-        tag.setInteger("maxProgress", remainingTicks > 0 ? totalTicks : 0);
-        tag.setInteger("progress", remainingTicks > 0 ? totalTicks - remainingTicks : 0);
-        tag.setFloat("efficiency", 100.0F);
-        tag.setBoolean("isActive", ready() && remainingTicks > 0);
-        tag.setInteger("outputItemLength", 0);
-        tag.setInteger("outputFluidLength", 0);
-        AssemblyResources displayed = remainingTicks > 0 ? running : pending;
-        List<IAEStack<?>> outputs = displayed.stacks();
-        NBTTagList preview = new NBTTagList();
-        for (int i = 0; i < Math.min(3, outputs.size()); i++) {
-            IAEStack<?> output = outputs.get(i);
-            NBTTagCompound row = new NBTTagCompound();
-            row.setLong("amount", output.getStackSize());
-            if (output instanceof IAEItemStack item) {
-                ItemStack display = item.getItemStack()
-                    .copy();
-                display.stackSize = 1;
-                row.setTag("item", display.writeToNBT(new NBTTagCompound()));
-                row.setString("icon", TTRenderStack.create(display, true));
-            } else {
-                FluidStack display = ((IAEFluidStack) output).getFluidStack()
-                    .copy();
-                display.amount = 1;
-                row.setTag("fluid", display.writeToNBT(new NBTTagCompound()));
-                row.setString("icon", TTRenderStack.create(GTUtility.getFluidDisplayStack(display, false), true));
-            }
-            preview.appendTag(row);
-        }
-        tag.setTag("aicOutputs", preview);
-        tag.setInteger("aicOutputCount", outputs.size());
+        // The prepaid total is separate from native instantaneous EU/t.
+        tag.setBoolean("wirelessMode", false);
+        boolean active = isIndustrialActive();
+        tag.setBoolean("isActive", active);
+        tag.setString("aicPaid", active ? paidEnergy() : "");
+        tag.setString("aicAverage", active ? averageEnergy() : "");
     }
 
     @Override
     public void getExtraWailaBody(ItemStack itemStack, List<String> tip, NBTTagCompound tag,
         IWailaDataAccessor accessor, IWailaConfigHandler config) {
         super.getExtraWailaBody(itemStack, tip, tag, accessor, config);
-        if (tag.getBoolean("incompleteStructure")) return;
-        NBTTagList outputs = tag.getTagList("aicOutputs", 10);
-        if (outputs.tagCount() > 0) {
-            tip.add(StatCollector.translateToLocal("GT5U.waila.producing"));
-            for (int i = 0; i < outputs.tagCount(); i++) {
-                NBTTagCompound row = outputs.getCompoundTagAt(i);
-                String name;
-                if (row.hasKey("item")) {
-                    ItemStack item = ItemStack.loadItemStackFromNBT(row.getCompoundTag("item"));
-                    name = item == null ? "" : item.getDisplayName();
-                } else {
-                    FluidStack fluid = FluidStack.loadFluidStackFromNBT(row.getCompoundTag("fluid"));
-                    name = fluid == null ? "" : fluid.getLocalizedName();
-                }
-                tip.add(
-                    "  " + row.getString("icon")
-                        + EnumChatFormatting.AQUA
-                        + name
-                        + EnumChatFormatting.RESET
-                        + " x "
-                        + EnumChatFormatting.GOLD
-                        + String.format("%,d", row.getLong("amount"))
-                        + (row.hasKey("fluid") ? " L" : ""));
-            }
-            int more = tag.getInteger("aicOutputCount") - outputs.tagCount();
-            if (more > 0) tip.add(StatCollector.translateToLocalFormatted("GT5U.waila.producing.andmore", more));
-        }
-        tip.add(
-            GTWaila.getMachineProgressString(
-                tag.getBoolean("isActive"),
-                tag.getBoolean("isAllowedToWork"),
-                tag.getInteger("maxProgress"),
-                tag.getInteger("progress")));
+        if (!tag.getBoolean("isActive") || tag.getBoolean("incompleteStructure")) return;
+        tip.add(StatCollector.translateToLocalFormatted("aic.industrial.gui.paid", tag.getString("aicPaid")));
+        tip.add(StatCollector.translateToLocalFormatted("aic.industrial.gui.averageEU", tag.getString("aicAverage")));
     }
 
     @Override

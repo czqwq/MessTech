@@ -55,7 +55,7 @@ public final class AssemblyStoredMaterials {
                 .getDisplayName()
                 : ((IAEFluidStack) stack).getFluidStack()
                     .getLocalizedName();
-            if (fluid) name += " (mB)";
+            if (fluid) name += " (L)";
             BigInteger amount = new BigInteger(entry.getString("assemblyAmount"));
             lines.add(
                 amount.bitLength() < 63 ? GTWaila.getStackListLine(name, amount.longValue())

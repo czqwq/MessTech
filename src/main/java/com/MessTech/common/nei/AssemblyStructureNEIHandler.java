@@ -81,6 +81,18 @@ public final class AssemblyStructureNEIHandler extends TemplateRecipeHandler {
             }
         }
 
+        private int groupFor(ItemStack stack) {
+            if (configuration != null) {
+                for (int i = 0; i < configuration.selectedItems()
+                    .size(); i++) {
+                    ItemStack selected = configuration.selectedItems()
+                        .get(i);
+                    if (selected.isItemEqual(stack) && ItemStack.areItemStackTagsEqual(selected, stack)) return i;
+                }
+            }
+            return -1;
+        }
+
         private int pageCount() {
             return configuration == null ? 1
                 : Math.max(
@@ -169,11 +181,18 @@ public final class AssemblyStructureNEIHandler extends TemplateRecipeHandler {
         }
         var tag = result.getTagCompound()
             .getCompoundTag("assembly");
-        add(
-            ItemStack.loadItemStackFromNBT(tag.getCompoundTag("controller")),
-            tag.getInteger("profile"),
-            true,
-            module.isDebugVariant());
+        ItemStack controller = ItemStack.loadItemStackFromNBT(tag.getCompoundTag("controller"));
+        if (controller == null) return;
+        StructureRecipe recipe = new StructureRecipe(controller, tag.getInteger("profile"), module.isDebugVariant());
+        if (!module.isDebugVariant() && tag.hasKey("choices")) {
+            try {
+                recipe.configuration = AssemblyMachineCatalog
+                    .configuration(controller, recipe.profile, tag.getIntArray("choices"));
+            } catch (RuntimeException outdated) {
+                recipe.error = tr("module.repack");
+            }
+        }
+        arecipes.add(recipe);
     }
 
     @Override
@@ -194,8 +213,12 @@ public final class AssemblyStructureNEIHandler extends TemplateRecipeHandler {
     public void drawBackground(int index) {
         Gui.drawRect(0, 0, 166, 188, 0xFF101923);
         StructureRecipe recipe = (StructureRecipe) arecipes.get(index);
-        for (PositionedStack stack : recipe.getIngredients())
-            Gui.drawRect(stack.relx - 1, stack.rely - 1, stack.relx + 17, stack.rely + 17, 0xFF284151);
+        for (PositionedStack stack : recipe.getIngredients()) Gui.drawRect(
+            stack.relx - 1,
+            stack.rely - 1,
+            stack.relx + 17,
+            stack.rely + 17,
+            recipe.groupFor(stack.item) >= 0 ? 0xFF217B74 : 0xFF284151);
         Gui.drawRect(142, 18, 160, 36, 0xFF284151);
         Gui.drawRect(2, 155, 164, 170, 0xFF284151);
     }
@@ -221,6 +244,18 @@ public final class AssemblyStructureNEIHandler extends TemplateRecipeHandler {
     public boolean mouseClicked(GuiRecipe<?> gui, int button, int index) {
         Point mouse = gui.getRecipeMousePosition(index);
         StructureRecipe recipe = (StructureRecipe) arecipes.get(index);
+        if (mouse.y >= 51 && mouse.y < 149 && (button == 0 || button == 1)) {
+            for (PositionedStack stack : recipe.getIngredients()) {
+                if (mouse.x < stack.relx || mouse.x >= stack.relx + 16
+                    || mouse.y < stack.rely
+                    || mouse.y >= stack.rely + 16) continue;
+                int group = recipe.groupFor(stack.item);
+                if (group < 0) break;
+                recipe.configuration = recipe.configuration.cycle(group, button == 0 ? 1 : -1);
+                recipe.materialPage = Math.min(recipe.materialPage, recipe.pageCount() - 1);
+                return true;
+            }
+        }
         if (mouse.y < 155 || mouse.y >= 171) return super.mouseClicked(gui, button, index);
         if (mouse.x < 100) {
             int direction = mouse.x < 48 ? -1 : 1;
@@ -246,6 +281,17 @@ public final class AssemblyStructureNEIHandler extends TemplateRecipeHandler {
     public List<String> handleItemTooltip(GuiRecipe<?> gui, ItemStack stack, List<String> tooltip, int index) {
         StructureRecipe recipe = (StructureRecipe) arecipes.get(index);
         if (recipe.configuration == null) return tooltip;
+        int group = recipe.groupFor(stack);
+        if (group >= 0) {
+            tooltip.add(
+                StatCollector.translateToLocalFormatted(
+                    "aic.assembly.pack.option",
+                    recipe.configuration.selection()
+                        .get(group) + 1,
+                    recipe.configuration.groupSizes()
+                        .get(group)));
+            tooltip.add(tr("nei.groupHelp"));
+        }
         for (var material : recipe.configuration.materials()
             .stacks()) {
             if (material.equals(AEItemStack.create(stack))) {

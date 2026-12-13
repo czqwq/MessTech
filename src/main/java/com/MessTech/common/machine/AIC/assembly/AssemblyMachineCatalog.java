@@ -2,6 +2,7 @@ package com.MessTech.common.machine.AIC.assembly;
 
 import java.lang.reflect.Field;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -18,9 +19,12 @@ import com.gtnewhorizon.structurelib.structure.IStructureElement;
 import com.gtnewhorizon.structurelib.structure.StructureDefinition;
 import com.gtnewhorizon.structurelib.structure.StructureUtility;
 
+import appeng.api.storage.data.IAEItemStack;
 import appeng.util.item.AEItemStack;
+import goodgenerator.blocks.tileEntity.MTEPreciseAssembler;
 import gregtech.api.GregTechAPI;
 import gregtech.api.enums.GTValues;
+import gregtech.api.enums.VoltageIndex;
 import gregtech.api.interfaces.IHeatingCoil;
 import gregtech.api.interfaces.metatileentity.IMetaTileEntity;
 import gregtech.api.interfaces.tileentity.RecipeMapWorkable;
@@ -33,49 +37,95 @@ import gregtech.api.util.GTRecipe;
 import gregtech.api.util.GlassTier;
 import gregtech.common.GTDummyWorld;
 import gregtech.common.blocks.ItemMachines;
+import gregtech.common.tileentities.machines.multi.MTEIndustrialLaserEngraver;
+import gregtech.common.tileentities.machines.multi.MTEIndustrialMacerator;
+import gregtech.common.tileentities.machines.multi.MTELargeChemicalReactor;
+import gregtech.common.tileentities.machines.multi.MTESpinmatron;
+import gtPlusPlus.xmod.gregtech.api.enums.GregtechItemList;
+import kubatech.tileentity.gregtech.multiblock.MTEIndustrialArcFurnace;
 
 /** Native StructureLib material extraction, following TST's isolated material world approach. */
 public final class AssemblyMachineCatalog {
 
-    private static final Map<String, Configuration> CACHE = new HashMap<>();
+    private static final Map<ConfigurationKey, Configuration> CACHE = new HashMap<>();
+    private static final Map<ConfigurationKey, AssemblyStructureBill> SHAPES = new HashMap<>();
 
     private AssemblyMachineCatalog() {}
 
     public record Configuration(ItemStack controller, int profile, AssemblyResources materials, List<String> pools,
-        long voltage, long heat, int glassTier, IMetaTileEntity machine) {}
+        long voltage, long heat, int glassTier, IMetaTileEntity machine, List<Integer> selection,
+        List<Integer> groupSizes, List<ItemStack> selectedItems) {
+
+        public int[] choices() {
+            return selection.stream()
+                .mapToInt(Integer::intValue)
+                .toArray();
+        }
+
+        public Configuration cycle(int group, int direction) {
+            int[] next = choices();
+            int size = groupSizes.get(group);
+            for (int i = 1; i < size; i++) {
+                next[group] = Math.floorMod(next[group] + direction, size);
+                try {
+                    return configuration(controller, profile, next);
+                } catch (IllegalArgumentException incompatible) {
+                    // A glass tier may be too low for the selected laser source.
+                }
+            }
+            return this;
+        }
+    }
 
     private record Position(int a, int b, int c) {}
 
-    public static Configuration configuration(ItemStack controller, int profile) {
+    // Replacement machines can share their predecessor's localization name, but never its registered ID.
+    private record ConfigurationKey(int machineId, int profile, boolean debug, List<Integer> selection) {}
+
+    public static synchronized Configuration configuration(ItemStack controller, int profile, int... choices) {
         if (controller == null) throw new IllegalArgumentException("controller");
         if (profile < 1 || profile > 256) throw new IllegalArgumentException("profile");
-        String key = controller.getUnlocalizedName() + "/" + profile;
-        Configuration cached = CACHE.get(key);
-        if (cached != null) return cached;
         IMetaTileEntity registered = ItemMachines.getMetaTileEntity(controller);
         if (!(registered instanceof RecipeMapWorkable workable)) throw new IllegalArgumentException("controller");
-        Collection<RecipeMap<?>> maps = workable.getAvailableRecipeMaps();
+        ConfigurationKey shape = new ConfigurationKey(controller.getItemDamage(), profile, false, List.of());
+        List<Integer> selection = Arrays.stream(choices)
+            .boxed()
+            .toList();
+        ConfigurationKey key = selection.isEmpty() ? shape
+            : new ConfigurationKey(controller.getItemDamage(), profile, false, selection);
+        Configuration cached = CACHE.get(key);
+        if (cached != null) return cached;
+        Collection<RecipeMap<?>> maps = availableMaps(registered, workable);
         if (maps.isEmpty()) throw new IllegalArgumentException("controller");
         List<String> pools = maps.stream()
             .map(map -> map == RecipeMaps.cutterFakeRecipes ? RecipeMaps.cutterRecipes : map)
             .map(map -> map.unlocalizedName)
             .sorted()
             .toList();
-        AssemblyResources bill = new AssemblyResources();
-        bill.add(AEItemStack.create(registered.getStackForm(1)), 1);
-        long voltage = Long.MAX_VALUE;
-        IMetaTileEntity context = registered;
-        if (registered instanceof MTEBasicMachine basic) {
-            if (!basic.isElectric() || basic.isSteampowered())
-                throw new IllegalArgumentException("Non-electric machine");
-            voltage = GTValues.V[basic.mTier];
-        } else if (registered instanceof MTEEnhancedMultiBlockBase) {
-            context = readNativeStructure(registered, profile, bill);
-        } else throw new IllegalArgumentException("structure");
+        AssemblyStructureBill structure = SHAPES.computeIfAbsent(shape, ignored -> {
+            AssemblyStructureBill captured = new AssemblyStructureBill(registered);
+            if (registered instanceof MTEBasicMachine basic) {
+                if (!basic.isElectric() || basic.isSteampowered())
+                    throw new IllegalArgumentException("Non-electric machine");
+            } else if (registered instanceof MTEEnhancedMultiBlockBase) {
+                readNativeStructure(registered, profile, captured);
+                captured.finish(profile);
+            } else throw new IllegalArgumentException("structure");
+            return captured;
+        });
+        List<Integer> sizes = structure.sizes();
+        if (selection.isEmpty()) selection = java.util.Collections.nCopies(sizes.size(), 0);
+        if (selection.size() != sizes.size()) throw new IllegalArgumentException("groups");
+        for (int i = 0; i < sizes.size(); i++) {
+            if (selection.get(i) < 0 || selection.get(i) >= sizes.get(i)) throw new IllegalArgumentException("choice");
+        }
+        if (!key.selection.isEmpty() && selection.stream()
+            .allMatch(i -> i == 0)) return configuration(controller, profile);
+        AssemblyResources bill = structure.select(selection);
         long heat = 0;
         int glass = Integer.MAX_VALUE;
         for (var resource : bill.stacks()) {
-            ItemStack stack = ((appeng.api.storage.data.IAEItemStack) resource).getItemStack();
+            ItemStack stack = ((IAEItemStack) resource).getItemStack();
             Block block = Block.getBlockFromItem(stack.getItem());
             if (block instanceof IHeatingCoil coil) heat = Math.max(
                 heat,
@@ -84,6 +134,9 @@ public final class AssemblyMachineCatalog {
             Integer tier = GlassTier.getGlassBlockTier(block, stack.getItemDamage());
             if (tier != null) glass = Math.min(glass, tier);
         }
+        if (glass == Integer.MAX_VALUE) glass = 0;
+        long voltage = registered instanceof MTEBasicMachine basic ? GTValues.V[basic.mTier]
+            : structure.voltage(bill, glass);
         Configuration result = new Configuration(
             registered.getStackForm(1),
             profile,
@@ -91,22 +144,32 @@ public final class AssemblyMachineCatalog {
             pools,
             voltage,
             heat,
-            glass == Integer.MAX_VALUE ? 0 : glass,
-            context);
+            glass,
+            registered,
+            selection,
+            sizes,
+            structure.selectedItems(selection));
         CACHE.put(key, result);
         return result;
     }
 
+    private static Collection<RecipeMap<?>> availableMaps(IMetaTileEntity machine, RecipeMapWorkable workable) {
+        Collection<RecipeMap<?>> maps = workable.getAvailableRecipeMaps();
+        if (machine instanceof MTEIndustrialArcFurnace) return maps.stream()
+            .filter(map -> map == RecipeMaps.arcFurnaceRecipes)
+            .toList();
+        return maps;
+    }
+
     /** Debug modules intentionally snapshot only the recipe controller and do not construct or charge a structure. */
-    public static Configuration debugConfiguration(ItemStack controller, int profile) {
+    public static synchronized Configuration debugConfiguration(ItemStack controller, int profile) {
         if (controller == null || profile < 1 || profile > 256) throw new IllegalArgumentException("profile");
-        String key = "debug/" + controller.getUnlocalizedName() + "/" + profile;
-        Configuration cached = CACHE.get(key);
-        if (cached != null) return cached;
         IMetaTileEntity registered = ItemMachines.getMetaTileEntity(controller);
         if (!(registered instanceof RecipeMapWorkable workable)) throw new IllegalArgumentException("controller");
-        List<String> pools = workable.getAvailableRecipeMaps()
-            .stream()
+        ConfigurationKey key = new ConfigurationKey(controller.getItemDamage(), profile, true, List.of());
+        Configuration cached = CACHE.get(key);
+        if (cached != null) return cached;
+        List<String> pools = availableMaps(registered, workable).stream()
             .map(map -> map == RecipeMaps.cutterFakeRecipes ? RecipeMaps.cutterRecipes : map)
             .map(map -> map.unlocalizedName)
             .distinct()
@@ -123,14 +186,16 @@ public final class AssemblyMachineCatalog {
             Long.MAX_VALUE,
             Integer.MAX_VALUE,
             Integer.MAX_VALUE,
-            registered);
+            registered,
+            List.of(),
+            List.of(),
+            List.of());
         CACHE.put(key, result);
         return result;
     }
 
     @SuppressWarnings({ "rawtypes", "unchecked" })
-    private static IMetaTileEntity readNativeStructure(IMetaTileEntity registered, int profile,
-        AssemblyResources bill) {
+    private static void readNativeStructure(IMetaTileEntity registered, int profile, AssemblyStructureBill bill) {
         MaterialWorld world = new MaterialWorld();
         BaseMetaTileEntity base = new BaseMetaTileEntity();
         base.setWorldObj(world);
@@ -159,7 +224,15 @@ public final class AssemblyMachineCatalog {
                 }
             }
         }
-        for (ElementAt entry : positions.values()) {
+        // Probe each element/trigger once per shape. A large structure can contain thousands of identical blocks.
+        Map<ElementAt, Integer> counts = new LinkedHashMap<>();
+        for (ElementAt entry : positions.values()) counts.merge(entry, 1, Math::addExact);
+        boolean lcr = registered instanceof MTELargeChemicalReactor;
+        int spinmatronRotorHatches = 0;
+        int arcElectrodeHatches = 0;
+        int arcDetectorHatches = 0;
+        for (var counted : counts.entrySet()) {
+            ElementAt entry = counted.getKey();
             IStructureElement element = entry.element;
             if (element == StructureUtility.isAir()) continue;
             world.block = null;
@@ -169,45 +242,126 @@ public final class AssemblyMachineCatalog {
             if (candidates != null && candidates.getStacks() != null) {
                 for (Object candidate : candidates.getStacks()) addNativeChoice(choices, (ItemStack) candidate);
             }
-            if (candidates != null && candidates.getStacks() == null) {
-                for (IMetaTileEntity machine : GregTechAPI.METATILEENTITIES) {
-                    if (!(machine instanceof gregtech.api.metatileentity.implementations.MTEHatch)) continue;
-                    ItemStack hatch = machine.getStackForm(1);
-                    if (candidates.getPredicate()
-                        .test(hatch)) {
-                        choices.add(hatch);
-                        break;
+            if (registered instanceof MTESpinmatron) {
+                ItemStack rotorAssembly = GregtechItemList.Hatch_Turbine_Rotor.get(1);
+                boolean accepted = choices.stream()
+                    .anyMatch(choice -> sameMaterial(choice, rotorAssembly))
+                    || candidates != null && candidates.getPredicate() != null
+                        && candidates.getPredicate()
+                            .test(rotorAssembly);
+                if (accepted) {
+                    bill.group(List.of(rotorAssembly), counted.getValue());
+                    spinmatronRotorHatches = Math.addExact(spinmatronRotorHatches, counted.getValue());
+                    continue;
+                }
+            }
+            if (registered instanceof MTEIndustrialArcFurnace) {
+                ItemStack electrode = kubatech.api.enums.ItemList.ElectrodeHatch.get(1);
+                ItemStack detector = kubatech.api.enums.ItemList.ElectrodeDetectorHatch.get(1);
+                boolean electrodeAccepted = choices.stream()
+                    .anyMatch(choice -> sameMaterial(choice, electrode))
+                    || candidates != null && candidates.getPredicate() != null
+                        && candidates.getPredicate()
+                            .test(electrode);
+                boolean detectorAccepted = choices.stream()
+                    .anyMatch(choice -> sameMaterial(choice, detector))
+                    || candidates != null && candidates.getPredicate() != null
+                        && candidates.getPredicate()
+                            .test(detector);
+                if (electrodeAccepted || detectorAccepted) {
+                    int matched = (electrodeAccepted ? 1 : 0) + (detectorAccepted ? 1 : 0);
+                    if (matched != counted.getValue()) throw new IllegalArgumentException("Arc furnace hatch count");
+                    if (electrodeAccepted) {
+                        bill.group(List.of(electrode), 1);
+                        arcElectrodeHatches = Math.addExact(arcElectrodeHatches, 1);
+                    }
+                    if (detectorAccepted) {
+                        bill.group(List.of(detector), 1);
+                        arcDetectorHatches = Math.addExact(arcDetectorHatches, 1);
+                    }
+                    continue;
+                }
+            }
+            if (choices.isEmpty() && candidates != null && candidates.getPredicate() != null) {
+                if (bill.exclusive()) {
+                    for (int i = 1; i < counted.getValue(); i++) bill.exclusive();
+                    continue;
+                }
+                if (candidates.getStacks() == null) {
+                    for (IMetaTileEntity machine : GregTechAPI.METATILEENTITIES) {
+                        if (!(machine instanceof gregtech.api.metatileentity.implementations.MTEHatch)) continue;
+                        ItemStack hatch = machine.getStackForm(1);
+                        if (candidates.getPredicate()
+                            .test(hatch)) {
+                            choices.add(hatch);
+                            break;
+                        }
                     }
                 }
             }
             if (choices.isEmpty()) {
                 world.block = null;
                 element.placeBlock(context, world, 0, 128, 0, entry.trigger);
+                if (world.block != null && world.getBlock(0, 128, 0)
+                    .getMaterial()
+                    .isLiquid()) continue;
                 addNativeChoice(choices, world.block);
             }
             if (choices.isEmpty()) throw new IllegalArgumentException(
                 "No material for " + element.getClass()
                     .getName());
-            ItemStack selected = choices.get(0);
-            bill.add(AEItemStack.create(selected), 1);
-            // Native tier setters run on this isolated controller, including glass, coils and machine casings.
-            world.block = selected;
-            if (!(selected.getItem() instanceof ItemMachines)) element.check(context, world, 0, 128, 0);
-        }
-        if (context instanceof gregtech.common.tileentities.machines.multi.MTELargeChemicalReactor) {
-            ItemStack coil = null;
-            for (var resource : bill.stacks()) {
-                ItemStack material = ((appeng.api.storage.data.IAEItemStack) resource).getItemStack();
-                if (Block.getBlockFromItem(material.getItem()) instanceof IHeatingCoil) coil = material;
+            // The shape comes only from construct(profile). Probe native material channels independently of its size.
+            if (!(choices.get(0)
+                .getItem() instanceof ItemMachines)) {
+                for (int tier = 1; tier <= 16; tier++) {
+                    ItemStack trigger = entry.trigger.copy();
+                    trigger.stackSize = tier;
+                    try {
+                        var variants = element.getBlocksToPlace(context, world, 0, 128, 0, trigger, null);
+                        if (variants != null && variants.getStacks() != null) {
+                            for (Object variant : variants.getStacks()) addNativeChoice(choices, (ItemStack) variant);
+                        }
+                    } catch (IllegalArgumentException | IndexOutOfBoundsException unsupportedTier) {
+                        // Some native elements reject hints above their last tier instead of clamping them.
+                    }
+                }
             }
-            if (coil == null) throw new IllegalArgumentException("Missing LCR coil");
-            for (var resource : bill.stacks()) bill.add(resource, -resource.getStackSize());
-            bill.add(AEItemStack.create(registered.getStackForm(1)), 1);
-            bill.add(AEItemStack.create(new ItemStack(GregTechAPI.sBlockCasings8, 1, 0)), 24);
-            bill.add(AEItemStack.create(new ItemStack(GregTechAPI.sBlockCasings8, 1, 1)), 1);
-            bill.add(AEItemStack.create(coil), 1);
+            if (lcr) {
+                choices.removeIf(stack -> !(Block.getBlockFromItem(stack.getItem()) instanceof IHeatingCoil));
+                if (!choices.isEmpty()) {
+                    bill.group(choices, 1);
+                    bill.group(List.of(new ItemStack(GregTechAPI.sBlockCasings8, 1, 0)), 24);
+                    bill.group(List.of(new ItemStack(GregTechAPI.sBlockCasings8, 1, 1)), 1);
+                    return;
+                }
+                continue;
+            }
+            if (registered instanceof MTEIndustrialMacerator) {
+                var other = profile >= 2 ? gregtech.api.casing.Casings.StableTitaniumMachineCasing
+                    : gregtech.api.casing.Casings.MacerationStackCasing;
+                choices.removeIf(
+                    stack -> Block.getBlockFromItem(stack.getItem()) == other.getBlock()
+                        && stack.getItemDamage() == other.getBlockMeta());
+            }
+            if (registered instanceof MTEPreciseAssembler || registered instanceof MTEIndustrialLaserEngraver) {
+                int minimum = registered instanceof MTEPreciseAssembler ? VoltageIndex.EV : VoltageIndex.IV;
+                choices.removeIf(stack -> {
+                    Integer tier = GlassTier
+                        .getGlassBlockTier(Block.getBlockFromItem(stack.getItem()), stack.getItemDamage());
+                    return tier != null && tier < minimum;
+                });
+            }
+            bill.group(choices, counted.getValue());
         }
-        return context;
+        if (lcr) throw new IllegalArgumentException("Missing LCR coil");
+        if (registered instanceof MTESpinmatron && spinmatronRotorHatches != 8)
+            throw new IllegalArgumentException("Rotor assembly hatches");
+        if (registered instanceof MTEIndustrialArcFurnace && (arcElectrodeHatches != 1 || arcDetectorHatches != 1))
+            throw new IllegalArgumentException("Electrode hatches");
+    }
+
+    private static boolean sameMaterial(ItemStack first, ItemStack second) {
+        return first.isItemEqual(second) && ItemStack.areItemStackTagsEqual(first, second);
     }
 
     private record ElementAt(IStructureElement<?> element, ItemStack trigger) {}
@@ -217,6 +371,8 @@ public final class AssemblyMachineCatalog {
         Block block = Block.getBlockFromItem(stack.getItem());
         if (block == Blocks.air || block != null && block.getMaterial()
             .isLiquid()) return;
+        for (ItemStack previous : choices)
+            if (previous.isItemEqual(stack) && ItemStack.areItemStackTagsEqual(previous, stack)) return;
         ItemStack copy = stack.copy();
         copy.stackSize = 1;
         choices.add(copy);
@@ -288,10 +444,18 @@ public final class AssemblyMachineCatalog {
             ItemStack controller = ItemStack.loadItemStackFromNBT(tag.getCompoundTag("controller"));
             Configuration configuration = MTItemProcessingModule.isDebug(module)
                 ? debugConfiguration(controller, tag.getInteger("profile"))
-                : configuration(controller, tag.getInteger("profile"));
+                : configuration(controller, tag.getInteger("profile"), tag.getIntArray("choices"));
             AssemblyResources paid = AssemblyResources.read(tag.getTagList("materials", 10));
             if (configuration.materials.same(paid)) return configuration;
-            if (!tag.hasKey("version")) {
+            if (!tag.hasKey("version") && !tag.hasKey("choices") && !MTItemProcessingModule.isDebug(module)) {
+                // The legacy single-piece reader never charged hatches or controller upgrades. Do not grant them
+                // implicitly merely because the old bare shell still matches.
+                for (var resource : configuration.materials.stacks()) {
+                    ItemStack item = ((IAEItemStack) resource).getItemStack();
+                    if ((item.getItem() instanceof ItemMachines
+                        || !(item.getItem() instanceof net.minecraft.item.ItemBlock))
+                        && paid.amount(resource) < resource.getStackSize()) return null;
+                }
                 AssemblyResources legacy = new AssemblyResources();
                 legacy.add(AEItemStack.create(configuration.controller()), 1);
                 IMetaTileEntity machine = ItemMachines.getMetaTileEntity(configuration.controller());
@@ -310,7 +474,6 @@ public final class AssemblyMachineCatalog {
         if (MTItemProcessingModule.isDebug(module)) return configuration != null && configuration.pools.contains(pool)
             && AssemblyRecipeConditions.permitsDebug(recipe);
         return configuration != null && configuration.pools.contains(pool)
-            && recipe.mEUt <= configuration.voltage
             && AssemblyRecipeConditions.permits(configuration, pool, recipe);
     }
 

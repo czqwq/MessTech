@@ -10,6 +10,7 @@ import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.util.IIcon;
 import net.minecraft.util.StatCollector;
 
+import com.MessTech.common.machine.AIC.assembly.AssemblyMachineCatalog;
 import com.MessTech.common.machine.AIC.assembly.AssemblyMachineCatalog.Configuration;
 
 import cpw.mods.fml.relauncher.Side;
@@ -71,7 +72,9 @@ public final class MTItemProcessingModule extends Item {
     public static ItemStack create(Configuration configuration, long quantity, boolean debug) {
         ItemStack stack = new ItemStack(debug ? MTItems.debugProcessingModule : MTItems.processingModule);
         NBTTagCompound tag = new NBTTagCompound();
-        tag.setInteger("version", 2);
+        tag.setInteger("version", 3);
+        if (!configuration.selection()
+            .isEmpty()) tag.setIntArray("choices", configuration.choices());
         tag.setTag(
             "controller",
             configuration.controller()
@@ -126,6 +129,14 @@ public final class MTItemProcessingModule extends Item {
             ItemStack controller = ItemStack.loadItemStackFromNBT(tag.getCompoundTag("controller"));
             if (controller != null) tooltip.add(controller.getDisplayName());
             tooltip.add(StatCollector.translateToLocalFormatted("aic.assembly.module.quantity", quantity(stack)));
+            Configuration configuration = AssemblyMachineCatalog.resolve(stack);
+            if (configuration == null) tooltip.add(StatCollector.translateToLocal("aic.assembly.module.repack"));
+            else if (!debugVariant) {
+                tooltip.add(
+                    StatCollector.translateToLocalFormatted("aic.assembly.module.profile", configuration.profile()));
+                for (ItemStack choice : configuration.selectedItems())
+                    tooltip.add("\u00a77  " + choice.getDisplayName());
+            }
         }
     }
 }

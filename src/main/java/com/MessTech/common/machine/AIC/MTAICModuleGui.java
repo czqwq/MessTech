@@ -21,11 +21,11 @@ import gregtech.api.modularui2.GTGuiTextures;
 
 /**
  * AIC 模块 GUI：黑色面板下方居中显示连接状态（同步自服务端），右侧按钮列保留结构检测，
- * 并移植神锻模块 GUI 的 Power Panel（处理电压，无线扣电按它算）。
+ * 模块设置位于连接状态与右侧原生按钮之间的灰色空白区。
  */
 public class MTAICModuleGui<T extends MTEAICModuleBase> extends MTMultiMachineBaseGui<T> {
 
-    private static final int POWER_PANEL_WIDTH = 120;
+    private static final int POWER_PANEL_WIDTH = 180;
     private static final int POWER_PANEL_HEIGHT = 54;
 
     private BooleanSyncValue connectionSync;
@@ -52,8 +52,24 @@ public class MTAICModuleGui<T extends MTEAICModuleBase> extends MTMultiMachineBa
     }
 
     @Override
-    protected Flow createButtonColumn(ModularPanel panel, PanelSyncManager syncManager) {
-        return super.createButtonColumn(panel, syncManager).child(createProcessingVoltageButton(syncManager, panel));
+    protected Flow createRightPanelGapRow(ModularPanel panel, PanelSyncManager syncManager) {
+        return super.createRightPanelGapRow(panel, syncManager).childPadding(2)
+            .child(createModuleButtonRow(panel, syncManager));
+    }
+
+    protected Flow createModuleButtonRow(ModularPanel panel, PanelSyncManager syncManager) {
+        return Flow.row()
+            .coverChildren()
+            .childPadding(2)
+            .child(createProcessingVoltageButton(syncManager, panel));
+    }
+
+    protected String processingVoltageTitle() {
+        return "machine.aic.module.powerpanel.title";
+    }
+
+    protected String processingVoltageHelp() {
+        return "machine.aic.module.powerpanel.voltage";
     }
 
     private IWidget createConnectionStatus() {
@@ -74,12 +90,10 @@ public class MTAICModuleGui<T extends MTEAICModuleBase> extends MTMultiMachineBa
     private IWidget createProcessingVoltageButton(PanelSyncManager syncManager, ModularPanel parent) {
         final IPanelHandler panelHandler = syncManager
             .syncedPanel("aicModulePowerPanel", true, (subSync, handler) -> openPowerPanel(syncManager, parent));
-        return new ButtonWidget<>().marginBottom(2)
+        return new ButtonWidget<>().size(18)
             .tooltip(
                 t -> t.addLine(StatCollector.translateToLocal("machine.aic.module.powerpanel.button"))
-                    .addLine(
-                        EnumChatFormatting.GRAY
-                            + StatCollector.translateToLocal("machine.aic.module.powerpanel.voltage")))
+                    .addLine(EnumChatFormatting.GRAY + StatCollector.translateToLocal(processingVoltageHelp())))
             .overlay(GTGuiTextures.TT_OVERLAY_BUTTON_POWER_PANEL)
             .onMousePressed(button -> {
                 if (!panelHandler.isPanelOpen()) {
@@ -100,12 +114,12 @@ public class MTAICModuleGui<T extends MTEAICModuleBase> extends MTMultiMachineBa
             .full()
             .paddingTop(4);
         column.child(
-            IKey.lang("machine.aic.module.powerpanel.title")
+            IKey.lang(processingVoltageTitle())
                 .asWidget()
                 .marginBottom(4));
         column.child(
             new TextFieldWidget().formatAsInteger(true)
-                .numbersLong(() -> 2_000_000_000L, () -> Long.MAX_VALUE)
+                .numbersLong(() -> 1L, () -> Long.MAX_VALUE)
                 .setTextAlignment(Alignment.CENTER)
                 .value(new LongValue.Dynamic(voltageSync::getLongValue, voltageSync::setLongValue))
                 .size(POWER_PANEL_WIDTH - 8, 18));

@@ -47,6 +47,11 @@ import cpw.mods.fml.common.event.FMLPreInitializationEvent;
 public class ClientProxy extends CommonProxy {
 
     @Override
+    public void previewMachineLink(net.minecraft.nbt.NBTTagCompound tag) {
+        com.MessTech.client.MTMachinePatternClient.preview(tag);
+    }
+
+    @Override
     public void preInit(FMLPreInitializationEvent event) {
         super.preInit(event);
         com.MessTech.common.conduit.MTEssentiaConduitClient.init();
@@ -93,6 +98,7 @@ public class ClientProxy extends CommonProxy {
         MTDEBlastRenderer.init();
         // The AE2-derived block highlight mechanism: the wireless NAC vacuum hatches' GUI outlines the peer hatch.
         HighlighterManager.init();
+        com.MessTech.client.MTMachinePatternClient.init();
         // Text effects: the eight shaders with their palettes, the mask cache's reload hook (shader resources and font
         // atlases both live there), and the local /messtechfx preview command.
         BuiltinTextEffects.register();

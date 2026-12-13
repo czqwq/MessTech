@@ -1,27 +1,45 @@
 package com.MessTech.common.items;
 
 import java.lang.ref.WeakReference;
+import java.util.List;
 
+import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.inventory.InventoryCrafting;
-import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.util.EnumChatFormatting;
 import net.minecraft.world.World;
 
 import com.MessTech.common.machine.AIC.assembly.AssemblyResources;
 
-import appeng.api.implementations.ICraftingPatternItem;
 import appeng.api.networking.crafting.ICraftingPatternDetails;
 import appeng.api.storage.data.IAEItemStack;
 import appeng.api.storage.data.IAEStack;
+import appeng.items.misc.ItemEncodedPattern;
+import cpw.mods.fml.relauncher.Side;
+import cpw.mods.fml.relauncher.SideOnly;
 
 /** Long-count patterns used by both the uplink's virtual provider and physical bus/CRIB pattern export. */
-public final class MTItemAssemblyPattern extends Item implements ICraftingPatternItem {
+public final class MTItemAssemblyPattern extends ItemEncodedPattern {
 
     public MTItemAssemblyPattern() {
         setUnlocalizedName("messtech.assemblyPattern");
-        setTextureName("messtech:processing_module_packed");
+        setTextureName("appliedenergistics2:ItemEncodedPattern");
         setMaxStackSize(1);
+    }
+
+    @SideOnly(Side.CLIENT)
+    @Override
+    public void addCheckedInformation(ItemStack stack, EntityPlayer player, List<String> lines, boolean moreInfo) {
+        int start = lines.size();
+        super.addCheckedInformation(stack, player, lines, moreInfo);
+        // Keep AE's preview/tooltip behavior, using GT's unit for this item's fluid quantities.
+        for (int i = start; i < lines.size(); i++) {
+            lines.set(
+                i,
+                lines.get(i)
+                    .replace(EnumChatFormatting.WHITE + "mB ", EnumChatFormatting.WHITE + "L "));
+        }
     }
 
     public static ItemStack create(NBTTagCompound identity, AssemblyResources inputs, AssemblyResources outputs) {

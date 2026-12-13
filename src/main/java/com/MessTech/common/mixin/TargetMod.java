@@ -6,6 +6,8 @@ package com.MessTech.common.mixin;
 @SuppressWarnings("unused")
 public enum TargetMod {
 
+    PROGRAMMABLE_HATCHES("Programmable Hatches", "programmablehatches"),
+    NOT_ENOUGH_ENERGISTICS("Not Enough Energistics", "neenergistics"),
     ANGELICA("Angelica", "angelica"),
     ENDER_IO("Ender IO", "EnderIO"),
     THAUMCRAFT("Thaumcraft", "Thaumcraft"),

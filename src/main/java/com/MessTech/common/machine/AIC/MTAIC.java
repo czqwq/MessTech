@@ -184,7 +184,7 @@ public class MTAIC extends MTWirelessMultiMachineBase<MTAIC> implements ISurviva
     private static final IStructureDefinition<MTAIC> STRUCTURE_DEFINITION = buildStructureDefinition();
 
     private static IStructureDefinition<MTAIC> buildStructureDefinition() {
-        final int casingIndex = Casings.UXVMachineCasing.textureId;
+        final int casingIndex = Casings.UIVMachineCasing.textureId;
         return StructureDefinition.<MTAIC>builder()
             .addShape(STRUCTURE_PIECE_MAIN, transpose(reverseDepth(AICStructureString.shape())))
             .addShape(STRUCTURE_PIECE_RING[0], transpose(reverseDepth(AICRingStructure.RING[0])))
@@ -221,7 +221,7 @@ public class MTAIC extends MTWirelessMultiMachineBase<MTAIC> implements ISurviva
             .addElement('X', ofBlock(TTCasingsContainer.GodforgeCasings, RING_CASING_META[0]))
             .addElement('Y', ofBlock(TTCasingsContainer.GodforgeCasings, RING_CASING_META[1]))
             .addElement('Z', ofBlock(TTCasingsContainer.GodforgeCasings, RING_CASING_META[2]))
-            // 7: 控制器旁的突出接口面板底板（UXV 机壳，仓室集中安装在它上面）
+            // 7: 控制器旁的突出接口面板底板（UIV 级结构机壳，仓室集中安装在它上面）
             .addElement('7', ofBlock(TTCasingsContainer.GodforgeCasings, 0))
             .addElement('9', ofBlock(TTCasingsContainer.GodforgeCasings, 3))
             // '-': 环 AIR 校验 piece 的"必须为空气"格。
@@ -257,7 +257,7 @@ public class MTAIC extends MTWirelessMultiMachineBase<MTAIC> implements ISurviva
     }
 
     /**
-     * Chisel 方块是可选的：若某个 @ObjectHolder 字段没有注入（例如注册名与字段名不同），退回到 UXV 机壳，
+     * Chisel 方块是可选的：若某个 @ObjectHolder 字段没有注入（例如注册名与字段名不同），退回到 UIV 机壳，
      * 而不是让 StructureLib 的 ofBlock 抛 IllegalArgumentException 导致整个 mod 加载失败。
      * （Chisel 的 circuits 字段就注册为 futuraCircuit，直接引用会得到 null。）
      */
@@ -265,7 +265,7 @@ public class MTAIC extends MTWirelessMultiMachineBase<MTAIC> implements ISurviva
         return MTStructureBlocks.ofBlockOrAir(
             MTStructureBlocks.BlockCandidate.of(block, meta),
             MTStructureBlocks.BlockCandidate
-                .of(Casings.UXVMachineCasing.getBlock(), Casings.UXVMachineCasing.getBlockMeta()));
+                .of(Casings.UIVMachineCasing.getBlock(), Casings.UIVMachineCasing.getBlockMeta()));
     }
 
     /**

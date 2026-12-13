@@ -5,6 +5,7 @@ import net.minecraft.util.StatCollector;
 import net.minecraftforge.common.util.ForgeDirection;
 
 import com.MessTech.common.items.MTItemProcessingModule;
+import com.MessTech.common.machine.AIC.assembly.AssemblyMachineCatalog;
 
 import gregtech.api.enums.Textures;
 import gregtech.api.interfaces.IIconContainer;
@@ -78,7 +79,7 @@ public final class MTProcessingModuleHatch extends MTEHatchInputBus {
 
     @Override
     public boolean isItemValidForSlot(int slot, ItemStack stack) {
-        return MTItemProcessingModule.isPacked(stack);
+        return MTItemProcessingModule.isPacked(stack) && AssemblyMachineCatalog.resolve(stack) != null;
     }
 
     @Override

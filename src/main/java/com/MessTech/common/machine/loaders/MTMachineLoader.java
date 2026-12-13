@@ -70,6 +70,23 @@ public class MTMachineLoader {
 
     public static void loadMachines() {
         final int MT_ID = 32400;
+        MTItemList.MTPatternIntegrationCore.set(
+            new com.MessTech.common.machine.hatch.MTPatternIntegrationCore(
+                MT_ID + 93,
+                "MTPatternIntegrationCore",
+                translateToLocal("machine.pattern.core.name")).getStackForm(1));
+        MTItemList.MTMachinePatternInputAssembly.set(
+            new com.MessTech.common.machine.hatch.MTMachinePatternInput(
+                MT_ID + 94,
+                "MTMachinePatternInputAssembly",
+                translateToLocal("machine.pattern.input.assembly.name"),
+                true).getStackForm(1));
+        MTItemList.MTMachinePatternInputBus.set(
+            new com.MessTech.common.machine.hatch.MTMachinePatternInput(
+                MT_ID + 95,
+                "MTMachinePatternInputBus",
+                translateToLocal("machine.pattern.input.bus.name"),
+                false).getStackForm(1));
         // Create the arcane assembly recipe map (and its NEI recipe category) here, in postInit: the category captures
         // the owning mod when it is constructed, and its recipes are only converted later at load complete.
         MTArcaneAssemblyRecipes.init();

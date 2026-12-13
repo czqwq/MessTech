@@ -126,7 +126,7 @@ public final class AssemblyResources {
             text.append(String.format("%,d", stack.getStackSize()))
                 .append(" × ")
                 .append(name);
-            if (stack instanceof IAEFluidStack) text.append(" mB");
+            if (stack instanceof IAEFluidStack) text.append(" L");
         }
         return text.toString();
     }

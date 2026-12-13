@@ -7,9 +7,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
 import java.util.function.IntConsumer;
+import java.util.function.IntSupplier;
 import java.util.function.Supplier;
 
 import net.minecraft.client.Minecraft;
+import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagList;
@@ -39,11 +41,13 @@ import com.cleanroommc.modularui.screen.viewport.GuiContext;
 import com.cleanroommc.modularui.theme.WidgetTheme;
 import com.cleanroommc.modularui.utils.Alignment;
 import com.cleanroommc.modularui.utils.GlStateManager;
+import com.cleanroommc.modularui.utils.item.IItemHandler;
 import com.cleanroommc.modularui.utils.serialization.ByteBufAdapters;
 import com.cleanroommc.modularui.value.sync.DynamicLinkedSyncHandler;
 import com.cleanroommc.modularui.value.sync.GenericListSyncHandler;
 import com.cleanroommc.modularui.value.sync.GenericSyncValue;
 import com.cleanroommc.modularui.value.sync.IntSyncValue;
+import com.cleanroommc.modularui.value.sync.ItemSlotSH;
 import com.cleanroommc.modularui.value.sync.LongSyncValue;
 import com.cleanroommc.modularui.value.sync.PanelSyncManager;
 import com.cleanroommc.modularui.value.sync.StringSyncValue;
@@ -88,6 +92,9 @@ public final class MTAICAssemblyGui extends MTEMultiBlockBaseGui<MTAICAssemblyMo
     private int moduleIndex;
     private int recipeIndex;
     private int profile = 1;
+    private int materialGroup;
+    private boolean packingDebug;
+    private AssemblyMachineCatalog.Configuration packingConfiguration;
     private long quantity = 1;
     private long operations = 1;
     private String filter = "";
@@ -141,7 +148,58 @@ public final class MTAICAssemblyGui extends MTEMultiBlockBaseGui<MTAICAssemblyMo
         var encoder = sync.syncedPanel("assemblyEncoder", true, this::encoderPanel);
         var transfer = sync.syncedPanel("assemblyTransfer", true, this::transferPanel);
         var processing = sync.syncedPanel("assemblyProcessing", true, this::processingDetailsPanel);
+        registerInventorySlots(sync, encoder);
         return processingHome(sync, editor, encoder, transfer, processing);
+    }
+
+    private void registerInventorySlots(PanelSyncManager sync, IPanelHandler encoder) {
+        // Register real slots in the same order on both sides before any subpanel opens.
+        // Their sync handlers remain alive on the root panel when a subpanel closes.
+        sync.registerSlotGroup(new SlotGroup("packMaterials", 8, 100, true));
+        for (int i = 0; i < 20; i++) {
+            ModularSlot slot = pageSlot(multiblock.packaging, i, packagingHandler);
+            if (i == 0) slot.singletonSlotGroup(10);
+            else if (i == 1) slot.singletonSlotGroup(20);
+            else if (i == 18) slot.singletonSlotGroup(30);
+            else if (i == 19) slot.singletonSlotGroup(-10)
+                .accessibility(false, true);
+            else slot.slotGroup("packMaterials");
+            sync.syncValue("assemblyPack", i, new ItemSlotSH(slot));
+        }
+        sync.syncValue(
+            "assemblyPattern",
+            0,
+            new ItemSlotSH(pageSlot(multiblock.patternInventory, 0, encoder).singletonSlotGroup(10)));
+        sync.syncValue(
+            "assemblyPattern",
+            1,
+            new ItemSlotSH(
+                pageSlot(multiblock.patternInventory, 1, encoder).singletonSlotGroup(-10)
+                    .accessibility(false, true)));
+    }
+
+    private static ModularSlot pageSlot(IItemHandler inventory, int index, IPanelHandler handler) {
+        return new ModularSlot(inventory, index) {
+
+            @Override
+            public boolean func_111238_b() {
+                return super.func_111238_b() && handler.isPanelOpen();
+            }
+
+            @Override
+            public boolean isItemValid(ItemStack stack) {
+                return func_111238_b() && super.isItemValid(stack);
+            }
+
+            @Override
+            public boolean canTakeStack(EntityPlayer player) {
+                return func_111238_b() && super.canTakeStack(player);
+            }
+        };
+    }
+
+    private ItemSlot inventorySlot(String key, int index) {
+        return new ItemSlot().syncHandler(rootSync.findSyncHandler(key, index, ItemSlotSH.class));
     }
 
     private ModularPanel editorPanel(PanelSyncManager sync, IPanelHandler handler) {
@@ -501,15 +559,9 @@ public final class MTAICAssemblyGui extends MTEMultiBlockBaseGui<MTAICAssemblyMo
                 32,
                 100,
                 18));
-        panel.child(
-            new ItemSlot().slot(new ModularSlot(multiblock.patternInventory, 0).singletonSlotGroup(200))
-                .pos(22, 64));
+        panel.child(inventorySlot("assemblyPattern", 0).pos(22, 64));
         panel.child(text(() -> "→", 78, 68, 24, 12, TEXT));
-        panel.child(
-            new ItemSlot().slot(
-                new ModularSlot(multiblock.patternInventory, 1).singletonSlotGroup(-10)
-                    .accessibility(false, true))
-                .pos(132, 64));
+        panel.child(inventorySlot("assemblyPattern", 1).pos(132, 64));
         panel.child(line(() -> tr("gui.itemSelectors"), 12, 98, 60, 10, TEXT));
         panel.child(line(() -> tr("gui.fluidSelectors"), 12, 120, 60, 10, TEXT));
         StringSyncValue items = new StringSyncValue(
@@ -553,22 +605,16 @@ public final class MTAICAssemblyGui extends MTEMultiBlockBaseGui<MTAICAssemblyMo
             }
             return tag;
         });
-        panel.child(dynamic(sync, "indexedOutputs", preview, tag -> {
-            ListWidget<IWidget, ?> rows = list(164, 100);
-            NBTTagList entries = tag.getTagList("outputs", 10);
-            int itemIndex = 0;
-            int fluidIndex = 0;
-            for (int i = 0; i < entries.tagCount(); i++) {
-                NBTTagCompound entry = entries.getCompoundTagAt(i);
-                boolean fluid = entry.hasKey("fluidStack");
-                int index = fluid ? ++fluidIndex : ++itemIndex;
-                ParentWidget<?> row = new ParentWidget<>().size(152, 28);
-                row.child(text(() -> tr(fluid ? "gui.fluid" : "gui.item") + " " + index, 0, 2, 34, 10, MUTED));
-                row.child(resourceRow(entry, 112, true).left(38));
-                rows.child(row);
-            }
-            return rows;
-        }, 184, 56, 164, 100));
+        panel.child(
+            dynamic(
+                sync,
+                "indexedOutputs",
+                preview,
+                tag -> indexedOutputs(tag.getTagList("outputs", 10), 164, 100),
+                184,
+                56,
+                164,
+                100));
         StringSyncValue status = textSync(sync, "status", () -> StatCollector.translateToLocal(multiblock.status));
         panel.child(line(status::getStringValue, 12, 155, 336, 10, TEXT));
         panel.bindPlayerInventory(5);
@@ -768,6 +814,7 @@ public final class MTAICAssemblyGui extends MTEMultiBlockBaseGui<MTAICAssemblyMo
     }
 
     private void receiveNEIRecipe(NBTTagCompound tag) {
+        operations = 1;
         neiSelection = true;
         importedChoice = null;
         String pool = tag.getString("assemblyPool");
@@ -800,10 +847,13 @@ public final class MTAICAssemblyGui extends MTEMultiBlockBaseGui<MTAICAssemblyMo
     }
 
     private ModularPanel importPanel(PanelSyncManager sync, IPanelHandler handler) {
+        // Synced subpanels are cached; reset the draft when this import session closes.
+        sync.addCloseListener(player -> operations = 1);
         ModularPanel panel = page(AssemblyRecipeImport.PANEL, "import.title", handler);
         panel.child(text(() -> tr("gui.moduleShort"), 12, 39, 68, 11, TEXT));
         IntSyncValue module = new IntSyncValue(() -> moduleIndex + 1, value -> {
             moduleIndex = Math.max(0, value - 1);
+            operations = 1;
             recipeIndex = 0;
             importedChoice = null;
             neiSelection = false;
@@ -816,6 +866,7 @@ public final class MTAICAssemblyGui extends MTEMultiBlockBaseGui<MTAICAssemblyMo
                 .size(32, 18));
         StringSyncValue search = new StringSyncValue(() -> filter, value -> {
             filter = value;
+            operations = 1;
             recipeIndex = 0;
             importedChoice = null;
             neiSelection = false;
@@ -920,6 +971,7 @@ public final class MTAICAssemblyGui extends MTEMultiBlockBaseGui<MTAICAssemblyMo
     }
 
     private void browseRecipe(int direction) {
+        operations = 1;
         importedChoice = null;
         neiSelection = false;
         recipeIndex += direction;
@@ -1017,7 +1069,7 @@ public final class MTAICAssemblyGui extends MTEMultiBlockBaseGui<MTAICAssemblyMo
     }
 
     private ModularPanel finalPanel(PanelSyncManager sync, IPanelHandler handler) {
-        ModularPanel panel = page("assemblyFinalRecipe", "gui.finalRecipe", handler);
+        ModularPanel panel = page("assemblyFinalRecipe", "gui.finalRecipe", handler, WIDTH, 300);
         var value = dataSync(sync, "balance", this::balanceData);
         panel.child(text(() -> tr("inputs"), 12, 34, 160, 11, TEXT));
         panel.child(text(() -> tr("outputs"), 190, 34, 158, 11, TEXT));
@@ -1036,7 +1088,7 @@ public final class MTAICAssemblyGui extends MTEMultiBlockBaseGui<MTAICAssemblyMo
                 sync,
                 "netOutputs",
                 value,
-                tag -> resourceRows(tag.getTagList("output", 10), 158, 108, true),
+                tag -> indexedOutputs(tag.getTagList("output", 10), 158, 108),
                 190,
                 50,
                 158,
@@ -1122,9 +1174,17 @@ public final class MTAICAssemblyGui extends MTEMultiBlockBaseGui<MTAICAssemblyMo
         });
         serverAction(sync, "withdraw", () -> multiblock.changed(selected));
         serverAction(sync, "refund", multiblock::refundQueued);
-        panel.child(button(sync, "withdraw", () -> tr("withdraw"), 12, 232, 80, 16));
-        panel.child(button(sync, "refund", () -> tr("refund"), 98, 232, 84, 16));
-        panel.child(button(sync, "publish", () -> tr("publish"), 192, 232, 156, 16));
+        outputSelectors(panel, sync, () -> selected, 236, 258);
+        panel.child(button(sync, "withdraw", () -> tr("withdraw"), 12, 282, 80, 16));
+        panel.child(button(sync, "refund", () -> tr("refund"), 98, 282, 84, 16));
+        panel.child(
+            button(sync, "publish", () -> tr("publish"), 192, 282, 156, 16).setEnabledIf(
+                widget -> value.getValue()
+                    .getBoolean("valid"))
+                .tooltipDynamic(
+                    tooltip -> tooltip.addLine(
+                        value.getValue()
+                            .getString("validation"))));
         panel.child(new IDrawable.DrawableWidget((context, x, y, width, height, theme) -> {
             boolean valid = value.getValue()
                 .getBoolean("valid");
@@ -1137,6 +1197,48 @@ public final class MTAICAssemblyGui extends MTEMultiBlockBaseGui<MTAICAssemblyMo
                     value.getValue()
                         .getString("validation"))));
         return panel;
+    }
+
+    private void outputSelectors(ModularPanel panel, PanelSyncManager sync, IntSupplier workflow, int y, int helpY) {
+        StringSyncValue items = new StringSyncValue(
+            () -> multiblock.outputSelector(workflow.getAsInt(), false),
+            value -> multiblock.setOutputSelector(workflow.getAsInt(), false, value)).allowC2S();
+        StringSyncValue fluids = new StringSyncValue(
+            () -> multiblock.outputSelector(workflow.getAsInt(), true),
+            value -> multiblock.setOutputSelector(workflow.getAsInt(), true, value)).allowC2S();
+        sync.syncValue("items", items);
+        sync.syncValue("fluids", fluids);
+        panel.child(line(() -> tr("gui.itemSelectors"), 12, y + 5, 60, 10, TEXT));
+        panel.child(
+            new TextFieldWidget().value(items)
+                .setMaxLength(256)
+                .pos(76, y)
+                .size(96, 18)
+                .tooltip(t -> t.addLine(tr("gui.selectorHelp"))));
+        panel.child(line(() -> tr("gui.fluidSelectors"), 190, y + 5, 60, 10, TEXT));
+        panel.child(
+            new TextFieldWidget().value(fluids)
+                .setMaxLength(256)
+                .pos(252, y)
+                .size(96, 18)
+                .tooltip(t -> t.addLine(tr("gui.selectorHelp"))));
+        panel.child(line(() -> tr("gui.publicationHelp"), 12, helpY, 336, 18, MUTED));
+    }
+
+    private static IWidget indexedOutputs(NBTTagList entries, int width, int height) {
+        ListWidget<IWidget, ?> rows = list(width, height);
+        int itemIndex = 0;
+        int fluidIndex = 0;
+        for (int i = 0; i < entries.tagCount(); i++) {
+            NBTTagCompound entry = entries.getCompoundTagAt(i);
+            boolean fluid = entry.hasKey("fluidStack");
+            int index = fluid ? ++fluidIndex : ++itemIndex;
+            ParentWidget<?> row = new ParentWidget<>().size(width - 12, 28);
+            row.child(text(() -> tr(fluid ? "gui.fluid" : "gui.item") + " " + index, 0, 2, 34, 10, MUTED));
+            row.child(resourceRow(entry, width - 50, true).left(38));
+            rows.child(row);
+        }
+        return rows;
     }
 
     private NBTTagCompound balanceData() {
@@ -1154,10 +1256,9 @@ public final class MTAICAssemblyGui extends MTEMultiBlockBaseGui<MTAICAssemblyMo
             Map<AssemblyMachineCatalog.Configuration, ItemStack> requirements = new LinkedHashMap<>();
             for (var step : compiled.steps()) {
                 GTRecipe recipe = step.resolve();
-                long count = AssemblyWorkflow.effectiveOperations(
-                    AssemblyRecipeConditions.accountingRecipe(step.pool(), recipe, workflow.omitReusableInputs),
-                    step.operations(),
-                    workflow.version);
+                GTRecipe prepared = AssemblyRecipeConditions
+                    .accountingRecipe(step.pool(), recipe, workflow.omitReusableInputs);
+                long count = AssemblyWorkflow.effectiveOperations(prepared, step.operations(), workflow.version);
                 total = total.add(BigInteger.valueOf(count));
                 ticks = ticks.add(
                     BigInteger.valueOf(recipe.mDuration)
@@ -1194,6 +1295,7 @@ public final class MTAICAssemblyGui extends MTEMultiBlockBaseGui<MTAICAssemblyMo
         try {
             var compiled = multiblock.workflow(selected)
                 .compile();
+            multiblock.declaredOutputs(selected, compiled);
             return !compiled.inputs()
                 .isEmpty()
                 && !compiled.outputs()
@@ -1215,6 +1317,11 @@ public final class MTAICAssemblyGui extends MTEMultiBlockBaseGui<MTAICAssemblyMo
                 .isEmpty()) return tr("status.noNetOutputs");
             if (compiled.inputs()
                 .isEmpty()) return tr("status.noNetInputs");
+            try {
+                multiblock.declaredOutputs(selected, compiled);
+            } catch (IllegalArgumentException invalid) {
+                return tr("status.outputSelectors");
+            }
             if (!multiblock.hasModules(compiled)) return tr("gui.moduleMissing");
             if (!multiblock.hasRecipeEnvironment(compiled)) return tr("status.environment");
             if (compiled.voltage() > multiblock.getProcessingVoltage()) return tr("gui.voltageLow");
@@ -1370,7 +1477,7 @@ public final class MTAICAssemblyGui extends MTEMultiBlockBaseGui<MTAICAssemblyMo
             line(
                 () -> tr(entry.hasKey("fluidStack") ? "gui.fluid" : "gui.item") + " · "
                     + compact(entry.getLong("amount"))
-                    + (entry.hasKey("fluidStack") ? " mB" : ""),
+                    + (entry.hasKey("fluidStack") ? " L" : ""),
                 24,
                 11,
                 width - 30,
@@ -1383,7 +1490,7 @@ public final class MTAICAssemblyGui extends MTEMultiBlockBaseGui<MTAICAssemblyMo
         tooltip.addLine(resourceName(entry));
         tooltip.addLine(
             fmt("import.amount", String.format("%,d", entry.getLong("amount")))
-                + (entry.hasKey("fluidStack") ? " mB" : ""));
+                + (entry.hasKey("fluidStack") ? " L" : ""));
         tooltip.addLine(fmt("import.chance", entry.getInteger("chance") / 100.0));
         if (entry.getBoolean("catalyst")) tooltip.addLine(tr("import.catalyst"));
     }
@@ -1436,29 +1543,17 @@ public final class MTAICAssemblyGui extends MTEMultiBlockBaseGui<MTAICAssemblyMo
 
     private ModularPanel packagingPanel(PanelSyncManager sync, IPanelHandler handler) {
         ModularPanel panel = page("assemblyPackaging", "pack.title", handler);
-        sync.registerSlotGroup(new SlotGroup("packMaterials", 8, 100, true));
         panel.child(text(() -> tr("pack.carrier"), 12, 34, 48, 10, TEXT));
-        panel.child(
-            new ItemSlot().slot(new ModularSlot(multiblock.packaging, 0).singletonSlotGroup(400))
-                .pos(20, 48));
+        panel.child(inventorySlot("assemblyPack", 0).pos(20, 48));
         panel.child(text(() -> tr("pack.controller"), 66, 34, 54, 10, TEXT));
-        panel.child(
-            new ItemSlot().slot(new ModularSlot(multiblock.packaging, 1).singletonSlotGroup(300))
-                .pos(76, 48));
+        panel.child(inventorySlot("assemblyPack", 1).pos(76, 48));
         panel.child(text(() -> tr("pack.disk"), 126, 34, 54, 10, TEXT));
-        panel.child(
-            new ItemSlot().slot(new ModularSlot(multiblock.packaging, 18).singletonSlotGroup(350))
-                .pos(134, 48));
+        panel.child(inventorySlot("assemblyPack", 18).pos(134, 48));
         panel.child(text(() -> tr("pack.output"), 186, 34, 36, 10, GREEN));
-        panel.child(
-            new ItemSlot().slot(
-                new ModularSlot(multiblock.packaging, 19).singletonSlotGroup(-10)
-                    .accessibility(false, true))
-                .pos(196, 48));
+        panel.child(inventorySlot("assemblyPack", 19).pos(196, 48));
         panel.child(line(() -> tr("pack.materials"), 12, 71, 208, 10, TEXT));
-        for (int i = 2; i < 18; i++) panel.child(
-            new ItemSlot().slot(new ModularSlot(multiblock.packaging, i).slotGroup("packMaterials"))
-                .pos(12 + (i - 2) % 8 * 18, 84 + (i - 2) / 8 * 18));
+        for (int i = 2; i < 18; i++)
+            panel.child(inventorySlot("assemblyPack", i).pos(12 + (i - 2) % 8 * 18, 84 + (i - 2) / 8 * 18));
         IntSyncValue profileSync = new IntSyncValue(() -> profile, value -> profile = Math.clamp(value, 1, 256))
             .allowC2S();
         LongSyncValue quantitySync = new LongSyncValue(() -> quantity, value -> quantity = Math.max(1, value))
@@ -1477,11 +1572,54 @@ public final class MTAICAssemblyGui extends MTEMultiBlockBaseGui<MTAICAssemblyMo
                 .numbersLong(1, Long.MAX_VALUE)
                 .pos(158, 123)
                 .size(62, 17));
-        serverAction(sync, "pack", () -> multiblock.packageModule(profile, quantity, false));
+        serverAction(sync, "pack", () -> {
+            if (!currentPackingSelection()) {
+                multiblock.status = "aic.assembly.status.packfailed";
+                return;
+            }
+            multiblock.packageModule(profile, quantity, false, packingConfiguration.choices());
+        });
         serverAction(sync, "unload", () -> multiblock.packageModule(profile, quantity, true));
         panel.child(button(sync, "pack", () -> tr("pack.pack"), 12, 145, 96, 16));
         panel.child(button(sync, "unload", () -> tr("pack.unpack"), 114, 145, 106, 16));
         var bill = dataSync(sync, "bill", this::packagingData);
+        serverAction(sync, "materialGroup", () -> cycleMaterial(0));
+        serverAction(sync, "materialPrev", () -> cycleMaterial(-1));
+        serverAction(sync, "materialNext", () -> cycleMaterial(1));
+        panel.child(
+            button(
+                sync,
+                "materialGroup",
+                () -> bill.getValue()
+                    .getString("group"),
+                160,
+                84,
+                60,
+                16).tooltip(t -> t.addLine(tr("pack.groupHelp")))
+                    .setEnabledIf(
+                        w -> bill.getValue()
+                            .hasKey("group")));
+        panel.child(
+            button(sync, "materialPrev", () -> "<", 160, 102, 18, 17).setEnabledIf(
+                w -> bill.getValue()
+                    .hasKey("group")));
+        panel.child(
+            button(sync, "materialNext", () -> ">", 202, 102, 18, 17).setEnabledIf(
+                w -> bill.getValue()
+                    .hasKey("group")));
+        panel.child(
+            new IDrawable.DrawableWidget(new ResourceIcon(bill::getValue)).pos(182, 102)
+                .size(16)
+                .tooltipDynamic(t -> {
+                    t.addLine(resourceName(bill.getValue()));
+                    t.addLine(
+                        bill.getValue()
+                            .getString("option"));
+                    t.addLine(tr("pack.groupHelp"));
+                })
+                .setEnabledIf(
+                    w -> bill.getValue()
+                        .hasKey("group")));
         panel.child(
             text(
                 () -> bill.getValue()
@@ -1525,15 +1663,69 @@ public final class MTAICAssemblyGui extends MTEMultiBlockBaseGui<MTAICAssemblyMo
         return panel;
     }
 
+    private boolean currentPackingSelection() {
+        ItemStack controller = multiblock.packaging.getStackInSlot(1);
+        ItemStack carrier = multiblock.packaging.getStackInSlot(0);
+        boolean debug = carrier != null && carrier.getItem() instanceof MTItemProcessingModule module
+            && module.isDebugVariant();
+        return packingConfiguration != null && controller != null
+            && packingConfiguration.controller()
+                .isItemEqual(controller)
+            && packingConfiguration.profile() == profile
+            && debug == packingDebug;
+    }
+
+    private void cycleMaterial(int direction) {
+        if (!currentPackingSelection() || packingConfiguration.selection()
+            .isEmpty()) return;
+        if (direction == 0) materialGroup = (materialGroup + 1) % packingConfiguration.selection()
+            .size();
+        else packingConfiguration = packingConfiguration.cycle(materialGroup, direction);
+    }
+
     private NBTTagCompound packagingData() {
         NBTTagCompound tag = new NBTTagCompound();
         try {
             ItemStack carrier = multiblock.packaging.getStackInSlot(0);
             boolean debug = carrier != null && carrier.getItem() instanceof MTItemProcessingModule module
                 && module.isDebugVariant();
-            var configuration = debug
-                ? AssemblyMachineCatalog.debugConfiguration(multiblock.packaging.getStackInSlot(1), profile)
-                : AssemblyMachineCatalog.configuration(multiblock.packaging.getStackInSlot(1), profile);
+            if (MTItemProcessingModule.isPacked(carrier)) {
+                packingConfiguration = null;
+                tag.setTag("materials", resourceData(MTAICAssemblyModule.refundMaterials(carrier)));
+                tag.setString("header", fmt("pack.refund", MTItemProcessingModule.quantity(carrier)));
+                return tag;
+            }
+            if (!currentPackingSelection()) {
+                materialGroup = 0;
+                packingDebug = debug;
+                packingConfiguration = debug
+                    ? AssemblyMachineCatalog.debugConfiguration(multiblock.packaging.getStackInSlot(1), profile)
+                    : AssemblyMachineCatalog.configuration(multiblock.packaging.getStackInSlot(1), profile);
+            }
+            var configuration = packingConfiguration;
+            if (!configuration.selection()
+                .isEmpty()) {
+                tag.setString(
+                    "group",
+                    fmt(
+                        "pack.group",
+                        materialGroup + 1,
+                        configuration.selection()
+                            .size()));
+                tag.setString(
+                    "option",
+                    fmt(
+                        "pack.option",
+                        configuration.selection()
+                            .get(materialGroup) + 1,
+                        configuration.groupSizes()
+                            .get(materialGroup)));
+                tag.setTag(
+                    "icon",
+                    configuration.selectedItems()
+                        .get(materialGroup)
+                        .writeToNBT(new NBTTagCompound()));
+            }
             AssemblyResources resources = new AssemblyResources();
             resources.addAll(configuration.materials(), quantity);
             tag.setTag("materials", resourceData(resources));
@@ -1542,8 +1734,8 @@ public final class MTAICAssemblyGui extends MTEMultiBlockBaseGui<MTAICAssemblyMo
                 debug ? tr("debugModule.structureBypass")
                     : fmt("conditions.capacity", configuration.heat(), configuration.glassTier()));
         } catch (RuntimeException invalid) {
-            String detail = multiblock.packaging.getStackInSlot(1) == null ? "" : invalid.getMessage();
-            tag.setString("header", tr("pack.unsupported") + (detail == null || detail.isEmpty() ? "" : "\n" + detail));
+            packingConfiguration = null;
+            tag.setString("header", tr(invalid instanceof ArithmeticException ? "pack.overflow" : "pack.unsupported"));
         }
         return tag;
     }

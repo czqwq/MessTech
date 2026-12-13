@@ -15,6 +15,7 @@ import net.minecraftforge.common.util.ForgeDirection;
 
 import appeng.api.storage.data.IAEItemStack;
 import appeng.util.item.AEItemStack;
+import bartworks.API.recipe.BartWorksRecipeMaps;
 import goodgenerator.blocks.tileEntity.MTEPreciseAssembler;
 import gregtech.api.GregTechAPI;
 import gregtech.api.interfaces.ICleanroom;
@@ -39,6 +40,8 @@ public final class AssemblyRecipeConditions {
     private static final Set<RecipeMetadataKey<?>> SUPPORTED = Set.of(
         COIL_HEAT,
         GLASS,
+        SIEVERT,
+        FUSION_THRESHOLD,
         CLEANROOM,
         LOW_GRAVITY,
         CHEMPLANT_CASING_TIER,
@@ -78,6 +81,14 @@ public final class AssemblyRecipeConditions {
             .getEntries()) {
             if (!SUPPORTED.contains(entry.getKey())) return "metadata";
         }
+        if (recipe.mEUt > machine.voltage()) return "voltage";
+        Long ignition = recipe.getMetadata(FUSION_THRESHOLD);
+        if (ignition != null && (pool != RecipeMaps.fusionRecipes || ignition < 0
+            || AssemblyStructureBill.ignitionCapacity(machine.machine()) <= 0
+            || ignition > AssemblyStructureBill.ignitionCapacity(machine.machine()))) return "ignition";
+        Sievert radiation = recipe.getMetadata(SIEVERT);
+        if (radiation != null && (pool != BartWorksRecipeMaps.bacterialVatRecipes || radiation.sievert < 0
+            || !AssemblyStructureBill.bioVat(machine.machine()))) return "radiation";
         int heat = requiredHeat(pool, type, recipe);
         if (heat > machine.heat()) return "heat";
         if (recipe.getMetadataOrDefault(GLASS, 0) > machine.glassTier()) return "glass";
@@ -281,6 +292,12 @@ public final class AssemblyRecipeConditions {
         int heat = requiredHeat(RecipeMap.ALL_RECIPE_MAPS.get(pool), type, recipe);
         if (heat > 0) detail(text, "heat", heat, machine.heat());
         if ("heat".equals(reason)) detail(text, "heatHelp");
+        if (machine.voltage() != Long.MAX_VALUE) detail(text, "voltage", recipe.mEUt, machine.voltage());
+        Long ignition = recipe.getMetadata(FUSION_THRESHOLD);
+        if (ignition != null)
+            detail(text, "ignition", ignition, AssemblyStructureBill.ignitionCapacity(machine.machine()));
+        Sievert radiation = recipe.getMetadata(SIEVERT);
+        if (radiation != null) detail(text, radiation.isExact ? "exactRadiation" : "radiation", radiation.sievert);
         int glass = recipe.getMetadataOrDefault(GLASS, 0);
         if (glass > 0) detail(text, "glass", glass, machine.glassTier());
         tierDetail(text, recipe, CHEMPLANT_CASING_TIER, machine, "chemical");

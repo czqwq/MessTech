@@ -12,7 +12,7 @@ import appeng.api.networking.crafting.ICraftingMedium;
 import appeng.api.networking.crafting.ICraftingPatternDetails;
 import cpw.mods.fml.common.Loader;
 
-/** Optional ProgHatches bulk dispatch, without making its API a required class-loading dependency. */
+/** Native bulk dispatch, with an optional ProgHatches adapter and no required dependency on its API. */
 public final class AssemblyCraftingMedium {
 
     private static final String BULK_INTERFACE = "reobf.proghatches.gt.metatileentity.util.IMultiplePatternPushable";
@@ -52,7 +52,7 @@ public final class AssemblyCraftingMedium {
                 default -> throw new UnsupportedOperationException(method.toString());
                 });
         } catch (ReflectiveOperationException | LinkageError | RuntimeException unavailable) {
-            MessTech.LOG.warn("Cannot enable optional assembly bulk dispatch; using ordinary AE dispatch", unavailable);
+            MessTech.LOG.warn("Cannot enable optional ProgHatches assembly bulk dispatch", unavailable);
             return hatch;
         }
     }

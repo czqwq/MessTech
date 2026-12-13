@@ -22,6 +22,7 @@ import static gregtech.api.recipe.RecipeMaps.assemblerRecipes;
 import static gregtech.api.recipe.RecipeMaps.cannerRecipes;
 import static gregtech.api.recipe.RecipeMaps.centrifugeRecipes;
 import static gregtech.api.recipe.RecipeMaps.compressorRecipes;
+import static gregtech.api.recipe.RecipeMaps.electrolyzerNonCellRecipes;
 import static gregtech.api.recipe.RecipeMaps.electrolyzerRecipes;
 import static gregtech.api.recipe.RecipeMaps.fluidSolidifierRecipes;
 import static gregtech.api.util.GTRecipeBuilder.HOURS;
@@ -138,7 +139,7 @@ public class GTRecipes {
             .fluidOutputs(Materials.Fluorine.getGas(16000))
             .duration(16 * SECONDS)
             .eut(RECIPE_HV)
-            .addTo(electrolyzerRecipes);
+            .addTo(electrolyzerRecipes, electrolyzerNonCellRecipes);
         GTValues.RA.stdBuilder()
             .itemInputs(
                 ItemList.SpaceElevatorController.get(2),

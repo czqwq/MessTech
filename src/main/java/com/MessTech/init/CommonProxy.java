@@ -54,6 +54,8 @@ import gregtech.api.enums.Mods;
 
 public class CommonProxy implements IGuiHandler {
 
+    public void previewMachineLink(net.minecraft.nbt.NBTTagCompound tag) {}
+
     /**
      * GUI id of the Ultimate Pattern Terminal, handed to {@code EntityPlayer#openGui}. The part's side is packed into
      * the

@@ -18,6 +18,40 @@ import cpw.mods.fml.relauncher.Side;
 @SuppressWarnings("unused")
 public enum Mixins {
 
+    MACHINE_PATTERN_RECIPE_MAP(
+        new MixinClass("MixinPatternOptimizer_CoreMapping").setClass("MixinPatternOptimizer_CoreMapping")
+            .setPhase(Phase.LATE)
+            .addTargetMod(TargetMod.APPLIED_ENERGISTICS2),
+        new MixinClass("MixinPatternContainer_RecipeMap").setClass("MixinPatternContainer_RecipeMap")
+            .setPhase(Phase.LATE)
+            .addTargetMod(TargetMod.APPLIED_ENERGISTICS2),
+        new MixinClass("MixinPatternTerminal_RecipeMap").setClass("MixinPatternTerminal_RecipeMap")
+            .setPhase(Phase.LATE)
+            .addTargetMod(TargetMod.APPLIED_ENERGISTICS2),
+        new MixinClass("MixinPatternEncoding_RecipeMap").setClass("MixinPatternEncoding_RecipeMap")
+            .setPhase(Phase.LATE)
+            .addTargetMod(TargetMod.APPLIED_ENERGISTICS2),
+        new MixinClass("MixinNEEPatternPacket_RecipeMap").setClass("MixinNEEPatternPacket_RecipeMap")
+            .setPhase(Phase.LATE)
+            .addTargetMod(TargetMod.NOT_ENOUGH_ENERGISTICS),
+        new MixinClass("MixinNEEPatternHandler_RecipeMap").setClass("MixinNEEPatternHandler_RecipeMap")
+            .setPhase(Phase.LATE)
+            .addTargetMod(TargetMod.NOT_ENOUGH_ENERGISTICS),
+        new MixinClass("MixinNEEPatternTransfer_RecipeMap").setClass("MixinNEEPatternTransfer_RecipeMap")
+            .setPhase(Phase.LATE)
+            .addTargetMod(TargetMod.NOT_ENOUGH_ENERGISTICS)
+            .addCondition(Side.CLIENT.equals(FMLLaunchHandler.side()))),
+
+    MACHINE_PATTERN_BATCH(
+        new MixinClass("MixinCraftingCPU_MachinePatternBatch").setClass("MixinCraftingCPU_MachinePatternBatch")
+            .setPhase(Phase.LATE)
+            .addTargetMod(TargetMod.APPLIED_ENERGISTICS2)
+            .addExcludedMod(TargetMod.PROGRAMMABLE_HATCHES),
+        new MixinClass("MixinCraftingTaskProgress_PatternBatch").setClass("MixinCraftingTaskProgress_PatternBatch")
+            .setPhase(Phase.LATE)
+            .addTargetMod(TargetMod.APPLIED_ENERGISTICS2)
+            .addExcludedMod(TargetMod.PROGRAMMABLE_HATCHES)),
+
     ENDER_ESSENTIA_CONDUIT(new MixinClass("MixinConduitBundle_Essentia").setClass("MixinConduitBundle_Essentia")
         .setPhase(Phase.LATE)
         .addTargetMod(TargetMod.ENDER_IO)

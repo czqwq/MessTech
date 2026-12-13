@@ -6,7 +6,7 @@ Java 路径相对 src/main/java/com/MessTech/：
 
 - common/machine/AIC/MTAICIndustrialModule.java：配方模式、原生条件、实际并行、BigInteger 预付、ME 扣料事务、long 产物缓存与存档。
 - 同目录 MTAICPrecisionFormingModule.java、MTAICContinuousChemicalModule.java、MTAICPhaseSeparationModule.java、MTAICParticleCaptureModule.java：四种模块的配方池与机制。
-- 同目录 MTAICIndustrialGui.java：配方切换、相分离结算开关、真实进度、预付 EU 与机制状态。
+- 同目录 MTAICIndustrialGui.java：配方切换与相分离结算开关；终端完全继承 GT 原生 MTE GUI。
 - common/machine/loaders/MTMachineLoader.java：注册 ID 为 MT_ID + 89 / 90 / 91 / 92。
 - common/recipe/MTAssemblyModuleRecipes.java：四条 UIV 研究装配线制造配方。
 
@@ -16,11 +16,15 @@ Java 路径相对 src/main/java/com/MessTech/：
 
 使用普通输入／输出总线和仓室，或 GT 双输入仓／编程样板缓冲。每个双输入缓冲独立匹配，不将不同样板的材料拼成一个配方；普通接口按原生读取逻辑合并，并保留 ME 同类库存去重。
 
-GUI 右侧的配方模式按钮左键下一项、右键上一项；相分离另有概率余量结算按钮，默认关闭。进行中的已付任务禁止切换配方模式或概率结算模式，服务端也检查此限制。电压面板沿用现有 AIC 模块入口，用于限制单份原生配方的电压。
+GUI 模块设置按钮放在黑色终端下方的灰色栏，位于连接状态与原生右侧黄色按钮之间：电压、配方模式、相分离概率余量结算（默认关闭）。配方模式左键下一项、右键上一项。进行中的任务禁止切换配方模式或概率结算模式，服务端也检查此限制。工业模块电压面板标为配方电压上限，用于限制单份原生配方的电压，可设置 1～Long.MAX_VALUE。
 
-终端使用原生模式、停机原因和结构错误行；新增内容仅显示进度、并行、耗电及必要的机制数据。大额耗电显示四位有效数字，避免超出面板；内部结算和存档仍保留精确值。相分离未开启余量结算时隐藏余量记录，静态机制说明留在物品 tooltip。
+终端直接继承 MTEMultiBlockBaseGui，不覆写终端容器、文字列表、尺寸或配方进度文字。删除自定义进度条、并行／耗电／机制状态行、NBT 产物控件及 1 tick 周期替代文字。配方显示读取原生 mOutputItems／mOutputFluids，使用 ParallelHelper.addItemsLong／addFluidsLong 将 long 总量拆成 int 数量的多组输出，原生 GUI 自动合并同类资源并显示数量和产率。
 
-Waila 显示真实进度及最多三种物品／流体预览，数量使用 long，名称由客户端本地化。加工时读取 running，堵塞时读取 pending；不将预览写入原生 mOutputItems／mOutputFluids，避免原生完成逻辑重复输出。堵塞产物完整保留；清空之前不开始下一批。停机、断连或结构失效保留任务，恢复后继续，不重复扣电。
+Waila 的活动状态、产物和进度使用 GT 原生字段与显示流程，只在实际加工时补充总耗电与耗电（EU/t），停机时不显示历史费用。软关机沿用 GT 的行为，完成当前配方后不再开工；stopMachine 中断时清除当前任务与原生进度／产物，不再提供独立暂停恢复功能。已经完成但尚未交付的资源仍在 long 缓存中，交付完毕后才开始下一批。
+
+### FOG 对照
+
+本地参考为 tmp/GT5-Unofficial-5.09.54.264/src/main/java/：tectech/thing/metaTileEntity/multi/godforge/MTEBaseModule.java 的 getActualParallel() 返回 int；普通模块使用 ProcessingLogic 与 gregtech/api/util/ParallelHelper.java。ParallelHelper.calculateItemOutputs／calculateFluidOutputs 用 long 计算总产量，再通过 addItemsLong／addFluidsLong 拆分；原生 MTEMultiBlockBaseGui.createItemRecipeInfo／createFluidRecipeInfo 合并显示 long 数量。因此 int 并行上限不代表产物总量只能到 2.1G。AIC 采用相同的拆分与原生 GUI 路径；单份输出为 1 时，INT_MAX 并行的产物就是 INT_MAX，单份输出大于 1 时总量可超过该值。
 
 ## 配方与数值
 
@@ -57,7 +61,7 @@ affordableParallel() 在四个固定折扣区间分别求可付批数，取最�
 
 onBatchFinished() 只按成功完成的真实加工 tick 增加稳态，每 200 tick 一级、800 tick 封顶；本批参数在开工时确定，下批才采用新等级。新配方以零级计算，只有开工成功才切换身份并清空旧稳态。模式切换立即清空。
 
-无有效加工累计 200 tick 降一级，此后每 100 tick 再降一级；不足一级的进度也会衰减。断连和停机同样计入空转，离线不增长。中途暂停的任务不提前获得完成奖励。稳态、配方身份与衰减计时随控制器保存。
+无有效加工累计 200 tick 降一级，此后每 100 tick 再降一级；不足一级的进度也会衰减。断连和停机同样计入空转，离线不增长。中途被 stopMachine 中断的任务不获得完成奖励。稳态、配方身份与衰减计时随控制器保存。
 
 ### 相分离模块
 
@@ -71,7 +75,7 @@ n = 旧余量 + 原生输出数量 × 概率 × 实际并行；输出 n / 10000�
 
 中间乘法使用 BigInteger，产物总量转换为 long。余量只在付款及真实输入提取全部成功后随预付产物一同提交，失败不改变余量。它不增加长期期望，但将随机产量改成确定累计产量。
 
-身份包括配方池、类、原生投入／产物与槽序、四种概率数组、EU／时长、特殊条件、NBT 敏感标记与物品／流体替代输入。最多记录 256 种有概率输出的配方；已记录配方继续结算，记录满时新配方回退原生随机并在终端提示。带非零且非 100% 概率输入的配方也回退原生随机；NC 输入不触发回退。关闭后旧余量保留，不能用其他配方消耗。
+身份包括配方池、类、原生投入／产物与槽序、四种概率数组、EU／时长、特殊条件、NBT 敏感标记与物品／流体替代输入。最多记录 256 种有概率输出的配方；已记录配方继续结算，记录满时新配方回退原生随机。带非零且非 100% 概率输入的配方也回退原生随机；NC 输入不触发回退。关闭后旧余量保留，不能用其他配方消耗。
 
 余量记录、设置、已付任务和待输出资源同时写入世界 NBT 与拆下的控制器物品；重新加载后等待 AIC 重新连接，不沿用持久化的旧连接标记。
 
@@ -81,7 +85,7 @@ n = 旧余量 + 原生输出数量 × 概率 × 实际并行；输出 n / 10000�
 
 本模块只绕过 BEAMCRAFTER_METADATA 中 A／B 束流的粒子种类和数量，不需要束流输入仓、不等待粒子缓存。原生 RecipeMap 的真实 mInputs／mFluidInputs 继续参与匹配、并行限制和扣料；作为普通原料列出的未知粒子等物品仍要提供。全部物品／流体输出及原生概率保持不变，不启用相分离模块的期望结算。
 
-共用基类 permitsMetadata() 默认仍只接受原先的被动 metadata；只有粒子捕获子类额外接受 BEAMCRAFTER_METADATA。未放开其他工业模块的特殊条件检查，也未改写、复制或移除全局束流配方。原生 NEI 页面仍显示粒子提示，模块 tooltip 和终端明确说明本模块跳过束流。
+共用基类 permitsMetadata() 默认仍只接受原先的被动 metadata；只有粒子捕获子类额外接受 BEAMCRAFTER_METADATA。未放开其他工业模块的特殊条件检查，也未改写、复制或移除全局束流配方。原生 NEI 页面仍显示粒子提示，模块 tooltip 说明本模块跳过束流。
 
 普通材料 → 原生配方输出的任务沿用输出保护、失败退料退电、堵塞缓存及世界／控制器物品持久化。实际并行上限仍为 Integer.MAX_VALUE。
 
@@ -93,7 +97,7 @@ n = 旧余量 + 原生输出数量 × 概率 × 实际并行；输出 n / 10000�
 
 开工顺序：原生匹配 → 条件／并行／输出保护 → 完整产物与 EU 计算 → 扣无线 EU → 原生扣料 → finishInputSession 逐仓执行 endRecipeProcessing 真实 ME 提取 → 建立任务、提交余量和机制。失败先关闭全部提取会话，再恢复本地输入快照、退还实际提取的 ME 材料及预付 EU；网络退不回的材料保存在待输出缓存。逐仓收尾保证一个仓室异常时其余仓室仍得到关闭机会。
 
-runMachine() 屏蔽原生加工调度，避免自定义任务重复开启 ME 会话；结构与停机仍沿用原生 onPostTick()。syncNativeProgress() 同步原生进度字段，修正开关状态和活动贴图；不借用原生输出数组。等待 mStartUpCheck 完成后才允许开始加工，重新开启机器会清空配方搜索冷却。完成批次更新 mLastWorkingTick 与 recipesDone。输出保护保留原生概率 getter，避免零概率输出占用空间。
+runMachine() 屏蔽原生加工调度，避免自定义任务重复开启 ME 会话；结构与停机仍沿用原生 onPostTick()。syncNativeProgress() 同步原生进度字段和活动状态；syncNativeOutputs() 使用 GT 拆分方法填写原生产物数组。实际交付仍由 running／pending 账本负责，原生 runMachine 不重复发放产物。等待 mStartUpCheck 完成后才允许开始加工，重新开启机器会清空配方搜索冷却。完成批次更新 mLastWorkingTick 与 recipesDone。输出保护保留原生概率 getter，避免零概率输出占用空间。
 
 复用 AssemblyMETransaction 与现有 MixinMEHatch_AssemblyTransaction，未改第三方代码。输出每种资源每 tick 最多四个 int 分块，只扣除实际交付量，避免一次展开 INT 个 ItemStack。
 
@@ -111,6 +115,10 @@ runMachine() 屏蔽原生加工调度，避免自定义任务重复开启 ME 会
 | 粒子捕获 | 束流合成器 | UIV 场发生器 ×8、UIV 发射器 ×8 |
 
 ## 验证记录
+
+2026-12-13 原生 GUI 纠正：经自动审核授权，使用本地 gradlew.bat 与 D:\gradle_cache 现有缓存，离线执行 spotlessApply compileJava，BUILD SUCCESSFUL，耗时 1 分 15 秒。模块按钮改用 createRightPanelGapRow，位于下方灰色栏；删除工业 GUI 的终端与尺寸覆写，产物通过 GT ParallelHelper 拆分并使用原生输出控件。软关机完成当前配方，stopMachine 清除任务。对照本地 FOG 与 ParallelHelper 源码确认 int 并行和 long 总产物的区别。未进行游戏内复测。以下较早记录描述当时实现，已由本次修正替代。
+
+2026-12-13 状态／GUI 修复：经自动审核授权，使用仓库本地 gradlew.bat 与 D:\gradle_cache 现有缓存，离线执行 spotlessApply compileJava，BUILD SUCCESSFUL，耗时 1 分 16 秒；git diff --check 通过。恢复原生进度文字，新增 long 产物行与精确数量悬浮提示；区分加工／暂停／待输出标题、配方电压上限／本批预付／批次平均功率；模块设置横排移至终端提示图标左侧。保留原有配方计费和 INT 并行上限，输出仍为 long 缓存及 int 分块交付。未运行 tools 验证程序或游戏内复测。
 
 2026-12-12：经自动审核授权，使用仓库自带 gradlew.bat 和 D:\gradle_cache 现有缓存，离线执行 spotlessApply compileJava，BUILD SUCCESSFUL，耗时 2 分 4 秒。未复制 Gradle home 或 wrapper，未运行 tools 下的验证程序。
 

@@ -13,6 +13,9 @@ import gregtech.api.interfaces.metatileentity.IMetaTileEntity;
 public enum MTItemList {
 
     MTDTPF,
+    MTPatternIntegrationCore,
+    MTMachinePatternInputAssembly,
+    MTMachinePatternInputBus,
     /** 集成工业系统 (Automated Industry Complex, AIC): UXV 级多方块，结构阶段骨架。 */
     MTAIC,
     /** AIC 等离子模块（神锻等离子模块结构/配方，INT 并行 + 无线 + 固定 1s）。 */

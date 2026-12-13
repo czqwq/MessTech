@@ -298,8 +298,15 @@ public final class MTAICAssemblyModule extends MTEAICModuleBase {
     }
 
     public void setOutputSelector(int slot, boolean fluids, String value) {
-        (fluids ? fluidSelectors : itemSelectors)[slot] = value.substring(0, Math.min(256, value.length()));
+        String selector = value.substring(0, Math.min(256, value.length()));
+        if (outputSelector(slot, fluids).equals(selector)) return;
+        (fluids ? fluidSelectors : itemSelectors)[slot] = selector;
+        revision++;
         markDirty();
+    }
+
+    public AssemblyResources declaredOutputs(int slot, AssemblyWorkflow.Compiled compiled) {
+        return AssemblyPatternEncoding.select(compiled.outputs(), itemSelectors[slot], fluidSelectors[slot]);
     }
 
     public void setBusWorkflow(int slot) {
@@ -333,11 +340,29 @@ public final class MTAICAssemblyModule extends MTEAICModuleBase {
                 return;
             }
             if (!hasModules(compiled)) throw new IllegalArgumentException("modules");
+            try {
+                declaredOutputs(slot, compiled);
+            } catch (IllegalArgumentException invalid) {
+                changed(slot);
+                status = "aic.assembly.status.outputSelectors";
+                return;
+            }
+            if (!hasRecipeEnvironment(compiled)) {
+                changed(slot);
+                status = "aic.assembly.status.environment";
+                return;
+            }
+            if (compiled.voltage() > getProcessingVoltage()) {
+                changed(slot);
+                status = "aic.assembly.gui.voltageLow";
+                return;
+            }
             workflow(slot).published = true;
             revision++;
             status = "aic.assembly.status.published";
             markDirty();
         } catch (RuntimeException invalid) {
+            changed(slot);
             status = "aic.assembly.status.invalid";
         }
     }
@@ -956,13 +981,14 @@ public final class MTAICAssemblyModule extends MTEAICModuleBase {
         return result;
     }
 
-    public String packagingPreview(int profile, long quantity) {
+    public String packagingPreview(int profile, long quantity, int... choices) {
         try {
             ItemStack carrier = packaging.getStackInSlot(0);
+            if (MTItemProcessingModule.isPacked(carrier)) return refundMaterials(carrier).describe();
             boolean debug = carrier != null && carrier.getItem() instanceof MTItemProcessingModule module
                 && module.isDebugVariant();
             var configuration = debug ? AssemblyMachineCatalog.debugConfiguration(packaging.getStackInSlot(1), profile)
-                : AssemblyMachineCatalog.configuration(packaging.getStackInSlot(1), profile);
+                : AssemblyMachineCatalog.configuration(packaging.getStackInSlot(1), profile, choices);
             AssemblyResources resources = new AssemblyResources();
             resources.addAll(configuration.materials(), quantity);
             String header = debug ? StatCollector.translateToLocal("aic.assembly.debugModule.structureBypass")
@@ -976,7 +1002,19 @@ public final class MTAICAssemblyModule extends MTEAICModuleBase {
         }
     }
 
-    public void packageModule(int profile, long quantity, boolean unload) {
+    static AssemblyResources refundMaterials(ItemStack carrier) {
+        if (!MTItemProcessingModule.isPacked(carrier)) throw new IllegalArgumentException("carrier");
+        AssemblyResources paid = AssemblyResources.read(
+            carrier.getTagCompound()
+                .getCompoundTag("assembly")
+                .getTagList("materials", 10));
+        if (paid.isEmpty()) throw new IllegalArgumentException("materials");
+        AssemblyResources refund = new AssemblyResources();
+        refund.addAll(paid, MTItemProcessingModule.quantity(carrier));
+        return refund;
+    }
+
+    public void packageModule(int profile, long quantity, boolean unload, int... choices) {
         try {
             ItemStack carrier = packaging.getStackInSlot(0);
             if (carrier == null || !(carrier.getItem() instanceof MTItemProcessingModule)
@@ -1000,12 +1038,7 @@ public final class MTAICAssemblyModule extends MTEAICModuleBase {
             if (unload) {
                 if (!MTItemProcessingModule.isPacked(carrier) || cell == null)
                     throw new IllegalArgumentException("unload");
-                AssemblyResources paid = AssemblyResources.read(
-                    carrier.getTagCompound()
-                        .getCompoundTag("assembly")
-                        .getTagList("materials", 10));
-                AssemblyResources refund = new AssemblyResources();
-                refund.addAll(paid, MTItemProcessingModule.quantity(carrier));
+                AssemblyResources refund = refundMaterials(carrier);
                 AssemblyResources expected = cellContents(cell);
                 expected.addAll(refund, 1);
                 for (IAEStack<?> resource : refund.stacks()) {
@@ -1024,9 +1057,10 @@ public final class MTAICAssemblyModule extends MTEAICModuleBase {
                 boolean debug = carrierItem.isDebugVariant();
                 var configuration = debug
                     ? AssemblyMachineCatalog.debugConfiguration(packaging.getStackInSlot(1), profile)
-                    : AssemblyMachineCatalog.configuration(packaging.getStackInSlot(1), profile);
+                    : AssemblyMachineCatalog.configuration(packaging.getStackInSlot(1), profile, choices);
                 AssemblyResources required = new AssemblyResources();
                 required.addAll(configuration.materials(), quantity);
+                AssemblyResources expected = cell == null ? null : cellContents(cell);
                 for (IAEStack<?> resource : required.stacks()) {
                     long left = resource.getStackSize();
                     for (int i = 1; i < 18; i++) {
@@ -1044,10 +1078,14 @@ public final class MTAICAssemblyModule extends MTEAICModuleBase {
                                 .setStackSize(left),
                             Actionable.MODULATE,
                             null);
-                        left -= taken == null ? 0 : taken.getStackSize();
+                        if (taken == null || !taken.equals(resource) || taken.getStackSize() != left)
+                            throw new IllegalArgumentException("materials");
+                        expected.add(resource, -left);
+                        left = 0;
                     }
                     if (left != 0) throw new IllegalArgumentException("materials");
                 }
+                if (cell != null && !expected.same(cellContents(cell))) throw new IllegalArgumentException("disk");
                 result = MTItemProcessingModule.create(configuration, quantity, debug);
             }
             // All operations above mutate isolated stack/disk copies. Commit only after the complete transaction
@@ -1059,7 +1097,12 @@ public final class MTAICAssemblyModule extends MTEAICModuleBase {
             status = "aic.assembly.status.packaged";
             markDirty();
         } catch (RuntimeException invalid) {
-            status = "aic.assembly.status.packfailed";
+            status = switch (String.valueOf(invalid.getMessage())) {
+                case "materials" -> "aic.assembly.status.missingMaterials";
+                case "disk", "unload" -> "aic.assembly.status.invalidDisk";
+                case "full" -> "aic.assembly.status.diskFull";
+                default -> "aic.assembly.status.packfailed";
+            };
         }
     }
 
