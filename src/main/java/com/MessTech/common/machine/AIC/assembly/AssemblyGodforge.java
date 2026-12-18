@@ -2,7 +2,13 @@ package com.MessTech.common.machine.AIC.assembly;
 
 import static gregtech.api.util.GTRecipeConstants.FOG_PLASMA_MULTISTEP;
 import static gregtech.api.util.GTRecipeConstants.FOG_PLASMA_TIER;
-import static tectech.thing.metaTileEntity.multi.godforge.upgrade.ForgeOfGodsUpgrade.*;
+import static tectech.thing.metaTileEntity.multi.godforge.upgrade.ForgeOfGodsUpgrade.EE;
+import static tectech.thing.metaTileEntity.multi.godforge.upgrade.ForgeOfGodsUpgrade.FDIM;
+import static tectech.thing.metaTileEntity.multi.godforge.upgrade.ForgeOfGodsUpgrade.GGEBE;
+import static tectech.thing.metaTileEntity.multi.godforge.upgrade.ForgeOfGodsUpgrade.GPCI;
+import static tectech.thing.metaTileEntity.multi.godforge.upgrade.ForgeOfGodsUpgrade.SEFCP;
+import static tectech.thing.metaTileEntity.multi.godforge.upgrade.ForgeOfGodsUpgrade.START;
+import static tectech.thing.metaTileEntity.multi.godforge.upgrade.ForgeOfGodsUpgrade.TCT;
 
 import java.math.BigInteger;
 import java.util.ArrayList;
@@ -58,7 +64,7 @@ final class AssemblyGodforge {
         int shards = 0;
         for (ForgeOfGodsUpgrade upgrade : path) {
             shards = Math.addExact(shards, upgrade.getShardCost());
-            if (upgrade == ForgeOfGodsUpgrade.START && !upgrade.hasExtraCost())
+            if (upgrade == START && !upgrade.hasExtraCost())
                 throw new IllegalArgumentException("Godforge upgrade costs have not been registered");
             for (ItemStack cost : upgrade.getExtraCostNoNulls())
                 materials.add(AEItemStack.create(cost), cost.stackSize);
@@ -91,7 +97,7 @@ final class AssemblyGodforge {
             }
         } while (changed);
         if (!path.contains(
-            rings == 3 ? ForgeOfGodsUpgrade.END : rings == 2 ? ForgeOfGodsUpgrade.CD : ForgeOfGodsUpgrade.START))
+            rings == 3 ? ForgeOfGodsUpgrade.END : rings == 2 ? ForgeOfGodsUpgrade.CD : START))
             throw new IllegalArgumentException("Incomplete Godforge ring upgrade path");
         return path;
     }

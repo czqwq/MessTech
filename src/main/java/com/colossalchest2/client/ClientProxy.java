@@ -1,5 +1,18 @@
 package com.colossalchest2.client;
 
+import com.colossalchest2.ChestContainer;
+import com.colossalchest2.ChestGui;
+import com.colossalchest2.ChestTile;
+import com.colossalchest2.ColossalChests;
+import com.colossalchest2.CommonProxy;
+import com.colossalchest2.CoreTile;
+import com.colossalchest2.DisplayInteraction;
+import com.colossalchest2.MiniContainer;
+import com.colossalchest2.MiniGui;
+import com.colossalchest2.MiniTile;
+import com.colossalchest2.ToolContainer;
+import com.colossalchest2.ToolGui;
+import com.colossalchest2.WallContainer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.settings.KeyBinding;
 import net.minecraft.entity.player.EntityPlayer;
@@ -11,7 +24,6 @@ import net.minecraftforge.common.MinecraftForge;
 
 import org.lwjgl.input.Keyboard;
 
-import com.colossalchest2.*;
 
 import cpw.mods.fml.client.registry.ClientRegistry;
 import cpw.mods.fml.client.registry.RenderingRegistry;

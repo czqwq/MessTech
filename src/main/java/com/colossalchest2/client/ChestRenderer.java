@@ -1,6 +1,5 @@
 package com.colossalchest2.client;
 
-import static org.lwjgl.opengl.GL11.*;
 
 import java.util.Calendar;
 import java.util.Locale;
@@ -26,6 +25,22 @@ import com.colossalchest2.ColossalChests.Tier;
 import com.colossalchest2.storage.DisplayStats;
 
 import cpw.mods.fml.client.registry.ISimpleBlockRenderingHandler;
+
+import static org.lwjgl.opengl.GL11.GL_ALL_ATTRIB_BITS;
+import static org.lwjgl.opengl.GL11.GL_ALPHA_TEST;
+import static org.lwjgl.opengl.GL11.GL_CULL_FACE;
+import static org.lwjgl.opengl.GL11.GL_LIGHTING;
+import static org.lwjgl.opengl.GL11.GL_NORMALIZE;
+import static org.lwjgl.opengl.GL11.glColor4f;
+import static org.lwjgl.opengl.GL11.glDisable;
+import static org.lwjgl.opengl.GL11.glEnable;
+import static org.lwjgl.opengl.GL11.glPopAttrib;
+import static org.lwjgl.opengl.GL11.glPopMatrix;
+import static org.lwjgl.opengl.GL11.glPushAttrib;
+import static org.lwjgl.opengl.GL11.glPushMatrix;
+import static org.lwjgl.opengl.GL11.glRotatef;
+import static org.lwjgl.opengl.GL11.glScaled;
+import static org.lwjgl.opengl.GL11.glTranslated;
 
 final class ChestRenderer extends TileEntitySpecialRenderer implements ISimpleBlockRenderingHandler {
 
