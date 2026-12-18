@@ -1,4 +1,8 @@
 # 无线ME网络（Wireless ME Network）—— GTLCore 移植设计/契约
+> **2026-12-19 迁移状态**：本功能已迁出 MessTech，当前实现位于 `src/main/java/com/GTLeisure`，独立 modid 为
+> `gtleisure`，入口为 `com.GTLeisure.GTLeisure`。下文 §0-§9 保留迁移前设计与迭代记录（其中 `com.MessTech...`、
+> `MTWireless...`、`messtech*` 等为历史名称）；当前类名去掉 `MT` 前缀、资源位于 `assets/gtleisure`，旧版兼容与
+> 自动转换见 §10。
 
 本文件是这条功能线的**唯一共享契约**。多个 agent 并行开发时，类名、方法签名、语言键、资源路径、NBT
 格式都以本文为准；不要自行改名，需要新增契约先通知 Lead。
@@ -1075,3 +1079,37 @@ NETWORK_PANEL_WIDTH - NETWORK_PANEL_GAP`，右边缘离 tab 左边缘 2px、顶�
 TE 连接面取正面，不受影响；正面 16 帧动画在物品栏/NEI 图标里照常播放（`IIcon` 由动画图集提供，与渲染上下文无关）。
 未用自定义 `IItemRenderer`：原版 3D 方块图标路径已经够用，只改一个常量风险最小。验证方式：
 `./gradlew spotlessApply compileJava`（图标是客户端首帧渲染，需进游戏看物品栏/NEI 图标确认青色正面与动画）。
+
+## 10. 迁移到独立的 GTLeisure mod id（2026-12-19）
+
+### 10.1 当前布局
+
+- 独立入口：`src/main/java/com/GTLeisure/GTLeisure.java`，`@Mod(modid = "gtleisure", ...)`；代理为
+  `com.GTLeisure.CommonProxy` / `ClientProxy`。
+- 无线实现：`src/main/java/com/GTLeisure/common/wireless`，GUI 在 `src/main/java/com/GTLeisure/common/wireless/gui`；
+  `MTWireless*` 类名统一去掉 `MT` 前缀（例如 `WirelessNetworkCoreBlock`、`WirelessNetworkCoreTile`、
+  `WirelessNetworkBindingTool`、`WirelessSavedData`、`WirelessNetworkRuntime`、`WirelessHatchTab`）。
+- 独立注册/生命周期：`GTLeisure` preInit → `com.GTLeisure.Config` + `GTLeisureNetwork` +
+  `WirelessContent.preInit()`；postInit → `WirelessContent.registerBlocks()`；completeInit → `WirelessRecipes.load()`。
+- 独立网络通道：`com.GTLeisure.common.network.GTLeisureNetwork`（channel `gtleisure`）与
+  `OpenWirelessPickerPacket`；MessTech 的 `MTNetwork` 不再注册该包，但保留其原 packet id 槽位，避免后续 MessTech 包号漂移。
+- 独立 Mixin：`com.GTLeisure.mixin.GTLeisureMixins` / `mixins.gtleisure.late.json` 负责无线仓室页签与核心的 AE2 频道上限。
+- 独立资源/语言/配置：`assets/gtleisure/lang/{zh_CN,en_US}.lang`、
+  `assets/gtleisure/textures/{blocks,items,gui/wireless}`、`GTLeisure.cfg`（`gtleisure.config.wireless.*`）。
+  Baubles 自定义槽的空槽贴图仍是全局路径 `assets/baubles/textures/items/empty_bauble_slot_wireless_connector.png`。
+- MessTech 的 ThE ME 源质仓（`MTEssentiaHatchMETileEntity`）仍在 MessTech，但 `buildUI` 通过 GTLeisure 的
+  `WirelessHatchTab.attach(...)` 挂载无线页签。
+
+### 10.2 旧版自动兼容转换
+
+| 旧版（MessTech） | 当前（GTLeisure） | 自动迁移方式 |
+| --- | --- | --- |
+| `MessTech:wirelessNetworkCore` Block + ItemBlock | `gtleisure:wireless_network_core` | `FMLMissingMappingsEvent`（`LegacyWirelessMigration#handleMissingMappings`）原 ID 全部重映射，旧世界方块与物品栏引用继续有效 |
+| `MessTech:WirelessNetworkBindingTool` | `gtleisure:wireless_network_binding_tool` | 同上，ITEM 重映射 |
+| TE id `messtech.wirelessNetworkCore` | `gtleisure:wireless_network_core` | `GameRegistry.registerTileEntityWithAlternatives` 注册旧 id 为加载别名，新保存使用新 id |
+| `messtech_wireless_me_networks.dat` | `gtleisure_wireless_me_networks.dat` | `WirelessSavedData.get` 首次读取旧表并复制到新表，旧文件不删除（回滚备份） |
+| `MessTech.cfg` 的 `[wireless] NETWORK_LIMIT_PER_PLAYER` | `GTLeisure.cfg` 的同名项 | `LegacyWirelessMigration.migrateConfig` 在新配置文件不存在时复制旧值 |
+| `options.txt` 的 `key_key.messtech.wirelessNetworkPicker` | GTLeisure 的 `WirelessKeyBindings` | 键位 description key 故意保留原文，旧按键绑定自动继续生效 |
+
+物品 NBT（`WirelessNetworkId` / `WirelessNetworkName` / `WirelessNetworkColor` / `WirelessNetworkAccess`）、
+核心与工具交互、网络数据的 NBT 结构、Baubles 槽位 id `wireless_connector` 均保持不变，因此无需改写存档 NBT。

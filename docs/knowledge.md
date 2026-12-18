@@ -2594,36 +2594,38 @@ A GT5U tool item with an animated rainbow icon and three pinned numbers (耐久 
   名的 `argument.entity.*` / `argument.range.*` 解析错误。配置项在 `messtech.config.commands.override_kill`。
 - **验证**：`gradlew compileJava`。
 
-## 无线ME网络（无线连接仓室 / 无线ME网络核心 / 无线ME网络绑定工具）
+## 无线ME网络（独立 modid `gtleisure`：无线连接仓室 / 无线ME网络核心 / 无线ME网络绑定工具）
+
+- **独立模组**：内容已迁移到 `src/main/java/com/GTLeisure`，独立 modid 为 `gtleisure`，入口 `com.GTLeisure.GTLeisure`；配置、网络通道、键位、资源、配方和 Mixin 均归 GTLeisure。MessTech 不再注册无线ME网络内容。
 
 - 来源 GTLCore（1.20.1 GT Modern）`integration/ae2/wireless`；1.7.10 是重实现，**完整映射/契约见
   `docs/wireless-me-network.md`**，本节只记落地结论与坑。
 - **v2（2026-11-24，用户要求）**：网络从「放核心时自动生成、拆核心即销毁」改成**存档级独立对象 + 手动创建/选择**，
   GUI 重做成 **Flux Networks 1.20 风格**（背景/边框/网络色/页签/网络选择/创建新网络），工具选择界面与仓室无线页签
   同风格。行为、API、NBT、lang、资源与 Flux 功能移植建议全部在 `docs/wireless-me-network.md` §9（含 §9.10 落地
-  记录与偏差）；实现要点：`MTWirelessSavedData` 存 color/access（PRIVATE/TEAM/PUBLIC）、每人网络数上限
-  `Config.wireless.NETWORK_LIMIT_PER_PLAYER`；`MTWirelessNetworkRuntime` 的 `selectNetworkForCore/detachCore/
+  记录与偏差）；实现要点：`WirelessSavedData` 存 color/access（PRIVATE/TEAM/PUBLIC）、每人网络数上限
+  `com.GTLeisure.Config.wireless.NETWORK_LIMIT_PER_PLAYER`；`WirelessNetworkRuntime` 的 `selectNetworkForCore/detachCore/
   onCoreReady` 管理每网络唯一的 `core` 槽；拆核心时网络记录/绑定保留、核心物品 NBT 记住网络并在重放时自动接回
   （方块 `getDrops` + `PENDING_DROPS`，爆炸顺序见 §9.10）；未绑定核心按 TE NBT `placedBy` 限放置者配置；GUI 贴图
   来自 Flux Networks（MIT，资产目录内有 LICENSE 副本）。**没有搬** Flux 的能量传输/成员权限/加密网络等功能，
   只搬 GUI 与网络创建/选择模型。
-- 内容三件套：`MTWirelessNetworkCoreBlock`（普通 `BlockContainer`，meta = 朝向）+
-  `MTWirelessNetworkCoreItemBlock` + `MTWirelessNetworkCoreTile`（AE2 `AENetworkTile`：只为朝向面暴露 `SMART`
-  节点，`DENSE_CAPACITY`、`idlePowerUsage 0`、`validSides` = 朝向；GT 扳手旋转连接面）；`MTWirelessNetworkBindingTool`
+- 内容三件套：`WirelessNetworkCoreBlock`（普通 `BlockContainer`，meta = 朝向）+
+  `WirelessNetworkCoreItemBlock` + `WirelessNetworkCoreTile`（AE2 `AENetworkTile`：只为朝向面暴露 `SMART`
+  节点，`DENSE_CAPACITY`、`idlePowerUsage 0`、`validSides` = 朝向；GT 扳手旋转连接面）；`WirelessNetworkBindingTool`
   （NBT 存网络、Shift+右键改绑、Shift+左击解绑、右键空气开网络选择 GUI）；核心 GUI（改名/状态/仓室数）。
-  **蹲下放置仓室自动绑定**（`MTWirelessToolEvents`，GTLCore `WirelessBindingToolPlacementHandler` 的移植）：
+  **蹲下放置仓室自动绑定**（`WirelessToolEvents`，GTLCore `WirelessBindingToolPlacementHandler` 的移植）：
   潜行 + 手持方块物品（正在放 ME 仓室）+ 绑定工具（带已保存网络）在背包里 → 放好后延迟 2 tick/最多 10 tick 重试，
   `resolveTarget` 成功即 `bindTarget(replace=true)`。1.7.10 没有原版副手，工具在**主物品栏**里找；先记
   `Block.getBlockFromItem(held)`，只有该坐标确实变成这个方块才绑（放置失败不会误绑已有方块），延迟期间只
   `chunkExists`、不加载区块。
 - **无线连接机制**：`AEApi.instance().createGridConnection(coreNode, targetNode)` = AE2 自带无线连接器
   （`TileWirelessBase.java:156`）用的同一 API；跨距离/跨维度都行，`ForgeDirection.UNKNOWN` 即不可见连接。
-  仓室识别（`MTWirelessNetworkRuntime#isBindableTile`）= ①`IGregTechTileEntity#getMetaTileEntity()` 为
-  `MTEHatch` 且 `IGridProxyable`（GT5U 全部 ME 仓室 + 本模组 `MTInventoryInput*ME`）；或 ②非 `AEBaseTile` 的
-  `IGridProxyable` 普通 TileEntity（本模组 ThE ME 源质输入/输出仓）。AE2 自家方块（drive/interface/线缆）因继承
+  仓室识别（`WirelessNetworkRuntime#isBindableTile`）= ①`IGregTechTileEntity#getMetaTileEntity()` 为
+  `MTEHatch` 且 `IGridProxyable`（GT5U 全部 ME 仓室 + MessTech `MTInventoryInput*ME`）；或 ②非 `AEBaseTile` 的
+  `IGridProxyable` 普通 TileEntity（MessTech 的 ThE ME 源质输入/输出仓）。AE2 自家方块（drive/interface/线缆）因继承
   `AEBaseTile` 被排除。
-- `MTWirelessSavedData`（overworld `MapStorage`）存 frequency → 核心坐标/owner/name/成员表；成员唯一归属，
-  重复按 frequency UUID 字典序确定性保留。`MTWirelessNetworkRuntime` 每 20 tick 维护：核心/成员区块未加载跳过
+- `WirelessSavedData`（overworld `MapStorage`）存 frequency → 核心坐标/owner/name/成员表；成员唯一归属，
+  重复按 frequency UUID 字典序确定性保留。`WirelessNetworkRuntime` 每 20 tick 维护：核心/成员区块未加载跳过
   （只 `chunkExists`，不强制加载）、成员不再是 ME 仓室即解除绑定、同网格视为已连、否则 `createGridConnection`
   （失败退避重试）。**坑**：节点区块卸载时 AE2 会自动 destroy 我们的连接（`GridNode.destroy()`），缓存里的
   `IGridConnection` 可能已死，不能无脑二次 `destroy()`——先判断仍在 `node.getConnections()` 里，不在就只清缓存。
@@ -2631,46 +2633,54 @@ A GT5U tool item with an animated rainbow icon and three pinned numbers (耐久 
   `Mods.ServerUtilities.isModLoaded()` 守卫、非硬依赖；取不到退化为仅放置者）。
 - 仓室侧「无线网络页签」：mixin 注入 `MTETieredMachineBlockBaseGui#build`（GT5U 全部 ME 仓室 GUI 的公共基类），
   用 MUI2 `syncManager.syncedPanel` 挂子面板 + 同步值/同步动作；**没有自定义网络包**（MUI2 的 buildUI 两侧都会
-  跑，sync value/action 自动 S2C/C2S）。MessTech 自己的 ThE ME 源质仓 GUI 不走该基类，单独在 `buildUI` 里
-  attach。
-- 来源标注：`MTRegistryMark`（GTLCore `gtlcore.registry.add` / `gtlcore.registry.modify` 的 1.7.10 对应）。
+  跑，sync value/action 自动 S2C/C2S）。MessTech 自己的 ThE ME 源质仓 GUI 不走该基类，在它的 `buildUI` 里
+  直接调用 GTLeisure 的 `WirelessHatchTab.attach`。
+- 来源标注：`RegistryMark`（GTLCore `gtlcore.registry.add` / `gtlcore.registry.modify` 的 1.7.10 对应）。
   **文字照抄**「由GregTech Leisure添加 / Added by GregTech Leisure」「由GregTech Leisure修改 / Modified by
   GregTech Leisure」；**颜色也照抄** GT Modern `TooltipHelper`——added 用 `RAINBOW_SLOW`（每 25 client tick 换一档）、
   modified 用 `RAINBOW`（每 5 tick），整行单色、10 色循环 `RED→GOLD→YELLOW→GREEN→AQUA→DARK_AQUA→DARK_BLUE→BLUE→
-  DARK_PURPLE→LIGHT_PURPLE`。实现是 `MTTooltipFormattingCode`（首 tick 也前进一档，所以游戏里第一色是 GOLD，细节与
-  出处见 `docs/wireless-me-network.md` §8.7）。只给**新增物品**（核心/工具）挂 added；`markModified` 已移植但
+  DARK_PURPLE→LIGHT_PURPLE`。实现是 `TooltipFormattingCode`（首 tick 也前进一档，所以游戏里第一色是 GOLD，细节与
+  出处见 `docs/wireless-me-network.md` §8.7）。只给**新增物品**（核心/工具）挂 added；`RegistryMark.modifiedLine()` 保留但
   **暂不挂**（ME 仓室物品不挂修改标注）。
-- 配方：`MTWirelessRecipes`（装配机，EV，照 GTLCore `MachineRecipe.java:918-936`）。两处 1.7.10 换算：
+- 配方：`WirelessRecipes`（装配机，EV，照 GTLCore `MachineRecipe.java:918-936`）。两处 1.7.10 换算：
   `wireGtHex` → `OrePrefixes.wireGt16`；GT Modern 的 `UraniumTriplatinum` 在 GT5U 不存在，用铂（Platinum）
   同档替代；AE2 件用 `definitions().blocks().wirelessHub()/quantumLink()/quantumRing()` 与
   `items().toolWirelessKit()`。
-- 注册入口：`MTWirelessContent.preInit()`（工具物品/GUI 工厂/运行时/事件，CommonProxy#preInit 调）+
-  `MTWirelessContent.registerBlocks()`（块/ItemBlock/TE，`MTBlocks.registerBlocks()` 调）；
-  `MTItemList.WirelessNetworkCore / WirelessNetworkBindingTool` 是配方用的 ItemStack 持有者。
+- 注册入口：`GTLeisure` → `CommonProxy#preInit` 调 `WirelessContent.preInit()`（工具物品/GUI 工厂/运行时/事件）+
+  `postInit` 调 `WirelessContent.registerBlocks()`（块/ItemBlock/TE）；`completeInit` 调 `WirelessRecipes.load()`；
+  配方用 `WirelessContent.coreStack()/toolStack()`；不再占用 `MTItemList`。
 - **落地坑/限制**（详见 `docs/wireless-me-network.md` §8，实机反馈修复见 §8.5、§9.11-§9.12）：①核心方块物品栏图标固定
   WEST 正面、按 3D 方块渲染（**不要** `setBlockTextureName`，否则 ItemBlock 变 2D sprite；原版 3D 物品图标的固定视角
   只显示 UP/WEST/SOUTH 三面，固定 NORTH 会让正面完全看不到——2026-11-28 修复）；机壳贴图要从 GT5U 复制成
   自己的（`Textures.BlockIcons.MACHINE_EV_*` 对非 GT 方块可能为 null → 回退成半透明正面贴图）；正面 overlay 要
-  烘焙到机壳 side 上（1.7.10 一个面只能一个图标）。`MTWirelessNetworkCoreTile#canBeRotated()` 必须是 `false`，
+  烘焙到机壳 side 上（1.7.10 一个面只能一个图标）。`WirelessNetworkCoreTile#canBeRotated()` 必须是 `false`，
   否则 GT 扳手把 AE tile 当 `IOrientable` 旋转并吞掉右键。玩家放置朝向照 GT5U 仓室：
   `BaseTileEntity.getSideForPlayerPlacing`（ItemBlock#placeBlockAt）；手持绑定工具点核心时方块**不打开 GUI**、
   直接保存网络（避免 1.7.10 潜行状态同步竞态）。②`isWired` 只统计「非本 runtime 创建的连接」，否则页签会把
   无线连接误判成有线锁。③AE2 Security Terminal（通电）下 GT 仓室节点无 owner → `createGridConnection` 抛安全
   异常，绑定停在 pending 并退避重试但连不上（GTLCore 同款限制）。④绑定后再接有线不会主动断开无线连接
-  （无周期性有线复查）。⑤三套 GUI 全走 MUI2 同步值/动作、无自定义网络包；GUI 只过了 `spotlessApply build`，
-  实机只验证了第一轮反馈项，页签/网络列表视觉仍待复测，视觉常量集中在 `MTWirelessHatchTab`/`MTWirelessCoreGui`
+  （无周期性有线复查）。⑤三套 GUI 全走 MUI2 同步值/动作（工具选择键位另用 GTLeisure 自己的空网络包）；GUI 只过了 `spotlessApply build`，
+  实机只验证了第一轮反馈项，页签/网络列表视觉仍待复测，视觉常量集中在 `WirelessHatchTab`/`WirelessCoreGui`
   文件顶部。
 - **Baubles 饰品栏**（GTLCore Curios 专用槽的 1.7.10 对应）：绑定工具可穿进 Baubles Expanded 的自定义槽
-  `wireless_connector`（GTLCore 的槽 id 与“无线连接器”名照抄）。`MTWirelessBaubles` 在 preInit 用
+  `wireless_connector`（GTLCore 的槽 id 与“无线连接器”名照抄）。`WirelessBaubles` 在 preInit 用
   `BaubleExpandedSlots.tryRegisterType/tryAssignSlotOfType` 注册并分配（只在 PREINITIALIZATION 接受），物品
-  `MTWirelessNetworkBindingTool implements IBaubleExpanded` 只上报这一个类型；空槽材质必须提供在
+  `WirelessNetworkBindingTool implements IBaubleExpanded` 只上报这一个类型；空槽材质必须提供在
   `assets/baubles/textures/items/empty_bauble_slot_wireless_connector.png`（Baubles 自定义槽图标固定按
   `baubles:` 命名空间 + 类型名注册，AE2 的 `empty_bauble_slot_Terminal.png` 同做法）。工具在槽里时没有右键
-  交互：靠键位 `key.messtech.wirelessNetworkPicker`（`MTWirelessKeyBindings` + `OpenWirelessPickerPacket`，
-  默认不绑键）打开网络选择界面；取用工具的路径统一走 `MTWirelessToolLocator`（饰品栏 → 主手 → 背包），NBT
+  交互：靠保留原描述键的 `key.messtech.wirelessNetworkPicker`（`WirelessKeyBindings` + `OpenWirelessPickerPacket`，
+  默认不绑键；描述键保持不变以兼容 `options.txt`）打开网络选择界面；取用工具的路径统一走
+  `WirelessToolLocator`（饰品栏 → 主手 → 背包），NBT
   改动经 `InventoryBaubles#syncSlotToClients` 回同步。**与 Baubles Expanded（`Baubles|Expanded`）是硬依赖**，
   `dependencies.gradle` 显式 `implementation(gtnhDev("Baubles-Expanded"))`，`@Mod` 依赖加
   `required-after:Baubles|Expanded`。
+- **旧版自动兼容转换**：
+  - `FMLMissingMappingsEvent`（`LegacyWirelessMigration#handleMissingMappings`）把旧 `MessTech:wirelessNetworkCore`（Block + ItemBlock）重映射到 `gtleisure:wireless_network_core`，旧 `MessTech:WirelessNetworkBindingTool` 重映射到 `gtleisure:wireless_network_binding_tool`。
+  - 核心 TE 主 id 改为 `gtleisure:wireless_network_core`，同时通过 `GameRegistry.registerTileEntityWithAlternatives` 注册加载别名 `messtech.wirelessNetworkCore`，旧区块直接载入并在下次保存时写入新 id。
+  - 存档数据主文件改为 `gtleisure_wireless_me_networks`；`WirelessSavedData.get` 首次读取旧 `messtech_wireless_me_networks` 并复制到新文件，旧文件保留作回滚备份。
+  - 新 `GTLeisure.cfg` 首次生成时从旧 `MessTech.cfg` 的 `[wireless] NETWORK_LIMIT_PER_PLAYER` 复制值；键位描述键保留 `key.messtech.wirelessNetworkPicker`，`options.txt` 中已有绑定不会丢失。
+  - 物品 NBT 键（`WirelessNetworkId` 等）、核心/工具逻辑、网络数据 NBT 结构与 Baubles 槽 id `wireless_connector` 均未改变。
+
 ## 超致密 AE2 内容（超致密ME控制器 / ME中子注入控制器 / 压缩线缆）
 
 - 需求：GT 压缩机 IV、1 小时；1000× 原版控制器 → 1 个超致密控制器；64× 原版线缆 → 1 个压缩线缆（17 个 AEColor 变体全做）。

@@ -131,24 +131,6 @@ public enum Mixins {
         .addTargetMod(TargetMod.YSMU)
         .addCondition(Side.CLIENT.equals(FMLLaunchHandler.side()))),
 
-    /**
-     * The 「无线网络」 (wireless ME network) tab ported from GTLCore: every AE2 based GT hatch GUI gets a tab that lists
-     * the accessible wireless networks and connects/disconnects the hatch. The first mixin injects the tab attachment
-     * into the shared GT single block hatch GUI base class, the second one (client only) opens the always visible tab
-     * panel once the ModularUI2 screen was opened.
-     * <p>
-     * The screen mixin targets {@code ModularScreen}, which is {@code @SideOnly(Side.CLIENT)} and is stripped from the
-     * dedicated server jar by Forge, so it is only registered when the client side loads the late mixins. The GT mixin
-     * is unconditional: GT5U is a hard dependency of this mod.
-     */
-    WIRELESS_HATCH_TAB(
-        new MixinClass("MixinMTETieredMachineBlockBaseGui_WirelessTab")
-            .setClass("MixinMTETieredMachineBlockBaseGui_WirelessTab")
-            .setPhase(Phase.LATE),
-        new MixinClass("MixinModularScreen_WirelessTab").setClass("MixinModularScreen_WirelessTab")
-            .setPhase(Phase.LATE)
-            .addCondition(Side.CLIENT.equals(FMLLaunchHandler.side()))),
-
     /** Exact totals across normal AE inventories; each extraction and AE's public quantity stay within long. */
     AE_AGGREGATE_COUNTS(new MixinClass("MixinAEStack_LargeCount").setClass("MixinAEStack_LargeCount")
         .setPhase(Phase.LATE)

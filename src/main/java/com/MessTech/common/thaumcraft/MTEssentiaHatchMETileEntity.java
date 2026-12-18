@@ -6,8 +6,8 @@ import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.util.StatCollector;
 import net.minecraftforge.common.util.ForgeDirection;
 
+import com.GTLeisure.common.wireless.gui.WirelessHatchTab;
 import com.MessTech.common.block.MTBlocks;
-import com.MessTech.common.wireless.gui.MTWirelessHatchTab;
 import com.MessTech.init.MessTech;
 import com.cleanroommc.modularui.api.IGuiHolder;
 import com.cleanroommc.modularui.api.drawable.IKey;
@@ -278,7 +278,7 @@ public class MTEssentiaHatchMETileEntity extends MTEssentiaHatchTileEntity
 
         // This GUI does not go through MTETieredMachineBlockBaseGui, so the wireless ME network tab has to be attached
         // here directly.
-        MTWirelessHatchTab.attach(panel, syncManager, this);
+        WirelessHatchTab.attach(panel, syncManager, this);
         return panel;
     }
 

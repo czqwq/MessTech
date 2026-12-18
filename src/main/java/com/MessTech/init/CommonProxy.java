@@ -35,7 +35,6 @@ import com.MessTech.common.recipe.MTVendingMachineRecipes;
 import com.MessTech.common.recipe.RecipeMessFood;
 import com.MessTech.common.thaumcraft.MTThaumcraftResearch;
 import com.MessTech.common.util.MTKillBase;
-import com.MessTech.common.wireless.MTWirelessContent;
 import com.gtnewhorizon.gtnhlib.config.ConfigException;
 import com.gtnewhorizon.gtnhlib.config.ConfigurationManager;
 
@@ -98,9 +97,7 @@ public class CommonProxy implements IGuiHandler {
         MTItems.registerItems();
         MTAngelWingsFlight.init();
         com.MessTech.common.conduit.MTEssentiaConduits.preInit();
-        // Wireless ME network: the binding tool item, its GUI factory, the server-side link runtime and the
-        // left-click unbind listener. The core block/tile entity go in postInit with the other blocks (MTBlocks).
-        MTWirelessContent.preInit();
+
         // Ultra dense AE2 cables (items only; the controller blocks are registered with the other blocks). See
         // docs/ultra-ae2.md.
         com.MessTech.common.ae2.MTUltraAeContent.preInit();

@@ -50,16 +50,12 @@ public class Config {
     @Order(4)
     public static final Commands commands = new Commands();
 
-    @Comment("Options of the wireless ME network.")
-    @Order(5)
-    public static final Wireless wireless = new Wireless();
-
     @Comment("Options of the online-mode session cache (ProfileCached port).")
-    @Order(6)
+    @Order(5)
     public static final Profilecached profilecached = new Profilecached();
 
     @Comment("Potion effect IDs. Resolved IDs are saved automatically and must match between server and clients.")
-    @Order(7)
+    @Order(6)
     @RequiresMcRestart
     public static final Potions potions = new Potions();
 
@@ -277,16 +273,6 @@ public class Config {
             "Off: /kill behaves exactly like vanilla 1.7.10 (permission level 0, kills only the sender)." })
         @DefaultBoolean(true)
         public boolean OVERRIDE_KILL = true;
-    }
-
-    public static class Wireless {
-
-        @Comment({
-            "Maximum number of wireless ME networks one player may create (-1 = no limit). Reaching the limit does",
-            "not stop the player from using networks that were shared with them: it only blocks the create button." })
-        @DefaultInt(5)
-        @RangeInt(min = -1, max = 1000)
-        public int NETWORK_LIMIT_PER_PLAYER = 5;
     }
 
     /**

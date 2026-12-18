@@ -120,8 +120,7 @@ public class GTRecipes {
         // The ultra dense AE2 controllers/cables (compressor, IV, 1 hour). See docs/ultra-ae2.md.
         com.MessTech.common.ae2.MTUltraAeRecipes.load();
         com.MessTech.common.ae2.MTInfiniteDiskRecipes.load();
-        // The wireless ME network core and binding tool (ported from GTLCore's MachineRecipe.java:918-936).
-        MTWirelessRecipes.load();
+
         // AIC exotic module recipe pool, converted from every plasmaizable material.
         AICExoticRecipes.load();
         MTAssemblyModuleRecipes.load();
