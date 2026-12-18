@@ -6,11 +6,17 @@ import static gregtech.api.recipe.RecipeMaps.assemblerRecipes;
 import static gregtech.api.util.GTRecipeBuilder.INGOTS;
 import static gregtech.api.util.GTRecipeBuilder.SECONDS;
 
+import net.minecraft.init.Blocks;
+import net.minecraft.item.ItemStack;
+
 import com.MessTech.common.items.MTItemList;
 
 import gregtech.api.enums.GTValues;
 import gregtech.api.enums.ItemList;
 import gregtech.api.enums.Materials;
+import gregtech.api.enums.OrePrefixes;
+import gregtech.api.util.GTModHandler;
+import gregtech.api.util.GTOreDictUnificator;
 import gtPlusPlus.xmod.gregtech.api.enums.GregtechItemList;
 
 public final class MTSteamRecipes {
@@ -18,26 +24,184 @@ public final class MTSteamRecipes {
     private MTSteamRecipes() {}
 
     public static void load() {
-        controller(ItemList.Machine_LV_Extruder, MTItemList.MTSteamExtruder);
-        controller(ItemList.Machine_LV_Bender, MTItemList.MTSteamBender);
-        controller(ItemList.Machine_LV_Assembler, MTItemList.MTSteamAssembler);
-        controller(ItemList.Machine_LV_CircuitAssembler, MTItemList.MTSteamCircuitAssembler);
-        controller(ItemList.Machine_LV_Lathe, MTItemList.MTSteamLathe);
-        controller(ItemList.Machine_LV_Cutter, MTItemList.MTSteamCutter);
-        controller(ItemList.Machine_LV_Extractor, MTItemList.MTSteamExtractor);
-        controller(ItemList.Machine_LV_FluidExtractor, MTItemList.MTSteamFluidExtractor);
-        controller(ItemList.Machine_LV_Hammer, MTItemList.MTSteamForgeHammer);
-        controller(ItemList.Machine_LV_Macerator, MTItemList.MTSteamMacerator);
-        controller(ItemList.Machine_LV_AlloySmelter, MTItemList.MTSteamAlloySmelter);
-        controller(ItemList.Machine_LV_ChemicalBath, MTItemList.MTSteamChemicalBath);
-        controller(ItemList.Machine_LV_FluidSolidifier, MTItemList.MTSteamFluidSolidifier);
-        controller(ItemList.Machine_LV_Sifter, MTItemList.MTSteamSifter);
-        controller(ItemList.Machine_LV_ThermalCentrifuge, MTItemList.MTSteamThermalCentrifuge);
-        controller(ItemList.Machine_LV_Centrifuge, MTItemList.MTSteamCentrifuge);
-        controller(ItemList.Machine_LV_FluidHeater, MTItemList.MTSteamFluidHeater);
-        controller(ItemList.Machine_LV_Compressor, MTItemList.MTSteamCompressor);
-        controller(ItemList.Machine_LV_E_Furnace, MTItemList.MTSteamFurnace);
-        controller(ItemList.Machine_LV_OreWasher, MTItemList.MTSteamOreWasher);
+        // The steam assembler is the only crafting-table starter; it runs the LV assembler recipes below.
+        steamAssembler();
+
+        // Only steam-era parts are used here: bronze plates, gears, frames and casings plus vanilla blocks/glass.
+        controller(
+            MTItemList.MTSteamExtruder,
+            part(OrePrefixes.plate, Materials.Bronze, 4),
+            part(OrePrefixes.gearGt, Materials.Bronze, 2),
+            part(OrePrefixes.frameGt, Materials.Bronze, 2),
+            ItemList.Casing_Gearbox_Bronze.get(2),
+            new ItemStack(Blocks.iron_block, 2),
+            ItemList.Casing_BronzePlatedBricks.get(2));
+
+        controller(
+            MTItemList.MTSteamBender,
+            part(OrePrefixes.plate, Materials.Bronze, 4),
+            part(OrePrefixes.gearGt, Materials.Bronze, 2),
+            part(OrePrefixes.frameGt, Materials.Bronze, 2),
+            ItemList.Casing_Gearbox_Bronze.get(1),
+            ItemList.Casing_Pipe_Bronze.get(2),
+            new ItemStack(Blocks.iron_block, 1),
+            ItemList.Casing_BronzePlatedBricks.get(2));
+
+        controller(
+            MTItemList.MTSteamCircuitAssembler,
+            part(OrePrefixes.plate, Materials.Bronze, 4),
+            part(OrePrefixes.gearGt, Materials.Bronze, 2),
+            part(OrePrefixes.frameGt, Materials.Bronze, 2),
+            ItemList.Casing_Gearbox_Bronze.get(1),
+            new ItemStack(Blocks.redstone_block, 2),
+            ItemList.Casing_BronzePlatedBricks.get(2));
+
+        controller(
+            MTItemList.MTSteamLathe,
+            part(OrePrefixes.plate, Materials.Bronze, 4),
+            part(OrePrefixes.gearGt, Materials.Bronze, 2),
+            part(OrePrefixes.frameGt, Materials.Bronze, 2),
+            ItemList.Casing_Gearbox_Bronze.get(1),
+            new ItemStack(Blocks.iron_block, 1),
+            ItemList.Casing_BronzePlatedBricks.get(2));
+
+        controller(
+            MTItemList.MTSteamCutter,
+            part(OrePrefixes.plate, Materials.Bronze, 4),
+            part(OrePrefixes.gearGt, Materials.Bronze, 2),
+            part(OrePrefixes.frameGt, Materials.Bronze, 2),
+            ItemList.Casing_Gearbox_Bronze.get(1),
+            new ItemStack(Blocks.iron_block, 2),
+            ItemList.Casing_BronzePlatedBricks.get(2));
+
+        controller(
+            MTItemList.MTSteamExtractor,
+            part(OrePrefixes.plate, Materials.Bronze, 4),
+            part(OrePrefixes.gearGt, Materials.Bronze, 2),
+            part(OrePrefixes.frameGt, Materials.Bronze, 2),
+            ItemList.Casing_Gearbox_Bronze.get(1),
+            new ItemStack(Blocks.iron_block, 3),
+            ItemList.Casing_BronzePlatedBricks.get(2));
+
+        controller(
+            MTItemList.MTSteamFluidExtractor,
+            part(OrePrefixes.plate, Materials.Bronze, 4),
+            part(OrePrefixes.gearGt, Materials.Bronze, 2),
+            part(OrePrefixes.frameGt, Materials.Bronze, 2),
+            ItemList.Casing_Gearbox_Bronze.get(1),
+            ItemList.Casing_Pipe_Bronze.get(3),
+            ItemList.Casing_BronzePlatedBricks.get(2));
+
+        controller(
+            MTItemList.MTSteamForgeHammer,
+            part(OrePrefixes.plate, Materials.Bronze, 4),
+            part(OrePrefixes.gearGt, Materials.Bronze, 2),
+            part(OrePrefixes.frameGt, Materials.Bronze, 2),
+            ItemList.Casing_Gearbox_Bronze.get(2),
+            new ItemStack(Blocks.iron_block, 4),
+            ItemList.Casing_BronzePlatedBricks.get(2));
+
+        controller(
+            MTItemList.MTSteamMacerator,
+            part(OrePrefixes.plate, Materials.Bronze, 4),
+            part(OrePrefixes.gearGt, Materials.Bronze, 4),
+            part(OrePrefixes.frameGt, Materials.Bronze, 2),
+            ItemList.Casing_Gearbox_Bronze.get(2),
+            new ItemStack(Blocks.iron_block, 2),
+            ItemList.Casing_BronzePlatedBricks.get(2));
+
+        controller(
+            MTItemList.MTSteamAlloySmelter,
+            part(OrePrefixes.plate, Materials.Bronze, 4),
+            part(OrePrefixes.gearGt, Materials.Bronze, 2),
+            part(OrePrefixes.frameGt, Materials.Bronze, 2),
+            ItemList.Casing_Firebox_Bronze.get(2),
+            new ItemStack(Blocks.iron_block, 1),
+            ItemList.Casing_BronzePlatedBricks.get(2));
+
+        controller(
+            MTItemList.MTSteamChemicalBath,
+            part(OrePrefixes.plate, Materials.Bronze, 4),
+            part(OrePrefixes.gearGt, Materials.Bronze, 2),
+            part(OrePrefixes.frameGt, Materials.Bronze, 2),
+            ItemList.Casing_Gearbox_Bronze.get(1),
+            ItemList.Casing_Pipe_Bronze.get(2),
+            new ItemStack(Blocks.glass, 2),
+            ItemList.Casing_BronzePlatedBricks.get(2));
+
+        controller(
+            MTItemList.MTSteamFluidSolidifier,
+            part(OrePrefixes.plate, Materials.Bronze, 4),
+            part(OrePrefixes.gearGt, Materials.Bronze, 2),
+            part(OrePrefixes.frameGt, Materials.Bronze, 2),
+            ItemList.Casing_Gearbox_Bronze.get(1),
+            ItemList.Casing_Pipe_Bronze.get(3),
+            new ItemStack(Blocks.iron_block, 2),
+            ItemList.Casing_BronzePlatedBricks.get(2));
+
+        controller(
+            MTItemList.MTSteamSifter,
+            part(OrePrefixes.plate, Materials.Bronze, 4),
+            part(OrePrefixes.gearGt, Materials.Bronze, 2),
+            part(OrePrefixes.frameGt, Materials.Bronze, 2),
+            ItemList.Casing_Gearbox_Bronze.get(2),
+            ItemList.Casing_Pipe_Bronze.get(1),
+            new ItemStack(Blocks.iron_block, 2),
+            ItemList.Casing_BronzePlatedBricks.get(2));
+
+        controller(
+            MTItemList.MTSteamThermalCentrifuge,
+            part(OrePrefixes.plate, Materials.Bronze, 4),
+            part(OrePrefixes.gearGt, Materials.Bronze, 2),
+            part(OrePrefixes.frameGt, Materials.Bronze, 2),
+            ItemList.Casing_Gearbox_Bronze.get(2),
+            new ItemStack(Blocks.iron_block, 3),
+            ItemList.Casing_BronzePlatedBricks.get(2));
+
+        controller(
+            MTItemList.MTSteamCentrifuge,
+            part(OrePrefixes.plate, Materials.Bronze, 4),
+            part(OrePrefixes.gearGt, Materials.Bronze, 2),
+            part(OrePrefixes.frameGt, Materials.Bronze, 2),
+            ItemList.Casing_Gearbox_Bronze.get(2),
+            new ItemStack(Blocks.iron_block, 1),
+            ItemList.Casing_BronzePlatedBricks.get(2));
+
+        controller(
+            MTItemList.MTSteamFluidHeater,
+            part(OrePrefixes.plate, Materials.Bronze, 4),
+            part(OrePrefixes.gearGt, Materials.Bronze, 2),
+            part(OrePrefixes.frameGt, Materials.Bronze, 2),
+            ItemList.Casing_Firebox_Bronze.get(2),
+            ItemList.Casing_Pipe_Bronze.get(2),
+            ItemList.Casing_BronzePlatedBricks.get(2));
+
+        controller(
+            MTItemList.MTSteamCompressor,
+            part(OrePrefixes.plate, Materials.Bronze, 4),
+            part(OrePrefixes.gearGt, Materials.Bronze, 2),
+            part(OrePrefixes.frameGt, Materials.Bronze, 2),
+            ItemList.Casing_Gearbox_Bronze.get(1),
+            new ItemStack(Blocks.iron_block, 4),
+            ItemList.Casing_BronzePlatedBricks.get(2));
+
+        controller(
+            MTItemList.MTSteamFurnace,
+            part(OrePrefixes.plate, Materials.Bronze, 4),
+            part(OrePrefixes.gearGt, Materials.Bronze, 2),
+            part(OrePrefixes.frameGt, Materials.Bronze, 2),
+            ItemList.Casing_Firebox_Bronze.get(3),
+            new ItemStack(Blocks.iron_block, 2),
+            ItemList.Casing_BronzePlatedBricks.get(2));
+
+        controller(
+            MTItemList.MTSteamOreWasher,
+            part(OrePrefixes.plate, Materials.Bronze, 4),
+            part(OrePrefixes.gearGt, Materials.Bronze, 2),
+            part(OrePrefixes.frameGt, Materials.Bronze, 2),
+            ItemList.Casing_Gearbox_Bronze.get(1),
+            ItemList.Casing_Pipe_Bronze.get(4),
+            ItemList.Casing_BronzePlatedBricks.get(2));
 
         // Each upgrade can be assembled with the previous steam hatch tier.
         GTValues.RA.stdBuilder()
@@ -65,18 +229,25 @@ public final class MTSteamRecipes {
             .addTo(assemblerRecipes);
     }
 
-    private static void controller(ItemList core, MTItemList controller) {
+    /** Only the steam assembler is available from a crafting table; the rest stay LV assembler recipes. */
+    private static void steamAssembler() {
+        GTModHandler.addCraftingRecipe(
+            MTItemList.MTSteamAssembler.get(1),
+            new Object[] { "PFP", "GCG", "PBP", 'P', OrePrefixes.plate.get(Materials.Bronze), 'F',
+                OrePrefixes.frameGt.get(Materials.Bronze), 'G', OrePrefixes.gearGt.get(Materials.Bronze), 'C',
+                ItemList.Casing_BronzePlatedBricks.get(1), 'B', new ItemStack(Blocks.iron_block) });
+    }
+
+    private static void controller(MTItemList controller, ItemStack... inputs) {
         GTValues.RA.stdBuilder()
-            .itemInputs(
-                core.get(1),
-                ItemList.Casing_BronzePlatedBricks.get(4),
-                ItemList.Casing_Gearbox_Bronze.get(2),
-                ItemList.Casing_Pipe_Bronze.get(2),
-                ItemList.Steam_Valve_LV.get(2))
-            .fluidInputs(Materials.Tin.getMolten(2 * INGOTS))
+            .itemInputs(inputs)
             .itemOutputs(controller.get(1))
             .duration(30 * SECONDS)
             .eut(RECIPE_LV)
             .addTo(assemblerRecipes);
+    }
+
+    private static ItemStack part(OrePrefixes prefix, Materials material, int amount) {
+        return GTOreDictUnificator.get(prefix, material, amount);
     }
 }
