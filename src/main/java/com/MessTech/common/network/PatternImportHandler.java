@@ -145,6 +145,7 @@ public class PatternImportHandler extends ServerboundPacket {
                 outputs.getSizeInventory());
         }
 
+        com.MessTech.common.pattern.MachinePatternMetadata.capture(container.getPatternTerminal(), cells);
         container.inputsSync.markDirty();
         container.outputsSync.markDirty();
     }

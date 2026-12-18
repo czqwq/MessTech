@@ -1,0 +1,6 @@
+{
+  "pack": { "pack_format": 1, "description": "MessTech resources" },
+  "language": {
+    "gpt_CN": { "name": "GPT语", "region": "简体中文", "bidirectional": false }
+  }
+}

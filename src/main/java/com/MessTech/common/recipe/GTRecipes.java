@@ -22,6 +22,7 @@ import static gregtech.api.recipe.RecipeMaps.assemblerRecipes;
 import static gregtech.api.recipe.RecipeMaps.cannerRecipes;
 import static gregtech.api.recipe.RecipeMaps.centrifugeRecipes;
 import static gregtech.api.recipe.RecipeMaps.compressorRecipes;
+import static gregtech.api.recipe.RecipeMaps.electrolyzerNonCellRecipes;
 import static gregtech.api.recipe.RecipeMaps.electrolyzerRecipes;
 import static gregtech.api.recipe.RecipeMaps.fluidSolidifierRecipes;
 import static gregtech.api.util.GTRecipeBuilder.HOURS;
@@ -53,6 +54,7 @@ import com.MessTech.common.items.MTNACComponentItems;
 import com.MessTech.common.machine.Base.IMTModule;
 import com.MessTech.common.machine.hatch.MTReactorAccessHatch;
 import com.MessTech.common.machine.hatch.MTReactorCoolantInputHatch;
+import com.MessTech.common.machine.steam.MTSteamRecipes;
 import com.MessTech.common.thaumcraft.MTEssentiaHatchMETileEntity;
 import com.MessTech.init.MessTech;
 
@@ -94,10 +96,47 @@ import thaumicenergistics.api.ThEApi;
 public class GTRecipes {
 
     public static void loadRecipes() {
+        MEOreStorageDiskRecipes.register();
+        GameRegistry.addShapelessRecipe(
+            MTItemList.MTResearchHolder.get(1),
+            CustomItemList.holder_Hatch.get(1),
+            Items.comparator);
+        com.MessTech.common.conduit.MTEssentiaConduits.recipes();
+        ItemStack gtTunnel = AEApi.instance()
+            .definitions()
+            .parts()
+            .p2PTunnelGregtech()
+            .maybeStack(1)
+            .orNull();
+        if (gtTunnel != null) {
+            GTValues.RA.stdBuilder()
+                .itemInputs(gtTunnel, GTOreDictUnificator.get(OrePrefixes.circuit, Materials.HV, 4))
+                .fluidInputs(Materials.SuperconductorHVBase.getMolten(9216))
+                .itemOutputs(new ItemStack(MTItems.superconductorP2P, 1))
+                .duration(15 * SECONDS)
+                .eut(RECIPE_HV)
+                .addTo(assemblerRecipes);
+        }
         // The ultra dense AE2 controllers/cables (compressor, IV, 1 hour). See docs/ultra-ae2.md.
         com.MessTech.common.ae2.MTUltraAeRecipes.load();
-        // The wireless ME network core and binding tool (ported from GTLCore's MachineRecipe.java:918-936).
-        MTWirelessRecipes.load();
+        com.MessTech.common.ae2.MTInfiniteDiskRecipes.load();
+
+        // AIC exotic module recipe pool, converted from every plasmaizable material.
+        AICExoticRecipes.load();
+        MTAssemblyModuleRecipes.load();
+        MTSteamRecipes.load();
+        GTValues.RA.stdBuilder()
+            .itemInputs(
+                ItemList.Machine_LV_Assembler.get(1),
+                GTOreDictUnificator.get(OrePrefixes.gearGt, Materials.Steel, 4),
+                GTOreDictUnificator.get(OrePrefixes.gearGtSmall, Materials.Steel, 4),
+                ItemList.Casing_SolidSteel.get(4),
+                GTOreDictUnificator.get(OrePrefixes.circuit, Materials.LV, 4))
+            .fluidInputs(Materials.Lubricant.getFluid(16000))
+            .eut(RECIPE_LV)
+            .duration(MINUTES * 2)
+            .itemOutputs(MTItemList.MTBabyAssembler.get(1))
+            .addTo(assemblerRecipes);
         GTValues.RA.stdBuilder()
             .metadata(RESEARCH_ITEM, getModItem(Mods.Minecraft.ID, "beacon", 1, 0))
             .metadata(SCANNING, new Scanning(10 * MINUTES, RECIPE_UHV))
@@ -122,7 +161,7 @@ public class GTRecipes {
             .fluidOutputs(Materials.Fluorine.getGas(16000))
             .duration(16 * SECONDS)
             .eut(RECIPE_HV)
-            .addTo(electrolyzerRecipes);
+            .addTo(electrolyzerRecipes, electrolyzerNonCellRecipes);
         GTValues.RA.stdBuilder()
             .itemInputs(
                 ItemList.SpaceElevatorController.get(2),
@@ -549,6 +588,11 @@ public class GTRecipes {
             .eut(RECIPE_UHV)
             .duration(MINUTES * 16)
             .addTo(assemblerRecipes);
+
+        // One-way controller conversion, as for the GT5U Industrial Electrolyzer.
+        GTModHandler.addShapelessCraftingRecipe(
+            MTItemList.MTChemicalTwister.get(1),
+            new Object[] { MTItemList.MTChemicalTwisterLegacy.get(1) });
 
         // The Huge Chemical Reactor is built from the reactor it runs: a stack of the Large Chemical Reactor
         // multiblocks, the IV reactor to copy the pool of, and the PTFE pipes and cupronickel coils of its 5x5x5 shell

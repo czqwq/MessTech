@@ -30,13 +30,12 @@ import cpw.mods.fml.relauncher.SideOnly;
  * <p>
  * One deliberate difference: {@link PartUltimatePatternTerminal#INPUT_PAGES} pages of 4x4 input cells instead of AE's
  * two, with the scroll bar widened to reach them; everything else, the page change included, is AE's own code path.
- * The inverted (single input column) layout is AE's too, except that the active page wraps over that column's four
- * rows ({@code activePage % rows}) - eight pages do not fit AE's four rows.
+ * The inverted (single input column) layout walks the 128 input cells four at a time across 32 pages, keeping all
+ * inputs visible and editable.
  * <p>
- * Only the output side leaves AE's loop: the input pages are grouped four per output page, so the normal layout's
- * four-cell output column walks all 32 output cells in order and the inverted layout's 16-cell output page stays on
- * output page 0 for input pages 0-3 and on page 1 for pages 4-7. AE's two-page loop would wrap page 4 back to the
- * first page's outputs.
+ * Only the output side leaves AE's loop: the eight logical input pages are grouped four per output page, so the normal
+ * layout's four-cell output column walks all 32 output cells. Inverted views map back to their logical input page
+ * before selecting the output page.
  */
 @SideOnly(Side.CLIENT)
 public class GuiUltimatePatternTerminal extends GuiPatternTerm {
@@ -53,7 +52,8 @@ public class GuiUltimatePatternTerminal extends GuiPatternTerm {
 
         this.container.invertedSync.onClientChange((oldValue, newValue) -> {
             if (oldValue != newValue) {
-                this.updateSlotVisibility();
+                this.updatePageRange();
+                this.changeActivePage();
             }
         });
         this.container.activePageSync.onClientChange((oldValue, newValue) -> {
@@ -67,8 +67,8 @@ public class GuiUltimatePatternTerminal extends GuiPatternTerm {
         // AE hardcodes its own terminal's two pages into this call; the page count lives in one place (the part).
         processingScrollBar.setHeight(70)
             .setWidth(7)
-            .setLeft(6)
-            .setRange(0, Math.max(0, this.container.getPatternInputPages() - 1), 1);
+            .setLeft(6);
+        updatePageRange();
         processingScrollBar.setTexture(AppEng.MOD_ID, "guis/pattern3.png", 242, 0);
     }
 
@@ -77,8 +77,14 @@ public class GuiUltimatePatternTerminal extends GuiPatternTerm {
         super.actionPerformed(btn);
 
         if (this.invertBtn == btn) {
-            container.invertedSync.set(!container.invertedSync.get());
-            this.updateSlotVisibility();
+            final boolean inverted = !container.invertedSync.get();
+            final int inputRows = container.getPatternInputsHeigh();
+            final int page = inverted ? container.activePageSync.get() * inputRows
+                : container.activePageSync.get() / inputRows;
+            container.invertedSync.set(inverted);
+            updatePageRange();
+            processingScrollBar.setCurrentScroll(page);
+            changeActivePage();
         }
     }
 
@@ -211,7 +217,19 @@ public class GuiUltimatePatternTerminal extends GuiPatternTerm {
     }
 
     public void onUpdateInvertedOrActivePage() {
+        updatePageRange();
         updateSlotVisibility();
+    }
+
+    private int getVisiblePageCount() {
+        return container.invertedSync.get() ? PartUltimatePatternTerminal.INVERTED_INPUT_PAGES
+            : container.getPatternInputPages();
+    }
+
+    private void updatePageRange() {
+        processingScrollBar.setRange(0, Math.max(0, getVisiblePageCount() - 1), 1);
+        int page = Math.max(0, Math.min(container.activePageSync.get(), getVisiblePageCount() - 1));
+        processingScrollBar.setCurrentScroll(page);
     }
 
     @Override
@@ -219,7 +237,7 @@ public class GuiUltimatePatternTerminal extends GuiPatternTerm {
         final boolean inverted = this.container.invertedSync.get();
         final int inputPages = this.container.getPatternInputPages();
         // The part clamps the page it stores, but a stale sync value must not index outside the grid either.
-        final int activePage = Math.max(0, Math.min(this.container.activePageSync.get(), inputPages - 1));
+        final int activePage = Math.max(0, Math.min(this.container.activePageSync.get(), getVisiblePageCount() - 1));
 
         final int inputRows = this.container.getPatternInputsHeigh();
         final int inputCols = this.container.getPatternInputsWidth();
@@ -229,11 +247,11 @@ public class GuiUltimatePatternTerminal extends GuiPatternTerm {
                 for (int x = 0; x < inputCols; x++) {
                     final int slotIndex = x + y * inputCols + page * (inputCols * inputRows);
                     final VirtualMEPhantomSlot slot = this.craftingSlots[slotIndex];
+                    final int inversePage = slotIndex / inputCols;
 
-                    slot.setHidden(
-                        inverted ? y != Math.floorMod(activePage, inputRows) || page > 0 : page != activePage);
+                    slot.setHidden(inverted ? inversePage != activePage : page != activePage);
                     slot.setX(getInputSlotOffsetX() + 18 * (inverted ? 0 : x));
-                    slot.setY(this.rows * 18 + getInputSlotOffsetY() + 18 * (inverted ? x : y));
+                    slot.setY(this.rows * 18 + getInputSlotOffsetY() + 18 * (inverted ? slotIndex % inputCols : y));
                 }
             }
         }
@@ -242,12 +260,12 @@ public class GuiUltimatePatternTerminal extends GuiPatternTerm {
         final int outputCols = this.container.getPatternOutputsWidth();
         final int outputPages = this.container.getPatternOutputPages();
 
-        // Input pages are grouped four per output page (8 over 2 here): the normal layout's four-cell output row is
-        // the page-in-group, the inverted layout shows the whole 16-cell output page, so both walk pages 0-3 over
-        // output page 0 and pages 4-7 over page 1 instead of wrapping back to page 0.
+        // Input pages are grouped four per output page (8 over 2 here): in the inverted layout, four consecutive
+        // input views belong to the same logical input page and show the same output page.
         final int inputPagesPerOutputPage = Math.max(1, inputPages / Math.max(1, outputPages));
-        final int outputPage = Math.min(outputPages - 1, activePage / inputPagesPerOutputPage);
-        final int outputRow = Math.min(outputRows - 1, activePage % inputPagesPerOutputPage);
+        final int logicalInputPage = inverted ? activePage / inputRows : activePage;
+        final int outputPage = Math.min(outputPages - 1, logicalInputPage / inputPagesPerOutputPage);
+        final int outputRow = Math.min(outputRows - 1, logicalInputPage % inputPagesPerOutputPage);
 
         for (int page = 0; page < outputPages; page++) {
             for (int y = 0; y < outputRows; y++) {

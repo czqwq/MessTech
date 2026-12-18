@@ -27,6 +27,7 @@ import org.jetbrains.annotations.NotNull;
 import com.MessTech.common.gui.MTComputingCenterGui;
 import com.MessTech.common.machine.Base.CalculateMultiMachineBase;
 import com.MessTech.common.machine.hatch.MTHatchRack;
+import com.MessTech.common.machine.hatch.MTResearchHolder;
 import com.MessTech.common.recipe.MTRecipeMaps;
 import com.MessTech.common.util.ExtraShutdownReason;
 import com.gtnewhorizon.structurelib.alignment.constructable.ISurvivalConstructable;
@@ -69,7 +70,6 @@ import tectech.mechanics.dataTransport.QuantumDataPacket;
 import tectech.recipe.TecTechRecipeMaps;
 import tectech.thing.metaTileEntity.hatch.MTEHatchDataInput;
 import tectech.thing.metaTileEntity.hatch.MTEHatchDataOutput;
-import tectech.thing.metaTileEntity.hatch.MTEHatchObjectHolder;
 import tectech.thing.metaTileEntity.multi.base.render.TTRenderedExtendedFacingTexture;
 
 /**
@@ -278,7 +278,7 @@ public class MTComputingCenter extends CalculateMultiMachineBase<MTComputingCent
     }
 
     public int getCurrentEUt() {
-        return Math.abs(mEUt);
+        return (int) Math.min(Integer.MAX_VALUE, Math.abs(lEUt));
     }
 
     public long getTotalHeat() {
@@ -426,7 +426,7 @@ public class MTComputingCenter extends CalculateMultiMachineBase<MTComputingCent
     /** Clears leftover displayed values (power, output computation, research progress) on any stop. */
     private void resetStoppedDisplay() {
         if (eAvailableData != 0) eAvailableData = 0;
-        if (mEUt != 0) mEUt = 0;
+        lEUt = 0;
         if ((machineMode == 1 || machineMode == 2) && computationRequired > 0) {
             computationRequired = computationRemaining = 0;
             eRequiredData = 0;
@@ -476,7 +476,7 @@ public class MTComputingCenter extends CalculateMultiMachineBase<MTComputingCent
         if (computation > 0) {
             amps += (int) Math.ceil(computation / 100_000.0);
         }
-        mEUt = -(int) (GTValues.V[10] * amps);
+        lEUt = -(GTValues.V[10] * amps);
         mMaxProgresstime = 1;
         mEfficiencyIncrease = 10000;
         setRacksActive(true);
@@ -490,27 +490,30 @@ public class MTComputingCenter extends CalculateMultiMachineBase<MTComputingCent
         if (!ItemList.Tool_DataStick.isStackEqual(specialStack, false, true)) {
             return CheckRecipeResultRegistry.NO_DATA_STICKS;
         }
-        for (TecTechRecipeMaps.TTResearchStationALRecipe recipe : TecTechRecipeMaps.researchableALRecipeList) {
-            if (GTUtility.areStacksEqual(recipe.mResearchItem, holderStack, true)) {
-                currentResearchRecipe = recipe;
-                holderStackToConsume = GTUtility.copyAmount(recipe.mResearchItem.stackSize, holderStack);
-                computationRequired = computationRemaining = recipe.mComputation * 20L;
-                eRequiredData = recipe.mComputationRequiredPerSec;
-                ticksUntilPacketLossFail = PACKET_LOSS_FULL_WINDOW;
-                packetLossDecayFrom = 0;
-                // Flash/holder are consumed on completion, not here.
-                mOutputItems = new ItemStack[] { createResearchOutput(recipe) };
-                // Energy: recipe EU/t + produced computation / 2 (internal racks + external input)
-                long produced = getRackComputation() + getExternalInputData();
-                mEUt = -(int) (Math.abs(recipe.mEUt) + produced / 2);
-                mMaxProgresstime = 20;
-                mEfficiencyIncrease = 10000;
-                setRacksActive(true);
-                setHoldersActive(true);
-                return SimpleCheckRecipeResult.ofSuccess("researching");
-            }
-        }
-        return CheckRecipeResultRegistry.NO_RECIPE;
+        var recipe = ResearchRecipeSelector.select(
+            TecTechRecipeMaps.researchableALRecipeList,
+            eHolders.getFirst()
+                .preferredOutput(),
+            candidate -> GTUtility.areStacksEqual(candidate.mResearchItem, holderStack, true)
+                && candidate.mResearchItem.stackSize <= holderStack.stackSize,
+            candidate -> candidate.mOutput);
+        if (recipe == null) return CheckRecipeResultRegistry.NO_RECIPE;
+
+        currentResearchRecipe = recipe;
+        holderStackToConsume = GTUtility.copyAmount(recipe.mResearchItem.stackSize, holderStack);
+        computationRequired = computationRemaining = recipe.mComputation * 20L;
+        eRequiredData = recipe.mComputationRequiredPerSec;
+        ticksUntilPacketLossFail = PACKET_LOSS_FULL_WINDOW;
+        packetLossDecayFrom = 0;
+        // Snapshot the data stick now. Editing the ghost slot can only affect the next research job.
+        mOutputItems = new ItemStack[] { createResearchOutput(recipe) };
+        long produced = getRackComputation() + getExternalInputData();
+        lEUt = -(Math.abs((long) recipe.mEUt) + produced / 2);
+        mMaxProgresstime = 20;
+        mEfficiencyIncrease = 10000;
+        setRacksActive(true);
+        setHoldersActive(true);
+        return SimpleCheckRecipeResult.ofSuccess("researching");
     }
 
     /** Scanner mode (Mode 2): research-style computation/packet-loss logic, recipes from scannerHandlers. */
@@ -549,7 +552,7 @@ public class MTComputingCenter extends CalculateMultiMachineBase<MTComputingCent
 
         holderStackToConsume = GTUtility.copyAmount(result.inputConsume, holderStack);
         computationRequired = computationRemaining = packetLossDecayFrom = computation;
-        mEUt = -getEUtForScannerResult(result.eut);
+        lEUt = -getEUtForScannerResult(result.eut);
         mOutputItems = result.output == null ? null : new ItemStack[] { result.output };
         eRequiredData = 1;
         ticksUntilPacketLossFail = PACKET_LOSS_FULL_WINDOW;
@@ -565,8 +568,8 @@ public class MTComputingCenter extends CalculateMultiMachineBase<MTComputingCent
         return (long) (aResearchTime * GTUtility.powInt(2, GTUtility.getTier(aResearchEUt) - 1));
     }
 
-    private static int getEUtForScannerResult(int eut) {
-        return Math.max(Math.abs(eut), (int) TierEU.RECIPE_UV);
+    private static long getEUtForScannerResult(int eut) {
+        return Math.max(Math.abs((long) eut), TierEU.RECIPE_UV);
     }
 
     private ItemStack getHolderStack() {
@@ -659,7 +662,7 @@ public class MTComputingCenter extends CalculateMultiMachineBase<MTComputingCent
     }
 
     private void setHoldersActive(boolean active) {
-        for (MTEHatchObjectHolder holder : eHolders) {
+        for (MTResearchHolder holder : eHolders) {
             holder.getBaseMetaTileEntity()
                 .setActive(active);
         }
@@ -745,7 +748,7 @@ public class MTComputingCenter extends CalculateMultiMachineBase<MTComputingCent
     public void stopMachine(@Nonnull ShutDownReason reason) {
         super.stopMachine(reason);
         eAvailableData = 0;
-        mEUt = 0;
+        lEUt = 0;
         setRacksActive(machineHeat > 0); // parts remain locked until heat is fully dissipated
         setHoldersActive(false);
         if (machineMode == 1 || machineMode == 2) {
@@ -843,6 +846,7 @@ public class MTComputingCenter extends CalculateMultiMachineBase<MTComputingCent
             .addInfo(StatCollector.translateToLocal("machine.computingcenter.tooltip.modes.header"))
             .addInfo(StatCollector.translateToLocal("machine.computingcenter.tooltip.modes.computing"))
             .addInfo(StatCollector.translateToLocal("machine.computingcenter.tooltip.modes.research"))
+            .addInfo(StatCollector.translateToLocal("machine.computingcenter.tooltip.research.filter"))
             .addInfo(StatCollector.translateToLocal("machine.computingcenter.tooltip.modes.scanner"))
             .addInfo(StatCollector.translateToLocal("machine.computingcenter.tooltip.modes.switch"))
             .addSeparator()
@@ -871,7 +875,7 @@ public class MTComputingCenter extends CalculateMultiMachineBase<MTComputingCent
         tag.setLong("compRemaining", computationRemaining);
         tag.setLong("compRequired", computationRequired);
         tag.setLong("availableData", eAvailableData);
-        tag.setInteger("eut", Math.abs(mEUt));
+        tag.setLong("eut", Math.abs(lEUt));
         tag.setBoolean("wireless", wirelessMode);
         tag.setBoolean("overclock", overclockEnabled);
         tag.setLong("heat", getTotalHeat());
@@ -892,8 +896,7 @@ public class MTComputingCenter extends CalculateMultiMachineBase<MTComputingCent
                     + EnumChatFormatting.RESET);
             currentTip.add(
                 EnumChatFormatting.RED
-                    + StatCollector
-                        .translateToLocalFormatted("machine.computingcenter.waila.eut", tag.getInteger("eut"))
+                    + StatCollector.translateToLocalFormatted("machine.computingcenter.waila.eut", tag.getLong("eut"))
                     + EnumChatFormatting.RESET);
             if (tag.getBoolean("wireless")) {
                 currentTip.add(
@@ -917,8 +920,7 @@ public class MTComputingCenter extends CalculateMultiMachineBase<MTComputingCent
                     tag.getLong("compRequired")) + EnumChatFormatting.RESET);
             currentTip.add(
                 EnumChatFormatting.RED
-                    + StatCollector
-                        .translateToLocalFormatted("machine.computingcenter.waila.eut", tag.getInteger("eut"))
+                    + StatCollector.translateToLocalFormatted("machine.computingcenter.waila.eut", tag.getLong("eut"))
                     + EnumChatFormatting.RESET);
         }
     }

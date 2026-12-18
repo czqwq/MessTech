@@ -43,6 +43,7 @@ public class PatternImportOverlayHandler implements IOverlayHandler {
         final NBTTagCompound cells = new NBTTagCompound();
         cells.setTag("in", getInputInv(recipe.getIngredientStacks(recipeIndex)));
         cells.setTag("out", getOutputInv(recipe, recipeIndex));
+        MachinePatternRecipeSource.write(cells, recipe, recipeIndex);
         MTNetwork.NETWORK.sendToServer(new PatternImportHandler(cells));
     }
 

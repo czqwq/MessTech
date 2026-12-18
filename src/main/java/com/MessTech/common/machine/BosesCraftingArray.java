@@ -5,6 +5,7 @@ import static com.gtnewhorizon.structurelib.structure.StructureUtility.transpose
 import static net.minecraft.util.StatCollector.translateToLocal;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 import net.minecraft.entity.player.EntityPlayer;
@@ -121,6 +122,7 @@ public class BosesCraftingArray extends MTMultiMachineBase<BosesCraftingArray> i
     private List<NaniteStep> naniteSteps;
     private long naniteSubticks;
     private boolean naniteStalled;
+    private boolean pendingLegacyNaniteRestore;
 
     /**
      * Whether an Astral Array Fabricator has been consumed from an input bus to unlock auto-adjust mode. Saved like
@@ -132,13 +134,11 @@ public class BosesCraftingArray extends MTMultiMachineBase<BosesCraftingArray> i
     private static final class NaniteStep {
 
         private final NaniteTier tier;
-        private final int index;
         private final int start;
         private final int end;
 
-        private NaniteStep(NaniteTier tier, int index, int start, int end) {
+        private NaniteStep(NaniteTier tier, int start, int end) {
             this.tier = tier;
-            this.index = index;
             this.start = start;
             this.end = end;
         }
@@ -242,7 +242,7 @@ public class BosesCraftingArray extends MTMultiMachineBase<BosesCraftingArray> i
             @NotNull
             @Override
             protected CheckRecipeResult onRecipeStart(@NotNull GTRecipe recipe) {
-                beginNaniteRecipe(recipe);
+                beginNaniteRecipe(recipe, getDuration());
                 return super.onRecipeStart(recipe);
             }
         }.setMaxParallelSupplier(this::getLimitedMaxParallel);
@@ -252,6 +252,21 @@ public class BosesCraftingArray extends MTMultiMachineBase<BosesCraftingArray> i
     protected void outputAfterRecipe() {
         super.outputAfterRecipe();
         clearNaniteRecipe();
+    }
+
+    @Override
+    public boolean onRunningTick(ItemStack stack) {
+        // Spawn chunks can load before the server-started event populates the BEC recipe map.
+        // Wait for that map before charging any EU or allowing legacy progress to advance.
+        if (pendingLegacyNaniteRestore) {
+            if (getRecipeMap().getAllRecipes()
+                .isEmpty()) return false;
+            restoreLegacyNaniteRequirement();
+            buildNaniteSteps(mMaxProgresstime);
+            pendingLegacyNaniteRestore = false;
+            markDirty();
+        }
+        return super.onRunningTick(stack);
     }
 
     @Override
@@ -315,31 +330,34 @@ public class BosesCraftingArray extends MTMultiMachineBase<BosesCraftingArray> i
         checkRecipeResult = stalled ? NANITE_STALLED : CheckRecipeResultRegistry.SUCCESSFUL;
     }
 
-    private void beginNaniteRecipe(GTRecipe recipe) {
+    private void beginNaniteRecipe(GTRecipe recipe, int duration) {
+        pendingLegacyNaniteRestore = false;
         naniteSubticks = 0;
         setNaniteStalled(false);
         requiredNanites = recipe.getMetadata(GTRecipeConstants.NANITE_TIERS);
+        buildNaniteSteps(duration);
+    }
 
+    private void buildNaniteSteps(int duration) {
         if (requiredNanites == null || requiredNanites.length == 0) {
             naniteSteps = null;
             return;
         }
 
-        int duration = Math.max(1, recipe.mDuration);
+        duration = Math.max(1, duration);
         int count = requiredNanites.length;
-        int base = duration / count;
-        int remainder = duration % count;
-        int current = 0;
 
         naniteSteps = new ArrayList<>(count);
         for (int i = 0; i < count; i++) {
-            int length = base + (i < remainder ? 1 : 0);
-            naniteSteps.add(new NaniteStep(requiredNanites[i], i, current, current + length));
-            current += length;
+            // Overlapping intervals preserve every tier gate even for a one-tick overclocked recipe.
+            int start = (int) ((long) i * duration / count);
+            int end = (int) (((long) (i + 1) * duration + count - 1) / count);
+            naniteSteps.add(new NaniteStep(requiredNanites[i], start, end));
         }
     }
 
     private void clearNaniteRecipe() {
+        pendingLegacyNaniteRestore = false;
         requiredNanites = null;
         naniteSteps = null;
         naniteSubticks = 0;
@@ -348,19 +366,17 @@ public class BosesCraftingArray extends MTMultiMachineBase<BosesCraftingArray> i
 
     private NaniteStep getCurrentNaniteStep() {
         if (naniteSteps == null) return null;
+        NaniteStep required = null;
         for (NaniteStep step : naniteSteps) {
-            if (step.start <= mProgresstime && mProgresstime < step.end) return step;
+            if (step.start <= mProgresstime && mProgresstime < step.end
+                && (required == null || step.tier.tier > required.tier.tier)) required = step;
         }
-        return null;
+        return required;
     }
 
     private NaniteStep getNextNaniteGate(NaniteTier providedTier) {
-        NaniteStep current = getCurrentNaniteStep();
-        if (current == null) return null;
-
-        for (int i = current.index + 1; i < naniteSteps.size(); i++) {
-            NaniteStep next = naniteSteps.get(i);
-            if (next.tier.tier > providedTier.tier) return next;
+        for (NaniteStep next : naniteSteps) {
+            if (next.start > mProgresstime && next.tier.tier > providedTier.tier) return next;
         }
         return null;
     }
@@ -433,12 +449,70 @@ public class BosesCraftingArray extends MTMultiMachineBase<BosesCraftingArray> i
     public void saveNBTData(NBTTagCompound aNBT) {
         super.saveNBTData(aNBT);
         aNBT.setBoolean("becAutoAdjust", autoAdjustUnlocked);
+        if (pendingLegacyNaniteRestore) {
+            aNBT.removeTag("becNaniteTiers");
+        } else {
+            aNBT.setIntArray(
+                "becNaniteTiers",
+                requiredNanites == null ? new int[0]
+                    : Arrays.stream(requiredNanites)
+                        .mapToInt(Enum::ordinal)
+                        .toArray());
+        }
+        aNBT.setLong("becNaniteSubticks", naniteSubticks);
     }
 
     @Override
     public void loadNBTData(NBTTagCompound aNBT) {
         super.loadNBTData(aNBT);
         autoAdjustUnlocked = aNBT.getBoolean("becAutoAdjust");
+        clearNaniteRecipe();
+        if (mMaxProgresstime > 0) {
+            int[] savedTiers = aNBT.getIntArray("becNaniteTiers");
+            // An earlier migration could save an empty array after scanning an unpopulated map.
+            if (savedTiers.length > 0 && Arrays.stream(savedTiers)
+                .allMatch(index -> index >= 0 && index < NaniteTier.values().length)) {
+                requiredNanites = Arrays.stream(savedTiers)
+                    .mapToObj(index -> NaniteTier.values()[index])
+                    .toArray(NaniteTier[]::new);
+                naniteSubticks = Math.max(0, aNBT.getLong("becNaniteSubticks"));
+                buildNaniteSteps(mMaxProgresstime);
+            } else {
+                pendingLegacyNaniteRestore = true;
+            }
+        }
+    }
+
+    /** Old saves contain outputs and progress, but no recipe identity or nanite stages. */
+    private void restoreLegacyNaniteRequirement() {
+        NaniteTier highest = null;
+        NaniteTier strongestRegistered = null;
+        NaniteTier[] matchedTiers = null;
+        boolean ambiguous = false;
+        for (GTRecipe recipe : getRecipeMap().getAllRecipes()) {
+            NaniteTier[] tiers = recipe.getMetadata(GTRecipeConstants.NANITE_TIERS);
+            if (tiers == null || tiers.length == 0) continue;
+            for (NaniteTier tier : tiers) {
+                if (strongestRegistered == null || tier.tier > strongestRegistered.tier) strongestRegistered = tier;
+            }
+            if (recipe.mOutputs.length == 0 || mOutputItems == null) continue;
+            boolean matches = Arrays.stream(recipe.mOutputs)
+                .allMatch(
+                    expected -> Arrays.stream(mOutputItems)
+                        .anyMatch(actual -> GTUtility.areStacksEqual(expected, actual)));
+            if (!matches) continue;
+            if (matchedTiers != null && !Arrays.equals(matchedTiers, tiers)) ambiguous = true;
+            matchedTiers = tiers;
+            for (NaniteTier tier : tiers) {
+                if (highest == null || tier.tier > highest.tier) highest = tier;
+            }
+        }
+        // Reconstruct identifiable jobs. Ambiguous old outputs require the strongest possible recipe gate.
+        if (matchedTiers != null && !ambiguous) requiredNanites = matchedTiers.clone();
+        else {
+            NaniteTier fallback = highest == null ? strongestRegistered : highest;
+            requiredNanites = fallback == null ? null : new NaniteTier[] { fallback };
+        }
     }
 
     @Override

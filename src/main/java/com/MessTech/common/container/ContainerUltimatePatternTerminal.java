@@ -1,10 +1,15 @@
 package com.MessTech.common.container;
 
+import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.InventoryPlayer;
 
 import com.MessTech.common.parts.PartUltimatePatternTerminal;
+import com.MessTech.init.CommonProxy;
+import com.MessTech.init.MessTech;
 
 import appeng.api.storage.ITerminalHost;
+import appeng.container.ContainerOpenContext;
+import appeng.container.PrimaryGui;
 import appeng.container.implementations.ContainerPatternTermEx;
 import appeng.parts.reporting.PartPatternTerminalEx;
 
@@ -25,6 +30,29 @@ public class ContainerUltimatePatternTerminal extends ContainerPatternTermEx {
 
     public ContainerUltimatePatternTerminal(final InventoryPlayer ip, final ITerminalHost monitorable) {
         super(ip, monitorable);
+    }
+
+    @Override
+    public PrimaryGui createPrimaryGui() {
+        ContainerOpenContext context = getOpenContext();
+        if (context == null || !(getPatternTerminal() instanceof PartUltimatePatternTerminal terminal)) {
+            return super.createPrimaryGui();
+        }
+
+        return new PrimaryGui(null, terminal.getPrimaryGuiIcon(), context.getTile(), context.getSide()) {
+
+            @Override
+            public void open(EntityPlayer player) {
+                player.openGui(
+                    MessTech.instance,
+                    CommonProxy.ultimatePatternTerminalGuiId(context.getSide()),
+                    context.getTile()
+                        .getWorldObj(),
+                    context.getTile().xCoord,
+                    context.getTile().yCoord,
+                    context.getTile().zCoord);
+            }
+        };
     }
 
     @Override

@@ -1,17 +1,31 @@
 package com.MessTech.common.gui.module;
 
+import java.text.NumberFormat;
+import java.util.function.Supplier;
+
+import net.minecraft.util.StatCollector;
+import net.minecraftforge.fluids.FluidStack;
+
 import com.MessTech.common.machine.module.SpaceModulePumpInfinity;
+import com.MessTech.common.machine.module.SpaceModulePumpInfinity.OutputPreview;
 import com.cleanroommc.modularui.api.IPanelHandler;
 import com.cleanroommc.modularui.api.drawable.IKey;
+import com.cleanroommc.modularui.api.widget.IWidget;
 import com.cleanroommc.modularui.screen.ModularPanel;
 import com.cleanroommc.modularui.utils.Alignment;
+import com.cleanroommc.modularui.value.ObjectValue;
+import com.cleanroommc.modularui.value.sync.GenericSyncValue;
 import com.cleanroommc.modularui.value.sync.IntSyncValue;
 import com.cleanroommc.modularui.value.sync.PanelSyncManager;
 import com.cleanroommc.modularui.widgets.ButtonWidget;
+import com.cleanroommc.modularui.widgets.FluidDisplayWidget;
+import com.cleanroommc.modularui.widgets.ListWidget;
 import com.cleanroommc.modularui.widgets.layout.Flow;
 import com.cleanroommc.modularui.widgets.textfield.TextFieldWidget;
+import com.gtnewhorizons.modularui.common.internal.network.NetworkUtils;
 
 import gregtech.api.modularui2.GTGuiTextures;
+import gregtech.api.util.GTUtility;
 
 public class SpaceModulePumpInfinityGui extends SpaceModuleInfinityGui {
 
@@ -36,8 +50,85 @@ public class SpaceModulePumpInfinityGui extends SpaceModuleInfinityGui {
             syncManager.syncValue(
                 "parallel" + index,
                 new IntSyncValue(() -> pump.getParallel(index), v -> pump.setParallel(index, v)).allowC2S());
+            syncManager.syncValue(
+                "pumpOutput" + index,
+                GenericSyncValue.builder(OutputPreview.class)
+                    .getter(() -> pump.getOutputPreview(index))
+                    .nullable()
+                    .serializer((buffer, output) -> {
+                        NetworkUtils.writeFluidStack(buffer, output.fluid());
+                        buffer.writeLong(output.amount());
+                        buffer.writeBoolean(output.pending());
+                    })
+                    .deserializer(
+                        buffer -> new OutputPreview(
+                            NetworkUtils.readFluidStack(buffer),
+                            buffer.readLong(),
+                            buffer.readBoolean()))
+                    .build());
         }
         syncManager.syncValue("batch", new IntSyncValue(pump::getBatchSize, pump::setBatchSize).allowC2S());
+    }
+
+    @Override
+    protected ListWidget<IWidget, ?> createTerminalTextWidget(PanelSyncManager syncManager, ModularPanel parent) {
+        ListWidget<IWidget, ?> terminal = super.createTerminalTextWidget(syncManager, parent);
+        IntSyncValue duration = syncManager.findSyncHandler("maxProgressTime", IntSyncValue.class);
+        for (int i = 0; i < SpaceModulePumpInfinity.PARALLEL_RECIPES; i++) {
+            GenericSyncValue<?, ?> sync = syncManager.findSyncHandler("pumpOutput" + i, GenericSyncValue.class);
+            Supplier<OutputPreview> output = () -> (OutputPreview) sync.getValue();
+            Supplier<String> tooltip = () -> formatOutputTooltip(output.get(), duration.getIntValue());
+            terminal.child(
+                Flow.row()
+                    .fullWidth()
+                    .height(16)
+                    .setEnabledIf(widget -> output.get() != null)
+                    .child(
+                        new FluidDisplayWidget().disableThemeBackground(true)
+                            .displayAmount(false)
+                            .value(
+                                new ObjectValue.Dynamic<>(
+                                    FluidStack.class,
+                                    () -> output.get() == null ? null
+                                        : output.get()
+                                            .fluid(),
+                                    null))
+                            .size(14)
+                            .marginRight(2)
+                            .tooltipAutoUpdate(true)
+                            .tooltip(t -> t.addLine(tooltip.get())))
+                    .child(
+                        IKey.dynamic(() -> formatOutput(output.get(), false))
+                            .asWidget()
+                            .scale(0.7f)
+                            .tooltipAutoUpdate(true)
+                            .tooltip(t -> t.addLine(tooltip.get())))
+                    .tooltipAutoUpdate(true)
+                    .tooltip(t -> t.addLine(tooltip.get())));
+        }
+        return terminal;
+    }
+
+    private static String formatOutputTooltip(OutputPreview output, int duration) {
+        if (output == null) return "";
+        // Pending amounts shrink as hatches accept fluid, so they cannot represent a production rate.
+        if (output.pending() || output.amount() <= 0 || duration <= 0) return formatOutput(output, true);
+        return output.fluid()
+            .getLocalizedName() + "\n"
+            + GTUtility.appendRate(true, output.amount(), false, duration);
+    }
+
+    private static String formatOutput(OutputPreview output, boolean exact) {
+        if (output == null) return "";
+        String key = output.pending() ? "machine.spacemodulepump.output.pending"
+            : "machine.spacemodulepump.output.running";
+        String amount = exact ? NumberFormat.getIntegerInstance()
+            .format(output.amount()) : GTUtility.formatShortenedLong(output.amount());
+        return StatCollector.translateToLocalFormatted(
+            key,
+            output.fluid()
+                .getLocalizedName(),
+            amount);
     }
 
     @Override

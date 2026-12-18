@@ -18,6 +18,8 @@ notes `GT5U-NOTES.md`.
 
 ```
 MTMultiMachineBase<T>
+├── MTMultiThreadMachineBase<T>
+│   └── MTNanoScaleFoundry
 ├── MTGeneratorMultiBase<T>
 ├── MTModuleMultiMachineBase<T>
 ├── MTWirelessMultiMachineBase<T>
@@ -104,7 +106,7 @@ MTMultiMachineBase<T>
   `MTEMultiBlockBase#useMui2()` (any machine) is MUI2.
 - Optional types only *reported*: `hasModule(type)`, `getModules(type)`, `getModuleCycleNum()` (highest
   `IMTModule#getCycleNum`), `hasWirelessModule()`; real loops need the wireless (`MTWirelessMultiMachineBase`) or
-  cross recipe (`TickableParallelismAcrossMultiMachineBase` / `ParallelismAcrossMultiMachineBase`) base - Java cannot
+  cross recipe (`MTMultiThreadMachineBase` / `ParallelismAcrossMultiMachineBase`) base - Java cannot
   bridge both chains, so modules *and* wireless needs a composition registry helper. None yet.
 - References: TST `ModularizedMachineBase` / `ModularizedMachineSupportAllModuleBase` (modules as hatches,
   static/dynamic controllers into machine accumulators, `MultiExecutionCoreMachineBase` = cross recipe core);
@@ -148,6 +150,20 @@ MTMultiMachineBase<T>
   available fuel/input amount. Helpers: `getCurrentGenerationEUt()`, `startGenerating(...)`, `setEnergyUsage()`,
   `getParallelForAvailable(...)`.
 
+### MTMultiThreadMachineBase
+- Tick-driven worker base, paired with `common/gui/base/MTMultiThreadMachineGui`; the persistent task list remains
+  `nsfTasks`. `MTNanoScaleFoundry` is its concrete machine. The controller's short GT cycle schedules workers;
+  `onRunningTick` supplies EU and auxiliary resources before advancing individual tasks by one tick.
+- `startRecipeProcessing` records tasks that were already settled. `endRecipeProcessing` waits for the superclass
+  and its programmable-hatch mixin hooks, then retains newly created tasks and runs `afterInputSettlement` actions
+  only if all hatch results succeeded and no stop was requested during that window. Failure removes only new tasks;
+  previously paid worker tasks survive stopped, including tasks waiting for output. Ordinary stops outside input
+  settlement preserve workers too. This is a controller-state safeguard, not an inventory rollback.
+- Worker outputs always use protection: `finishTask` simulates both item and fluid transactions, commits only if
+  both fit, then calls `onTaskFinished`. A completed task that cannot output stays held without running EU/t.
+  EU/t totals saturate at `Long.MAX_VALUE` rather than wrapping negative. Equal-priority workers rotate their first
+  scheduling position each controller cycle, preventing an always-busy early pool from monopolizing new-start power.
+
 ### ParallelismAcrossMultiMachineBase
 - Extends `MTWirelessMultiMachineBase`; wireless `checkProcessing()` calls `checkProcessingWirelessLoop()`, each
   cycle may pick a different recipe, outputs accumulate.
@@ -161,6 +177,10 @@ MTMultiMachineBase<T>
   (`MTGeneratorMultiBase`: MTReactor / MTNQDAFReactor / MTLargeEssentiaGenerator) override `checkProcessing` and start
   runs through `startGenerating`, and the space modules use GT's own `ParallelHelper`/`ProcessingLogic` - neither
   reaches this helper.
+- Alternative-fluid recipes (`GTRecipe.mAltFluidInputs`, including GT++ rotors using `SubstituteFluidStack.soldering`)
+  delegate input parallel calculation and consumption to `GTRecipe` in the shared `MTParallelHelper` methods.
+  Each substitute uses its own required amount. Previously recipe lookup accepted tin/lead, but this helper checked
+  only the primary fluid and returned zero parallel, producing `INTERNAL_ERROR` before consuming inputs.
 - `Config.machines.ENABLE_ONE_BATCH_CALCULATOR` (default **false**, config screen → Machines, title "Enable One Batch
   Calculator" / 启用单批计算器) turns the whole batch into one long run. The machine's parallel cap and the
   power-based parallel limit (`availableEUt / recipeEUt`) are ignored; the parallel count becomes everything the
@@ -183,6 +203,10 @@ MTMultiMachineBase<T>
   components and locks racks (also the mode switch). Waila values reset while inactive (manual shutdown too).
 
 ## Machines
+
+### 工业蒸汽多方块
+
+20 款双等级加工机、两种供汽仓、四档超频及配方见 [设计说明](steam/design.md) 和 [离线预览](steam/preview.html)。五档锅炉、无线蒸汽网络、上下行仓与护目镜见 [后续需求](steam/TODO.md)。
 
 ### MTDTPF
 - Extends `MTWirelessMultiMachineBase`; wireless needs an AAF in the controller slot + tier >= 5 (`detecttier()`),
@@ -316,6 +340,19 @@ MTMultiMachineBase<T>
   `MTDEBlastRenderer`, both documented with DE's own line numbers, for every `MTExplosionDE` (meltdown, bow's DE
   mode), boom client-side at tick 3 - where DE's particle plays its sound.
 
+### MTBabyAssembler (Small Assembler)
+
+- Modular Project controller using `RecipeMaps.assemblerRecipes`. The 6×3×3 shape uses offsets `(1, 1, 0)`.
+  `A` is `SolidSteelMachineCasing` or an item input/output bus, fluid input hatch, standard/multi-amp energy hatch or module hatch.
+  Formation requires an input bus, output bus and at least one accepted energy hatch. Multi-amp hatches use
+  `HatchElement.MultiAmpEnergy` with an additional nominal amperage limit of 64 A. Laser tunnels are rejected.
+- The four `B` positions must share one `pipe` channel tier, using the GT autoclave's bronze, steel, titanium and
+  tungstensteel pipe casings (tiers 1–4). Duration is `1/3 × 0.75^pipeTier`, EU/t is `0.85×`, and module bonuses
+  multiply those factors. It uses lossy overclocking and the modular base's default single parallel.
+- `MTBabyAssembler.RECIPE_TIER_BONUS` allows recipes up to two tiers above the highest energy hatch, before discounts.
+  Both the recipe check and GT's tier-skip limit use that allowance. The actual input budget still uses full amps
+  at the installed voltage. A single standard hatch supplies one amp. The controller is registered at 32485.
+
 ### MTLargeProcessingFactory (LPF, ported from GT++ 5.09.51.242)
 - Port of `MTEIndustrialMultiMachine` (deleted from GT5U by PR 4384). Extends `MTModuleMultiMachineBase`: base parallel
   `2 × GTUtility.getTier(getMaxInputVoltage())`, duration ×1/3.5 ("250% faster"), EU ×0.8; a parallel module **adds** to
@@ -352,8 +389,9 @@ MTMultiMachineBase<T>
   the MAX tier voltage. The original rejected laser hatches (`checkNoLaser`); allowing them is intentional here, so the
   multi-amp/laser output is what "generates past MAX" means. Wireless output stays off. Fuel table =
   `assets/messtech/data/essentia.json` (GoodGenerator's file) through
-  `MTEssentiaEnergyData`; `checkProcessing()` keeps `mMaxProgresstime = 1` and calls `convertEssentia(...)` every tick,
-  burning until `voltage × amps` and carrying the rest in `mLeftEnergy`.
+  `MTEssentiaEnergyData`. The generator starts a one-tick cycle only when `convertEssentia(...)` produces power.
+  Stored energy in `mLeftEnergy` can finish discharging after the fuel runs out. With no remaining output it clears
+  progress and efficiency. While idle it also checks every 20 ticks for refills from TC and ME essentia tiles.
 - Hatch counts are checked by hand in `checkMachine` (the structure hatch element is a preview filter only, see
   `GT5U-NOTES.md` §4): exactly one input hatch, exactly one dynamo, at least one essentia hatch; errors are
   `machine.leg.structure.error.*`.
@@ -381,6 +419,15 @@ MTMultiMachineBase<T>
   `dependencies.gradle`). Hatch block/item, upgrade item textures (`textures/items/upgradeEssentia/`) and the hull texture
   come from GT5U 5.09.51.242 (the PRs deleted Java, not PNGs).
 
+### MTSmallEssentiaSmeltery (小型源质冶炼厂)
+
+- One input unit is one item or 1000 L of fluid. Diffusion cell levels 0–3 set the initial input count to
+  1/4/16/64 and the base time per essentia point to 32/16/8/4 ticks.
+- Overclocking uses total input EU/t, starting at 480 EU/t. Each overclock uses 4× the EU/t and divides the time
+  per point by 2, or by 4 with advanced alchemical constructs. The fractional time determines how many extra
+  inputs fit within 1 tick, or within 128 ticks in batch mode. Mixed inputs also have to fit the remaining
+  essentia point budget. The final duration rounds up once, using the actual essentia output.
+
 ### MTSmallMolecularArcaneAssembler (小型分子奥术装配室)
 - Thaumic Energistics' Arcane Assembler rebuilt as a GT multiblock, but pattern-driven instead of knowledge-core/vis-P2P:
   its recipe pool `MTArcaneAssemblyRecipes.arcaneAssemblyRecipes` (`mt.recipe.arcaneassembler`) is a plain GT recipe map
@@ -396,38 +443,41 @@ MTMultiMachineBase<T>
   enumerated over `WandCap.caps × WandRod.rods` with their dynamic NBT outputs, aspect costs and research keys
   (`CAP_*` / `ROD_*` / `SCEPTRE`, wood + iron excluded for wands). Every converted definition is also kept in
   `MTArcaneAssemblyRecipes.DEFINITIONS` for the pattern matching (`findRecipeForPattern`, `unconsumedInputs`).
-- Pattern matching: a pattern must describe one pool recipe - its condensed inputs have to fill the recipe's item slots
-  exactly (the recipe's own ore-dictionary/item alternatives decide which concrete stack is accepted) and every pattern
-  output must be one of the recipe's outputs; otherwise the hatch refuses the pattern on insertion
-  (`arcaneroom_unknown_pattern` status) and does not register it with AE. Both AE crafting patterns and processing
+- Pattern matching: a pattern must describe one operation or a whole multiple of the same recipe.
+  After dividing the declared stack counts by that multiple, the inputs must fill the recipe's slots and every
+  pattern output must be one of its results. The hatch verifies the CPU actually supplied all the declared operations.
+  The hatch advertises only matching patterns and rejects a dispatch if its supplied materials do not match.
+  Both AE crafting patterns and processing
   patterns are accepted: the pool is a GT recipe map (not a vanilla `IRecipe`), so pattern terminals encode it as a
   processing pattern, and the machine's `isCraftable` filter must not exclude those. Non-consumed inputs (catalysts,
   e.g. the Primordial Pearl) are still a slot of the recipe, so they have to be encoded in the pattern as well (NEE's
   default "non-consumable ingredients" setting omits them; the hatch tooltip calls this out). Because AE's crafting CPU
   only knows the pattern, it will still extract that catalyst from the network before pushing the job - the machine
-  cannot tell AE "I already have it locally". On push the machine additionally scans its own input buses
+  cannot tell AE "I already have it locally". When it starts a batch the machine scans its own input buses
   (`inputBusesContainAll`): when the buses hold the catalyst, the machine keeps that local copy and immediately returns
   the AE-provided copy to the network; otherwise the AE copy is the catalyst for the job and is returned once it
-  finishes. There is no automatic recipe matching at all: the processing logic only reports the last pattern rejection
-  reason while the machine idles.
+  finishes. The hatch groups accepted material by encoded pattern and exact ingredient variant. Removing a pattern
+  leaves its accepted materials available to finish. Breaking the hatch first refunds to ME. If the network cannot
+  receive everything, `ArcaneRefundData` keeps the remaining long quantities in the world. Place the dropped hatch
+  in the same save and reconnect it to ME to redeem the ticket. See `machine-pattern-integration.md`.
 - Buffer: six primal aspects in centivis (100 CV = 1 vis). Capacity per aspect = the controller-slot wand / sceptre's
   `getMaxVis`, using the same `ItemWandCasting && !isStaff` predicate as the arcane workbench slot, so 法杖/权杖 work
-  and 手杖/手权杖 do not. Without one the buffer is inactive, a pushed pattern is rejected with the "请放入法杖/权杖！"
-  result and the GUI shows the same reminder. Swapping in a smaller staff clamps the buffer to its capacity; a pattern
-  whose recipe aspect cost exceeds the inserted staff's capacity is rejected with the "capacity too low" result.
-- Refill: every tick at most one point of each primal aspect is bought for 2048 EU through `drainEnergyExactly`
-  (all-or-nothing over the energy hatches), limited by the EU the energy hatches really hold and keeping the running
-  pattern job's EU/t in reserve.
-- Pattern job: fixed 100 ticks and 2048 EU/t (no overclock/parallel/batch; `getMaxParallelRecipes() = 1`); the aspect
-  cost is deducted when the hatch accepts the push, the job then runs on the normal multiblock progress bar. Both EU/t
-  fields are set (`lEUt`, which `MTEExtendedPowerMultiBlockBase#onRunningTick` drains, and the int `mEUt`, which the GUI
-  and NBT use). A power loss pauses it (`stopMachine(POWER_LOSS)` zeroes the progress counters) and `resumePatternJob`
-  restarts it when EU is back - resetting `mEfficiency` to 10000, because the stop path zeroes it and
-  `getActualEnergyUsage` would otherwise bill 10x EU/t. Jobs survive world/chunk reload (NBT: recipe index, inputs,
-  pending outputs) and are only restarted once the structure check passed again - the reload must not abort a job whose
-  `mMachine` is still false on the first tick. When the progress finishes, `outputAfterRecipe` injects the recipe
-  results plus the non-consumed pattern inputs into the ME network through the hatch, retrying every tick; stacks the
-  network refuses stay in the controller NBT instead of being dropped/voided. Research gating uses
+  and 手杖/手权杖 do not. Without one the controller waits with the "请放入法杖/权杖！" result. Swapping in a smaller
+  wand clamps the buffer to its capacity. If one operation costs more than that capacity, the materials wait in the
+  hatch and the controller reports insufficient capacity.
+- Refill: starts at one point per primal aspect per tick at 1A EV. Each voltage overclock doubles the rate and the
+  working amperage scales it linearly. Each point still costs 2048 EU. The refill draws available stored EU and keeps
+  the running job's EU/t in reserve. The recipe check can spend this tick's remaining refill allowance to cover a
+  waiting recipe's first operation.
+- Batch size is the minimum of the available complete sets of inputs and the stored amount of each required aspect
+  divided by its per-operation cost. Recipes without an aspect cost use the buffered materials to size the batch.
+  At startup the controller debits the corresponding materials and aspects. The base time and power are 100 ticks
+  and 2048 EU/t per batch. Each overclock multiplies EU/t by 4 and halves the duration down to 1 tick, within the
+  energy hatches' average voltage and total input power. Progress advances when the full tick's energy is available.
+  Buffered materials, in-progress work and undelivered outputs survive world/chunk reload. Old controller-side
+  queues are finished from the costs and outputs already recorded in the save. The controller returns results
+  and non-consumed inputs through the accepting hatch, keeping any remainder for retry.
+  Research gating uses
   `ThaumcraftApiHelper.isResearchComplete(ownerName, key)` against the machine owner (its placer); a machine without a
   real owner (GT's "Player" fallback) is not gated. The pool is created in `MTMachineLoader.loadMachines()` (postInit)
   via `MTArcaneAssemblyRecipes.init()`, so its NEI recipe category belongs to MessTech; the recipes are converted at
@@ -491,8 +541,20 @@ MTMultiMachineBase<T>
   奇点纳米收容总线 -> 奇点纳米蜂群收容总线, 消音仓 -> 消声仓.
 
 ### MTChemicalTwister
-- Structure: `A` containment field machine casing, `B` fusion coil block, `C` **heating coils**, `D` chemically inert
-  machine casing with the hatches.
+- `MTMachineLoader` registers the double helix controller as `MTItemList.MTChemicalTwister` (32497,
+  `MTChemicalTwister`). The assembler recipe and chemical recipe page use this entry. Both tiers fit a 17×17×17
+  box with controller offset `(8, 8, 0)`. The [standalone preview](chemical-twister/preview.html) exports each tier
+  in the same top-down order used by `transpose` in `createStructureDefinition`.
+- `MTChemicalTwisterLegacy` retains ID 32433, internal name `Large Chemical Twister` and both original layouts
+  (450 / 403 blocks). Its `newMetaEntity` keeps the legacy type. Each class caches its own definition for checks,
+  hints and survival construction. Both use the same processing, modes, heat and NBT logic. The legacy tooltip calls
+  GT5U's `addStructureDeprecatedLine()`, so NEI omits the old controller from recipe catalysts. In `GTRecipes` the
+  old controller alone crafts into one new controller. Conversion is one-way and requires rebuilding the structure.
+- The new level 1 tower uses 315 containment field machine casings (`A`), 112 `compactFusionCoil` meta 3 blocks
+  (`B`), 320 matching heating coils (`C`) and 338 chemically inert machine casings (`D`). Level 2 uses 541 `F`,
+  376 `G`, 20 `H`, 104 `I` and 112 `J`. Including the controller, the totals are 1,086 and 1,154. Any `D` or `H`
+  accepts hatches or buses. The preview highlights 20 convenient sites per new tier, eight around the controller
+  and three on each side of the base.
 - Face + `getCasingTexture()` = **the formed structure**, not the mode. Level 1: GT LCR face
   (`createTextureWithCasing`, four `OVERLAY_FRONT_LARGE_CHEMICAL_REACTOR*` overlays, idle/running + glow) on
   `Casings.ChemicallyInertMachineCasing` (element `D`, also the LCR's casing). Level 2: GT++ QFT face (four
@@ -507,11 +569,11 @@ MTMultiMachineBase<T>
   `getHeatingCapacity() = getCoilHeat() + 100 * (GTUtility.getTier(getMaxInputVoltage()) - 2)` (EBF formula, MV the
   neutral tier: cupronickel = 1701 K on LV energy, 1801 K on MV).
 - Level 2 (概率毁灭者): `structure_tier2` = piece `tier2`, same bounding box/controller spot as level 1 (`8, 8, 0`
-  offsets work for both). Letters **F-J**, not A-E: one element map per definition, level 1 uses A-E, a collision would
-  let each piece accept the other's blocks (hatches anywhere). F `BulkProductionFrame`, G
+  offsets work for both). Each definition has one element map shared by both tiers. Level 1 uses A-D and level 2
+  uses F-J. F `BulkProductionFrame`, G
   `QuantumForceTransformerCoilCasing`, **H `SpaceTimeContinuumRipper` + that piece's hatches**, I
-  `SpaceTimeBendingCore`, J `ForceFieldGlass`; geometry untouched. No coil ring: level 1 keeps EBF formula + coil
-  error, level 2 runs at `MTRecipeMaps.QFT_PROBABILITY_DESTROYER_HEAT = 12601` (Hypogen); `checkMachine` checks level 2
+  `SpaceTimeBendingCore`, J `ForceFieldGlass`. Level 1 keeps the EBF formula and coil error. Level 2 has no heating
+  coil and runs at `MTRecipeMaps.QFT_PROBABILITY_DESTROYER_HEAT = 12601` (Hypogen); `checkMachine` checks level 2
   first, speculatively (`null` error list).
 - Modes: `totalMachineMode() = 3` (0 化学扭曲, 1 概率毁灭者, 2 蜂窝处理者); base class adds GUI button, NBT round-trip,
   Waila line, screwdriver (`onScrewdriverRightClick`, refused while running) switches. `getRecipeMap()` =
@@ -773,12 +835,25 @@ MTMultiMachineBase<T>
 ### MTComputingCenter
 - 3 modes, screwdriver switches, blocked while active or heat present.
 - Mode 0: racks produce computation; energy = 1A UEV + 1A UEV per 1,000,000 computation (ceil).
-- Mode 1: research station; holder + data stick; consumes nothing until completion; packet-loss logic.
+- Modes 1 and 2 use the Nano Research Holder (`MTResearchHolder`, 32496) at F. Upgrade a TecTech Object Holder
+  with one redstone comparator in a shapeless craft. The original slot, status indicator and player inventory use
+  `MTEHatchObjectHolderGui`. The ghost slot on the right accepts an NEI product and stores one marker independently
+  of the real input. Left-click it with an empty hand to clear.
+- Mode 1 uses the real holder input and a data stick. For a shared research input, `ResearchRecipeSelector`
+  prefers the marked output with matching NBT, then matching item and metadata, then the first eligible recipe.
+  Selection is snapshotted at job start. Changing the marker affects the next job. Inputs are consumed on completion.
+  The marker is ignored by scanner mode and is never a real inventory slot.
 - Mode 2: scanner; same research-style logic; `RecipeMaps.scannerHandlers.findRecipe(...)`;
   required computation = `researchTime * 2^(tier-1)`, `eRequiredData = 1`,
   EU = `max(|eut|, TierEU.RECIPE_UV)`.
 - Wireless computation output via `WirelessComputationPacket.uploadData(...)` with real world tick.
 - Waila mode uses string mode tag.
+
+### BosesCraftingArray save compatibility
+
+When an active older job has missing, empty or invalid `becNaniteTiers`, defer its reconstruction until the BEC
+recipe map has been populated by `CommonProxy.serverStarted`. No power is charged and no progress is made while
+waiting. Saving again during this window keeps the tiers absent so the next load still performs the migration.
 
 ### MTAssFactory
 - Extends `MTMultiMachineBase` (not wireless).
@@ -980,7 +1055,8 @@ MTMultiMachineBase<T>
   tier, so the wireless upgrade is priced as a UIV build.
 
 ### MTNanoScaleFoundry and the one-step circuit pool
-- Registered as `32411`, extends `TickableParallelismAcrossMultiMachineBase`, 3x3x3 structure.
+- Registered as `32411`, extends `MTMultiThreadMachineBase`; `structure_string` passed through `transpose` defines
+  the 32x64x32 structure (width x height x depth).
 - 11 threads/circuits 1-11 = the 11 normal NAC pools (`getMaxThreadCount()` = 11); the old 12th thread is gone - the
   former "24" pool is **machine mode 1**.
 - **Modes** (`totalMachineMode()` = 2, mode 0 default): an Astral Array consumed from an input bus
@@ -988,16 +1064,16 @@ MTMultiMachineBase<T>
   `astralArrayUnlocked`); `getGui()` adds the MUI2 mode icons only then, the screwdriver (`onScrewdriverRightClick`)
   switches too. Both refuse while **active** (`isMachineActive()` = `IGregTechTileEntity#isActive`, from
   `mMaxProgresstime > 0`; mode 0's one-second cycle keeps it active when on); `setMachineMode` refuses mode 1 without
-  the array. Entering mode 1 **drops** the held tasks (`clearAllTasks()`, no refund), only reachable switched off since
-  `checkProcessing` stops ticking them. Silent GUI refusal (icon, `gt.interact.desc.mb.mode`, Waila running-mode line),
+  the array. Entering mode 1 **pauses and retains** held worker tasks; switching back resumes them. The switch is only
+  reachable while inactive. Silent GUI refusal (icon, `gt.interact.desc.mb.mode`, Waila running-mode line),
   `machine.nanoscale.*` chat line from the screwdriver.
 - Mode 1 disables every thread, delegates to `super.checkProcessing()` -> the **main thread** runs one recipe through
   the shared GT pipeline (`mMaxProgresstime` / `mOutputItems` / `lEUt`); `getRecipeMap()` = the one-step pool,
   `canUseControllerSlotForRecipe()` false -> selector from an input bus circuit slot like an independent machine;
   `shouldDisplayCheckRecipeResult()` only true here.
-- Mode 1 GUI/Waila: per-thread rows and Waila list hidden; `getWailaNBTData` writes only `oneStepMainThread`,
-  `getWailaBody` adds `machine.nanoscale.status.mainthread` ("机器主线程运行" / "Machine main thread running") under GT's
-  progress bar and the `MTMultiMachineBase#getWailaNBTData` "running mode" line.
+- Mode 1 GUI/Waila: per-thread rows and Waila list hidden; `usesThreadedProcessing()` disables the `mtThreads`
+  payload, and `getExtraWailaBody` reads the standard `machineMode` tag to add `machine.nanoscale.status.mainthread`
+  ("机器主线程运行" / "Machine main thread running") after GT's progress and running-mode lines.
 - `onWireCutterRightClick` refuses to remove the Astral Array while mode 1 runs; a successful extraction drops back to
   mode 0.
 - Mode 0 binds **per input source**: an input bus by the circuit GT exposes for it, a programmable hatch's pattern
@@ -1010,42 +1086,140 @@ MTMultiMachineBase<T>
   (`BufferedDualInputHatch.DualInvBuffer#programLocal`), a buffer marker beating the hatch-wide one, which falls back to
   the shared (ghost) slot. Markers never enter the ingredient list.
 - Consumption from such a hatch **is** the stack decrement: `getItemInputs()` hands the live buffer stacks,
-  `depleteThreadItems` shrinks them, the hatch refills on the next AE push - GT's own dual-hatch behaviour;
+  native `GTRecipe#consumeInput` shrinks them, the hatch refills on the next AE push - GT's own dual-hatch behaviour;
   `removeResource` on top would deduct twice. Buffer fluid drains the same way (Board Processor immersion tank too).
 - `checkProcessing()` keeps mode 0 on a one-second GT cycle and calls the scheduler inside the standard `checkRecipe()`
   wrapper, so `startRecipeProcessing()` / `endRecipeProcessing()` run for ME buses/hatches; `lEUt` from running task
   totals so GT drains energy normally.
-- Input-bus circuits are read the way GT5U exposes them: inside the recipe-processing window a bus hands its inventory
-  out through `MTEHatchInputBus#getStackInSlot` (the ME, compressed/quantum and variable-slot ME subclasses move the
-  circuit into a virtual slot for exactly that window, a plain bus keeps it in its circuit slot), and the circuit is
-  simply the integrated-circuit item among those stacks - `getBusCircuitNumber` scans highest slot first, GT's own
-  `getStoredInputs` order, and assumes no slot index (the old `size - 2` ME-bus arithmetic is gone). The scheduler runs
-  inside `checkRecipe()`'s window; the only outside reader, the Board immersion tanks filled every 20 ticks in
-  `onPostTick`, opens one explicit `startRecipeProcessing()`/`endRecipeProcessing()` pair when a compressed/quantum bus
-  is present - the fill consumes nothing, so the buses' end phase has no delta to commit. Circuit stacks are selectors:
-  `appendBusItems` / `findThreadResourceInBus` skip them, and a damage-0 circuit selects no pool.
-- **Renamed items match like GT**: `inputSatisfies` ignores NBT exactly when the recipe is not NBT sensitive and the
-  ingredient is not one of GT's three NBT-always items (IC2 universal fluid cell, GT data stick, data orb;
-  `GTRecipe#shouldCheckNBT`, mirrored from `MTParallelHelper`) - a Forming-Press Mold (Name) rename (`display.Name`)
-  satisfies the tag-free input, a data stick must still carry the right data. Without it the lookup matched but the
-  pre-consumption check rejected (thread reported 空闲). Consumption hands the bus its **own** stack
-  (`findThreadResourceInBus`, then `found.copy()` into `removeResource` via `depleteThreadItems`), GT's removal
-  comparing NBT.
+- `getBusCircuitNumber` gives the backing configured circuit slot priority (`getCircuitSlot`, or backing slot 0
+  for compressed buses), then scans exposed slots backwards for a physical circuit. Programmable buffers prefer
+  zero-sized circuit markers, then physical circuits, then the hatch's shared circuit; another buffer's selector is
+  never borrowed. Explicit circuit 0 selects no pool. Selectors stay outside the consumable item list.
+- `checkAndStartThread` and mode 1's `doCheckRecipe` try each programmable buffer separately. Normal buses are
+  grouped by selector; input separation tries one bus at a time. Fluid hatches follow the source colors, including
+  unpainted hatches; buffer fluids are included once. Live stack identities are deduplicated. Foundry's ME snapshot
+  caches are keyed by AE grid and item/fluid identity for the current processing window: only an eligible source can
+  become the canonical owner; repeated hatches on one grid share its remaining stock, and independent grids retain
+  separate stock. The physical manual slot of an ME bus remains a separate live input. This avoids a global
+  last-hatch snapshot redirecting a colored thread's debit to a different grid or an empty unrelated hatch.
+- **Matching and consumption use GT directly**: `tryStartThread` uses `maxParallelCalculatedByInputs`,
+  `isRecipeInputEqual` and `consumeInput`, including ore dictionary, NBT sensitivity, alternative ingredients,
+  catalysts and input chances. There is no second custom renamed-item matcher or extra `removeResource` call.
+  Assembly Matrix checks its metadata tier; other pools check recipe EU tier before starting. Chance outputs use
+  `ParallelHelper` and split long quantities instead of clamping totals to an int.
 - Each thread runs one active recipe at a time.
+- **ME settlement failures**: GT's `MTEMultiBlockBase#checkRecipe` calls `endRecipeProcessing` after
+  `checkProcessing`. `MTEHatchInputBusME` / `MTEHatchInputME` extract each changed slot sequentially, and a missing
+  grid or short extraction reports failure and stops the controller. Programmable Hatches'
+  `MixinAwarenessForDualHatch` forwards its dual-input settlement results through `setResultIfFailure`; the new base
+  waits for those hooks too. It records a fresh per-window result instead of relying on a previous
+  `checkRecipeResult`, because tank filling and periodic fluid consumption also open standalone windows.
+- On a failed window, all tasks **newly started in that window** are discarded, even if some ingredients were
+  already extracted. Already settled worker tasks and their progress/output state remain paused. GT's stop path
+  clears the controller's mode-1 outputs/progress/EU, preventing an unpaid one-step recipe from resuming. Astral Array
+  unlock (`consumeAstralArrayFromBuses`) and Board tank fill (`BoardTank#fill`) publish their state only through
+  `afterInputSettlement`; a failure grants neither the unlock nor the newly filled liquid.
+- There is **no automatic refund**: a failing hatch may already have extracted some slots, normal inventory/buffer
+  stacks may already be changed, and the hatch result exposes no per-resource receipt. Blind rollback could duplicate
+  materials. Restarting after repair makes a fresh recipe/resource attempt; this does not promise lossless recovery
+  from partially committed ME extraction. Existing completed worker outputs and tank flushes remain valid and are
+  not recreated or undone when an unrelated input settlement fails.
+- `onTaskTick` consumes auxiliary fluids at progress 0, 20, 40, ... inside its own processing window. Optical Organizer
+  retains two distinct chosen waters per task (`opticalWaters` NBT): grade 3/4/5/6/7/8 base costs are
+  1000/800/800/600/600/400 L per 20 progress ticks (`OPTICAL_WATER_AMOUNTS`); only the chosen pair contributes bonuses.
+  Superconductor Splitter needs 1000 L Super Coolant at each boundary. All requested fluids are checked before any
+  stack is changed. A short settlement stops the machine and leaves that task's boundary tick unadvanced; resuming
+  retries the full boundary payment, with the partial-extraction limitation above. Power was already supplied for
+  the attempted tick; earlier workers may already have advanced their own successfully supplied tick.
+- Each task saves its original fluid-source colors (`inputColors` in `nsfTasks`), so consuming the last item from a
+  programmable buffer, or changing a bus selector, does not make a running Optical/Superconductor task lose its
+  external fluid route. Old saves infer this once from currently bound sources. Pattern buffer fluids still have to
+  be available from that pool's current exposed buffers; no emptied buffer is recreated by the controller.
 - Board Processor uses per-thread internal immersion tanks (`BoardTankState`), not recipe fluid depletion: one per legal
   fluid, **five** since GT5U 5.09.54.183 added UU-Matter (`MTEBoardProcessorModule#LEGAL_FLUIDS`; its impurity is
   UU-Amplifier). Type list, fluid and resulting impurity live in `MTNanoScaleFoundry`'s `BOARD_TANK_FLUIDS` /
   `boardTankFluid` / `boardTankImpurity`; GUI tank grid and Waila read `getBoardTankTypeCount()`, so a new fluid is one
   table entry plus a GUI row. Tanks fill from fluid hatches and from the Board pool's pattern buffers.
-- Waila sends per-thread name/index/active/progress/EU/parallel, first task's output item names/counts, board tanks,
-  `isSneaking` (AE's `WirelessDataProvider` flag); collapsed: **one** machine-wide progress bar (sum over running
-  threads, GT's `GTWaila.getMachineProgressString`), sneaking expands per-thread, board tank and output item lines.
-  Mode 0 only.
+- `onPostTick` fills tanks every 20 server ticks only while formed, enabled and in mode 0, always in an explicit input
+  window. Fill actually consumes live fluid stacks; the internal amount changes only after settlement. A failed
+  settlement disables the controller, so automatic filling does not keep retrying while stopped. `pendingFlush`
+  persists unexported impurity; output blockage prevents refilling/processing until the pending flush is fully emitted.
+  `onTaskFinished` adds processed Board outputs once after both output transactions commit; `processedItemsLong`
+  retains counts with fallback to old integer saves, `boardType` retains the task's chamber, and old tasks infer the
+  chamber from their output. Saves without `nsfBoardTanks` still initialize the default chambers. GUI impurity uses
+  synced doubles, not a stale server-field closure.
+- When there is no currently bound Board item source, common unpainted fluid hatches can prefill the baths even if
+  other pools have buses installed; an active Board task retains its saved color route. Previously, the presence of
+  any unrelated ordinary bus suppressed this fallback and made immersion prefilling appear broken.
+- Board settings are opened with the `Baths` / `浸液` button above the five slots. `boardAutoFlush` is a server-clamped,
+  NBT-persisted 1-100% impurity threshold, default 100%, shared by all five baths. Each bath has a manual flush button;
+  its `flushRequested` flag is persisted. Only tasks using that bath delay the flush. Such a request blocks fresh tasks
+  and fresh filling of that bath until its waste is fully emitted; other bath types remain usable. Requests run every
+  20 ticks while the machine is enabled, formed and in mode 0. Lowering the automatic threshold also blocks new work
+  at or above that threshold.
+- Full/dirty baths are **replaced by flushing**, not consumed gradually by every board recipe. `BoardTank#flush`
+  converts the whole bath to its waste (Prismatic Gas receives one quarter), then clears its impurity and processed
+  count once export completes. Unlike GT's `MTEBoardProcessorModule#flushTank`, which calls `addOutputPartial` and
+  immediately clears the bath even when all waste cannot fit, Foundry preserves `pendingFlush` and waits for output
+  room. Status 4 explicitly means blocked waste output; adding more immersion fluid cannot clear that condition.
+  Old saves rebuild derived immersion/waste stacks from tank type and clamped numeric amounts, preventing a missing
+  impurity stack from making a full-dirty bath permanently unflushable.
+- Impurity is `impurityAmount / fluidAmount`, not divided by the fixed capacity. Each 1000 processed outputs adds
+  `floor(100 / fillFraction^1.5)` impurity, clamped to remaining liquid. At a full 1,000,000 L this is 100 L per 1000
+  outputs: 100,000 outputs reach 1%, and 10,000,000 outputs reach 100%. One large parallel task can therefore fill the
+  impurity meter immediately on completion. Liquid below 500,000 L cannot start work. The impurity multiplier
+  `0.7 + 2*y` for y<=15%, 1 in the middle, `1 + 2*(y-0.65)` for y>=65% applies to **duration**, matching the current GT
+  module's `getModuleDurationModifier`; the earlier Foundry code incorrectly applied it to EU/t.
+- GUI geometry (`MTNanoScaleFoundryGui`): terminal 190x94 with player inventory; 4px padding leaves 182x86, split into
+  a 138x86 scrolling text list, 4px gap and a 40x86 tank column. The tank column is a 40x14 settings button plus three
+  40x24 rows (18px slots with 4px separation), totaling exactly 86px. Thread blocks have fixed available width,
+  automatic wrapped text height, and collapsed disabled children; multi-output/newline/large-number rows no longer
+  use a fixed 10px height or extend into the next thread. All eleven rows remain accessible by scrolling. The centered
+  186x218 settings popup has a 170x160 scrolling body and close button, rather than extending outside the main panel
+  to the right. Tank slots disable both container filling and draining because they are displays, not inventory tanks.
+- The eleven selectors share native recipe matching, task advancement, persistence and protected output completion:
+
+  | Circuit | Pool | Additional start/run conditions |
+  |---|---|---|
+  | 1 | Conversion | Zero-EU conversion remains zero-EU |
+  | 2 | Assembly Matrix | Metadata tier instead of EU-derived tier |
+  | 3 | Part Processor | Native item/fluid ingredients and input/output chances |
+  | 4 | Board Processor | Matching bath type, >=50% liquid, below flush threshold; impurity affects duration |
+  | 5 | Etching Array | Hatch tier/amperage modifiers; fluid-only inputs are no longer rejected before lookup |
+  | 6 | Cutting Chamber | Native recipe fluid input required |
+  | 7 | Wire Tracer | Multiple item outputs retained and emitted together |
+  | 8 | Superconductor Splitter | 1000 L Super Coolant per 20 progress ticks |
+  | 9 | Optical Organizer | Two selected waters and periodic debit; selected bonuses persist per task |
+  | 10 | Encasement Wrapper | Native multi-item/fluid match |
+  | 11 | Biological Coordinator | Native medium inputs; no NAC calibration unlock is assumed |
+
+  This table records source-reviewed paths, not eleven successful in-game recipe runs. Insufficient power leaves
+  later starts waiting; missing periodic auxiliary fluids stop the controller while retaining already-paid tasks.
+- Waila is shared by `MTMultiThreadMachineBase` (`getWailaNBTData` / `getExtraWailaBody`, `mtThreads` payload).
+  The layout follows MMCE's `MMInfoProvider` factory overview and TOP's status-coloured recipe bars, using Waila's
+  built-in `SpecialChars.TAB` columns and variable-width `TTRenderBar`. The controller's scheduler-cycle progress row
+  is replaced through GT's extra-body hook. Maintenance, power, mode, structure errors and shutdown reasons use GT's
+  normal path. An incomplete structure clears the extra rows through GT's normal body logic.
+- The compact view shows occupied/capacity thread counts, total tasks, and at most **6** occupied threads with a
+  status row and percentage bar (`WAILA_COMPACT_THREADS`). Sneaking shows every registered thread, elapsed/total
+  seconds, task/parallel counts, EU/t, and up to **3** item/fluid output entries per thread (`WAILA_OUTPUT_PREVIEW`),
+  followed by a remaining-entry count. Progress/duration/parallel sum **all** tasks using longs. For multiple tasks,
+  the time label explicitly describes accumulated work. Output-blocked tasks are counted separately and use amber
+  bars. A stopped/disabled controller shows paused tasks with grey bars and zero current thread EU/t.
+- Item stacks and fluid registry names travel to the client for output-name localization. Output previews and
+  machine-specific details are sent only while sneaking. Foundry hooks supply localized thread names and the Board
+  Processor's immersion-fluid/impurity rows, also for an idle Board thread. Only mode 0 uses this display. Mode 1
+  uses GT's recipe display and the main-thread marker. Renaming the base leaves persistent `nsfTasks` NBT intact.
 - The 11 per-module NEI pools (`mt.recipe.nanoscale.*`, one per original NAC pool) copy GT5U's maps 1:1, `maxIO`
   included. Four envelopes grew in GT5U 5.09.54.183 and are mirrored: Part Processor (ident still `smdprocessor`) 1/1/0/0
   -> 6/4/3/0, Etching Array 2/1/2/0 -> 2/2/2/0, Wire Tracer 1/1/0/0 -> 2/4/0/0, Encasement Wrapper 4/1/0/0 -> 4/1/2/0.
   `maxIO` is only the NEI envelope (`RecipeMapBackend#doAdd` validates minimums, never maximums), so a stale value
   mis-draws wider recipes outside the panel. The one-step pool flattens GT5U's own maps, not these copies.
+- `copyNanoScalePool` tracks source recipe identities and appends late registrations on subsequent population calls.
+  Rebuilding with `buildWithAlt` and compiling directly into the target preserves alternative items/ore IDs/fluids,
+  chances, NBT sensitivity, metadata, special items and enabled/hidden/fake flags. The normal builder emitter would
+  discard alternatives. Assembly Matrix's fake alternatives display recipe remains present beside executable
+  permutations; producer lookup excludes disabled/fake recipes from other module maps.
 - `MTRecipeMaps.oneStepCircuitPoolRecipes` = the renamed one-step pool (`mt.recipe.nanoscale.onestepcircuitpool`,
   display stack = controller) with `OneStepCircuitPoolFrontend`: 9 slots per row, progress bar / single item output /
   logo on the header row, item inputs 9x6 under it, fluid inputs 9x6 below; the selector circuit is a normal recipe
@@ -1056,6 +1230,8 @@ MTMultiMachineBase<T>
   `oneStepCircuitPoolRecipes.getAllRecipes()` with `GTRecipe#isRecipeInputEqual(false, false, inputFluids, inputItems)`
   and hands the winner to the shared pipeline - `MTAssFactory`'s Assembly Line shape, so parallels, overclock, void
   protection, ME buses and consumption stay GT's. `findRecipeQuery` never sees them.
+- Mode 1 supplies one synthetic, zero-sized selector for the selected source group. `validateRecipe` rechecks both
+  enabled state and actual input match, so recipe locking cannot bypass the current buffer/bus selector.
 - `populateOneStepCircuitPoolRecipes()` recursively flattens every original Assembly Matrix recipe through Assembly
   Matrix + all module pools down to `CircuitComponent.realComponent` real inputs; keeps the Crystal/Wetware/Bio/Optical
   line (Processor/Assembly/Supercomputer/Mainframe) plus the special Pico/Quantum/Planck/Raw Manifold Bud products;
@@ -1091,6 +1267,13 @@ MTMultiMachineBase<T>
   `screwQuantum`) -> `Materials.get()` / case-insensitive `Materials.values()` -> GT++ `Material.mMaterialsByName` /
   `mMaterialCache` (`getFluidStack`) - GT++ materials (Rhugnor, Quantum, AstralTitanium, ...) are **not** GT `Materials`
   and carry no `ItemData`.
+- Recursive expansion and packed molten/polyethylene quantities use exact long arithmetic and split large stacks.
+  `OneStepPower` preserves the nominal energy of an expanded recipe above int EU/t by rounding up its duration at
+  RECIPE_MAX and then rounding up EU/t at that duration. This keeps selector 8 (Planck) available. Unrepresentable
+  durations or energy totals are rejected. Sorted signatures retain repeated split entries.
+- Both modes try input groups separately by circuit and dye color. Uncolored inputs are shared. Auxiliary fluids
+  follow the active task's colors. ME fluid snapshots are deduplicated by network and tagged fluid identity.
+  A recipe requiring ambiguous tags of the same fluid cannot safely use GT's fluid-only parallel calculation.
 - Input order is normalised after packing: merged again (packing can duplicate 16x/leftover wires) and sorted by
   display name, so a part family (both RAM chips, every superconductor wire, every board) stays adjacent, then by ore
   dictionary signature, item and amount; fluids by localized name.
@@ -1113,6 +1296,15 @@ MTMultiMachineBase<T>
   the constants (`maxIO`, slot positions, recipe background 170x254, NEI panel height), and
   `populateOneStepCircuitPoolRecipes()` logs a recipe's name with both counts if it grows past the capacity - the only
   place a current peak shows up.
+
+- Verification (2026-12-05): `gradlew.bat --gradle-user-home D:\gradle_cache spotlessApply compileJava` passed for
+  the combined rename/Waila/workflow/settlement changes, and passed again after the GUI/bath-settings/per-grid-ME/
+  task-color/rotating-scheduler review. `git diff --check` passed; the eleven selector-to-pool registrations, terminal
+  dimensions and GUI language-key coverage were checked directly from source. Source review covered GT5U
+  5.09.54.264 ME item/fluid end hooks and Programmable Hatches' dual-input mixin/stocking/shared settlement paths.
+  No new harness was added or run. In-client Waila layout, real ME disconnection/short extraction, mixed normal/ME
+  inputs, restart/reload at auxiliary-fluid boundaries and blocked-output recovery remain runtime checks, not
+  verified gameplay results.
 
 ### Ultimate Pattern Terminal (终极样板编码终端)
 - AE **cable part**, not a block: `PartUltimatePatternTerminal extends PartPatternTerminal` + `IPatternTerminalEx`;
@@ -1140,17 +1332,19 @@ MTMultiMachineBase<T>
     GTNL's mixin out. `CommonProxy` builds it server-side, the GUI client-side; sync handlers, pattern slots, virtual-slot
     write path = AE's.
   Netting: no shared AE class patched -> AE's extended terminal (AE2FC's fluid one, addons') unaffected.
-- Input layout (`GuiUltimatePatternTerminal`): AE's page-count loop, inverted column's row index wrapped
-  (`activePage % rows`; eight pages vs AE's four rows). Outputs differ - 8 input pages grouped four per output page: the
-  normal four-cell output column walks all 32 cells (pages 0-3 -> outputs 0-15, 4-7 -> 16-31), the inverted 16-cell output
-  page on output page 0 for input pages 0-3, page 1 for 4-7. AE's loop wraps page 4 to page 1's outputs
-  (`activePage % outputRows` / `% outputPages`) - the "Page 4 shows page 1's output" bug.
+- Input layout (`GuiUltimatePatternTerminal`): normal layout pages the eight 4x4 input grids as-is; inverted layout
+  exposes all 128 cells in 32 pages of four inputs. Switching layouts preserves the corresponding input group. Outputs
+  are grouped four logical input pages per output page: the normal four-cell output column walks all 32 output cells
+  (pages 0-3 -> outputs 0-15, 4-7 -> 16-31), while four consecutive inverted views share the same logical page and
+  output page.
 - Open path: Forge, not AE's `GuiBridge` (container->GUI class by name; a new terminal would touch AE's own):
   `PartUltimatePatternTerminal#onPartActivate` packs the side above `GUI_ULTIMATE_PATTERN_TERMINAL` (20) and
   `player.openGui`s every click incl. sneak (AE's path -> AE's two input pages = a quarter of the grid).
   `CommonProxy`/`ClientProxy`: `Platform.getPartFromTE` for the part, `ContainerUltimatePatternTerminal` to the server, plus
   the `ContainerOpenContext` a Forge `IGuiHandler` GUI must set itself (AE fills it only in `Platform#openGUI`; missing ->
   middle-click "how many to craft" on the blank pattern slot NPEs). `getGui(player)` first -> craft permission stays AE's.
+  `ContainerUltimatePatternTerminal#createPrimaryGui` supplies the terminal icon and reopens this Forge GUI from AE
+  sub-screens, since AE's class-to-`GuiBridge` lookup does not include the custom container.
 - Pattern NBT = AE's (`PatternEncodingHelper`: `in`/`out` of `IAEStack#toNBTGeneric()`, no `crafting` key, item
   `encodedUltimatePattern`); expected outputs hand-placed or NEI-imported - no crafting page.
 - Artwork: AE's `appliedenergistics2:ItemPart.PatternTerminalEx` sprite (number 0, block atlas), cable face
@@ -1434,9 +1628,9 @@ them, and that logger (`Gregtech.general.loggingOreDict`) is off by default.
 - Always wireless (`EnableWirelessFunc=true`, `EnableWireless=true`), drawing directly from the wireless network.
 - GUI parallel selector (`SpaceModuleInfinityGui`): default 1, max Integer.MAX_VALUE, synced via `wirelessParallel`.
 - Power: base 1A MAX (`GTValues.V[14]`), each extra parallel +1A UXV (`GTValues.V[13]`).
-- `checkProcessing()`: validates wireless balance, deducts cost, sets `lEUt` and 20-tick duration.
+- Each module applies its own duration and wireless cost before committing the task.
 
-### Tick-batched output framework (latest)
+### Tick-batched output framework (miner)
 - `SpaceModuleInfinityBase` owns a shared tick-batched output framework:
   - `batchRemainingTasks`, `batchItemOutputs`, `batchFluidOutputs`
   - `startBatchedProcessing()`, `generateOneBatchTask()`, `getMainBatchDuration()`
@@ -1445,6 +1639,10 @@ them, and that logger (`Gregtech.general.loggingOreDict`) is off by default.
   - each tick generates one sub-output and accumulates it
   - final `mOutputItems`/`mOutputFluids` are the accumulated total
 - Shutdown is deferred until all sub-outputs finish (`shutdownRequestedDuringBatch`).
+- `SpaceMiningInputs` opens each participating local or elevator hatch once per subtask. Stocking fluid hatches on
+  the same grid share a snapshot per fluid and NBT. Each subtask publishes its output only after settlement.
+  Failure restores local inputs and wireless EU. Unaccepted ME refunds retain source coordinates across saves
+  and block new work until returned. Earlier paid outputs survive a later failed withdrawal.
 
 ### Mixin / elevator mounting (latest)
 - Late Mixin infra:
@@ -1472,9 +1670,16 @@ them, and that logger (`Gregtech.general.loggingOreDict`) is off by default.
 - `checkMachine` reports the linkage through `checkElevatorLinkage(errors, "V")`, telling two reasons apart:
   `machine.spacemodule.elevator_not_linked` (no elevator took the module in) and
   `machine.spacemodule.elevator_level_too_low` (with the required `MK-<level>`) when mounted but the motor tier is short.
-- `checkProcessing()`: looks up the fluid by `(planetType, gasType)`, validates/deducts wireless EU, outputs
-  `fluid * parallel`, 20-tick duration; refuses to run while `isMountedOnFormedElevator()` is false, i.e. without a Tier V
-  elevator.
+- `checkProcessing_EM()` plans up to four slots at the start using `(planetType, gasType)`. A slot produces
+  `recipe amount × parallel × batch size` in `20 × batch size` ticks. Each slot costs
+  `(1A MAX + (parallel - 1) × 1A UXV) × duration`; the controller charges the sum once and skips slots it cannot
+  afford or that still hold undelivered fluid. Paid and pending amounts are saved as longs. An ordinary hatch
+  accepts int-sized chunks and an ME hatch can accept long quantities. Space freed in a hatch lets pending
+  output drain, and only that slot waits before it can start another batch. A Tier V elevator is required.
+  The GUI syncs each slot's active or pending amount as a long and shows the exact amount on hover.
+  Active output tooltips use `GTUtility.appendRate` with the synced `maxProgressTime` to show per-tick,
+  per-second, per-minute, per-hour and per-day production. Pending output only shows the remaining amount;
+  it is not treated as a complete batch when calculating rates.
 - Textures: original pump module front screen + `OVERLAY_SIDE_PUMP_MODULE` engraving.
 
 ### Miner port status (latest)
@@ -1497,7 +1702,8 @@ them, and that logger (`Gregtech.general.loggingOreDict`) is off by default.
   - supports distance cycling (`cycle/range/step`) and overdrive time/bonus modifiers
   - applies Asteroid Outpost computation/plasma discounts when the team project is finished
   - caps parallels by wireless parallel, local/parent computation, plasma and input stack sizes
-  - validates/deducts wireless EU, consumes inputs via `recipe.consumeInput` + `depleteInput` for plasma, generates weighted
+  - charges `(1A MAX + (actual parallels - 1) × 1A UXV) × duration` after applying all limits. The panel sets the maximum.
+    It debits the recipe and additional plasma from the same snapshots and generates weighted
     ore outputs and applies whitelist/blacklist filtering
 - NBT saves/loads distance, overdrive, cycle/range/step, cycleDistance, the whitelist flag and the filter inventory.
 - Remaining vs the original: full asteroid info/calculator panels and the 64-slot filter grid (GUI has a compact 8-slot
@@ -1602,10 +1808,10 @@ them, and that logger (`Gregtech.general.loggingOreDict`) is off by default.
   `assets/messtech/textures/items/food.png`.
 - NBT key `Ingredients` stores the ordered ingredient list (one `ItemStack` with stack size 1 per entry), also the food's
   identity.
-- Recipe: `com.MessTech.common.recipe.RecipeMessFood`, a custom `IRecipe` appended to the crafting manager in
-  `CommonProxy.init()`. Shapeless but order sensitive: any 2-9 AppleCore foods anywhere in the grid, recorded in crafting
-  slot order (top-left -> bottom-right). Every ingredient distinct (item + damage + NBT), so apple+apple is rejected; Mess
-  Food itself excluded, so it cannot craft another. Appending keeps every pre-existing recipe's priority.
+- Recipe: `com.MessTech.common.recipe.RecipeMessFood`, a custom `IRecipe` registered in `CommonProxy.init()`.
+  Forge's `RecipeSorter` places it after `minecraft:shapeless` and `forge:shapelessore`. Its sorting size is 0 so
+  fixed-size food recipes match first. It accepts 2-9 distinct AppleCore foods (item + damage + NBT) anywhere in the
+  grid and records them in crafting slot order (top-left -> bottom-right). Mess Food itself is excluded.
 - Hunger = sum of the ingredients' AppleCore hunger values; saturation = sum of their saturation increments, converted back
   into a `FoodValues` modifier, via AppleCore `IEdible#getFoodValues` plus `func_150905_g`/`func_150906_h` overrides.
 - Display name: localized base name plus `(ingredient1,ingredient2,...)`, e.g. `Mess Food(apple,bread)` /
@@ -2078,6 +2284,38 @@ them, and that logger (`Gregtech.general.loggingOreDict`) is off by default.
   `NetHandlerLoginServer` 加载，端到端缓存命中需要真实 online-mode 客户端，当前只做到 mixin/refmap/编译期校验；
   `/pfc` 本身随服务器启动注册（`FMLServerStartingEvent`）。
 
+## 指令别名（`/addAlias` / `/addAliasClient`，从 CommandAlias 移植）
+- 来源：独立模组 **CommandAlias 4.0**（`com.darkere.commandalias`，NeoForge 1.21，MIT）。保留原模组的两个顶层入口：
+  `/addAlias "<别名>" -> "<命令>"`（权限等级 4）和 `config/commandaliases.txt`（每行 `别名 | 命令`）。别名根不挂在
+  `/messtech` 下，和原模组一样直接使用 `/别名 ...`。
+- 文件：`common/command/alias/MTCommandAliasRegistry`（读取/写回、别名前缀匹配、`%名称%` 参数替换与动态注册）、
+  `MTCommandAddAlias`、`MTCommandAliasRoot`；在 `CommonProxy#serverStarted` 调用
+  `MTCommandAliasRegistry.registerCommands(MinecraftServer.getServer())`，此时所有模组的普通服务器指令都已注册，
+  可以完整检查根名冲突。
+- 1.7.10 没有 Brigadier 命令树，因此按别名首词共享一个 `MTCommandAliasRoot`；调用时在已注册别名里取最长的完整前缀，
+  余下参数先按出现顺序替换命令模板里的 `%...%` 对，再原样追加。例：`warp | tp %player%` 执行 `/warp Steve 0 64 0`
+  -> `tp Steve 0 64 0`。命令模板交给原版命令管理器执行，所以目标指令自己的权限检查照常生效；别名根本身和原模组
+  一样不额外要求权限。
+- 服务端按完整别名跟踪本次展开链。重复进入同一个别名或超过 16 层时停止，指令结束或抛出异常后清除记录。
+- `/addAlias` 会立即把新别名写入文件并动态注册新的首词命令根，不需要重启；别名根与其他模组/原版命令重名时拒绝添加，
+  启动时读到重名项则跳过并记录警告。手工编辑配置文件仍需服务器重启后生效（原模组提示的 `/reload` 在 1.7.10
+  没有对应的通用命令重注册机制）。
+- **客户端本地映射 `/addAliasClient`**（`client/command/alias/*`）：只修改当前客户端的
+  `config/commandaliases-client.txt`，格式同样是每行 `别名 | 命令`，并在 `ClientProxy#preInit` 注册。例：
+  `/addAliasClient "1" -> "home 1"` 后输入 `/1`，客户端先展开成 `/home 1`，再交回正常客户端命令分发；客户端没有
+  同名本地命令时，服务端只会收到 `/home 1`，完全看不到 `/1`、`/addAliasClient` 或本地文件。
+- 客户端映射支持与服务器版相同的多词别名、最长前缀和 `%...%` 参数替换；本地目标也可以是另一个客户端命令，因此
+  可以链式解析，并用 16 层展开上限拦截循环。别名根若与已有客户端命令（包括 `addAliasClient`）重名，添加或加载时
+  会拒绝/跳过。`/addAliasClient` 添加后立即生效，手工改文件需要重启客户端。
+- 语言键：`command.addalias.*`、`command.alias.usage`、`command.addaliasclient.*`、`command.clientalias.usage`
+  同时进中英两份 lang；别名本身与命令模板保持用户输入，不翻译。
+
+## 滋养与饱腹代偿联用
+
+满血时联用这两个效果可以无消耗抵伤，这是保留的彩蛋。`MTSustenanceEffects.compensateDamage`
+按当前饥饿度和已有零头计算抵伤，`MixinAppleCoreMutator_Nourishment` 阻止满血时扣减饥饿度。
+单次超出可抵扣量的伤害照常结算。
+
 ## 混沌终焉·虚无贯星弓 (`MTItemVoidstarBow` / `MTEntityVoidstarArrow`)
 - `item.messtech.voidstarBow.name` = `混沌终焉·虚无贯星弓` / `Chaos Finale: Voidstar Piercer`; registry `VoidstarBow`,
   unlocalized `messtech.voidstarBow`, tab `tabCombat`, max stack 1, durability 1,024 (`MTItemVoidstarBow.MAX_DAMAGE`).
@@ -2126,33 +2364,18 @@ them, and that logger (`Gregtech.general.loggingOreDict`) is off by default.
 - **The glint**: `Item#hasEffect(ItemStack)` returns `true`, so the purple enchantment glint is drawn wherever the bow
   renders (`ItemRenderer.java:132` in hand, `RenderItem.java:561` in the inventory), enchanted or not.
 - **The magic circle** (`MTMagicCircleRenderer`, client only, on `MinecraftForge.EVENT_BUS` from `ClientProxy#preInit`):
-  world-space textured quads in `RenderWorldLastEvent`, **not** a particle (v1 was rune particles, a dotted circle). Design
-  from the Yes Steve Model pack's bow charge effect `wine_fox / 05_magical` (`animations/arm.animation.json` ->
-  `use_mainhand:bow`, `ysmGlowdamofazhen` / `ysmGlowmofazhen*` bones of `models/main.json`, sprites `191,191` / `161,50` of
-  `textures/magic.png`) - a *model*, not a renderer, so it is rebuilt as world space quads:
-  - Two motifs, thin violet line art by `tmp/chaosbow/gen_voidstar_ysm_circles.py` (256x256, 2x supersampled):
-    `misc/magicRing.png` big (24 segment ring, inscribed square with corner marks, inner circle), `misc/magicFlower.png`
-    small (four pointed compass flower, four short diagonal petals). The pack's pixels are another author's CC BY-NC-SA art:
-    same motifs, **not** the same file - do not paste `magic.png` here.
-  - Two quads per circle: a 27 unit plane + a 16.2 unit plane (60%) turned 45 degrees about its centre (`INNER_RATIO` /
-    `INNER_ANGLE`); that turned inner copy is what reads as a magic circle rather than a decal.
-  - Four bones parented to the big one, nine units off its pivot = `1.33` big radii (`CORNER_DISTANCE`), each `0.70` big
-    radii across (`CORNER_RADIUS`), carried **around** it by its spin - reproduced by turning the corner positions with the
-    big circle's angle.
-  - Pack spin rates, degrees per second: big 18 (`BIG_SPIN_PER_SECOND`, keys 0 -> 90 over five seconds), small 180
-    (`SMALL_SPIN_PER_SECOND`), alternating direction. Every small circle **bursts** (scale keys 3 and 4, collapse to 0,
-    settle: `burstScale()`, `BURST_SCALE` / `BURST_COLLAPSE`) while sliding along the weapon axis (`0,0,38` to `0,0,-24`,
-    `AXIAL_FLIGHT`). Corners start at 10%, 17%, 24%, 31% of the draw, settling over the next 35% each; the big circle joins
-    at 62% (`BIG_FIRST`) and flies forward as it grows (`BIG_GROWTH`, keys `0,0,-42` to `0,0,13`).
-  - The card hangs `1.90` blocks ahead (`DISTANCE`, `0.25` below the eye), perpendicular to `getLook(partialTicks)`, from
-    `right = normalize((-fz, 0, fx))` and `up = right x forward` (straight up/down: the world's x axis). Two batches, one
-    per sprite, depth mask off, depth test on.
-  - Pack blending: plain alpha (`GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA`, its `entityTranslucent` render type), not v1's
-    additive, culling off. One deviation, `setBrightness(0xF000F0)`: the pack uses world light, a summoned circle should
-    glow in a cave.
-  - Pure function of the draw (`getMaxItemUseDuration() - getItemInUseCount()` over `Config#VOIDSTAR_BOW_DRAW_TICKS` = 80
-    ticks): full draw = one circle centred, four in the diagonal corners, all turning (corners burst at 0.4 / 0.7 / 1.0 /
-    1.2 s, settled by 2.6; big circle joins at 2.5, complete at 3.7).
+  seven independent sprites in `textures/misc/voidstarCircle.png` (1024×1024). The `.png.mcmeta` enables linear
+  filtering and clamping. `Sprite` measures UVs from the top left of the PNG and samples within the first and last
+  texel centres of each sprite to avoid bleeding across tile boundaries.
+  - The twelve-petal inner ring, six-pointed star, rune ring and six crescent seals unfold with the configured draw
+    duration. Pierce uses cyan/violet and DE uses orange/gold. The plane follows the player's interpolated yaw and
+    pitch with an open centre. The inscriptions use alpha blending. Motes, flares and the wave use additive blending.
+  - `PlayerUseItemEvent.Stop` provides the remaining use ticks before the client clears the stack. Each release
+    freezes the pose and charge fraction. The markings fade in place over 0.25 seconds. A full draw emits one
+    0.65-second wave measured from reaching full charge, so releasing early never starts it and releasing late
+    never restarts it. A new draw can overlap the previous fade.
+  - Only the local player gets a circle because the renderer checks `Minecraft.thePlayer`. Other clients reconstruct
+    the basic use pose in `EntityOtherPlayerMP#onUpdate` from the synced eating flag.
 - **The arrow** (`MTEntityVoidstarArrow`, entity id 1, registered in `CommonProxy#preInit`, rendered with vanilla's
   `RenderArrow` from `ClientProxy#preInit`):
   - **Straight flight**: `getLook(1.0F)` direction, zero spread (no `setThrowableHeading` jitter of up to 0.0075 per axis),
@@ -2278,13 +2501,6 @@ them, and that logger (`Gregtech.general.loggingOreDict`) is off by default.
     (`codechicken/nei/util/RenderTooltipEventHelper`, from `GuiContainerManager` line 633) and honours `alternativeRenderer`
     (line 648), and the marker NEI appends to the first line (`GuiDraw.TOOLTIP_LINESPACE = "\u00a7h"`) is a section code, so
     `MTTextAnimation.visibleText` strips it and the name still matches.
-- **Limitation**: the magic circle reads the drawing client's own use state, so *other* players do not see somebody else's
-  circle (1.7.10 does not sync item use - the vanilla bow pose has the same hole). Arrow, trail, bursts and tunnel are
-  unaffected: they travel with the entity.
-- Verification: `gradlew compileJava`; the texture generators self-check their output
-  (`tmp/chaosbow/gen_voidstar_textures.py`, `tmp/chaosbow/gen_voidstar_ysm_circles.py`) and the shell loops are not part of
-  the build. The Yes Steve Model pack is not a dependency: its JSON files only supplied the layout, timing and spin rates
-  (read with the throwaway `tmp/chaosbow/inspect_ysm*.py`).
 
 ## 彩虹小扳手 (Rainbow Wrench) - GT5U tool / wrench registration
 
@@ -2369,44 +2585,47 @@ A GT5U tool item with an animated rainbow icon and three pinned numbers (耐久 
     `/scoreboard` 一致）；目标没有该 objective 的分数就算不匹配（不创建分数）。
   - `name=`：玩家名 / 自定义名精确匹配；没有自定义名的实体额外接受注册名（大小写不敏感），因为 1.7.10 没有
     en_US 的类型描述字符串可用（中文客户端下 `name=Zombie` 仍然可用）。
-- **击杀语义**：`EntityLivingBase` 走 1.7.10 原版 `/kill` 的 `attackEntityFrom(DamageSource.outOfWorld,
-  Float.MAX_VALUE)`（`outOfWorld` 绕过护甲、允许在创造模式生效）；非生物实体（掉落物、箭、TNT、船、经验球）
-  直接 `setDead()`，对应 1.20.1 `Entity#kill` 的 `remove(KILLED)`。成功提示按 1.20.1 分成
+- **击杀语义**：`EntityLivingBase` 走 `MTKill.INSTANCE` 的 `MTKillBase` 真杀阶梯，伤害来源是独立的 MessTech `/kill`
+  分支（死亡提示 `death.attack.messtech.kill`），调用者实体会记为击杀来源。这样保留护甲模组允许的 `infinity`
+  类型及逐级击杀逻辑，避免原版 `outOfWorld` 伤害被装备防住；控制台等无实体来源的执行也可正常生成死亡提示。
+  非生物实体（掉落物、箭、TNT、船、经验球）直接 `setDead()`，对应 1.20.1 `Entity#kill` 的 `remove(KILLED)`。成功提示按 1.20.1 分成
   `commands.kill.success.single` / `.multiple`。
 - **文案**：中英 lang 都加了 `commands.kill.usage.targets`、`commands.kill.success.*` 和一组沿用 1.20.1 key
   名的 `argument.entity.*` / `argument.range.*` 解析错误。配置项在 `messtech.config.commands.override_kill`。
 - **验证**：`gradlew compileJava`。
 
-## 无线ME网络（无线连接仓室 / 无线ME网络核心 / 无线ME网络绑定工具）
+## 无线ME网络（独立 modid `gtleisure`：无线连接仓室 / 无线ME网络核心 / 无线ME网络绑定工具）
+
+- **独立模组**：内容已迁移到 `src/main/java/com/GTLeisure`，独立 modid 为 `gtleisure`，入口 `com.GTLeisure.GTLeisure`；配置、网络通道、键位、资源、配方和 Mixin 均归 GTLeisure。MessTech 不再注册无线ME网络内容。
 
 - 来源 GTLCore（1.20.1 GT Modern）`integration/ae2/wireless`；1.7.10 是重实现，**完整映射/契约见
   `docs/wireless-me-network.md`**，本节只记落地结论与坑。
 - **v2（2026-11-24，用户要求）**：网络从「放核心时自动生成、拆核心即销毁」改成**存档级独立对象 + 手动创建/选择**，
   GUI 重做成 **Flux Networks 1.20 风格**（背景/边框/网络色/页签/网络选择/创建新网络），工具选择界面与仓室无线页签
   同风格。行为、API、NBT、lang、资源与 Flux 功能移植建议全部在 `docs/wireless-me-network.md` §9（含 §9.10 落地
-  记录与偏差）；实现要点：`MTWirelessSavedData` 存 color/access（PRIVATE/TEAM/PUBLIC）、每人网络数上限
-  `Config.wireless.NETWORK_LIMIT_PER_PLAYER`；`MTWirelessNetworkRuntime` 的 `selectNetworkForCore/detachCore/
+  记录与偏差）；实现要点：`WirelessSavedData` 存 color/access（PRIVATE/TEAM/PUBLIC）、每人网络数上限
+  `com.GTLeisure.Config.wireless.NETWORK_LIMIT_PER_PLAYER`；`WirelessNetworkRuntime` 的 `selectNetworkForCore/detachCore/
   onCoreReady` 管理每网络唯一的 `core` 槽；拆核心时网络记录/绑定保留、核心物品 NBT 记住网络并在重放时自动接回
   （方块 `getDrops` + `PENDING_DROPS`，爆炸顺序见 §9.10）；未绑定核心按 TE NBT `placedBy` 限放置者配置；GUI 贴图
   来自 Flux Networks（MIT，资产目录内有 LICENSE 副本）。**没有搬** Flux 的能量传输/成员权限/加密网络等功能，
   只搬 GUI 与网络创建/选择模型。
-- 内容三件套：`MTWirelessNetworkCoreBlock`（普通 `BlockContainer`，meta = 朝向）+
-  `MTWirelessNetworkCoreItemBlock` + `MTWirelessNetworkCoreTile`（AE2 `AENetworkTile`：只为朝向面暴露 `SMART`
-  节点，`DENSE_CAPACITY`、`idlePowerUsage 0`、`validSides` = 朝向；GT 扳手旋转连接面）；`MTWirelessNetworkBindingTool`
+- 内容三件套：`WirelessNetworkCoreBlock`（普通 `BlockContainer`，meta = 朝向）+
+  `WirelessNetworkCoreItemBlock` + `WirelessNetworkCoreTile`（AE2 `AENetworkTile`：只为朝向面暴露 `SMART`
+  节点，`DENSE_CAPACITY`、`idlePowerUsage 0`、`validSides` = 朝向；GT 扳手旋转连接面）；`WirelessNetworkBindingTool`
   （NBT 存网络、Shift+右键改绑、Shift+左击解绑、右键空气开网络选择 GUI）；核心 GUI（改名/状态/仓室数）。
-  **蹲下放置仓室自动绑定**（`MTWirelessToolEvents`，GTLCore `WirelessBindingToolPlacementHandler` 的移植）：
+  **蹲下放置仓室自动绑定**（`WirelessToolEvents`，GTLCore `WirelessBindingToolPlacementHandler` 的移植）：
   潜行 + 手持方块物品（正在放 ME 仓室）+ 绑定工具（带已保存网络）在背包里 → 放好后延迟 2 tick/最多 10 tick 重试，
   `resolveTarget` 成功即 `bindTarget(replace=true)`。1.7.10 没有原版副手，工具在**主物品栏**里找；先记
   `Block.getBlockFromItem(held)`，只有该坐标确实变成这个方块才绑（放置失败不会误绑已有方块），延迟期间只
   `chunkExists`、不加载区块。
 - **无线连接机制**：`AEApi.instance().createGridConnection(coreNode, targetNode)` = AE2 自带无线连接器
   （`TileWirelessBase.java:156`）用的同一 API；跨距离/跨维度都行，`ForgeDirection.UNKNOWN` 即不可见连接。
-  仓室识别（`MTWirelessNetworkRuntime#isBindableTile`）= ①`IGregTechTileEntity#getMetaTileEntity()` 为
-  `MTEHatch` 且 `IGridProxyable`（GT5U 全部 ME 仓室 + 本模组 `MTInventoryInput*ME`）；或 ②非 `AEBaseTile` 的
-  `IGridProxyable` 普通 TileEntity（本模组 ThE ME 源质输入/输出仓）。AE2 自家方块（drive/interface/线缆）因继承
+  仓室识别（`WirelessNetworkRuntime#isBindableTile`）= ①`IGregTechTileEntity#getMetaTileEntity()` 为
+  `MTEHatch` 且 `IGridProxyable`（GT5U 全部 ME 仓室 + MessTech `MTInventoryInput*ME`）；或 ②非 `AEBaseTile` 的
+  `IGridProxyable` 普通 TileEntity（MessTech 的 ThE ME 源质输入/输出仓）。AE2 自家方块（drive/interface/线缆）因继承
   `AEBaseTile` 被排除。
-- `MTWirelessSavedData`（overworld `MapStorage`）存 frequency → 核心坐标/owner/name/成员表；成员唯一归属，
-  重复按 frequency UUID 字典序确定性保留。`MTWirelessNetworkRuntime` 每 20 tick 维护：核心/成员区块未加载跳过
+- `WirelessSavedData`（overworld `MapStorage`）存 frequency → 核心坐标/owner/name/成员表；成员唯一归属，
+  重复按 frequency UUID 字典序确定性保留。`WirelessNetworkRuntime` 每 20 tick 维护：核心/成员区块未加载跳过
   （只 `chunkExists`，不强制加载）、成员不再是 ME 仓室即解除绑定、同网格视为已连、否则 `createGridConnection`
   （失败退避重试）。**坑**：节点区块卸载时 AE2 会自动 destroy 我们的连接（`GridNode.destroy()`），缓存里的
   `IGridConnection` 可能已死，不能无脑二次 `destroy()`——先判断仍在 `node.getConnections()` 里，不在就只清缓存。
@@ -2414,45 +2633,54 @@ A GT5U tool item with an animated rainbow icon and three pinned numbers (耐久 
   `Mods.ServerUtilities.isModLoaded()` 守卫、非硬依赖；取不到退化为仅放置者）。
 - 仓室侧「无线网络页签」：mixin 注入 `MTETieredMachineBlockBaseGui#build`（GT5U 全部 ME 仓室 GUI 的公共基类），
   用 MUI2 `syncManager.syncedPanel` 挂子面板 + 同步值/同步动作；**没有自定义网络包**（MUI2 的 buildUI 两侧都会
-  跑，sync value/action 自动 S2C/C2S）。MessTech 自己的 ThE ME 源质仓 GUI 不走该基类，单独在 `buildUI` 里
-  attach。
-- 来源标注：`MTRegistryMark`（GTLCore `gtlcore.registry.add` / `gtlcore.registry.modify` 的 1.7.10 对应）。
+  跑，sync value/action 自动 S2C/C2S）。MessTech 自己的 ThE ME 源质仓 GUI 不走该基类，在它的 `buildUI` 里
+  直接调用 GTLeisure 的 `WirelessHatchTab.attach`。
+- 来源标注：`RegistryMark`（GTLCore `gtlcore.registry.add` / `gtlcore.registry.modify` 的 1.7.10 对应）。
   **文字照抄**「由GregTech Leisure添加 / Added by GregTech Leisure」「由GregTech Leisure修改 / Modified by
   GregTech Leisure」；**颜色也照抄** GT Modern `TooltipHelper`——added 用 `RAINBOW_SLOW`（每 25 client tick 换一档）、
   modified 用 `RAINBOW`（每 5 tick），整行单色、10 色循环 `RED→GOLD→YELLOW→GREEN→AQUA→DARK_AQUA→DARK_BLUE→BLUE→
-  DARK_PURPLE→LIGHT_PURPLE`。实现是 `MTTooltipFormattingCode`（首 tick 也前进一档，所以游戏里第一色是 GOLD，细节与
-  出处见 `docs/wireless-me-network.md` §8.7）。只给**新增物品**（核心/工具）挂 added；`markModified` 已移植但
+  DARK_PURPLE→LIGHT_PURPLE`。实现是 `TooltipFormattingCode`（首 tick 也前进一档，所以游戏里第一色是 GOLD，细节与
+  出处见 `docs/wireless-me-network.md` §8.7）。只给**新增物品**（核心/工具）挂 added；`RegistryMark.modifiedLine()` 保留但
   **暂不挂**（ME 仓室物品不挂修改标注）。
-- 配方：`MTWirelessRecipes`（装配机，EV，照 GTLCore `MachineRecipe.java:918-936`）。两处 1.7.10 换算：
+- 配方：`WirelessRecipes`（装配机，EV，照 GTLCore `MachineRecipe.java:918-936`）。两处 1.7.10 换算：
   `wireGtHex` → `OrePrefixes.wireGt16`；GT Modern 的 `UraniumTriplatinum` 在 GT5U 不存在，用铂（Platinum）
   同档替代；AE2 件用 `definitions().blocks().wirelessHub()/quantumLink()/quantumRing()` 与
   `items().toolWirelessKit()`。
-- 注册入口：`MTWirelessContent.preInit()`（工具物品/GUI 工厂/运行时/事件，CommonProxy#preInit 调）+
-  `MTWirelessContent.registerBlocks()`（块/ItemBlock/TE，`MTBlocks.registerBlocks()` 调）；
-  `MTItemList.WirelessNetworkCore / WirelessNetworkBindingTool` 是配方用的 ItemStack 持有者。
-- **落地坑/限制**（详见 `docs/wireless-me-network.md` §8，实机反馈修复见 §8.4）：①核心方块物品栏图标固定 NORTH
-  正面、按 3D 方块渲染（**不要** `setBlockTextureName`，否则 ItemBlock 变 2D sprite）；机壳贴图要从 GT5U 复制成
+- 注册入口：`GTLeisure` → `CommonProxy#preInit` 调 `WirelessContent.preInit()`（工具物品/GUI 工厂/运行时/事件）+
+  `postInit` 调 `WirelessContent.registerBlocks()`（块/ItemBlock/TE）；`completeInit` 调 `WirelessRecipes.load()`；
+  配方用 `WirelessContent.coreStack()/toolStack()`；不再占用 `MTItemList`。
+- **落地坑/限制**（详见 `docs/wireless-me-network.md` §8，实机反馈修复见 §8.5、§9.11-§9.12）：①核心方块物品栏图标固定
+  WEST 正面、按 3D 方块渲染（**不要** `setBlockTextureName`，否则 ItemBlock 变 2D sprite；原版 3D 物品图标的固定视角
+  只显示 UP/WEST/SOUTH 三面，固定 NORTH 会让正面完全看不到——2026-11-28 修复）；机壳贴图要从 GT5U 复制成
   自己的（`Textures.BlockIcons.MACHINE_EV_*` 对非 GT 方块可能为 null → 回退成半透明正面贴图）；正面 overlay 要
-  烘焙到机壳 side 上（1.7.10 一个面只能一个图标）。`MTWirelessNetworkCoreTile#canBeRotated()` 必须是 `false`，
+  烘焙到机壳 side 上（1.7.10 一个面只能一个图标）。`WirelessNetworkCoreTile#canBeRotated()` 必须是 `false`，
   否则 GT 扳手把 AE tile 当 `IOrientable` 旋转并吞掉右键。玩家放置朝向照 GT5U 仓室：
   `BaseTileEntity.getSideForPlayerPlacing`（ItemBlock#placeBlockAt）；手持绑定工具点核心时方块**不打开 GUI**、
   直接保存网络（避免 1.7.10 潜行状态同步竞态）。②`isWired` 只统计「非本 runtime 创建的连接」，否则页签会把
   无线连接误判成有线锁。③AE2 Security Terminal（通电）下 GT 仓室节点无 owner → `createGridConnection` 抛安全
   异常，绑定停在 pending 并退避重试但连不上（GTLCore 同款限制）。④绑定后再接有线不会主动断开无线连接
-  （无周期性有线复查）。⑤三套 GUI 全走 MUI2 同步值/动作、无自定义网络包；GUI 只过了 `spotlessApply build`，
-  实机只验证了第一轮反馈项，页签/网络列表视觉仍待复测，视觉常量集中在 `MTWirelessHatchTab`/`MTWirelessCoreGui`
+  （无周期性有线复查）。⑤三套 GUI 全走 MUI2 同步值/动作（工具选择键位另用 GTLeisure 自己的空网络包）；GUI 只过了 `spotlessApply build`，
+  实机只验证了第一轮反馈项，页签/网络列表视觉仍待复测，视觉常量集中在 `WirelessHatchTab`/`WirelessCoreGui`
   文件顶部。
 - **Baubles 饰品栏**（GTLCore Curios 专用槽的 1.7.10 对应）：绑定工具可穿进 Baubles Expanded 的自定义槽
-  `wireless_connector`（GTLCore 的槽 id 与“无线连接器”名照抄）。`MTWirelessBaubles` 在 preInit 用
+  `wireless_connector`（GTLCore 的槽 id 与“无线连接器”名照抄）。`WirelessBaubles` 在 preInit 用
   `BaubleExpandedSlots.tryRegisterType/tryAssignSlotOfType` 注册并分配（只在 PREINITIALIZATION 接受），物品
-  `MTWirelessNetworkBindingTool implements IBaubleExpanded` 只上报这一个类型；空槽材质必须提供在
+  `WirelessNetworkBindingTool implements IBaubleExpanded` 只上报这一个类型；空槽材质必须提供在
   `assets/baubles/textures/items/empty_bauble_slot_wireless_connector.png`（Baubles 自定义槽图标固定按
   `baubles:` 命名空间 + 类型名注册，AE2 的 `empty_bauble_slot_Terminal.png` 同做法）。工具在槽里时没有右键
-  交互：靠键位 `key.messtech.wirelessNetworkPicker`（`MTWirelessKeyBindings` + `OpenWirelessPickerPacket`，
-  默认不绑键）打开网络选择界面；取用工具的路径统一走 `MTWirelessToolLocator`（饰品栏 → 主手 → 背包），NBT
+  交互：靠保留原描述键的 `key.messtech.wirelessNetworkPicker`（`WirelessKeyBindings` + `OpenWirelessPickerPacket`，
+  默认不绑键；描述键保持不变以兼容 `options.txt`）打开网络选择界面；取用工具的路径统一走
+  `WirelessToolLocator`（饰品栏 → 主手 → 背包），NBT
   改动经 `InventoryBaubles#syncSlotToClients` 回同步。**与 Baubles Expanded（`Baubles|Expanded`）是硬依赖**，
   `dependencies.gradle` 显式 `implementation(gtnhDev("Baubles-Expanded"))`，`@Mod` 依赖加
   `required-after:Baubles|Expanded`。
+- **旧版自动兼容转换**：
+  - `FMLMissingMappingsEvent`（`LegacyWirelessMigration#handleMissingMappings`）把旧 `MessTech:wirelessNetworkCore`（Block + ItemBlock）重映射到 `gtleisure:wireless_network_core`，旧 `MessTech:WirelessNetworkBindingTool` 重映射到 `gtleisure:wireless_network_binding_tool`。
+  - 核心 TE 主 id 改为 `gtleisure:wireless_network_core`，同时通过 `GameRegistry.registerTileEntityWithAlternatives` 注册加载别名 `messtech.wirelessNetworkCore`，旧区块直接载入并在下次保存时写入新 id。
+  - 存档数据主文件改为 `gtleisure_wireless_me_networks`；`WirelessSavedData.get` 首次读取旧 `messtech_wireless_me_networks` 并复制到新文件，旧文件保留作回滚备份。
+  - 新 `GTLeisure.cfg` 首次生成时从旧 `MessTech.cfg` 的 `[wireless] NETWORK_LIMIT_PER_PLAYER` 复制值；键位描述键保留 `key.messtech.wirelessNetworkPicker`，`options.txt` 中已有绑定不会丢失。
+  - 物品 NBT 键（`WirelessNetworkId` 等）、核心/工具逻辑、网络数据 NBT 结构与 Baubles 槽 id `wireless_connector` 均未改变。
+
 ## 超致密 AE2 内容（超致密ME控制器 / ME中子注入控制器 / 压缩线缆）
 
 - 需求：GT 压缩机 IV、1 小时；1000× 原版控制器 → 1 个超致密控制器；64× 原版线缆 → 1 个压缩线缆（17 个 AEColor 变体全做）。
@@ -2471,3 +2699,17 @@ A GT5U tool item with an animated rainbow icon and three pinned numbers (耐久 
   createPartFromItemStack 用 **AE2 原版线缆 stack** 作为 part 父类构造参数（材质/颜色/渲染一致），part 继承
   PartDenseCable/PartCableGlass，覆写 getItemStack()/getItemStack(PartItemStack) 返回自己的物品 stack
   （存档/掉落/WAILA 往返）。
+
+## P2P（超导GT EU）
+
+- `MTItemSuperconductorP2P` 是自定义 `IPartItem`，贴图复用 AE2 的 `ItemPart.P2PTunnel`。`MTPartSuperconductorP2P`
+  继承 `PartP2PTunnelStatic`，独立于普通 GT EU P2P 按部件类分组连接，并实现 AE2 的 `IPartGT5Power`，由
+  GT 的 `LayerIEnergyConnected` 接入电缆层。
+- 输入端按各输出端接收的安培数分配电流，原样传递电压，不应用 `AEConfig.TUNNEL_POWER_LOSS`。仅激活的输出端供电，
+  同一次传输回到原输入端时拒绝重入。空手右键查询输入端维度、坐标、名称和频率。
+- 输出依次匹配 GT `IEnergyConnected`、IC2 `IEnergySink` 和启用 `mOutputRF` 时的 RF `IEnergyReceiver`。
+  RF 沿用普通通道的过载判定，每个输出端每次至多消耗 1 A，接收设备更换时清除余量。超过 int 上限的单包 RF
+  仍检查过载，无法接收时不扣安培。
+- `MTBetterP2PCompat` 在加载完成时向 BetterP2P 1.4.8 注册静态通道（ID 103，占用时跳过并记录警告）。
+  普通内存卡仅允许同类绑定，高级内存卡换成超导版时由 BetterP2P 扣除背包中的超导通道。
+- 装配机配方为普通 GT EU P2P ×1 + HV 电路 ×4 + 熔融 HV 超导粗胚 9216 L → 本部件 ×1，HV、15 秒。

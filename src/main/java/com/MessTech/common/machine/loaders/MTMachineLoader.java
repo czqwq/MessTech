@@ -9,10 +9,20 @@ import com.MessTech.common.block.AdvAssMatrixBlock;
 import com.MessTech.common.block.AssMatrixBlock;
 import com.MessTech.common.items.MTItemList;
 import com.MessTech.common.items.MTItems;
+import com.MessTech.common.machine.AIC.MTAIC;
+import com.MessTech.common.machine.AIC.MTAICAssemblyModule;
+import com.MessTech.common.machine.AIC.MTAICContinuousChemicalModule;
+import com.MessTech.common.machine.AIC.MTAICExoticModule;
+import com.MessTech.common.machine.AIC.MTAICParticleCaptureModule;
+import com.MessTech.common.machine.AIC.MTAICPhaseSeparationModule;
+import com.MessTech.common.machine.AIC.MTAICPlasmaModule;
+import com.MessTech.common.machine.AIC.MTAICPrecisionFormingModule;
 import com.MessTech.common.machine.Base.IMTModule;
 import com.MessTech.common.machine.BosesCraftingArray;
 import com.MessTech.common.machine.MTAssFactory;
+import com.MessTech.common.machine.MTBabyAssembler;
 import com.MessTech.common.machine.MTChemicalTwister;
+import com.MessTech.common.machine.MTChemicalTwisterLegacy;
 import com.MessTech.common.machine.MTComprehensiveMiningPlant;
 import com.MessTech.common.machine.MTComputingCenter;
 import com.MessTech.common.machine.MTDBBFurnace;
@@ -27,17 +37,22 @@ import com.MessTech.common.machine.MTReactor;
 import com.MessTech.common.machine.MTSmallEssentiaSmeltery;
 import com.MessTech.common.machine.MTSmallMolecularArcaneAssembler;
 import com.MessTech.common.machine.MTSpaceElevator;
+import com.MessTech.common.machine.hatch.MTAssemblyUplinkHatch;
 import com.MessTech.common.machine.hatch.MTEHatchPatternAccess;
 import com.MessTech.common.machine.hatch.MTHatchRack;
 import com.MessTech.common.machine.hatch.MTInventoryInputBusME;
 import com.MessTech.common.machine.hatch.MTInventoryInputHatchME;
+import com.MessTech.common.machine.hatch.MTMachinePatternInput;
 import com.MessTech.common.machine.hatch.MTModuleEuHatch;
 import com.MessTech.common.machine.hatch.MTModuleParallelHatch;
 import com.MessTech.common.machine.hatch.MTModuleSpeedHatch;
+import com.MessTech.common.machine.hatch.MTPatternIntegrationCore;
+import com.MessTech.common.machine.hatch.MTProcessingModuleHatch;
 import com.MessTech.common.machine.hatch.MTReactorAccessHatch;
 import com.MessTech.common.machine.hatch.MTReactorCoolantInputHatch;
 import com.MessTech.common.machine.hatch.MTReactorHeatHatch;
 import com.MessTech.common.machine.hatch.MTReactorHotCoolantOutputHatch;
+import com.MessTech.common.machine.hatch.MTResearchHolder;
 import com.MessTech.common.machine.hatch.MTWirelessBeamlineAdvancedOutput;
 import com.MessTech.common.machine.hatch.MTWirelessBeamlineInput;
 import com.MessTech.common.machine.hatch.MTWirelessBeamlineOutput;
@@ -47,11 +62,13 @@ import com.MessTech.common.machine.module.SpaceModuleApiary;
 import com.MessTech.common.machine.module.SpaceModuleAssemblerInfinity;
 import com.MessTech.common.machine.module.SpaceModuleMinerInfinity;
 import com.MessTech.common.machine.module.SpaceModulePumpInfinity;
+import com.MessTech.common.machine.steam.MTSteamRegistration;
 import com.MessTech.common.recipe.MTArcaneAssemblyRecipes;
 import com.MessTech.common.recipe.MTRecipeMaps;
 import com.MessTech.common.util.AuthorDynamic;
 import com.MessTech.common.util.MTAnimatedTooltipHandler;
 
+import appeng.api.AEApi;
 import gregtech.api.enums.GTValues;
 import tectech.thing.metaTileEntity.hatch.MTEHatchRack;
 
@@ -59,6 +76,29 @@ public class MTMachineLoader {
 
     public static void loadMachines() {
         final int MT_ID = 32400;
+        MTItemList.MTPatternIntegrationCore.set(
+            new MTPatternIntegrationCore(
+                MT_ID + 93,
+                "MTPatternIntegrationCore",
+                translateToLocal(MTPatternIntegrationCore.NAME_KEY)).getStackForm(1));
+        var terminals = AEApi.instance()
+            .registries()
+            .interfaceTerminal();
+        terminals.register(MTPatternIntegrationCore.class);
+        // Grid.getMachines indexes the concrete class, even when GT registered its parent.
+        terminals.register(MTMachinePatternInput.class);
+        MTItemList.MTMachinePatternInputAssembly.set(
+            new MTMachinePatternInput(
+                MT_ID + 94,
+                "MTMachinePatternInputAssembly",
+                translateToLocal("machine.pattern.input.assembly.name"),
+                true).getStackForm(1));
+        MTItemList.MTMachinePatternInputBus.set(
+            new MTMachinePatternInput(
+                MT_ID + 95,
+                "MTMachinePatternInputBus",
+                translateToLocal("machine.pattern.input.bus.name"),
+                false).getStackForm(1));
         // Create the arcane assembly recipe map (and its NEI recipe category) here, in postInit: the category captures
         // the owning mod when it is constructed, and its recipes are only converted later at load complete.
         MTArcaneAssemblyRecipes.init();
@@ -83,6 +123,10 @@ public class MTMachineLoader {
             new MTHatchRack(MT_ID + 2, "Computing Rack", translateToLocal("machine.computingcenter.hatchrack"), 8)
                 .getStackForm(1L));
         AuthorDynamic.registerOn(AuthorDynamic.author_czqwq(), MTItemList.MTHatchRack.get(1));
+        MTItemList.MTResearchHolder.set(
+            new MTResearchHolder(MT_ID + 96, "MTResearchHolder", translateToLocal("machine.researchholder.name"), 8)
+                .getStackForm(1L));
+        AuthorDynamic.registerOn(AuthorDynamic.author_czqwq(), MTItemList.MTResearchHolder.get(1));
 
         MTItemList.MTAssFactory.set(
             new MTAssFactory(MT_ID + 3, "Assembly Factory", translateToLocal("machine.assfactory.name"))
@@ -282,7 +326,7 @@ public class MTMachineLoader {
 
         // Reactor coolant pair for the fluid ("wet") mode: one variant each at EV by design (plumbing, not a tier gate;
         // the hatch classes have the 128,000 mB tank and the 1 mB : 1 HU ratio), so no tier loop. IDs from free slots:
-        // MT_ID + 32 after the heat hatches, MT_ID + 35 because MT_ID + 33 is MTChemicalTwister and MT_ID + 34 is
+        // MT_ID + 32 after the heat hatches, MT_ID + 35 because MT_ID + 33 is the legacy Twister and MT_ID + 34 is
         // MTHugeChemicalReactor.
         MTItemList.MTReactorCoolantInputHatch.set(
             new MTReactorCoolantInputHatch(
@@ -299,10 +343,18 @@ public class MTMachineLoader {
                 MTReactorHotCoolantOutputHatch.TIER).getStackForm(1L));
         AuthorDynamic.registerOn(AuthorDynamic.author_czqwq(), MTItemList.MTReactorHotCoolantOutputHatch.get(1));
 
-        MTItemList.MTChemicalTwister.set(
-            new MTChemicalTwister(
+        // Keep the original ID and internal name for placed controllers and items in existing worlds.
+        MTItemList.MTChemicalTwisterLegacy.set(
+            new MTChemicalTwisterLegacy(
                 MT_ID + 33,
                 "Large Chemical Twister",
+                translateToLocal("gt.blockmachines.large_chemical_twister.name")).getStackForm(1L));
+        AuthorDynamic.registerOn(AuthorDynamic.author_czqwq(), MTItemList.MTChemicalTwisterLegacy.get(1));
+
+        MTItemList.MTChemicalTwister.set(
+            new MTChemicalTwister(
+                MT_ID + 97,
+                "MTChemicalTwister",
                 translateToLocal("machine.largechemicaltwister.name")).getStackForm(1L));
         AuthorDynamic.registerOn(AuthorDynamic.author_czqwq(), MTItemList.MTChemicalTwister.get(1));
 
@@ -332,6 +384,65 @@ public class MTMachineLoader {
         MTItemList.MTProtocolCore.set(
             new MTProtocolCore(MT_ID + 80, "MTProtocolCore", translateToLocal("machine.protocolcore.name"))
                 .getStackForm(1L));
+
+        // 集成工业系统「帝江号」(OMV Dijiang)，保留原注册名 AIC 和机器 ID。
+        MTItemList.MTAIC.set(new MTAIC(MT_ID + 77, "AIC", translateToLocal("machine.aic.name")).getStackForm(1L));
+        AuthorDynamic.registerOn(AuthorDynamic.author_czqwq(), MTItemList.MTAIC.get(1));
+
+        // AIC 模块机器：神锻模块结构，放在 AIC 的 16 个模块槽里，由控制器连接。
+        MTItemList.MTAICPlasmaModule.set(
+            new MTAICPlasmaModule(MT_ID + 83, "AICPlasmaModule", translateToLocal("machine.aic.plasmamodule.name"))
+                .getStackForm(1L));
+        AuthorDynamic.registerOn(AuthorDynamic.author_czqwq(), MTItemList.MTAICPlasmaModule.get(1));
+        MTItemList.MTAICExoticModule.set(
+            new MTAICExoticModule(MT_ID + 84, "AICExoticModule", translateToLocal("machine.aic.exoticmodule.name"))
+                .getStackForm(1L));
+        AuthorDynamic.registerOn(AuthorDynamic.author_czqwq(), MTItemList.MTAICExoticModule.get(1));
+
+        MTItemList.MTBabyAssembler.set(
+            new MTBabyAssembler(MT_ID + 85, "MTBabyAssembler", translateToLocal("machine.babyassembler.name"))
+                .getStackForm(1L));
+        brandAsModuleProject(MTItemList.MTBabyAssembler);
+
+        MTItemList.MTAICAssemblyModule.set(
+            new MTAICAssemblyModule(MT_ID + 86, "AICAssemblyModule", translateToLocal("machine.aic.assembly.name"))
+                .getStackForm(1));
+        MTItemList.MTProcessingModuleHatch.set(
+            new MTProcessingModuleHatch(
+                MT_ID + 87,
+                "ProcessingModuleHatch",
+                translateToLocal("machine.aic.processingmodulehatch.name")).getStackForm(1));
+        MTItemList.MTAssemblyUplinkHatch.set(
+            new MTAssemblyUplinkHatch(
+                MT_ID + 88,
+                "AssemblyUplinkHatch",
+                translateToLocal("machine.aic.assemblyuplink.name")).getStackForm(1));
+        AuthorDynamic.registerOn(AuthorDynamic.author_czqwq(), MTItemList.MTAICAssemblyModule.get(1));
+
+        MTItemList.MTAICPrecisionFormingModule.set(
+            new MTAICPrecisionFormingModule(
+                MT_ID + 89,
+                "AICPrecisionFormingModule",
+                translateToLocal("machine.aic.forming.name")).getStackForm(1));
+        MTItemList.MTAICContinuousChemicalModule.set(
+            new MTAICContinuousChemicalModule(
+                MT_ID + 90,
+                "AICContinuousChemicalModule",
+                translateToLocal("machine.aic.chemical.name")).getStackForm(1));
+        MTItemList.MTAICPhaseSeparationModule.set(
+            new MTAICPhaseSeparationModule(
+                MT_ID + 91,
+                "AICPhaseSeparationModule",
+                translateToLocal("machine.aic.separation.name")).getStackForm(1));
+        AuthorDynamic.registerOn(AuthorDynamic.author_czqwq(), MTItemList.MTAICPrecisionFormingModule.get(1));
+        AuthorDynamic.registerOn(AuthorDynamic.author_czqwq(), MTItemList.MTAICContinuousChemicalModule.get(1));
+        AuthorDynamic.registerOn(AuthorDynamic.author_czqwq(), MTItemList.MTAICPhaseSeparationModule.get(1));
+        MTItemList.MTAICParticleCaptureModule.set(
+            new MTAICParticleCaptureModule(
+                MT_ID + 92,
+                "AICParticleCaptureModule",
+                translateToLocal("machine.aic.particle.name")).getStackForm(1));
+        AuthorDynamic.registerOn(AuthorDynamic.author_czqwq(), MTItemList.MTAICParticleCaptureModule.get(1));
 
         // Module hatches: speed, EU discount and parallel control, one variant per tier IV..MAX. IDs go out per family
         // so a tier can be added without shifting the others; no author name - the brand line is the modular look.
@@ -390,6 +501,8 @@ public class MTMachineLoader {
                 () -> translateToLocal("messtech.nuclearTech"),
                 AuthorDynamic.TRANSCENDENT_METAL);
         }
+
+        MTSteamRegistration.loadMachines();
 
         // Populate after the machines are set so the NEI handler can reference the catalyst.
         MTRecipeMaps.populateNanoScaleFoundryRecipes();

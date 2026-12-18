@@ -7,6 +7,7 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.util.EnumChatFormatting;
 import net.minecraft.util.StatCollector;
 
+import com.MessTech.common.machine.AIC.assembly.AssemblyMETransaction;
 import com.cleanroommc.modularui.factory.PosGuiData;
 import com.cleanroommc.modularui.screen.ModularPanel;
 import com.cleanroommc.modularui.screen.UISettings;
@@ -169,6 +170,8 @@ public class MTInventoryInputBusME extends MTEHatchInputBusME {
 
             IAEItemStack request = slot.createAEStack(toExtract);
             IAEItemStack result = Platform.poweredExtraction(energy, sg, request, getRequestSource());
+            // This override bypasses the mixin on GT's stocking bus. Record partial withdrawals too.
+            AssemblyMETransaction.record(sg, result, getRequestSource());
 
             if (result == null || result.getStackSize() != toExtract) {
                 controller.stopMachine(ShutDownReasonRegistry.CRITICAL_NONE);

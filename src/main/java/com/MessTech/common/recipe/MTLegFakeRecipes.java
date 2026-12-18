@@ -43,7 +43,8 @@ public final class MTLegFakeRecipes {
 
     /**
      * Display amount of the auxiliary fluids. There is no single real amount per page: the generator consumes
-     * {@code (int) consumeCeo * categoryFactor} per essentia unit and every aspect has its own {@code consumeCeo}, so 1
+     * {@code (int) (consumeCeo * categoryFactor)} per essentia unit and every aspect has its own {@code consumeCeo}, so
+     * 1
      * L
      * only says "this fluid is one of the options".
      */

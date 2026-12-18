@@ -5,9 +5,12 @@ import static gregtech.common.misc.WirelessNetworkManager.processInitialSettings
 import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 import net.minecraft.entity.player.EntityPlayerMP;
@@ -16,7 +19,6 @@ import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.StatCollector;
 import net.minecraft.world.World;
-import net.minecraftforge.fluids.Fluid;
 import net.minecraftforge.fluids.FluidStack;
 
 import org.apache.commons.lang3.ArrayUtils;
@@ -31,6 +33,8 @@ import com.gtnewhorizon.structurelib.structure.IStructureElement;
 import com.gtnewhorizon.structurelib.structure.StructureDefinition;
 import com.gtnewhorizon.structurelib.structure.StructureUtility;
 
+import appeng.api.networking.IGrid;
+import appeng.me.GridAccessException;
 import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
 import gregtech.api.GregTechAPI;
@@ -41,6 +45,7 @@ import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
 import gregtech.api.logic.ProcessingLogic;
 import gregtech.api.metatileentity.implementations.MTEHatchInput;
 import gregtech.api.metatileentity.implementations.MTEHatchInputBus;
+import gregtech.api.metatileentity.implementations.MTEHatchInputDebug;
 import gregtech.api.metatileentity.implementations.MTEHatchMultiInput;
 import gregtech.api.recipe.RecipeMap;
 import gregtech.api.recipe.check.CheckRecipeResult;
@@ -55,6 +60,7 @@ import gregtech.common.tileentities.machines.IDualInputHatch;
 import gregtech.common.tileentities.machines.IDualInputInventory;
 import gregtech.common.tileentities.machines.MTEHatchInputBusME;
 import gregtech.common.tileentities.machines.MTEHatchInputME;
+import gtPlusPlus.xmod.gregtech.api.metatileentity.implementations.MTEHatchSolidifier;
 import gtnhintergalactic.tile.multi.elevator.TileEntitySpaceElevator;
 import gtnhintergalactic.tile.multi.elevatormodules.TileEntityModuleBase;
 import lombok.Getter;
@@ -209,6 +215,11 @@ public abstract class SpaceModuleInfinityBase<T extends SpaceModuleInfinityBase<
         return Collections.emptyList();
     }
 
+    protected List<MTEHatchInput> linkedElevatorInputHatches() {
+        if (messTechElevator != null) return messTechElevator.getElevatorInputHatches();
+        return parentElevator == null ? List.of() : parentElevator.getElevatorInputHatches();
+    }
+
     /** @return true while mounted on a formed elevator whose motor tier is at least {@code getNeededMotorTier()}. */
     public boolean isMountedOnFormedElevator() {
         if (messTechElevator != null) {
@@ -356,6 +367,10 @@ public abstract class SpaceModuleInfinityBase<T extends SpaceModuleInfinityBase<
         aNBT.setInteger("wirelessParallel", wirelessParallel);
         super.saveNBTData(aNBT);
         aNBT.setInteger("crossRecipeParallel", crossRecipeParallel);
+        if (usesTickBatchedOutputs() && mMaxProgresstime > 0) {
+            aNBT.setInteger("batchRemainingTasks", batchRemainingTasks);
+            aNBT.setBoolean("shutdownRequestedDuringBatch", shutdownRequestedDuringBatch);
+        }
     }
 
     @Override
@@ -365,6 +380,19 @@ public abstract class SpaceModuleInfinityBase<T extends SpaceModuleInfinityBase<
         super.loadNBTData(aNBT);
         if (aNBT.hasKey("crossRecipeParallel")) {
             crossRecipeParallel = Math.max(1, aNBT.getInteger("crossRecipeParallel"));
+        }
+        if (usesTickBatchedOutputs()) {
+            batchItemOutputs.clear();
+            batchFluidOutputs.clear();
+            batchRemainingTasks = 0;
+            shutdownRequestedDuringBatch = false;
+            if (mMaxProgresstime > 0) {
+                // GT saves the paid outputs, including jobs started immediately before a chunk unload.
+                if (mOutputItems != null) Collections.addAll(batchItemOutputs, mOutputItems);
+                if (mOutputFluids != null) Collections.addAll(batchFluidOutputs, mOutputFluids);
+                batchRemainingTasks = Math.clamp(aNBT.getInteger("batchRemainingTasks"), 0, 63);
+                shutdownRequestedDuringBatch = aNBT.getBoolean("shutdownRequestedDuringBatch");
+            }
         }
     }
 
@@ -450,17 +478,23 @@ public abstract class SpaceModuleInfinityBase<T extends SpaceModuleInfinityBase<
     // region Tick-batched processing
 
     /** @return number of sub-outputs in the current tick-batched batch. */
-    protected abstract int getBatchTaskCount();
+    protected int getBatchTaskCount() {
+        return 0;
+    }
 
     /**
      * Generates one sub-output into {@link #batchItemOutputs} / {@link #batchFluidOutputs}.
      *
      * @return false once there are no more valid sub-outputs.
      */
-    protected abstract boolean generateOneBatchTask();
+    protected boolean generateOneBatchTask() {
+        return false;
+    }
 
     /** @return base duration of the main batch, before the 1-tick distributed sub-outputs. */
-    protected abstract int getMainBatchDuration();
+    protected int getMainBatchDuration() {
+        return 20;
+    }
 
     /** Called when a new batch starts; subclasses reset per-batch cursors here. */
     protected void onBatchStart() {}
@@ -489,22 +523,23 @@ public abstract class SpaceModuleInfinityBase<T extends SpaceModuleInfinityBase<
     public boolean onRunningTick(ItemStack aStack) {
         boolean result = super.onRunningTick(aStack);
         if (result && batchRemainingTasks > 0) {
-            if (generateOneBatchTask()) {
+            boolean generated;
+            startRecipeProcessing();
+            try {
+                generated = generateOneBatchTask();
+            } finally {
+                endRecipeProcessing();
+            }
+            if (generated && getCheckRecipeResult().wasSuccessful() && mMaxProgresstime > 0) {
                 batchRemainingTasks--;
             } else {
                 batchRemainingTasks = 0;
             }
         }
-        // GUI/Waila shows the running total; modules that finish the whole batch in checkProcessing must not lose their
-        // real mOutputItems to the (empty) lists.
-        if (mMaxProgresstime > 0 && usesTickBatchedOutputs()) {
-            mOutputItems = batchItemOutputs.toArray(new ItemStack[0]);
-            mOutputFluids = batchFluidOutputs.toArray(new FluidStack[0]);
-        }
         return result;
     }
 
-    /** @return true if outputs are spread over the ticks (miner/pump), false if all at once in checkProcessing. */
+    /** @return whether the running outputs are accumulated by the tick-batched processing hooks. */
     protected boolean usesTickBatchedOutputs() {
         return true;
     }
@@ -588,8 +623,17 @@ public abstract class SpaceModuleInfinityBase<T extends SpaceModuleInfinityBase<
         CheckRecipeResult result = doCheckRecipe();
         if (!result.wasSuccessful()) return result;
 
-        long calculatedEut = processingLogic.getCalculatedEut();
-        int duration = Math.max(1, processingLogic.getDuration());
+        if (processingLogic.getOutputItems() != null) {
+            mOutputItems = ArrayUtils.addAll(mOutputItems, processingLogic.getOutputItems());
+        }
+        if (processingLogic.getOutputFluids() != null) {
+            mOutputFluids = ArrayUtils.addAll(mOutputFluids, processingLogic.getOutputFluids());
+        }
+        return CheckRecipeResultRegistry.SUCCESSFUL;
+    }
+
+    /** Called after simulation, before committing the matching recipe's inputs. */
+    protected CheckRecipeResult payWirelessRecipe(long calculatedEut, int duration) {
         BigInteger cost = BigInteger.valueOf(Math.max(0, calculatedEut))
             .multiply(BigInteger.valueOf(duration));
 
@@ -605,12 +649,6 @@ public abstract class SpaceModuleInfinityBase<T extends SpaceModuleInfinityBase<
             costingEUText = String.valueOf(costingEU);
         }
 
-        if (processingLogic.getOutputItems() != null) {
-            mOutputItems = ArrayUtils.addAll(mOutputItems, processingLogic.getOutputItems());
-        }
-        if (processingLogic.getOutputFluids() != null) {
-            mOutputFluids = ArrayUtils.addAll(mOutputFluids, processingLogic.getOutputFluids());
-        }
         return CheckRecipeResultRegistry.SUCCESSFUL;
     }
 
@@ -624,19 +662,14 @@ public abstract class SpaceModuleInfinityBase<T extends SpaceModuleInfinityBase<
         CheckRecipeResult failure = CheckRecipeResultRegistry.NO_RECIPE;
         boolean anySuccess = false;
 
-        startRecipeProcessing();
-        try {
-            for (int i = 0; i < maxCycles; i++) {
-                CheckRecipeResult result = wirelessModeProcessOnce();
-                if (!result.wasSuccessful()) {
-                    failure = result;
-                    break;
-                }
-                anySuccess = true;
-                updateSlots();
+        for (int i = 0; i < maxCycles; i++) {
+            CheckRecipeResult result = wirelessModeProcessOnce();
+            if (!result.wasSuccessful()) {
+                failure = result;
+                break;
             }
-        } finally {
-            endRecipeProcessing();
+            anySuccess = true;
+            updateSlots();
         }
 
         if (!anySuccess) {
@@ -700,32 +733,46 @@ public abstract class SpaceModuleInfinityBase<T extends SpaceModuleInfinityBase<
     }
 
     public ArrayList<FluidStack> getStoredFluidsWithDualInput() {
+        return getStoredFluidsWithDualInput(List.of());
+    }
+
+    protected ArrayList<FluidStack> getStoredFluidsWithDualInput(List<MTEHatchInput> elevatorHatches) {
         ArrayList<FluidStack> rList = new ArrayList<>();
-        Map<Fluid, FluidStack> inputsFromME = new java.util.HashMap<>();
-        for (MTEHatchInput tHatch : GTUtility.filterValidMTEs(mInputHatches)) {
-            setHatchRecipeMap(tHatch);
-            if (tHatch instanceof MTEHatchMultiInput multiInputHatch) {
+        Map<IGrid, Set<GTUtility.FluidId>> seen = new IdentityHashMap<>();
+        List<MTEHatchInput> hatches = new ArrayList<>(elevatorHatches);
+        hatches.addAll(mInputHatches);
+        for (MTEHatchInput tHatch : GTUtility.filterValidMTEs(hatches)) {
+            if (mInputHatches.contains(tHatch)) setHatchRecipeMap(tHatch);
+            if (tHatch instanceof MTEHatchSolidifier) continue;
+            if (tHatch instanceof MTEHatchInputDebug debug) {
+                for (FluidStack stack : debug.getFluidList()) {
+                    if (stack != null) rList.add(new FluidStack(stack, Integer.MAX_VALUE));
+                }
+            } else if (tHatch instanceof MTEHatchMultiInput multiInputHatch) {
                 for (FluidStack tFluid : multiInputHatch.getStoredFluid()) {
                     if (tFluid != null) {
                         rList.add(tFluid);
                     }
                 }
             } else if (tHatch instanceof MTEHatchInputME meHatch) {
-                for (FluidStack fluidStack : meHatch.getStoredFluids()) {
-                    if (fluidStack != null) {
-                        // Prevent the same fluid from different ME hatches from being recognized
-                        inputsFromME.put(fluidStack.getFluid(), fluidStack);
+                // Two stocking hatches on a grid expose different copies of the same simulated inventory.
+                try {
+                    IGrid grid = meHatch.getProxy()
+                        .getGrid();
+                    Set<GTUtility.FluidId> fluids = seen.computeIfAbsent(grid, ignored -> new HashSet<>());
+                    for (FluidStack stack : meHatch.getStoredFluids()) {
+                        if (stack != null && stack.amount > 0 && fluids.add(GTUtility.FluidId.create(stack))) {
+                            rList.add(stack);
+                        }
                     }
+                } catch (GridAccessException unavailable) {
+                    // A disconnected hatch has no usable stock.
                 }
             } else {
                 if (tHatch.getFillableStack() != null) {
                     rList.add(tHatch.getFillableStack());
                 }
             }
-        }
-
-        if (!inputsFromME.isEmpty()) {
-            rList.addAll(inputsFromME.values());
         }
 
         // get all fluids from Dual input

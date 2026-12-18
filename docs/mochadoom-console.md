@@ -410,16 +410,17 @@ Ctrl、Shift）与原版键冲突 —— 塞进全局控制列表会让每个键
 **机制**（[MTGameConsoleBindings.java](../src/main/java/com/MessTech/common/gameconsole/MTGameConsoleBindings.java)）：
 物理映射（LWJGL 键码 → `ScanCode`）固定，玩家改「哪个键驱动哪个动作」：
 
-- 20 个动作各有**一个参考扫描码**（DOOM 自己监听的那个：`SC_W`、`SC_LCTRL`、`SC_1` …）。
-- 引擎启动后调 `apply(doom)`：先把 10 个 `key_*` 槽强制回参考码，再对每个绑定调
-  `DoomStatus.aliasKey(物理键的 ScanCode, 槽)`（让方向键与 WASD 并存的钩子）→ 按 K（绑给前进）既发 `SC_K`
-  （DOOM 的菜单照常见 K）又驱动 `key_up` 槽。
-- `Tab` 是唯一例外：DOOM 直接按扫描码读地图键，绑给地图的键额外发一次 `SC_TAB`。
+- 21 个动作各有**一个参考扫描码**（DOOM 自己监听的那个：`SC_W`、`SC_LCTRL`、`SC_1` …）。
+- 引擎启动后调 `apply(doom)`：把 10 个动作槽与数字武器槽设为无物理键可触发的 `SC_NULL`，再对每个绑定调
+  `DoomStatus.aliasKey(物理键的 ScanCode, 槽)`。这样改掉默认键后，默认键不会继续触发动作；按 K（绑给前进）仍发 `SC_K`
+  （DOOM 的菜单照常见 K），并驱动前进槽。
+- `Tab` 是唯一例外：DOOM 直接按扫描码读地图键，绑给地图的键额外发一次 `SC_TAB`；Tab 改绑后原物理 Tab 不再触发地图。
 - 全键盘通吃：`Keyboard` 能看到的键都能绑；绑到映射表外的键会在日志里说一声，不静默失效。
 
 **界面**：窗口右上角 `[按键设置]`，进去是**同一窗口的一个模式**（不是第二个 `GuiScreen` —— 换屏会关窗，关窗会
-停引擎，看眼键位就得重开）。两页：动作 / 武器；点方框改键，`Backspace` 清空，`Esc` 取消；底部恢复默认 / 翻页 /
-返回。改动存 `<console dir>/keys.cfg`（`forward=17,200  # W / UP`），**下次打开游戏机生效**，界面上也这么写。
+停引擎，看眼键位就得重开）。按窗口高度分页显示动作与武器；点方框改键，`Backspace` 清空，`Esc` 取消；底部恢复默认 /
+上一页 / 下一页 / 返回。`Esc`、`F1`、`Backspace` 与 `Delete` 保留给窗口、DOOM 菜单和清空操作。改动存 `<console dir>/keys.cfg`
+（`forward=17,200  # W / UP`），**下次打开游戏机生效**，界面上也这么写。
 
 **一并修掉的覆盖问题**：以前 `configureKeys()` 后跟 `commit()` + `SaveDefaults()`，每次启动都把整个
 `mochadoom.cfg` 重写一遍，玩家在 DOOM 菜单改的东西全被冲掉。现在不写回：键位唯一来源是 `keys.cfg`，

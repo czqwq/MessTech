@@ -6,33 +6,41 @@ import java.util.Map;
 import net.minecraft.util.EnumChatFormatting;
 import net.minecraft.util.StatCollector;
 
-import com.MessTech.common.gui.base.TickableParallelismMultiMachineBaseGui;
+import com.MessTech.common.gui.base.MTMultiThreadMachineGui;
 import com.MessTech.common.machine.MTNanoScaleFoundry;
-import com.cleanroommc.modularui.api.drawable.IDrawable;
+import com.cleanroommc.modularui.api.IPanelHandler;
 import com.cleanroommc.modularui.api.drawable.IKey;
 import com.cleanroommc.modularui.api.widget.IWidget;
 import com.cleanroommc.modularui.screen.ModularPanel;
+import com.cleanroommc.modularui.utils.Alignment;
 import com.cleanroommc.modularui.value.sync.BooleanSyncValue;
+import com.cleanroommc.modularui.value.sync.DoubleSyncValue;
 import com.cleanroommc.modularui.value.sync.FluidSlotSyncHandler;
 import com.cleanroommc.modularui.value.sync.IntSyncValue;
 import com.cleanroommc.modularui.value.sync.LongSyncValue;
 import com.cleanroommc.modularui.value.sync.PanelSyncManager;
 import com.cleanroommc.modularui.value.sync.StringSyncValue;
 import com.cleanroommc.modularui.widget.ParentWidget;
+import com.cleanroommc.modularui.widgets.ButtonWidget;
+import com.cleanroommc.modularui.widgets.ListWidget;
 import com.cleanroommc.modularui.widgets.TextWidget;
 import com.cleanroommc.modularui.widgets.layout.Flow;
 import com.cleanroommc.modularui.widgets.slot.FluidSlot;
+import com.cleanroommc.modularui.widgets.textfield.TextFieldWidget;
 import com.gtnewhorizons.modularui.common.fluid.FluidStackTank;
 
+import cpw.mods.fml.relauncher.Side;
 import gregtech.api.modularui2.GTWidgetThemes;
 
 /**
- * Nano-Scale Foundry GUI: the shared tickable multi-thread GUI base plus the Board Processor immersion tank.
+ * Nano-Scale Foundry GUI: the shared multi-thread GUI base plus the Board Processor immersion tank.
  */
-public class MTNanoScaleFoundryGui extends TickableParallelismMultiMachineBaseGui<MTNanoScaleFoundry> {
+public class MTNanoScaleFoundryGui extends MTMultiThreadMachineGui<MTNanoScaleFoundry> {
 
     /** The Board Processor immersion tanks' slots, keyed by the 1-based tank type the machine numbers them with. */
     private final Map<Integer, FluidSlotSyncHandler> boardTankSyncHandlers = new HashMap<>();
+    private final Map<Integer, DoubleSyncValue> boardImpuritySyncValues = new HashMap<>();
+    private final Map<Integer, IntSyncValue> boardStatusSyncValues = new HashMap<>();
 
     public MTNanoScaleFoundryGui(MTNanoScaleFoundry multiblock) {
         super(multiblock);
@@ -49,10 +57,25 @@ public class MTNanoScaleFoundryGui extends TickableParallelismMultiMachineBaseGu
                 ignored -> {},
                 multiblock::getBoardTankCapacity);
             FluidSlotSyncHandler handler = new FluidSlotSyncHandler(tank).canFillSlot(false)
+                .canDrainSlot(false)
                 .controlsAmount(false);
             syncManager.syncValue("boardTank" + tankType, handler);
             boardTankSyncHandlers.put(tankType, handler);
+            DoubleSyncValue impurity = new DoubleSyncValue(() -> multiblock.getBoardTankImpurityPercentage(tankType));
+            syncManager.syncValue("boardImpurity" + tankType, impurity);
+            boardImpuritySyncValues.put(tankType, impurity);
+            IntSyncValue status = new IntSyncValue(() -> multiblock.getBoardTankStatus(tankType));
+            syncManager.syncValue("boardStatus" + tankType, status);
+            boardStatusSyncValues.put(tankType, status);
+            syncManager.registerSyncedAction(
+                "flushBoard" + tankType,
+                Side.SERVER,
+                ignored -> multiblock.requestBoardTankFlush(tankType));
         }
+        syncManager.syncValue(
+            "boardAutoFlush",
+            new IntSyncValue(multiblock::getBoardAutoFlushPercentage, multiblock::setBoardAutoFlushPercentage)
+                .allowC2S());
 
         int count = multiblock.getMaxThreadCount();
         for (int i = 0; i < count; i++) {
@@ -65,6 +88,9 @@ public class MTNanoScaleFoundryGui extends TickableParallelismMultiMachineBaseGu
             syncManager.syncValue("threadParallel" + i, new IntSyncValue(() -> multiblock.getThreadParallel(index)));
             syncManager.syncValue("threadEUt" + i, new LongSyncValue(() -> multiblock.getThreadEUt(index)));
             syncManager.syncValue("threadOutput" + i, new StringSyncValue(() -> multiblock.getThreadOutputText(index)));
+            syncManager.syncValue(
+                "threadAwaitingOutput" + i,
+                new BooleanSyncValue(() -> multiblock.isThreadAwaitingOutput(index)));
         }
     }
 
@@ -73,7 +99,10 @@ public class MTNanoScaleFoundryGui extends TickableParallelismMultiMachineBaseGu
         IntSyncValue machineModeSync = syncManager.findSyncHandler("machineMode", IntSyncValue.class);
 
         Flow column = Flow.column()
-            .coverChildren()
+            .fullWidth()
+            .coverChildrenHeight()
+            .collapseDisabledChild()
+            .childPadding(3)
             .marginTop(2);
 
         // Mode 1 switches every thread off and runs one recipe on the machine's main thread: the per-thread rows are
@@ -83,7 +112,7 @@ public class MTNanoScaleFoundryGui extends TickableParallelismMultiMachineBaseGu
                 IKey.dynamic(
                     () -> EnumChatFormatting.GOLD
                         + StatCollector.translateToLocal("machine.nanoscale.status.mainthread")
-                        + EnumChatFormatting.RESET)).height(10)
+                        + EnumChatFormatting.RESET)).fullWidth()
                             .scale(0.7f)
                             .setEnabledIf(w -> isMainThreadMode(machineModeSync)));
 
@@ -114,7 +143,10 @@ public class MTNanoScaleFoundryGui extends TickableParallelismMultiMachineBaseGu
                     maxProgressTimeSync,
                     parallelSync,
                     eutSync,
-                    outputSync).setEnabledIf(w -> !isMainThreadMode(machineModeSync)));
+                    outputSync,
+                    syncManager.findSyncHandler("threadAwaitingOutput" + i, BooleanSyncValue.class),
+                    syncManager.findSyncHandler("powerSwitch", BooleanSyncValue.class))
+                        .setEnabledIf(w -> !isMainThreadMode(machineModeSync)));
         }
 
         return column;
@@ -131,24 +163,25 @@ public class MTNanoScaleFoundryGui extends TickableParallelismMultiMachineBaseGu
         // so they are not clipped).
         return Flow.row()
             .size(getTerminalWidgetWidth(), getTerminalWidgetHeight())
-            .paddingTop(4)
-            .paddingBottom(4)
-            .paddingLeft(4)
-            .paddingRight(0)
-            .childPadding(2)
+            .padding(4)
+            .childPadding(4)
             .widgetTheme(GTWidgetThemes.BACKGROUND_TERMINAL)
             .child(
                 createTerminalTextWidget(syncManager, panel)
-                    .size(getTerminalWidgetWidth() - 48, getTerminalWidgetHeight() - 8)
+                    .size(getTerminalWidgetWidth() - 52, getTerminalWidgetHeight() - 8)
                     .collapseDisabledChild())
-            .child(createBoardTankWidget());
+            .child(createBoardTankWidget(panel, syncManager));
     }
 
     private Flow createThreadStatusBlock(int displayIndex, StringSyncValue nameSync, BooleanSyncValue activeSync,
         IntSyncValue progressTimeSync, IntSyncValue maxProgressTimeSync, IntSyncValue parallelSync,
-        LongSyncValue eutSync, StringSyncValue outputSync) {
+        LongSyncValue eutSync, StringSyncValue outputSync, BooleanSyncValue awaitingOutput,
+        BooleanSyncValue powerSwitch) {
         return Flow.column()
-            .coverChildren()
+            .fullWidth()
+            .coverChildrenHeight()
+            .collapseDisabledChild()
+            .childPadding(1)
             .child(new TextWidget<>(IKey.dynamic(() -> {
                 String name = MTNanoScaleFoundry.getLocalizedThreadName(nameSync.getStringValue());
                 if (!activeSync.getBoolValue()) {
@@ -166,17 +199,27 @@ public class MTNanoScaleFoundryGui extends TickableParallelismMultiMachineBaseGu
                     + " "
                     + name
                     + EnumChatFormatting.RESET
-                    + EnumChatFormatting.GRAY
-                    + " | "
-                    + EnumChatFormatting.WHITE
-                    + parallelSync.getValue()
-                    + StatCollector.translateToLocal("machine.nanoscale.unit.parallel")
-                    + " "
-                    + EnumChatFormatting.RED
-                    + eutSync.getValue()
-                    + StatCollector.translateToLocal("machine.nanoscale.unit.eut");
-            })).height(10)
+                    + (awaitingOutput != null && awaitingOutput.getBoolValue()
+                        ? " - " + StatCollector.translateToLocal("machine.nanoscale.task.output_blocked")
+                        : powerSwitch != null && !powerSwitch.getBoolValue()
+                            ? " - " + StatCollector.translateToLocal("machine.nanoscale.task.paused")
+                            : "");
+            })).fullWidth()
+                .textAlign(Alignment.TopLeft)
                 .scale(0.7f))
+            .child(
+                new TextWidget<>(
+                    IKey.dynamic(
+                        () -> EnumChatFormatting.WHITE + ""
+                            + parallelSync.getValue()
+                            + StatCollector.translateToLocal("machine.nanoscale.unit.parallel")
+                            + " "
+                            + EnumChatFormatting.RED
+                            + eutSync.getValue()
+                            + StatCollector.translateToLocal("machine.nanoscale.unit.eut"))).fullWidth()
+                                .textAlign(Alignment.TopLeft)
+                                .scale(0.7f)
+                                .setEnabledIf(w -> activeSync.getBoolValue()))
             .child(new TextWidget<>(IKey.dynamic(() -> {
                 if (!activeSync.getBoolValue()) return "";
                 double current = progressTimeSync.getValue() / 20.0;
@@ -187,30 +230,43 @@ public class MTNanoScaleFoundryGui extends TickableParallelismMultiMachineBaseGu
                     String.format("%.2f", current),
                     String.format("%.2f", max),
                     String.format("%.0f", percent));
-            })).height(10)
+            })).fullWidth()
+                .textAlign(Alignment.TopLeft)
                 .scale(0.7f)
                 .setEnabledIf(w -> activeSync.getBoolValue()))
             .child(
-                new TextWidget<>(IKey.dynamic(outputSync::getStringValue)).height(10)
+                new TextWidget<>(IKey.dynamic(outputSync::getStringValue)).fullWidth()
+                    .textAlign(Alignment.TopLeft)
                     .scale(0.7f)
                     .setEnabledIf(
                         w -> activeSync.getBoolValue() && !outputSync.getStringValue()
                             .isEmpty()));
     }
 
-    private IWidget createBoardTankWidget() {
+    private IWidget createBoardTankWidget(ModularPanel parent, PanelSyncManager syncManager) {
         // Two slots per row, one row per immersion fluid (five since GT5U added UU-Matter), slot height shrunk so the
         // grid keeps the 72px footprint four tanks used to need.
         final int count = multiblock.getBoardTankTypeCount();
         final int rows = (count + 1) / 2;
         final int slotHeight = Math.max(18, 72 / Math.max(rows, 1));
 
+        IPanelHandler settings = syncManager.syncedPanel(
+            "nsfBoardSettings",
+            true,
+            (panelSync, handler) -> createBoardSettingsPanel(parent, syncManager));
         Flow grid = Flow.column()
-            .coverChildren()
-            .marginLeft(4);
+            .size(40, getTerminalWidgetHeight() - 8)
+            .child(
+                new ButtonWidget<>().size(40, 14)
+                    .overlay(IKey.lang("machine.nanoscale.board.settings"))
+                    .onMousePressed(button -> {
+                        settings.togglePanel();
+                        return true;
+                    }));
         for (int row = 0; row < rows; row++) {
             Flow line = Flow.row()
-                .coverChildren();
+                .size(40, slotHeight)
+                .childPadding(4);
             for (int col = 0; col < 2; col++) {
                 int type = row * 2 + col + 1;
                 if (type > count) break;
@@ -219,9 +275,10 @@ public class MTNanoScaleFoundryGui extends TickableParallelismMultiMachineBaseGu
                 FluidSlot fluidSlot = new FluidSlot().syncHandler(handler)
                     .alwaysShowFull(false)
                     .size(18, slotHeight)
-                    .background(IDrawable.EMPTY)
                     .tooltipBuilder(t -> {
                         t.clearText();
+                        net.minecraftforge.fluids.FluidStack required = multiblock.getBoardTankRequiredFluid(type);
+                        if (required != null) t.addLine("#" + type + " " + required.getLocalizedName());
                         net.minecraftforge.fluids.FluidStack fluid = handler.getValue();
                         if (fluid != null) {
                             t.addLine(EnumChatFormatting.AQUA + fluid.getLocalizedName() + EnumChatFormatting.RESET);
@@ -243,12 +300,84 @@ public class MTNanoScaleFoundryGui extends TickableParallelismMultiMachineBaseGu
                             EnumChatFormatting.GREEN
                                 + StatCollector.translateToLocal("GT5U.tooltip.nac.module.boardprocessor.impurity")
                                 + ": "
-                                + String.format("%.1f%%", multiblock.getBoardTankImpurityPercentage(type) * 100));
+                                + String.format(
+                                    "%.1f%%",
+                                    boardImpuritySyncValues.get(type)
+                                        .getDoubleValue() * 100));
+                        t.addLine(boardStatusText(type));
                     });
                 line.child(fluidSlot);
             }
             grid.child(line);
         }
         return grid;
+    }
+
+    private String boardStatusText(int type) {
+        IntSyncValue status = boardStatusSyncValues.get(type);
+        return StatCollector
+            .translateToLocal("machine.nanoscale.board.state." + (status == null ? 0 : status.getValue()));
+    }
+
+    private ModularPanel createBoardSettingsPanel(ModularPanel parent, PanelSyncManager syncManager) {
+        IntSyncValue threshold = syncManager.findSyncHandler("boardAutoFlush", IntSyncValue.class);
+        ModularPanel panel = new ModularPanel("nsfBoardSettings").relative(parent)
+            .center()
+            .size(186, 218)
+            .widgetTheme("backgroundPopup");
+        panel.child(
+            new TextWidget<>(IKey.lang("machine.nanoscale.board.title")).pos(8, 8)
+                .width(152)
+                .scale(0.8f));
+        panel.child(
+            ButtonWidget.panelCloseButton()
+                .size(12)
+                .top(5)
+                .right(5));
+        panel.child(
+            new TextWidget<>(IKey.lang("machine.nanoscale.board.threshold")).pos(8, 30)
+                .width(126)
+                .scale(0.7f));
+        panel.child(
+            new TextFieldWidget().numbersInt(1, 100)
+                .defaultNumber(100)
+                .setTextAlignment(Alignment.CENTER)
+                .value(threshold)
+                .pos(138, 26)
+                .size(40, 18));
+        ListWidget<IWidget, ?> list = new ListWidget<>().pos(8, 50)
+            .size(170, 160);
+        list.child(
+            new TextWidget<>(IKey.lang("machine.nanoscale.board.help")).fullWidth()
+                .scale(0.7f)
+                .marginBottom(5));
+        for (int type = 1; type <= multiblock.getBoardTankTypeCount(); type++) {
+            final int tankType = type;
+            Flow row = Flow.column()
+                .fullWidth()
+                .coverChildrenHeight()
+                .marginBottom(5)
+                .childPadding(2);
+            net.minecraftforge.fluids.FluidStack required = multiblock.getBoardTankRequiredFluid(type);
+            row.child(
+                new TextWidget<>("#" + type + " " + (required == null ? "" : required.getLocalizedName())).fullWidth()
+                    .scale(0.7f));
+            row.child(
+                Flow.row()
+                    .size(170, 18)
+                    .childPadding(4)
+                    .child(
+                        new TextWidget<>(IKey.dynamic(() -> boardStatusText(tankType))).size(116, 18)
+                            .scale(0.7f))
+                    .child(
+                        new ButtonWidget<>().size(50, 18)
+                            .overlay(IKey.lang("machine.nanoscale.board.flush"))
+                            .onMousePressed(button -> {
+                                syncManager.callSyncedAction("flushBoard" + tankType, ignored -> {});
+                                return true;
+                            })));
+            list.child(row);
+        }
+        return panel.child(list);
     }
 }

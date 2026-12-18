@@ -7,8 +7,14 @@ import static com.gtnewhorizon.structurelib.structure.StructureUtility.transpose
 import static gregtech.api.util.GTStructureUtility.buildHatchAdder;
 import static net.minecraft.util.StatCollector.translateToLocal;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Deque;
 import java.util.List;
+import java.util.ListIterator;
+import java.util.Map;
+import java.util.Objects;
 
 import javax.annotation.Nullable;
 
@@ -17,22 +23,26 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagList;
 import net.minecraft.tileentity.TileEntity;
+import net.minecraft.util.ChunkCoordinates;
 import net.minecraftforge.common.util.ForgeDirection;
 
 import org.jetbrains.annotations.NotNull;
 
 import com.MessTech.common.gui.MTSmallMolecularArcaneAssemblerGui;
 import com.MessTech.common.machine.Base.MTMultiMachineBase;
-import com.MessTech.common.machine.Base.MTProcessingLogic;
 import com.MessTech.common.machine.hatch.MTEHatchPatternAccess;
+import com.MessTech.common.machine.hatch.MTEHatchPatternAccess.BufferedInputs;
 import com.MessTech.common.recipe.MTArcaneAssemblyRecipes;
 import com.MessTech.common.recipe.MTArcaneAssemblyRecipes.ArcaneDefinition;
+import com.MessTech.common.recipe.MTArcaneAssemblyRecipes.PatternMatch;
 import com.gtnewhorizon.structurelib.alignment.constructable.ISurvivalConstructable;
 import com.gtnewhorizon.structurelib.structure.IStructureDefinition;
 import com.gtnewhorizon.structurelib.structure.IStructureElement;
 import com.gtnewhorizon.structurelib.structure.ISurvivalBuildEnvironment;
 import com.gtnewhorizon.structurelib.structure.StructureDefinition;
 
+import appeng.api.storage.data.IAEItemStack;
+import appeng.util.item.AEItemStack;
 import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
 import gregtech.api.casing.Casings;
@@ -56,6 +66,7 @@ import gregtech.api.structure.error.StructureErrors;
 import gregtech.api.util.GTUtility;
 import gregtech.api.util.MultiblockTooltipBuilder;
 import gregtech.common.gui.modularui.multiblock.base.MTEMultiBlockBaseGui;
+import gregtech.common.tileentities.machines.RecipeCheckReason;
 import thaumcraft.api.ThaumcraftApiHelper;
 import thaumcraft.api.aspects.Aspect;
 import thaumcraft.api.aspects.AspectList;
@@ -73,10 +84,10 @@ import thaumcraft.common.tiles.TileOwned;
  * <p>
  * Aspects are paid with EU: each primal aspect point is bought for {@link MTArcaneAssemblyRecipes#EU_PER_ASPECT} EU and
  * buffered in the machine. The buffer only exists while a wand or sceptre ({@link ItemWandCasting}, but not a staff)
- * sits in the controller slot: its per-aspect vis capacity is the buffer's capacity. Aspects are topped up one point
- * per aspect per tick, clamped by the EU the energy hatches actually hold. Recipes whose research the machine owner has
- * not unlocked are refused. There is no extra power failure mechanic - a pattern job simply pauses while the machine
- * has no power, like any other GT multiblock.
+ * sits in the controller slot: its per-aspect vis capacity is the buffer's capacity. Voltage overclocks double the
+ * refill rate while working amperage scales it linearly, within the energy available in the hatches. Recipes whose
+ * research the machine owner has not unlocked are refused. There is no extra power failure mechanic - a pattern job
+ * simply pauses while the machine has no power, like any other GT multiblock.
  */
 public class MTSmallMolecularArcaneAssembler extends MTMultiMachineBase<MTSmallMolecularArcaneAssembler>
     implements ISurvivalConstructable, RecipeMapWorkable {
@@ -121,13 +132,6 @@ public class MTSmallMolecularArcaneAssembler extends MTMultiMachineBase<MTSmallM
         .ofFailure("arcaneroom_unknown_pattern");
     // endregion
 
-    // region pattern job NBT keys
-    private static final String NBT_PATTERN_RECIPE = "patternRecipe";
-    private static final String NBT_PATTERN_INPUTS = "patternInputs";
-    private static final String NBT_PATTERN_OUTPUTS = "patternOutputs";
-    private static final String NBT_PENDING_OUTPUTS = "pendingPatternOutputs";
-    // endregion
-
     /** Buffered primal aspects, in Thaumcraft's centivis (100 CV = 1 vis). */
     private final AspectList mStoredAspects = new AspectList();
 
@@ -137,18 +141,24 @@ public class MTSmallMolecularArcaneAssembler extends MTMultiMachineBase<MTSmallM
     /** The pattern access hatches bound by the last successful structure check. */
     private final List<MTEHatchPatternAccess> mPatternHatches = new ArrayList<>(1);
 
-    /** Recipe of the pattern job currently being crafted, or null while idle. */
-    @Nullable
-    private ArcaneDefinition mPatternRecipe;
-    /**
-     * Stacks the AE CPU handed over for the current job (kept until it finishes, or returned if the structure breaks).
-     */
-    private final List<ItemStack> mPatternInputs = new ArrayList<>();
-    /** What the finished job has to hand back: the recipe results plus its non-consumed inputs. */
-    private final List<ItemStack> mPatternOutputs = new ArrayList<>();
-    /** Finished stacks waiting for the AE network to accept them; retried every tick. */
-    private final List<ItemStack> mPendingAEOutputs = new ArrayList<>();
-    /** Last rejection reason of a pushed pattern, shown in the GUI while the machine idles. */
+    /** A pattern's results, addressed to the hatch that accepted the inputs. */
+    private record PatternOutput(@Nullable ChunkCoordinates hatch, List<IAEItemStack> stacks,
+        @Nullable AspectList cost) {
+
+        private PatternOutput(@Nullable ChunkCoordinates hatch, List<IAEItemStack> stacks) {
+            this(hatch, stacks, null);
+        }
+    }
+
+    // Only old saves have controller-side queues; new material is stored in the hatches.
+    private final Deque<PatternOutput> mLegacyQueue = new ArrayDeque<>();
+    private final List<PatternOutput> mRunningPatterns = new ArrayList<>();
+    private final List<PatternOutput> mPendingAEOutputs = new ArrayList<>();
+    private final int[] mRefillRemaining = new int[PRIMALS.size()];
+    private int mPatternDuration;
+    private long mPatternEUt;
+    private long mRunningOperations;
+    /** Why the controller is waiting on buffered materials. */
     @Nullable
     private CheckRecipeResult mPatternFailure;
 
@@ -272,6 +282,9 @@ public class MTSmallMolecularArcaneAssembler extends MTMultiMachineBase<MTSmallM
             hatch.bindController(this);
             mPatternHatches.add(hatch);
         }
+        if (hasBufferedInputs() || !mRunningPatterns.isEmpty()) {
+            scheduleRecipeCheck(RecipeCheckReason.IMMEDIATE);
+        }
     }
 
     @Override
@@ -343,29 +356,50 @@ public class MTSmallMolecularArcaneAssembler extends MTMultiMachineBase<MTSmallM
         if (changed) markDirty();
     }
 
-    /**
-     * Tops the buffer up from the energy hatches: one point (1 vis) of each missing primal aspect per tick, each point
-     * costing {@link MTArcaneAssemblyRecipes#EU_PER_ASPECT} EU. The running pattern job's EU/t is kept in reserve, so
-     * refilling cannot starve it of power.
-     */
-    private void refillStoredAspects(long aTick) {
+    private int getRefillPointsPerAspect() {
+        long power = getMaxInputEu();
+        long amps = getMaxInputAmps();
+        if (power <= 0 || amps <= 0) return 1;
+
+        long voltage = power / amps;
+        long points = Math.min(amps, Integer.MAX_VALUE);
+        while (voltage / 4 >= MTArcaneAssemblyRecipes.EU_PER_ASPECT) {
+            voltage /= 4;
+            if (points > Integer.MAX_VALUE / 2L) return Integer.MAX_VALUE;
+            points *= 2;
+        }
+        return (int) points;
+    }
+
+    /** Fills a recipe's shortfall, or tops up the whole wand when no recipe was supplied. */
+    private void refillStoredAspects(@Nullable AspectList cost) {
         int capacity = getStaffCapacity();
         if (capacity <= 0) return;
 
-        long reserve = mMaxProgresstime > 0 ? Math.max(1L, getActualEnergyUsage()) : 0L;
-        long availableEu = getStoredHatchEnergy();
+        long reserve = mMaxProgresstime > 0 ? mPatternEUt : 0L;
+        long availableEu = Math.max(0L, getStoredHatchEnergy() - reserve);
         boolean changed = false;
 
-        for (Aspect aspect : PRIMALS) {
-            if (availableEu - reserve < MTArcaneAssemblyRecipes.EU_PER_ASPECT) break;
+        for (int i = 0; i < PRIMALS.size(); i++) {
+            long affordable = availableEu / MTArcaneAssemblyRecipes.EU_PER_ASPECT;
+            if (affordable <= 0) break;
+            if (mRefillRemaining[i] <= 0) continue;
 
+            Aspect aspect = PRIMALS.get(i);
             int stored = mStoredAspects.getAmount(aspect);
-            if (capacity - stored < MTArcaneAssemblyRecipes.CENTIVIS_PER_VIS) continue;
+            int pointSize = MTArcaneAssemblyRecipes.CENTIVIS_PER_VIS;
+            int target = cost == null ? capacity : cost.getAmount(aspect) * pointSize;
+            if (stored >= target) continue;
+            int missing = cost == null ? (capacity - stored) / pointSize : Math.ceilDiv(target - stored, pointSize);
+            int points = (int) Math.min(affordable, Math.min(mRefillRemaining[i], missing));
+            if (points <= 0) continue;
 
-            if (!drainEnergyExactly(MTArcaneAssemblyRecipes.EU_PER_ASPECT)) break;
+            long energy = points * MTArcaneAssemblyRecipes.EU_PER_ASPECT;
+            if (!drainEnergyExactly(energy)) break;
 
-            mStoredAspects.add(aspect, MTArcaneAssemblyRecipes.CENTIVIS_PER_VIS);
-            availableEu -= MTArcaneAssemblyRecipes.EU_PER_ASPECT;
+            mStoredAspects.add(aspect, (int) Math.min((long) capacity - stored, (long) points * pointSize));
+            availableEu -= energy;
+            mRefillRemaining[i] -= points;
             changed = true;
         }
 
@@ -404,30 +438,30 @@ public class MTSmallMolecularArcaneAssembler extends MTMultiMachineBase<MTSmallM
         return false;
     }
 
-    private boolean hasStoredAspects(AspectList cost) {
-        for (Aspect aspect : cost.getAspects()) {
-            if (aspect == null) continue;
-            if (mStoredAspects.getAmount(aspect) < cost.getAmount(aspect) * MTArcaneAssemblyRecipes.CENTIVIS_PER_VIS) {
-                return false;
-            }
-        }
-        return true;
-    }
-
     /** @return true when {@code cost} fits into the buffer capacity of the inserted staff at all. */
     private boolean fitsStaffCapacity(AspectList cost) {
         int capacity = getStaffCapacity();
         for (Aspect aspect : cost.getAspects()) {
             if (aspect == null) continue;
-            if (cost.getAmount(aspect) * MTArcaneAssemblyRecipes.CENTIVIS_PER_VIS > capacity) return false;
+            if (cost.getAmount(aspect) * (long) MTArcaneAssemblyRecipes.CENTIVIS_PER_VIS > capacity) return false;
         }
         return true;
     }
 
-    private void consumeStoredAspects(AspectList cost) {
+    private long affordableOperations(AspectList cost, long available) {
         for (Aspect aspect : cost.getAspects()) {
-            if (aspect == null) continue;
-            mStoredAspects.remove(aspect, cost.getAmount(aspect) * MTArcaneAssemblyRecipes.CENTIVIS_PER_VIS);
+            if (aspect == null || cost.getAmount(aspect) <= 0) continue;
+            long costPerOperation = cost.getAmount(aspect) * (long) MTArcaneAssemblyRecipes.CENTIVIS_PER_VIS;
+            available = Math.min(available, mStoredAspects.getAmount(aspect) / costPerOperation);
+        }
+        return available;
+    }
+
+    private void consumeStoredAspects(AspectList cost, long operations) {
+        for (Aspect aspect : cost.getAspects()) {
+            if (aspect == null || cost.getAmount(aspect) <= 0) continue;
+            int used = (int) (cost.getAmount(aspect) * (long) MTArcaneAssemblyRecipes.CENTIVIS_PER_VIS * operations);
+            mStoredAspects.remove(aspect, used);
         }
         markDirty();
     }
@@ -472,12 +506,12 @@ public class MTSmallMolecularArcaneAssembler extends MTMultiMachineBase<MTSmallM
         mStoredAspects.writeToNBT(stored);
         aNBT.setTag("storedAspects", stored);
 
-        aNBT.setInteger(
-            NBT_PATTERN_RECIPE,
-            mPatternRecipe == null ? -1 : MTArcaneAssemblyRecipes.indexOf(mPatternRecipe));
-        writeStacks(aNBT, NBT_PATTERN_INPUTS, mPatternInputs);
-        writeStacks(aNBT, NBT_PATTERN_OUTPUTS, mPatternOutputs);
-        writeStacks(aNBT, NBT_PENDING_OUTPUTS, mPendingAEOutputs);
+        writePatternOutputs(aNBT, "queuedPatterns", mLegacyQueue);
+        writePatternOutputs(aNBT, "runningPatterns", mRunningPatterns);
+        writePatternOutputs(aNBT, "pendingPatternReturns", mPendingAEOutputs);
+        aNBT.setInteger("patternDuration", mPatternDuration);
+        aNBT.setLong("patternEUt", mPatternEUt);
+        aNBT.setLong("runningArcaneOperations", mRunningOperations);
     }
 
     @Override
@@ -488,36 +522,51 @@ public class MTSmallMolecularArcaneAssembler extends MTMultiMachineBase<MTSmallM
             mStoredAspects.readFromNBT(aNBT.getCompoundTag("storedAspects"));
         }
 
-        mPatternRecipe = MTArcaneAssemblyRecipes.definitionAt(aNBT.getInteger(NBT_PATTERN_RECIPE));
-        mPatternInputs.clear();
-        readStacks(aNBT, NBT_PATTERN_INPUTS, mPatternInputs);
-        mPatternOutputs.clear();
-        readStacks(aNBT, NBT_PATTERN_OUTPUTS, mPatternOutputs);
+        mLegacyQueue.clear();
+        mLegacyQueue.addAll(readPatternOutputs(aNBT, "queuedPatterns"));
+        mRunningPatterns.clear();
+        mRunningPatterns.addAll(readPatternOutputs(aNBT, "runningPatterns"));
         mPendingAEOutputs.clear();
-        readStacks(aNBT, NBT_PENDING_OUTPUTS, mPendingAEOutputs);
-        if (mPatternRecipe == null && !mPatternInputs.isEmpty()) {
-            // The recipe pool changed between sessions: hand the CPU's items back instead of voiding them.
-            mPendingAEOutputs.addAll(mPatternInputs);
-            mPatternInputs.clear();
-            mPatternOutputs.clear();
+        readPatternOutputs(aNBT, "pendingPatternReturns").forEach(this::queuePatternOutput);
+        mPatternDuration = aNBT.getInteger("patternDuration");
+        mPatternEUt = aNBT.getLong("patternEUt");
+
+        if (aNBT.hasKey("patternRecipe")) {
+            List<IAEItemStack> pending = readStacks(aNBT, "pendingPatternOutputs");
+            if (!pending.isEmpty()) mPendingAEOutputs.add(new PatternOutput(null, pending));
+            if (MTArcaneAssemblyRecipes.definitionAt(aNBT.getInteger("patternRecipe")) != null) {
+                mRunningPatterns.add(new PatternOutput(null, readStacks(aNBT, "patternOutputs")));
+                mPatternDuration = MTArcaneAssemblyRecipes.CRAFT_TICKS;
+                mPatternEUt = MTArcaneAssemblyRecipes.CRAFT_EU_T;
+            } else {
+                List<IAEItemStack> inputs = readStacks(aNBT, "patternInputs");
+                if (!inputs.isEmpty()) mPendingAEOutputs.add(new PatternOutput(null, inputs));
+                mProgresstime = 0;
+                mMaxProgresstime = 0;
+                lEUt = 0;
+                mEUt = 0;
+            }
         }
+        mRunningOperations = aNBT.hasKey("runningArcaneOperations") ? aNBT.getLong("runningArcaneOperations")
+            : mRunningPatterns.size();
     }
 
     @Override
     public void onPostTick(IGregTechTileEntity aBaseMetaTileEntity, long aTick) {
+        if (aBaseMetaTileEntity.isServerSide() && mMachine && aBaseMetaTileEntity.isAllowedToWork()) {
+            Arrays.fill(mRefillRemaining, getRefillPointsPerAspect());
+            clampStoredAspects();
+        }
         super.onPostTick(aBaseMetaTileEntity, aTick);
         if (!aBaseMetaTileEntity.isServerSide()) return;
 
-        // A job whose progress the base machine stopped (power loss, structure check, world load before the first
-        // structure validation) is restarted once the structure is valid again; its data is persisted, never voided.
-        if (mPatternRecipe != null && mMachine && mMaxProgresstime <= 0) {
-            resumePatternJob();
-        }
         injectPendingOutputs();
 
         if (!mMachine || !aBaseMetaTileEntity.isAllowedToWork()) return;
-        clampStoredAspects();
-        refillStoredAspects(aTick);
+        refillStoredAspects(null);
+        if (mMaxProgresstime <= 0 && hasBufferedInputs()) {
+            scheduleRecipeCheck(RecipeCheckReason.THROTTLED);
+        }
     }
     // endregion
 
@@ -530,7 +579,7 @@ public class MTSmallMolecularArcaneAssembler extends MTMultiMachineBase<MTSmallM
 
     @Override
     public int getMaxParallelRecipes() {
-        return 1;
+        return Integer.MAX_VALUE;
     }
 
     @Override
@@ -543,143 +592,220 @@ public class MTSmallMolecularArcaneAssembler extends MTMultiMachineBase<MTSmallM
         return 1.0F;
     }
 
-    /**
-     * Crafting is pattern-driven only: the recipe pool backs the NEI pages and the pattern validation, it is never
-     * matched automatically. Rejections of pushed patterns are shown as the machine status while it idles.
-     */
     @Override
     protected ProcessingLogic createProcessingLogic() {
-        return new MTProcessingLogic() {
+        return null;
+    }
 
-            @NotNull
-            @Override
-            public CheckRecipeResult process() {
+    @NotNull
+    @Override
+    public CheckRecipeResult checkProcessing() {
+        if (!mMachine) return CheckRecipeResultRegistry.NO_RECIPE;
+        if (mRunningPatterns.isEmpty()) {
+            if (!hasBufferedInputs()) return CheckRecipeResultRegistry.NO_RECIPE;
+            long power = getMaxInputEu();
+            if (power < MTArcaneAssemblyRecipes.CRAFT_EU_T) {
+                return CheckRecipeResultRegistry.insufficientPower(MTArcaneAssemblyRecipes.CRAFT_EU_T);
+            }
+
+            mPatternFailure = null;
+            if (!startLegacyBatch() && !startBufferedBatch()) {
                 return mPatternFailure != null ? mPatternFailure : CheckRecipeResultRegistry.NO_RECIPE;
             }
-        };
+            long voltage = Math.min(getAverageInputVoltage(), power);
+            mPatternDuration = MTArcaneAssemblyRecipes.CRAFT_TICKS;
+            mPatternEUt = MTArcaneAssemblyRecipes.CRAFT_EU_T;
+            while (mPatternDuration > 1 && mPatternEUt <= voltage / 4) {
+                mPatternDuration /= 2;
+                mPatternEUt *= 4;
+            }
+        }
+
+        mEfficiency = 10000;
+        mEfficiencyIncrease = 10000;
+        mProgresstime = 0;
+        mMaxProgresstime = mPatternDuration;
+        lEUt = -mPatternEUt;
+        mEUt = (int) -Math.min(mPatternEUt, Integer.MAX_VALUE);
+        markDirty();
+        return CheckRecipeResultRegistry.SUCCESSFUL;
     }
 
-    /** @return true while a pattern job is running or its results are still on the way into the AE network. */
-    public boolean isArcanePatternBusy() {
-        return mPatternRecipe != null || !mPendingAEOutputs.isEmpty();
+    @Override
+    public boolean onRunningTick(ItemStack stack) {
+        // Keep the paid job and its progress when the hatches briefly run dry.
+        return drainEnergyExactly(mPatternEUt);
     }
 
-    /**
-     * Accepts one crafting job from a pattern access hatch: the AE crafting CPU already extracted the pattern's inputs
-     * from the network and hands them over. The pattern is validated against the recipe pool; aspects are paid when the
-     * job starts.
-     *
-     * @param hatch          the hatch the job came from (must be one of this machine's pattern hatches)
-     * @param patternOutputs the pattern's outputs, as described by the AE pattern
-     * @param provided       the stacks the AE CPU handed over (the pattern's inputs)
-     * @return whether the job was accepted; a rejected job is retried by the AE CPU later.
-     */
-    public boolean pushArcanePattern(MTEHatchPatternAccess hatch, List<ItemStack> patternOutputs,
-        List<ItemStack> provided) {
-        if (!mMachine || !mPatternHatches.contains(hatch)) return false;
-        if (isArcanePatternBusy()) return false;
+    public boolean canAcceptPatternInputs() {
+        IGregTechTileEntity base = getBaseMetaTileEntity();
+        return mMachine && base != null && base.isAllowedToWork();
+    }
 
-        ArcaneDefinition recipe = MTArcaneAssemblyRecipes.findRecipeForPattern(provided, patternOutputs);
-        if (recipe == null) {
+    public void onPatternInputsChanged() {
+        scheduleRecipeCheck(RecipeCheckReason.IMMEDIATE);
+    }
+
+    private boolean hasBufferedInputs() {
+        if (!mLegacyQueue.isEmpty()) return true;
+        for (MTEHatchPatternAccess hatch : mPatternHatches) {
+            if (hatch.isValid() && !hatch.getBufferedInputs()
+                .isEmpty()) return true;
+        }
+        return false;
+    }
+
+    /** Old saves already surrendered their ingredients to the controller. Finish those jobs from their stored costs. */
+    private boolean startLegacyBatch() {
+        while (!mLegacyQueue.isEmpty()) {
+            PatternOutput queued = mLegacyQueue.getFirst();
+            AspectList cost = queued.cost();
+            if (getBatchSize(cost, 1) == 0) break;
+            if (cost != null) consumeStoredAspects(cost, 1);
+            mLegacyQueue.removeFirst();
+            mRunningPatterns.add(new PatternOutput(queued.hatch(), queued.stacks()));
+        }
+        mRunningOperations = mRunningPatterns.size();
+        return mRunningOperations > 0;
+    }
+
+    private boolean startBufferedBatch() {
+        for (MTEHatchPatternAccess hatch : mPatternHatches) {
+            if (!hatch.isValid()) continue;
+            for (Map.Entry<BufferedInputs, Long> entry : hatch.getBufferedInputs()
+                .entrySet()) {
+                if (startBufferedBatch(hatch, entry.getKey(), entry.getValue())) return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean startBufferedBatch(MTEHatchPatternAccess hatch, BufferedInputs inputs, long available) {
+        PatternMatch pattern = hatch.resolveBufferedPattern(inputs);
+        if (pattern == null) {
             mPatternFailure = UNKNOWN_PATTERN;
             return false;
         }
-        if (getStaffStack() == null) {
-            mPatternFailure = NO_STAFF;
-            return false;
-        }
+        ArcaneDefinition recipe = pattern.recipe();
         if (!isOwnerResearchComplete(recipe.getResearch())) {
             mPatternFailure = RESEARCH_LOCKED;
             return false;
         }
+        List<ItemStack> catalysts = MTArcaneAssemblyRecipes.unconsumedInputs(recipe, inputs.unitInputs());
+        if (catalysts == null) {
+            mPatternFailure = UNKNOWN_PATTERN;
+            return false;
+        }
+
+        List<ItemStack> products = recipe.getOutputs();
+        // AE uses signed long stack sizes; split a batch only if its products could overflow them.
+        for (ItemStack product : products) available = Math.min(available, Long.MAX_VALUE / product.stackSize);
         AspectList cost = recipe.getAspects();
-        if (cost != null) {
-            if (!fitsStaffCapacity(cost)) {
-                mPatternFailure = CAPACITY_TOO_LOW;
-                return false;
-            }
-            if (!hasStoredAspects(cost)) {
-                mPatternFailure = NOT_ENOUGH_ASPECTS;
-                return false;
+        long operations = getBatchSize(cost, available);
+        if (operations == 0) return false;
+
+        IGregTechTileEntity tile = hatch.getBaseMetaTileEntity();
+        ChunkCoordinates destination = new ChunkCoordinates(tile.getXCoord(), tile.getYCoord(), tile.getZCoord());
+        List<IAEItemStack> outputs = scaledStacks(products, operations);
+        if (!catalysts.isEmpty()) {
+            List<IAEItemStack> returned = scaledStacks(catalysts, operations);
+            if (inputBusesContainAll(catalysts)) {
+                queuePatternOutput(new PatternOutput(destination, returned));
+            } else {
+                outputs.addAll(returned);
             }
         }
-
-        if (cost != null) consumeStoredAspects(cost);
-        mPatternFailure = null;
-
-        mPatternRecipe = recipe;
-        mPatternInputs.clear();
-        addCopies(mPatternInputs, provided);
-        mPatternOutputs.clear();
-        addCopies(mPatternOutputs, recipe.getOutputs());
-        final List<ItemStack> leftovers = MTArcaneAssemblyRecipes.unconsumedInputs(recipe, provided);
-        if (inputBusesContainAll(leftovers)) {
-            // The input buses already hold the machine's own copies of the non-consumed inputs (catalysts): keep those
-            // and hand the AE-provided copies straight back to the network instead of carrying them through the job.
-            mPendingAEOutputs.addAll(leftovers);
-        } else {
-            // No local copy to prefer: the AE copy is the catalyst for this job and is returned when it finishes.
-            mPatternOutputs.addAll(leftovers);
-        }
-
-        // Fixed recipe duration/EU/t, no overclocking: the AE CPU pushes one pattern at a time. Both EU/t fields are
-        // set: MTEExtendedPowerMultiBlockBase drains lEUt, the int mEUt is what the GUI/NBT and the base class read.
-        mEfficiency = 10000;
-        mEfficiencyIncrease = 10000;
-        mProgresstime = 0;
-        mMaxProgresstime = MTArcaneAssemblyRecipes.CRAFT_TICKS;
-        lEUt = -MTArcaneAssemblyRecipes.CRAFT_EU_T;
-        mEUt = (int) -MTArcaneAssemblyRecipes.CRAFT_EU_T;
-        markDirty();
+        if (cost != null) consumeStoredAspects(cost, operations);
+        hatch.takeBufferedInputs(inputs, operations);
+        mRunningPatterns.add(new PatternOutput(destination, outputs));
+        mRunningOperations = operations;
         return true;
     }
 
-    /** A pattern job whose progress the base machine stopped (power loss) is restarted as long as it can be powered. */
-    private void resumePatternJob() {
-        if (getStoredHatchEnergy() < MTArcaneAssemblyRecipes.CRAFT_EU_T) return;
-        // A power-loss stop resets mEfficiency to 0, which would make getActualEnergyUsage() pay 10x EU/t.
-        mEfficiency = 10000;
-        mEfficiencyIncrease = 10000;
-        mProgresstime = 0;
-        mMaxProgresstime = MTArcaneAssemblyRecipes.CRAFT_TICKS;
-        lEUt = -MTArcaneAssemblyRecipes.CRAFT_EU_T;
-        mEUt = (int) -MTArcaneAssemblyRecipes.CRAFT_EU_T;
-        markDirty();
+    private long getBatchSize(@Nullable AspectList cost, long available) {
+        if (getStaffStack() == null) {
+            mPatternFailure = NO_STAFF;
+            return 0;
+        }
+        if (cost == null) return available;
+        if (!fitsStaffCapacity(cost)) {
+            mPatternFailure = CAPACITY_TOO_LOW;
+            return 0;
+        }
+        long operations = affordableOperations(cost, available);
+        if (operations == 0) {
+            refillStoredAspects(cost);
+            operations = affordableOperations(cost, available);
+        }
+        if (operations == 0) mPatternFailure = NOT_ENOUGH_ASPECTS;
+        return operations;
     }
 
     /** Called by the base machine when the progress bar finishes: hand the results to the AE network. */
     @Override
     protected void outputAfterRecipe() {
         super.outputAfterRecipe();
-        if (mPatternRecipe == null) return;
+        if (mRunningPatterns.isEmpty()) return;
 
-        mPendingAEOutputs.addAll(mPatternOutputs);
-        mPatternOutputs.clear();
-        mPatternInputs.clear();
-        mPatternRecipe = null;
-        mProgresstime = 0;
+        recipesDone = Math.min(Long.MAX_VALUE - 1, GTUtility.addSafe(recipesDone, mRunningOperations - 1));
+        mRunningPatterns.forEach(this::queuePatternOutput);
+        mRunningPatterns.clear();
+        mRunningOperations = 0;
+        mPatternDuration = 0;
+        mPatternEUt = 0;
         lEUt = 0;
         mEUt = 0;
         markDirty();
-        injectPendingOutputs();
     }
 
-    /**
-     * @return whether every pending stack reached the AE network. Stacks the network does not accept stay queued for
-     *         the next tick; if the structure breaks they are kept in the controller NBT until it is repaired.
-     */
-    private boolean injectPendingOutputs() {
-        if (mPendingAEOutputs.isEmpty()) return true;
-
-        List<ItemStack> remaining = new ArrayList<>(mPendingAEOutputs);
-        for (MTEHatchPatternAccess hatch : mPatternHatches) {
-            remaining = hatch.injectIntoNetwork(remaining);
-            if (remaining.isEmpty()) break;
+    private void queuePatternOutput(PatternOutput output) {
+        for (PatternOutput pending : mPendingAEOutputs) {
+            if (!Objects.equals(pending.hatch(), output.hatch())) continue;
+            for (IAEItemStack stack : output.stacks()) {
+                long amount = stack.getStackSize();
+                for (IAEItemStack existing : pending.stacks()) {
+                    if (!existing.equals(stack)) continue;
+                    long merged = Math.min(amount, Long.MAX_VALUE - existing.getStackSize());
+                    existing.incStackSize(merged);
+                    amount -= merged;
+                    if (amount == 0) break;
+                }
+                if (amount > 0) pending.stacks()
+                    .add(
+                        stack.copy()
+                            .setStackSize(amount));
+            }
+            return;
         }
-        mPendingAEOutputs.clear();
-        mPendingAEOutputs.addAll(remaining);
-        markDirty();
-        return remaining.isEmpty();
+        List<IAEItemStack> stacks = new ArrayList<>(
+            output.stacks()
+                .size());
+        for (IAEItemStack stack : output.stacks()) stacks.add(stack.copy());
+        mPendingAEOutputs.add(new PatternOutput(output.hatch(), stacks));
+    }
+
+    private void injectPendingOutputs() {
+        if (mPatternHatches.isEmpty()) return;
+        for (ListIterator<PatternOutput> outputs = mPendingAEOutputs.listIterator(); outputs.hasNext();) {
+            PatternOutput output = outputs.next();
+            List<IAEItemStack> remaining = output.stacks();
+            for (MTEHatchPatternAccess hatch : mPatternHatches) {
+                if (!hatch.isValid()) continue;
+                IGregTechTileEntity tile = hatch.getBaseMetaTileEntity();
+                ChunkCoordinates destination = output.hatch();
+                if (destination != null && (destination.posX != tile.getXCoord() || destination.posY != tile.getYCoord()
+                    || destination.posZ != tile.getZCoord())) continue;
+                remaining = hatch.injectIntoNetwork(remaining);
+                if (remaining.isEmpty() || destination != null) break;
+            }
+            if (remaining.isEmpty()) {
+                outputs.remove();
+                markDirty();
+            } else if (remaining != output.stacks()) {
+                outputs.set(new PatternOutput(output.hatch(), remaining));
+                markDirty();
+            }
+        }
     }
 
     /**
@@ -719,29 +845,73 @@ public class MTSmallMolecularArcaneAssembler extends MTMultiMachineBase<MTSmallM
         return true;
     }
 
-    private static void addCopies(List<ItemStack> target, List<ItemStack> stacks) {
+    private static List<IAEItemStack> scaledStacks(List<ItemStack> stacks, long operations) {
+        List<IAEItemStack> result = new ArrayList<>(stacks.size());
         for (ItemStack stack : stacks) {
-            final ItemStack copy = GTUtility.copy(stack);
-            if (copy != null) target.add(copy);
+            result.add(
+                AEItemStack.create(stack)
+                    .setStackSize(stack.stackSize * operations));
         }
+        return result;
     }
 
-    private static void writeStacks(NBTTagCompound aNBT, String key, List<ItemStack> stacks) {
+    private static void writePatternOutputs(NBTTagCompound nbt, String key, Iterable<PatternOutput> outputs) {
+        NBTTagList list = new NBTTagList();
+        for (PatternOutput output : outputs) {
+            NBTTagCompound tag = new NBTTagCompound();
+            if (output.hatch() != null) {
+                tag.setInteger("hatchX", output.hatch().posX);
+                tag.setInteger("hatchY", output.hatch().posY);
+                tag.setInteger("hatchZ", output.hatch().posZ);
+            }
+            writeStacks(tag, "stacks", output.stacks());
+            if (output.cost() != null) output.cost()
+                .writeToNBT(tag);
+            list.appendTag(tag);
+        }
+        nbt.setTag(key, list);
+    }
+
+    private static List<PatternOutput> readPatternOutputs(NBTTagCompound nbt, String key) {
+        NBTTagList list = nbt.getTagList(key, 10);
+        List<PatternOutput> outputs = new ArrayList<>(list.tagCount());
+        for (int i = 0; i < list.tagCount(); i++) {
+            NBTTagCompound tag = list.getCompoundTagAt(i);
+            ChunkCoordinates hatch = tag.hasKey("hatchX")
+                ? new ChunkCoordinates(tag.getInteger("hatchX"), tag.getInteger("hatchY"), tag.getInteger("hatchZ"))
+                : null;
+            AspectList cost = null;
+            if (tag.hasKey("Aspects")) {
+                cost = new AspectList();
+                cost.readFromNBT(tag);
+            }
+            outputs.add(new PatternOutput(hatch, readStacks(tag, "stacks"), cost));
+        }
+        return outputs;
+    }
+
+    private static void writeStacks(NBTTagCompound aNBT, String key, List<IAEItemStack> stacks) {
         final NBTTagList list = new NBTTagList();
-        for (ItemStack stack : stacks) {
-            if (stack == null) continue;
-            list.appendTag(stack.writeToNBT(new NBTTagCompound()));
+        for (IAEItemStack stack : stacks) {
+            NBTTagCompound tag = new NBTTagCompound();
+            stack.writeToNBT(tag);
+            list.appendTag(tag);
         }
         aNBT.setTag(key, list);
     }
 
-    private static void readStacks(NBTTagCompound aNBT, String key, List<ItemStack> target) {
-        if (!aNBT.hasKey(key)) return;
+    private static List<IAEItemStack> readStacks(NBTTagCompound aNBT, String key) {
         final NBTTagList list = aNBT.getTagList(key, 10);
+        List<IAEItemStack> stacks = new ArrayList<>(list.tagCount());
         for (int index = 0; index < list.tagCount(); index++) {
-            final ItemStack stack = ItemStack.loadItemStackFromNBT(list.getCompoundTagAt(index));
-            if (stack != null) target.add(stack);
+            NBTTagCompound tag = list.getCompoundTagAt(index);
+            IAEItemStack stack = AEItemStack.loadItemStackFromNBT(tag);
+            if (stack != null && !tag.hasKey("Cnt")) {
+                stack.setStackSize(tag.hasKey("stackSize") ? tag.getInteger("stackSize") : tag.getByte("Count"));
+            }
+            if (stack != null && stack.getStackSize() > 0) stacks.add(stack);
         }
+        return stacks;
     }
     // endregion
 
@@ -786,6 +956,7 @@ public class MTSmallMolecularArcaneAssembler extends MTMultiMachineBase<MTSmallM
             .addInfo(translateToLocal("machine.smallmoleculararcaneassembler.tooltip.staff"))
             .addInfo(translateToLocal("machine.smallmoleculararcaneassembler.tooltip.research"))
             .addInfo(translateToLocal("machine.smallmoleculararcaneassembler.tooltip.pattern"))
+            .addInfo(translateToLocal("machine.smallmoleculararcaneassembler.tooltip.parallel"))
             .beginStructureBlock(5, 5, 5, true)
             .addController(translateToLocal("machine.smallmoleculararcaneassembler.tooltip.controller"))
             .addCasing(

@@ -43,14 +43,17 @@
 - 浸没液：FeCl3 / Sterilized Growth Medium / Sterilized Bio Medium / Prismatic Acid / **UU-Matter**（5.09.54.183 新增，type 5）。
 - 杂质产物：ferrous chloride / Growth Medium (Raw) / Bio Medium (Raw) / Prismatic Gas / **UU-Amplifier**；Prismatic Gas 只排 `1/4`，其余液体全额排出。
 
-### EU 倍率公式（按 impurity y，0~1）
+### 耗时倍率公式（按 impurity y，0~1）
+
+当前 5.09.54.264 的 `validateRecipe()` 写入 `durationMultiplier`，经 `getModuleDurationModifier()` 应用到时长；
+下面分段公式不是 EU/t 折扣。纳米级工厂已按这一行为修正。
 
 `validateRecipe()`：
 
 ```
-if y <= 0.15:     EU Multiplier = 1 - 0.3 + 2 * y = 0.7 + 2 * y   // 0% -> 0.70 (-30%)，15% -> 1.00 (默认)
-if y >= 0.65:     EU Multiplier = 1 + 2 * (y - 0.65)              // 65% -> 1.00，100% -> 1.70 (+70%)
-0.15 < y < 0.65:  EU Multiplier = 1.0
+if y <= 0.15:     Duration Multiplier = 0.7 + 2 * y   // 0% -> 0.70，15% -> 1.00
+if y >= 0.65:     Duration Multiplier = 1 + 2 * (y - 0.65) // 65% -> 1.00，接近100% -> 1.70
+0.15 < y < 0.65:  Duration Multiplier = 1.0
 ```
 
 ### 杂质增长
@@ -136,6 +139,6 @@ Duration Multiplier = 1 / max(1, laserTier - 9)
 
 - 基础超频保留 `OC factor = 2`，可超频次数 = `Energy Hatch Tier - Recipe Tier`；默认 EU/时长倍率按 1.0，再按模块特性做模式倍率。
 - 并行上限可按模块原 `Integer.MAX_VALUE`，但机器级建议设安全上限。
-- 复刻 Board Processor 建议引入浸没液/杂质机制，否则直接按原 EU 公式；复刻 Optical Organizer 保留双水 + 乘法叠加；复刻 Etching Array 从 Laser Hatch 读取 amps/tier 换算 EU/时长。
+- 复刻 Board Processor 应保留浸没液/杂质和耗时倍率；复刻 Optical Organizer 保留双水 + 乘法叠加；复刻 Etching Array 从 Laser Hatch 读取 amps/tier 换算 EU/时长。
 
 > 注：NAC 原版模块本身不直接接能源仓，由 NAC 控制室统一供电；Foundry 若按普通多方块接 Energy Hatch，基础耗电逻辑应把控制室供电等价成 Energy Hatch 供电，再套用模块倍率。

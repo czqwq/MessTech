@@ -37,18 +37,17 @@ import appeng.util.Platform;
  * The one difference from AE's part is the <em>input</em> grid: 4x4 x {@value #INPUT_PAGES} = 128 cells against AE's
  * 4x4 x 2
  * = 32, so the Nano-Scale Foundry "24" pool (54 item + 54 fluid inputs) fits one grid; the outputs keep 4x4 x 2 = 32.
- * That
- * page count reaches AE's layout through this mod's container and GUI ({@code ContainerUltimatePatternTerminal},
- * {@code GuiUltimatePatternTerminal}), since AE's reports the constant {@code 2}. The inverted/active page state lives
- * in this
- * class' own fields: {@code PartPatternTerminalEx#setInverted} throws away inputs past what the inverted layout shows,
- * and this
- * terminal has four times as many.
+ * That page count reaches AE's layout through this mod's container and GUI
+ * ({@code ContainerUltimatePatternTerminal}, {@code GuiUltimatePatternTerminal}), since AE reports the constant
+ * {@code 2}. The inverted/active page state lives in this class' own fields. Its inverted layout pages all 128 input
+ * cells four at a time.
  */
 public class PartUltimatePatternTerminal extends PartPatternTerminal implements IPatternTerminalEx {
 
     /** Input pages of this terminal; AE's extended pattern terminal has 2. */
     public static final int INPUT_PAGES = 8;
+    /** An inverted view shows four consecutive inputs at a time. */
+    public static final int INVERTED_INPUT_PAGES = INPUT_PAGES * 4;
 
     /** AE's extended pattern terminal's input/output cells per page, kept for the copied layout. */
     private static final int SIDE_WIDTH = 4;
@@ -122,7 +121,10 @@ public class PartUltimatePatternTerminal extends PartPatternTerminal implements 
         // AE's override clears the input cells the inverted layout cannot show; this terminal's input grid is four
         // times
         // that size and the outputs keep AE's placement, so only the arrangement changes here.
+        if (this.inverted == inverted) return;
+        int page = inverted ? this.activePage * SIDE_HEIGH : this.activePage / SIDE_HEIGH;
         this.inverted = inverted;
+        this.setActivePage(page);
     }
 
     @Override
@@ -132,7 +134,8 @@ public class PartUltimatePatternTerminal extends PartPatternTerminal implements 
 
     @Override
     public void setActivePage(int activePage) {
-        this.activePage = Math.max(0, Math.min(activePage, INPUT_PAGES - 1));
+        int lastPage = this.inverted ? INVERTED_INPUT_PAGES - 1 : INPUT_PAGES - 1;
+        this.activePage = Math.max(0, Math.min(activePage, lastPage));
     }
 
     @Override

@@ -26,8 +26,15 @@ public final class MTNetwork {
         initialized = true;
         nextPacketId = 0;
         registerServerbound(PatternImportHandler.class);
-        // Appended after PatternImportHandler so the ids of existing packets never shift (see the class javadoc).
-        registerServerbound(OpenWirelessPickerPacket.class);
+        // ID 1 belonged to the wireless picker before it moved to GTLeisure's own channel. Keep the slot reserved so
+        // existing MessTech packet ids (essentia connection, angel wings) do not shift.
+        nextPacketId++;
+        registerServerbound(com.MessTech.common.conduit.MTEssentiaConnectionPacket.class);
+        NETWORK.registerMessage(
+            AngelWingsFlightPacket.Handler.class,
+            AngelWingsFlightPacket.class,
+            nextPacketId++,
+            Side.CLIENT);
     }
 
     public static <T extends ServerboundPacket> void registerServerbound(Class<T> packet) {

@@ -361,6 +361,11 @@ public final class MTGameConsoleHost implements Engine.Host {
             if (sc == null) {
                 continue;
             }
+            // Tab starts the automap directly from its scan code. After it is rebound, do not let the old physical Tab
+            // keep opening the map as well as the new binding.
+            if (sc == ScanCode.SC_TAB && (bound == null || bound.extraScanCode(code) != ScanCode.SC_TAB)) {
+                continue;
+            }
             final boolean down = MTGameConsoleKeys.isDown(code);
             if (down == keyState[code]) {
                 continue;

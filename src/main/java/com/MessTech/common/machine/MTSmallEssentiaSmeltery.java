@@ -11,6 +11,7 @@ import static net.minecraft.util.StatCollector.translateToLocal;
 import java.util.ArrayList;
 import java.util.List;
 
+import net.minecraft.block.Block;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraftforge.common.util.ForgeDirection;
@@ -290,48 +291,51 @@ public class MTSmallEssentiaSmeltery extends MTMultiMachineBase<MTSmallEssentiaS
      * GoodGenerator's Large Essentia Smeltery conversion, one parallel unit per item (or per 1000 L of fluid): the
      * item's Thaumcraft object tags plus bonus tags become the output essentia, an item without tags yields 1 Entropy.
      * <p>
-     * With GT's batch mode enabled the run is stretched towards {@link #MAX_BATCH_MODE_TICK_TIME} ticks by melting more
-     * units in the same run (GT batch semantics: EU/t stays that of a single batch, the longer duration pays for the
-     * extra units), so overclocking cannot leave the machine stuck on the 1-tick wall.
+     * Extra input fills the remaining fraction of a tick, or up to {@link #MAX_BATCH_MODE_TICK_TIME} ticks in batch
+     * mode. Actual essentia output determines the final duration at the same EU/t.
      */
     @NotNull
     @Override
     public CheckRecipeResult checkProcessing() {
         if (!mMachine) return CheckRecipeResultRegistry.NO_RECIPE;
 
+        long availablePower = getMaxInputEu();
+        if (availablePower < BASE_RECIPE_EUT) {
+            return CheckRecipeResultRegistry.insufficientPower(BASE_RECIPE_EUT);
+        }
+        int baseTicksPerPoint = (int) (BASE_TICKS_PER_ESSENTIA * getDurationMultiplier());
+        OverclockCalculator calculator = new OverclockCalculator().setRecipeEUt(BASE_RECIPE_EUT)
+            .setEUt(availablePower)
+            .setAmperageOC(true)
+            .setDuration(baseTicksPerPoint);
+        boolean perfect = hasPerfectOverclock();
+        if (perfect) calculator.enablePerfectOC();
+        calculator.calculate();
+        double ticksPerPoint = Math
+            .scalb((double) baseTicksPerPoint, -(perfect ? 2 : 1) * calculator.getPerformedOverclocks());
+
         AspectList output = new AspectList();
-        int consumed = consumeInputs(getParallel(), output);
+        int consumed = consumeInputs(getParallel(), Integer.MAX_VALUE, output);
         if (consumed <= 0) return CheckRecipeResultRegistry.NO_RECIPE;
 
-        OverclockCalculator calculator = buildOverclockCalculator(output.visSize());
-        if (isBatchModeEnabled() && calculator.getDuration() < MAX_BATCH_MODE_TICK_TIME) {
-            double batchMultiplierMax = MAX_BATCH_MODE_TICK_TIME / (double) calculator.getDuration();
-            int maxExtraUnits = (int) Math
-                .floor(consumed * Math.min(batchMultiplierMax - 1.0D, getMaxBatchSize() - 1.0D));
-            if (maxExtraUnits > 0 && consumeInputs(maxExtraUnits, output) > 0) {
-                calculator = buildOverclockCalculator(output.visSize());
-            }
+        // Keep the fractional duration: power beyond the 1-tick wall increases throughput instead of being lost.
+        int targetTicks = isBatchModeEnabled() ? Math.min(MAX_BATCH_MODE_TICK_TIME, getMaxBatchSize()) : 1;
+        int initialPoints = output.visSize();
+        int pointBudget = (int) (targetTicks / ticksPerPoint);
+        if (pointBudget > initialPoints) {
+            int extraPoints = pointBudget - initialPoints;
+            int extraUnits = (int) ((long) consumed * extraPoints / initialPoints);
+            if (extraUnits > 0) consumeInputs(extraUnits, extraPoints, output);
         }
 
         mOutputAspects = output;
         mEfficiency = 10000;
         mEfficiencyIncrease = 10000;
-        lEUt = -Math.max(1L, calculator.getConsumption());
-        mMaxProgresstime = Math.max(1, calculator.getDuration());
+        lEUt = -Math.min(availablePower, calculator.getConsumption());
+        mMaxProgresstime = (int) Math.ceil(output.visSize() * ticksPerPoint);
         mProgresstime = 0;
         updateSlots();
         return CheckRecipeResultRegistry.SUCCESSFUL;
-    }
-
-    /** @return An overclocked calculator for one run that yields {@code essentiaPoints} points of essentia. */
-    private OverclockCalculator buildOverclockCalculator(int essentiaPoints) {
-        int baseDuration = Math.max(1, (int) Math.ceil(essentiaPoints * (double) BASE_TICKS_PER_ESSENTIA));
-        int duration = Math.max(1, (int) Math.ceil(baseDuration * getDurationMultiplier()));
-        OverclockCalculator calculator = new OverclockCalculator().setRecipeEUt(BASE_RECIPE_EUT)
-            .setEUt(getMaxInputEu())
-            .setDuration(duration);
-        if (hasPerfectOverclock()) calculator.enablePerfectOC();
-        return calculator.calculate();
     }
 
     /**
@@ -340,38 +344,47 @@ public class MTSmallEssentiaSmeltery extends MTMultiMachineBase<MTSmallEssentiaS
      *
      * @return How many units were actually consumed.
      */
-    private int consumeInputs(int maxUnits, AspectList output) {
+    private int consumeInputs(int maxUnits, int maxPoints, AspectList output) {
         int remaining = maxUnits;
+        int remainingPoints = maxPoints;
         ArrayList<ItemStack> items = getStoredInputs();
-        for (int i = items.size() - 1; i >= 0 && remaining > 0; i--) {
+        for (int i = items.size() - 1; i >= 0 && remaining > 0 && remainingPoints > 0; i--) {
             ItemStack stack = items.get(i);
             if (stack == null || stack.stackSize <= 0) continue;
-            int take = Math.min(stack.stackSize, remaining);
+            AspectList aspects = getEssentia(stack);
+            int pointsPerUnit = aspects.visSize();
+            int take = Math.min(Math.min(stack.stackSize, remaining), remainingPoints / pointsPerUnit);
+            if (take == 0) continue;
             ItemStack consumed = stack.copy();
             consumed.stackSize = take;
             if (!depleteInput(consumed)) continue;
-            addAspects(output, getEssentia(stack, take));
+            addAspects(output, aspects, take);
             remaining -= take;
+            remainingPoints -= take * pointsPerUnit;
         }
 
         ArrayList<FluidStack> fluids = getStoredFluids();
-        for (int i = fluids.size() - 1; i >= 0 && remaining > 0; i--) {
+        for (int i = fluids.size() - 1; i >= 0 && remaining > 0 && remainingPoints > 0; i--) {
             FluidStack fluid = fluids.get(i);
             if (fluid == null || fluid.amount < 1000) continue;
-            int buckets = Math.min(fluid.amount / 1000, remaining);
-            AspectList aspects = getEssentia(fluid, buckets);
-            if (aspects.size() == 0) continue;
+            Block fluidBlock = fluid.getFluid()
+                .getBlock();
+            if (fluidBlock == null) continue;
+            AspectList aspects = getEssentia(new ItemStack(fluidBlock));
+            int pointsPerUnit = aspects.visSize();
+            int buckets = Math.min(Math.min(fluid.amount / 1000, remaining), remainingPoints / pointsPerUnit);
+            if (buckets == 0) continue;
             FluidStack consumed = fluid.copy();
             consumed.amount = buckets * 1000;
             if (!depleteInput(consumed)) continue;
-            addAspects(output, aspects);
+            addAspects(output, aspects, buckets);
             remaining -= buckets;
+            remainingPoints -= buckets * pointsPerUnit;
         }
         return maxUnits - remaining;
     }
 
-    /** Adds {@code amount} items' worth of the item's essentia tags to {@code output}. */
-    private static AspectList getEssentia(ItemStack stack, int amount) {
+    private static AspectList getEssentia(ItemStack stack) {
         AspectList result = new AspectList();
         AspectList aspects = ThaumcraftCraftingManager.getObjectTags(stack);
         aspects = ThaumcraftCraftingManager.getBonusTags(stack, aspects);
@@ -381,26 +394,18 @@ public class MTSmallEssentiaSmeltery extends MTMultiMachineBase<MTSmallEssentiaS
                 if (aspect == null) continue;
                 int perItem = aspects.getAmount(aspect);
                 if (perItem <= 0) continue;
-                result.add(aspect, (int) Math.min(Integer.MAX_VALUE, (long) perItem * amount));
+                result.add(aspect, perItem);
             }
         }
-        if (result.size() == 0) result.add(Aspect.ENTROPY, amount);
+        if (result.size() == 0) result.add(Aspect.ENTROPY, 1);
         return result;
     }
 
-    /** GoodGenerator's fluid conversion: the fluid's block item is looked up in Thaumcraft's object tags. */
-    private static AspectList getEssentia(FluidStack fluid, int buckets) {
-        net.minecraft.block.Block fluidBlock = fluid.getFluid()
-            .getBlock();
-        if (fluidBlock == null) return new AspectList();
-        return getEssentia(new ItemStack(fluidBlock), buckets);
-    }
-
-    private static void addAspects(AspectList target, AspectList source) {
+    private static void addAspects(AspectList target, AspectList source, int units) {
         for (Aspect aspect : source.getAspects()) {
             if (aspect == null) continue;
             int amount = source.getAmount(aspect);
-            if (amount > 0) target.add(aspect, amount);
+            if (amount > 0) target.add(aspect, amount * units);
         }
     }
     // endregion
@@ -509,6 +514,7 @@ public class MTSmallEssentiaSmeltery extends MTMultiMachineBase<MTSmallEssentiaS
             .addInfo(translateToLocal("machine.smallessentiasmeltery.tooltip.process.header"))
             .addInfo(translateToLocal("machine.smallessentiasmeltery.tooltip.process.input"))
             .addInfo(translateToLocal("machine.smallessentiasmeltery.tooltip.process.duration"))
+            .addInfo(translateToLocal("machine.smallessentiasmeltery.tooltip.process.batch"))
             .addInfo(translateToLocal("machine.smallessentiasmeltery.tooltip.process.output"))
             .addSeparator()
             .addInfo(translateToLocal("machine.smallessentiasmeltery.tooltip.details"))

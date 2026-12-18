@@ -8,6 +8,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -21,6 +22,7 @@ import net.minecraftforge.fluids.FluidStack;
 import org.jetbrains.annotations.NotNull;
 
 import com.MessTech.common.gui.module.SpaceModuleMinerInfinityGui;
+import com.MessTech.init.MessTech;
 import com.cleanroommc.modularui.utils.item.ItemStackHandler;
 import com.cleanroommc.modularui.utils.item.LimitingItemStackHandler;
 import com.gtnewhorizon.structurelib.structure.IStructureDefinition;
@@ -35,6 +37,8 @@ import gregtech.api.interfaces.IIconContainer;
 import gregtech.api.interfaces.ITexture;
 import gregtech.api.interfaces.metatileentity.IMetaTileEntity;
 import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
+import gregtech.api.metatileentity.MetaTileEntity;
+import gregtech.api.metatileentity.implementations.MTEHatchInput;
 import gregtech.api.objects.XSTR;
 import gregtech.api.recipe.RecipeMap;
 import gregtech.api.recipe.check.CheckRecipeResult;
@@ -46,9 +50,12 @@ import gregtech.api.util.GTRecipe;
 import gregtech.api.util.GTUtility;
 import gregtech.api.util.MultiblockTooltipBuilder;
 import gregtech.api.util.ParallelHelper;
+import gregtech.api.util.shutdown.ShutDownReason;
+import gregtech.api.util.shutdown.ShutDownReasonRegistry;
 import gregtech.common.misc.spaceprojects.SpaceProjectManager;
 import gregtech.common.misc.spaceprojects.enums.SolarSystem;
 import gregtech.common.misc.spaceprojects.interfaces.ISpaceProject;
+import gregtech.common.tileentities.machines.RecipeCheckReason;
 import gtPlusPlus.core.material.MaterialsElements;
 import gtnhintergalactic.item.ItemMiningDrones;
 import gtnhintergalactic.recipe.IGRecipeMaps;
@@ -81,6 +88,14 @@ public class SpaceModuleMinerInfinity extends SpaceModuleInfinityBase<SpaceModul
 
     protected static final ISpaceProject ASTEROID_OUTPOST = SpaceProjectManager.getProject("AsteroidOutput");
     protected ProjectAsteroidOutpost asteroidOutpost;
+
+    private record MiningTask(ItemStack[] outputs, int computation, long availableData) {}
+
+    private final SpaceMiningInputs inputs = new SpaceMiningInputs();
+    private List<MTEHatchInput> sharedInputs = List.of();
+    private MiningTask planned;
+    private BigInteger reservedEU = BigInteger.ZERO;
+    private boolean continuingBatch;
 
     public boolean isWhitelisted = false;
     public boolean wasFilterPasted = false;
@@ -299,13 +314,69 @@ public class SpaceModuleMinerInfinity extends SpaceModuleInfinityBase<SpaceModul
         if (!isMountedOnFormedElevator()) {
             return CheckRecipeResultRegistry.NO_RECIPE;
         }
-        // Bracketing is required for ME fluid hatches to report their real drainable amounts.
-        startRecipeProcessing();
+        return startBatchedProcessing();
+    }
+
+    @Override
+    public void startRecipeProcessing() {
+        // GT opens the first task from checkRecipe. The remaining tasks enter the same window on running ticks.
+        continuingBatch = mMaxProgresstime > 0;
+        checkRecipeResult = CheckRecipeResultRegistry.SUCCESSFUL;
+        mDualInputHatches.removeIf(hatch -> hatch == null || !((MetaTileEntity) hatch).isValid());
+        sharedInputs = new ArrayList<>(linkedElevatorInputHatches());
+        inputs.begin(this, sharedInputs);
+    }
+
+    @Override
+    public void endRecipeProcessing() {
+        boolean committed = false;
         try {
-            return startBatchedProcessing();
+            CheckRecipeResult result = inputs.finish(this, planned != null && checkRecipeResult.wasSuccessful());
+            if (!result.wasSuccessful()) {
+                batchRemainingTasks = 0;
+                // A failed later extraction must not erase the earlier paid outputs in GT's stopMachine().
+                if (continuingBatch) shutdownRequestedDuringBatch = true;
+                else super.stopMachine(ShutDownReasonRegistry.CRITICAL_NONE);
+                setResultIfFailure(result);
+                return;
+            }
+            if (planned == null || !checkRecipeResult.wasSuccessful()) return;
+
+            Collections.addAll(batchItemOutputs, planned.outputs());
+            mOutputItems = batchItemOutputs.toArray(new ItemStack[0]);
+            mOutputFluids = null;
+            costingEU = reservedEU;
+            costingEUText = reservedEU.toString();
+            lEUt = 0;
+            eRequiredData = planned.computation();
+            eAvailableData = Math.max(eAvailableData, planned.availableData());
+            eComputationTimeout = 100;
+            mEfficiencyIncrease = 10000;
+            cycleDistance();
+            committed = true;
         } finally {
-            endRecipeProcessing();
+            if (!committed && reservedEU.signum() > 0) addEUToGlobalEnergyMap(ownerUUID, reservedEU);
+            planned = null;
+            reservedEU = BigInteger.ZERO;
+            sharedInputs = List.of();
+            markDirty();
         }
+    }
+
+    @Override
+    public void stopMachine(ShutDownReason reason) {
+        if (inputs.interceptStop()) return;
+        batchRemainingTasks = 0;
+        super.stopMachine(reason);
+    }
+
+    @Override
+    public void onPostTick(IGregTechTileEntity tile, long tick) {
+        if (tile.isServerSide() && inputs.hasRefunds() && tick % 20 == 0) {
+            inputs.retryRefunds(this, linkedElevatorInputHatches());
+            if (!inputs.hasRefunds()) scheduleRecipeCheck(RecipeCheckReason.IMMEDIATE);
+        }
+        super.onPostTick(tile, tick);
     }
 
     @Override
@@ -333,35 +404,27 @@ public class SpaceModuleMinerInfinity extends SpaceModuleInfinityBase<SpaceModul
 
     @Override
     protected boolean generateOneBatchTask() {
-        CheckRecipeResult result = doMiningCheck();
-        if (!result.wasSuccessful()) {
+        if (!inputs.ready()) return false;
+        try {
+            return doMiningCheck().wasSuccessful();
+        } catch (RuntimeException unavailable) {
+            // Return through endRecipeProcessing even on the first task, where GT does not use a finally block.
+            MessTech.LOG.warn("Could not plan space mining at {}", getBaseMetaTileEntity(), unavailable);
             return false;
         }
-        if (mOutputItems != null) {
-            Collections.addAll(batchItemOutputs, mOutputItems);
-            mOutputItems = null;
-        }
-        if (mOutputFluids != null) {
-            Collections.addAll(batchFluidOutputs, mOutputFluids);
-            mOutputFluids = null;
-        }
-        return true;
     }
 
     private CheckRecipeResult doMiningCheck() {
         // Cap the per-recipe parallel so Int.MAX cannot turn generateOutputs into a multi-billion iteration loop (the
         // main spark hotspot).
         int parallel = Math.max(1, Math.min(getWirelessParallel(), MAX_MINING_PARALLEL));
-        long eut = GTValues.V[14] + (long) (parallel - 1) * GTValues.V[13];
         int effectiveDistance = getEffectiveDistance();
 
         ItemStack[] itemInputs = gatherItemInputs();
         currentDroneMask = getAvailDroneMask(itemInputs);
-        ArrayList<FluidStack> allFluids = new ArrayList<>();
-        if (hasLinkedElevator()) {
-            allFluids.addAll(linkedElevatorStoredFluids());
-        }
-        allFluids.addAll(getStoredFluidsWithDualInput());
+        ArrayList<FluidStack> allFluids = getStoredFluidsWithDualInput(sharedInputs);
+        var seenFluids = Collections.newSetFromMap(new IdentityHashMap<FluidStack, Boolean>());
+        allFluids.removeIf(fluid -> fluid == null || !seenFluids.add(fluid));
         FluidStack[] fluidInputs = allFluids.toArray(new FluidStack[0]);
         if (itemInputs.length == 0 || fluidInputs.length == 0) {
             return CheckRecipeResultRegistry.NO_RECIPE;
@@ -418,28 +481,28 @@ public class SpaceModuleMinerInfinity extends SpaceModuleInfinityBase<SpaceModul
             return SimpleCheckRecipeResult.ofFailure("insufficient_computation");
         }
         int maxParallels = Math.min(parallel, compParallels);
+        long recipePlasmaUsage = 0;
+        for (FluidStack input : recipe.mFluidInputs) {
+            if (getPlasmaTierType(input) == plasmaTier) recipePlasmaUsage += Math.max(0, input.amount);
+        }
         maxParallels = Math.min(
             maxParallels,
-            (int) (getTotalPlasmaAmount(fluidInputs, plasmaTier) / Math.max(1, plasmaUsage * plasmaModifier)));
+            (int) (getTotalPlasmaAmount(fluidInputs, plasmaTier)
+                / Math.max(1.0, recipePlasmaUsage + plasmaUsage * (double) plasmaModifier)));
+        // Apply the output work bound before consuming inputs, so outputs and materials use the same batch size.
+        maxParallels = Math.min(maxParallels, Math.max(1, (int) (MAX_OUTPUT_ITERATIONS / Math.max(1, data.maxSize))));
         if (maxParallels <= 0) {
             return SimpleCheckRecipeResult.ofFailure("no_plasma");
         }
 
-        // Same ParallelHelper path as the original module: it caps by inputs and consumes the item/fluid inputs once
-        // the parallels are known.
-        ParallelHelper helper = new ParallelHelper().setMaxParallel(maxParallels)
-            .setRecipe(recipe)
-            .setFluidInputs(fluidInputs)
-            .setItemInputs(itemInputs)
-            .setAvailableEUt(Long.MAX_VALUE / 4)
-            .setMachine(this, false, false)
-            .setConsumption(true)
-            .build();
-        maxParallels = helper.getCurrentParallel();
+        // Mining owns its duration and power calculation. Match inputs without adding voltage overclocks.
+        maxParallels = (int) recipe.maxParallelCalculatedByInputs(maxParallels, fluidInputs, itemInputs);
         if (maxParallels <= 0) {
             return CheckRecipeResultRegistry.NO_RECIPE;
         }
 
+        // The panel sets a ceiling. Charge only the operations left after every input and output limit.
+        long eut = GTValues.V[14] + (long) (maxParallels - 1) * GTValues.V[13];
         CheckRecipeResult powerResult = validateWirelessPowerForRecipe(eut, duration, 1);
         if (!powerResult.wasSuccessful()) return powerResult;
 
@@ -448,25 +511,24 @@ public class SpaceModuleMinerInfinity extends SpaceModuleInfinityBase<SpaceModul
         if (ownerUUID == null || !addEUToGlobalEnergyMap(ownerUUID, cost.negate())) {
             return CheckRecipeResultRegistry.insufficientStartupPower(cost);
         }
-        costingEU = cost;
-        costingEUText = String.valueOf(cost);
+        reservedEU = cost;
 
-        int plasmaToConsume = (int) Math.ceil(maxParallels * plasmaUsage * plasmaModifier);
-        if (plasmaToConsume > 0) {
-            depleteInput(new FluidStack(plasma.getFluid(), plasmaToConsume), false);
+        inputs.snapshot(itemInputs, fluidInputs);
+        recipe.consumeInput(maxParallels, fluidInputs, itemInputs);
+        long plasmaToConsume = (long) Math.ceil((double) maxParallels * plasmaUsage * plasmaModifier);
+        for (FluidStack input : fluidInputs) {
+            if (getPlasmaTierType(input) != plasmaTier) continue;
+            int take = (int) Math.min(plasmaToConsume, input.amount);
+            input.amount -= take;
+            plasmaToConsume -= take;
+            if (plasmaToConsume == 0) break;
         }
 
-        mOutputItems = generateOutputs(recipe, data, maxParallels, plasmaTier);
-        mOutputFluids = null;
-        // Wireless power was already deducted in one lump; don't drain energy hatches too.
-        lEUt = 0;
-        eRequiredData = (int) Math.ceil(data.computation * maxParallels * compModifier);
-        // Keep TT's view consistent with the reservation above, so its timeout does not fire a false loss.
-        eAvailableData = Math.max(eAvailableData, availableData);
-        eComputationTimeout = 100;
-        // Duration belongs to the tick-batched main batch; do not overwrite it here.
-        mEfficiencyIncrease = 10000;
-        cycleDistance();
+        if (plasmaToConsume > 0) return SimpleCheckRecipeResult.ofFailure("no_plasma");
+        planned = new MiningTask(
+            generateOutputs(recipe, data, maxParallels, plasmaTier),
+            (int) Math.ceil((double) data.computation * maxParallels * compModifier),
+            availableData);
         return CheckRecipeResultRegistry.SUCCESSFUL;
     }
 
@@ -476,6 +538,8 @@ public class SpaceModuleMinerInfinity extends SpaceModuleInfinityBase<SpaceModul
         if (controllerSlot != null && controllerSlot.getItem() instanceof ItemMiningDrones) {
             inputs.add(controllerSlot);
         }
+        var seen = Collections.newSetFromMap(new IdentityHashMap<ItemStack, Boolean>());
+        inputs.removeIf(item -> item == null || !seen.add(item));
         return inputs.toArray(new ItemStack[0]);
     }
 
@@ -634,6 +698,7 @@ public class SpaceModuleMinerInfinity extends SpaceModuleInfinityBase<SpaceModul
     @Override
     public void saveNBTData(NBTTagCompound aNBT) {
         super.saveNBTData(aNBT);
+        inputs.save(aNBT);
         aNBT.setInteger("distance", distance);
         aNBT.setInteger("overdrive", overdrive);
         aNBT.setBoolean("cycleEnabled", cycleEnabled);
@@ -647,8 +712,15 @@ public class SpaceModuleMinerInfinity extends SpaceModuleInfinityBase<SpaceModul
     }
 
     @Override
+    public void setItemNBT(NBTTagCompound nbt) {
+        super.setItemNBT(nbt);
+        inputs.save(nbt);
+    }
+
+    @Override
     public void loadNBTData(NBTTagCompound aNBT) {
         super.loadNBTData(aNBT);
+        inputs.load(aNBT);
         if (aNBT.hasKey("distance")) setDistance(aNBT.getInteger("distance"));
         if (aNBT.hasKey("overdrive")) setOverdrive(aNBT.getInteger("overdrive"));
         if (aNBT.hasKey("cycleEnabled")) setCycleEnabled(aNBT.getBoolean("cycleEnabled"));

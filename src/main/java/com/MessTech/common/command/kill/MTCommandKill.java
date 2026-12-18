@@ -20,6 +20,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.util.ChatComponentTranslation;
 import net.minecraft.util.DamageSource;
 
+import com.MessTech.common.util.MTKill;
 import com.MessTech.init.Config;
 
 /**
@@ -109,8 +110,9 @@ public class MTCommandKill extends CommandBase {
             }
         }
 
+        EntityLivingBase thrower = sender instanceof EntityLivingBase ? (EntityLivingBase) sender : null;
         for (Entity target : targets) {
-            kill(target);
+            kill(target, thrower);
         }
 
         if (targets.size() == 1) {
@@ -125,14 +127,13 @@ public class MTCommandKill extends CommandBase {
     }
 
     /**
-     * 1.20.1's {@code Entity#kill} / {@code LivingEntity#kill}: living things take vanilla 1.7.10's own {@code /kill}
-     * damage (out-of-world, maximum, bypasses armour and creative mode), everything else - dropped items, arrows,
-     * primed TNT, boats, XP orbs - is removed from the world.
+     * 1.20.1's {@code Entity#kill} / {@code LivingEntity#kill}: living things go through MessTech's true-kill ladder,
+     * everything else - dropped items, arrows, primed TNT, boats, XP orbs - is removed from the world.
      */
-    private static void kill(Entity entity) {
+    private static void kill(Entity entity, EntityLivingBase thrower) {
         if (entity == null) return;
         if (entity instanceof EntityLivingBase) {
-            entity.attackEntityFrom(DamageSource.outOfWorld, Float.MAX_VALUE);
+            MTKill.INSTANCE.kill(entity, thrower, null);
         } else {
             entity.setDead();
         }

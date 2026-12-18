@@ -370,6 +370,18 @@ public final class WirelessBeamlineUtil {
         tag.setInteger(WAILA_X, target.x);
         tag.setInteger(WAILA_Y, target.y);
         tag.setInteger(WAILA_Z, target.z);
+        IGregTechTileEntity base = hatch.getBaseMetaTileEntity();
+        if (base != null && base.getWorld().provider.dimensionId == target.dimension) {
+            NBTTagCompound preview = new NBTTagCompound();
+            preview.setInteger("dim", target.dimension);
+            preview.setInteger("x", target.x);
+            preview.setInteger("y", target.y);
+            preview.setInteger("z", target.z);
+            preview.setInteger("sx", base.getXCoord());
+            preview.setInteger("sy", base.getYCoord());
+            preview.setInteger("sz", base.getZCoord());
+            tag.setTag("mtPatternPreview", preview);
+        }
     }
 
     /**
@@ -378,6 +390,8 @@ public final class WirelessBeamlineUtil {
      */
     public static void appendWailaBody(List<String> currentTip, NBTTagCompound tag) {
         if (currentTip == null || tag == null || !tag.hasKey(WAILA_STATE)) return;
+        if (tag.hasKey("mtPatternPreview"))
+            com.MessTech.init.MessTech.proxy.previewMachineLink(tag.getCompoundTag("mtPatternPreview"));
         LinkState state = decodeState(tag.getInteger(WAILA_STATE));
         String line;
         switch (state) {

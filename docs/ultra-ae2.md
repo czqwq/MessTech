@@ -75,10 +75,11 @@
      `getSpriteNumber()==0` 时 FML 会把 `registerIcons` 交给方块图集，因此这些路径在 `textures/blocks/` 下
      （AE2 原版就放在那里），可用。
    - 放置：`onItemUse(...)` → `return AEApi.instance().partHelper().placeBus(stack, x,y,z, side, player, world);`
-6. **无线网络核心也提到 2.1G**：`MTWirelessNetworkCoreTile`（`AENetworkTile`）实现
-   `com.MessTech.common.ae2.IMTChannelCapacity`，`mtChannelCapacity() = Integer.MAX_VALUE`；同一条
-   `MixinGridNode_ChannelCapacity` 会自动生效（该 mixin 只看节点机器是否实现接口，与线缆无关），无线核心节点不再
-   被 dense 的 32 频道卡住。
+6. **无线网络核心也提到 2.1G**：迁移后的 `com.GTLeisure.common.wireless.WirelessNetworkCoreTile`
+   （`AENetworkTile`）实现 `com.GTLeisure.common.ae2.IChannelCapacity`，`channelCapacity() = Integer.MAX_VALUE`；
+   GTLeisure 的 `MixinGridNode_ChannelCapacity`（`mixins.gtleisure.late.json`）按该接口返回容量，无线核心节点不再
+   被 dense 的 32 频道卡住。MessTech 自己的 `IMTChannelCapacity` / `MixinGridNode_ChannelCapacity` 继续只服务于
+   两条超致密线缆，两套接口互不依赖。
 7. **颜色**：`appeng.api.util.AEColor`，`AEColor.VALUES` 含 `Transparent`（默认色/fluix，ordinal 位置以源码为准），
    `AEColor.VALID_COLORS` 是 16 色。物品 damage 直接用 `AEColor` 在 `VALUES` 里的 ordinal；
    `AEColoredItemDefinition.stack(color, amount)` 生成原版线缆堆。显示名可以用 `AEColor` 的本地化名

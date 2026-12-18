@@ -18,6 +18,81 @@ import cpw.mods.fml.relauncher.Side;
 @SuppressWarnings("unused")
 public enum Mixins {
 
+    MACHINE_PATTERN_RECIPE_MAP(
+        new MixinClass("MixinInterfaceTracker_PatternCore").setClass("MixinInterfaceTracker_PatternCore")
+            .setPhase(Phase.LATE)
+            .addTargetMod(TargetMod.APPLIED_ENERGISTICS2),
+        new MixinClass("MixinInterfaceTerminal_PatternCore").setClass("MixinInterfaceTerminal_PatternCore")
+            .setPhase(Phase.LATE)
+            .addTargetMod(TargetMod.APPLIED_ENERGISTICS2),
+        new MixinClass("MixinInterfaceTerminalEntry_PatternCore").setClass("MixinInterfaceTerminalEntry_PatternCore")
+            .setPhase(Phase.LATE)
+            .addTargetMod(TargetMod.APPLIED_ENERGISTICS2)
+            .addCondition(Side.CLIENT.equals(FMLLaunchHandler.side())),
+        new MixinClass("MixinPatternOptimizer_CoreMapping").setClass("MixinPatternOptimizer_CoreMapping")
+            .setPhase(Phase.LATE)
+            .addTargetMod(TargetMod.APPLIED_ENERGISTICS2),
+        new MixinClass("MixinPatternContainer_RecipeMap").setClass("MixinPatternContainer_RecipeMap")
+            .setPhase(Phase.LATE)
+            .addTargetMod(TargetMod.APPLIED_ENERGISTICS2),
+        new MixinClass("MixinPatternTerminal_RecipeMap").setClass("MixinPatternTerminal_RecipeMap")
+            .setPhase(Phase.LATE)
+            .addTargetMod(TargetMod.APPLIED_ENERGISTICS2),
+        new MixinClass("MixinPatternEncoding_RecipeMap").setClass("MixinPatternEncoding_RecipeMap")
+            .setPhase(Phase.LATE)
+            .addTargetMod(TargetMod.APPLIED_ENERGISTICS2),
+        new MixinClass("MixinNEEPatternPacket_RecipeMap").setClass("MixinNEEPatternPacket_RecipeMap")
+            .setPhase(Phase.LATE)
+            .addTargetMod(TargetMod.NOT_ENOUGH_ENERGISTICS),
+        new MixinClass("MixinNEEPatternHandler_RecipeMap").setClass("MixinNEEPatternHandler_RecipeMap")
+            .setPhase(Phase.LATE)
+            .addTargetMod(TargetMod.NOT_ENOUGH_ENERGISTICS),
+        new MixinClass("MixinNEEPatternTransfer_RecipeMap").setClass("MixinNEEPatternTransfer_RecipeMap")
+            .setPhase(Phase.LATE)
+            .addTargetMod(TargetMod.NOT_ENOUGH_ENERGISTICS)
+            .addCondition(Side.CLIENT.equals(FMLLaunchHandler.side()))),
+
+    MACHINE_PATTERN_BATCH(
+        new MixinClass("MixinCraftingCPU_MachinePatternBatch").setClass("MixinCraftingCPU_MachinePatternBatch")
+            .setPhase(Phase.LATE)
+            .addTargetMod(TargetMod.APPLIED_ENERGISTICS2)
+            .addExcludedMod(TargetMod.PROGRAMMABLE_HATCHES),
+        new MixinClass("MixinCraftingTaskProgress_PatternBatch").setClass("MixinCraftingTaskProgress_PatternBatch")
+            .setPhase(Phase.LATE)
+            .addTargetMod(TargetMod.APPLIED_ENERGISTICS2)
+            .addExcludedMod(TargetMod.PROGRAMMABLE_HATCHES)),
+
+    ENDER_ESSENTIA_CONDUIT(new MixinClass("MixinConduitBundle_Essentia").setClass("MixinConduitBundle_Essentia")
+        .setPhase(Phase.LATE)
+        .addTargetMod(TargetMod.ENDER_IO)
+        .addTargetMod(TargetMod.THAUMCRAFT),
+        new MixinClass("MixinConduitOffsets_Essentia").setClass("MixinConduitOffsets_Essentia")
+            .setPhase(Phase.LATE)
+            .addTargetMod(TargetMod.ENDER_IO)
+            .addTargetMod(TargetMod.THAUMCRAFT),
+        new MixinClass("MixinConduitTabFactory_Essentia").setClass("MixinConduitTabFactory_Essentia")
+            .setPhase(Phase.LATE)
+            .addTargetMod(TargetMod.ENDER_IO)
+            .addTargetMod(TargetMod.THAUMCRAFT)
+            .addCondition(Side.CLIENT.equals(FMLLaunchHandler.side())),
+        new MixinClass("MixinGuiExternalConnection_Essentia").setClass("MixinGuiExternalConnection_Essentia")
+            .setPhase(Phase.LATE)
+            .addTargetMod(TargetMod.ENDER_IO, TargetMod.THAUMCRAFT, TargetMod.NOT_ENOUGH_ITEMS)
+            .addCondition(Side.CLIENT.equals(FMLLaunchHandler.side()))),
+
+    ASSEMBLY_ME_TRANSACTION(
+        new MixinClass("MixinMEHatch_AssemblyTransaction").setClass("MixinMEHatch_AssemblyTransaction")
+            .setPhase(Phase.LATE)),
+
+    ASSEMBLY_STRUCTURE_CAPTURE(new MixinClass("MixinMTEEnhancedMultiBlockBase_AssemblyCapture")
+        .setClass("MixinMTEEnhancedMultiBlockBase_AssemblyCapture")
+        .setPhase(Phase.LATE)),
+
+    /** AppleCore is a required dependency. Its public setters use generated FoodStats accessors. */
+    NOURISHMENT_MUTATORS(
+        new MixinClass("MixinAppleCoreMutator_Nourishment").setClass("MixinAppleCoreMutator_Nourishment")
+            .setPhase(Phase.LATE)),
+
     /**
      * Makes Spice of Life treat every distinct mess food (i.e. every ordered ingredient list) as a separate food.
      * Applied only when Spice of Life is present.
@@ -50,22 +125,49 @@ public enum Mixins {
         .setPhase(Phase.LATE)
         .addTargetMod(TargetMod.NOT_ENOUGH_ITEMS)),
 
-    /**
-     * The 「无线网络」 (wireless ME network) tab ported from GTLCore: every AE2 based GT hatch GUI gets a tab that lists
-     * the accessible wireless networks and connects/disconnects the hatch. The first mixin injects the tab attachment
-     * into the shared GT single block hatch GUI base class, the second one (client only) opens the always visible tab
-     * panel once the ModularUI2 screen was opened.
-     * <p>
-     * The screen mixin targets {@code ModularScreen}, which is {@code @SideOnly(Side.CLIENT)} and is stripped from the
-     * dedicated server jar by Forge, so it is only registered when the client side loads the late mixins. The GT mixin
-     * is unconditional: GT5U is a hard dependency of this mod.
-     */
-    WIRELESS_HATCH_TAB(
-        new MixinClass("MixinMTETieredMachineBlockBaseGui_WirelessTab")
-            .setClass("MixinMTETieredMachineBlockBaseGui_WirelessTab")
-            .setPhase(Phase.LATE),
-        new MixinClass("MixinModularScreen_WirelessTab").setClass("MixinModularScreen_WirelessTab")
+    YSMU_ANGEL_WINGS(new MixinClass("MixinGeoReplacedEntityRenderer_AngelWings")
+        .setClass("MixinGeoReplacedEntityRenderer_AngelWings")
+        .setPhase(Phase.LATE)
+        .addTargetMod(TargetMod.YSMU)
+        .addCondition(Side.CLIENT.equals(FMLLaunchHandler.side()))),
+
+    /** Exact totals across normal AE inventories; each extraction and AE's public quantity stay within long. */
+    AE_AGGREGATE_COUNTS(new MixinClass("MixinAEStack_LargeCount").setClass("MixinAEStack_LargeCount")
+        .setPhase(Phase.LATE)
+        .addTargetMod(TargetMod.APPLIED_ENERGISTICS2),
+        new MixinClass("MixinAEItemStack_LargeCount").setClass("MixinAEItemStack_LargeCount")
             .setPhase(Phase.LATE)
+            .addTargetMod(TargetMod.APPLIED_ENERGISTICS2),
+        new MixinClass("MixinAEFluidStack_LargeCount").setClass("MixinAEFluidStack_LargeCount")
+            .setPhase(Phase.LATE)
+            .addTargetMod(TargetMod.APPLIED_ENERGISTICS2),
+        new MixinClass("MixinAEItemList_LargeCount").setClass("MixinAEItemList_LargeCount")
+            .setPhase(Phase.LATE)
+            .addTargetMod(TargetMod.APPLIED_ENERGISTICS2),
+        new MixinClass("MixinAEFluidList_LargeCount").setClass("MixinAEFluidList_LargeCount")
+            .setPhase(Phase.LATE)
+            .addTargetMod(TargetMod.APPLIED_ENERGISTICS2),
+        new MixinClass("MixinAEPlatform_QuantityDivision").setClass("MixinAEPlatform_QuantityDivision")
+            .setPhase(Phase.LATE)
+            .addTargetMod(TargetMod.APPLIED_ENERGISTICS2),
+        new MixinClass("MixinAEPlatform_InventoryChanges").setClass("MixinAEPlatform_InventoryChanges")
+            .setPhase(Phase.LATE)
+            .addTargetMod(TargetMod.APPLIED_ENERGISTICS2),
+        new MixinClass("MixinAEItemSorters_LargeCount").setClass("MixinAEItemSorters_LargeCount")
+            .setPhase(Phase.LATE)
+            .addTargetMod(TargetMod.APPLIED_ENERGISTICS2)
+            .addCondition(Side.CLIENT.equals(FMLLaunchHandler.side())),
+        new MixinClass("MixinAEStack_LargeCountRender").setClass("MixinAEStack_LargeCountRender")
+            .setPhase(Phase.LATE)
+            .addTargetMod(TargetMod.APPLIED_ENERGISTICS2)
+            .addCondition(Side.CLIENT.equals(FMLLaunchHandler.side())),
+        new MixinClass("MixinAEItemRepo_LargeCount").setClass("MixinAEItemRepo_LargeCount")
+            .setPhase(Phase.LATE)
+            .addTargetMod(TargetMod.APPLIED_ENERGISTICS2)
+            .addCondition(Side.CLIENT.equals(FMLLaunchHandler.side())),
+        new MixinClass("MixinAEGuiMEMonitorable_LargeCount").setClass("MixinAEGuiMEMonitorable_LargeCount")
+            .setPhase(Phase.LATE)
+            .addTargetMod(TargetMod.APPLIED_ENERGISTICS2)
             .addCondition(Side.CLIENT.equals(FMLLaunchHandler.side()))),
 
     /**

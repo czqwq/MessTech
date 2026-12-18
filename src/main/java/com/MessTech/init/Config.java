@@ -9,11 +9,13 @@ import com.gtnewhorizon.gtnhlib.config.Config.DefaultFloat;
 import com.gtnewhorizon.gtnhlib.config.Config.DefaultInt;
 import com.gtnewhorizon.gtnhlib.config.Config.DefaultString;
 import com.gtnewhorizon.gtnhlib.config.Config.LangKeyPattern;
+import com.gtnewhorizon.gtnhlib.config.Config.Name;
 import com.gtnewhorizon.gtnhlib.config.Config.Order;
 import com.gtnewhorizon.gtnhlib.config.Config.RangeDouble;
 import com.gtnewhorizon.gtnhlib.config.Config.RangeFloat;
 import com.gtnewhorizon.gtnhlib.config.Config.RangeInt;
 import com.gtnewhorizon.gtnhlib.config.Config.Reloadable;
+import com.gtnewhorizon.gtnhlib.config.Config.RequiresMcRestart;
 
 /**
  * The mod's configuration: GTNHLib's annotation-driven config ({@code com.gtnewhorizon.gtnhlib.config}). Each nested
@@ -48,13 +50,27 @@ public class Config {
     @Order(4)
     public static final Commands commands = new Commands();
 
-    @Comment("Options of the wireless ME network.")
-    @Order(5)
-    public static final Wireless wireless = new Wireless();
-
     @Comment("Options of the online-mode session cache (ProfileCached port).")
-    @Order(6)
+    @Order(5)
     public static final Profilecached profilecached = new Profilecached();
+
+    @Comment("Potion effect IDs. Resolved IDs are saved automatically and must match between server and clients.")
+    @Order(6)
+    @RequiresMcRestart
+    public static final Potions potions = new Potions();
+
+    public static class Potions {
+
+        @Comment("Satiety Compensation potion ID. -1 selects a free ID. Occupied or unsupported IDs are reassigned.")
+        @DefaultInt(-1)
+        @RangeInt(min = -1, max = Integer.MAX_VALUE)
+        public int SATIETY_COMPENSATION_ID = -1;
+
+        @Comment("Nourishment potion ID. -1 selects a free ID. Occupied or unsupported IDs are reassigned.")
+        @DefaultInt(-1)
+        @RangeInt(min = -1, max = Integer.MAX_VALUE)
+        public int NOURISHMENT_ID = -1;
+    }
 
     public static class General {
 
@@ -73,6 +89,11 @@ public class Config {
             "render, in the effect's first palette colour, so the markers never show up as characters." })
         @DefaultBoolean(true)
         public boolean TEXT_EFFECTS = true;
+
+        @Name("EnableCrashSound")
+        @Comment("Client-side: play the CrashPipe sound on crashes, including those handled by BetterCrashes.")
+        @DefaultBoolean(false)
+        public boolean ENABLE_CRASH_SOUND = false;
 
         @Comment({ "Open Galacticraft's celestial selection screen (tier 0, Earth only) for a player who crosses the",
             "altitude a rocket would leave the atmosphere at while climbing at 256 blocks/s or more." })
@@ -252,16 +273,6 @@ public class Config {
             "Off: /kill behaves exactly like vanilla 1.7.10 (permission level 0, kills only the sender)." })
         @DefaultBoolean(true)
         public boolean OVERRIDE_KILL = true;
-    }
-
-    public static class Wireless {
-
-        @Comment({
-            "Maximum number of wireless ME networks one player may create (-1 = no limit). Reaching the limit does",
-            "not stop the player from using networks that were shared with them: it only blocks the create button." })
-        @DefaultInt(5)
-        @RangeInt(min = -1, max = 1000)
-        public int NETWORK_LIMIT_PER_PLAYER = 5;
     }
 
     /**

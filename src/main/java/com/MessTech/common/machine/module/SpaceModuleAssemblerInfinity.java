@@ -28,6 +28,7 @@ import gregtech.api.recipe.check.CheckRecipeResultRegistry;
 import gregtech.api.structure.error.StructureError;
 import gregtech.api.util.GTRecipe;
 import gregtech.api.util.MultiblockTooltipBuilder;
+import gregtech.api.util.ParallelHelper;
 import gtnhintergalactic.recipe.IGRecipeMaps;
 import gtnhintergalactic.recipe.ResultNoSpaceProject;
 import gtnhintergalactic.tile.multi.elevator.ElevatorUtil;
@@ -96,6 +97,21 @@ public class SpaceModuleAssemblerInfinity extends SpaceModuleInfinityBase<SpaceM
     @Override
     protected ProcessingLogic createProcessingLogic() {
         return new ProcessingLogic() {
+
+            @NotNull
+            @Override
+            protected ParallelHelper createParallelHelper(@NotNull GTRecipe recipe) {
+                return super.createParallelHelper(recipe).setConsumption(false);
+            }
+
+            @NotNull
+            @Override
+            protected CheckRecipeResult onRecipeStart(@NotNull GTRecipe recipe) {
+                CheckRecipeResult payment = payWirelessRecipe(calculatedEut, Math.max(1, duration));
+                if (!payment.wasSuccessful()) return payment;
+                recipe.consumeInput(calculatedParallels, inputFluids, inputItems);
+                return CheckRecipeResultRegistry.SUCCESSFUL;
+            }
 
             @NotNull
             @Override

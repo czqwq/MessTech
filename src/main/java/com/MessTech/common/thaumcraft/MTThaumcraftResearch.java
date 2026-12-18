@@ -12,7 +12,6 @@ import com.MessTech.common.items.MTItemList;
 import com.MessTech.init.MessTech;
 import com.dreammaster.item.NHItemList;
 
-import bartworks.common.loaders.ItemRegistry;
 import bartworks.system.material.WerkstoffLoader;
 import goodgenerator.util.ItemRefer;
 import gregtech.api.enums.ItemList;
@@ -142,22 +141,6 @@ public final class MTThaumcraftResearch {
                                 new ItemStack(ConfigBlocks.blockTube, 1),
                                 ItemList.Electric_Pump_MV.get(1L)))),
                     new ResearchPage(
-                        ThaumcraftApi.addInfusionCraftingRecipe(
-                            LEG,
-                            ItemRefer.Essentia_Cell_T1.get(1),
-                            4,
-                            new AspectList().add(Aspect.WATER, 32)
-                                .add(Aspect.VOID, 32)
-                                .add(Aspect.EXCHANGE, 16),
-                            GTOreDictUnificator.get(OrePrefixes.frameGt, Materials.Thaumium, 1),
-                            ingredients(
-                                GTOreDictUnificator.get(OrePrefixes.pipeTiny, Materials.Titanium, 1),
-                                GTOreDictUnificator.get(OrePrefixes.plate, Materials.ElectricalSteel, 1),
-                                GTOreDictUnificator.get(OrePrefixes.plate, Materials.ElectricalSteel, 1),
-                                ItemList.Electric_Pump_EV.get(1L),
-                                new ItemStack(ConfigBlocks.blockTube, 1, 4),
-                                new ItemStack(ConfigBlocks.blockCosmeticOpaque, 1, 2)))),
-                    new ResearchPage(
                         ThaumcraftApi.addArcaneCraftingRecipe(
                             LEG,
                             ItemRefer.Magic_Casing.get(1),
@@ -195,57 +178,7 @@ public final class MTThaumcraftResearch {
             4,
             0,
             2,
-            ItemRefer.Essentia_Cell_T4.get(1))
-                .setPages(
-                    new ResearchPage("tc.research_text." + CELLS + ".0"),
-                    new ResearchPage(
-                        ThaumcraftApi.addInfusionCraftingRecipe(
-                            CELLS,
-                            ItemRefer.Essentia_Cell_T2.get(1),
-                            6,
-                            new AspectList().add(Aspect.WATER, 64)
-                                .add(Aspect.VOID, 64)
-                                .add(Aspect.EXCHANGE, 32),
-                            ItemRefer.Essentia_Cell_T1.get(1),
-                            ingredients(
-                                GTOreDictUnificator.get(OrePrefixes.plate, Materials.Iridium, 1),
-                                ItemList.Electric_Pump_IV.get(1L),
-                                ItemList.QuantumStar.get(1L),
-                                new ItemStack(ConfigBlocks.blockMetalDevice, 1, 3),
-                                ItemList.Reactor_Coolant_Sp_1.get(1L),
-                                GTOreDictUnificator.get(OrePrefixes.bolt, Materials.Plutonium241, 1)))),
-                    new ResearchPage(
-                        ThaumcraftApi.addInfusionCraftingRecipe(
-                            CELLS,
-                            ItemRefer.Essentia_Cell_T3.get(1),
-                            8,
-                            new AspectList().add(Aspect.WATER, 128)
-                                .add(Aspect.VOID, 128)
-                                .add(Aspect.EXCHANGE, 64),
-                            ItemRefer.Essentia_Cell_T2.get(1),
-                            ingredients(
-                                ItemList.Field_Generator_IV.get(1L),
-                                ItemList.Electric_Pump_LuV.get(1L),
-                                new ItemStack(ConfigItems.itemResource, 1, 14),
-                                Ic2Items.fluidregulator,
-                                new ItemStack(ConfigBlocks.blockJar, 1, 0),
-                                GTOreDictUnificator.get(OrePrefixes.gearGtSmall, Materials.Ichorium, 1)))),
-                    new ResearchPage(
-                        ThaumcraftApi.addInfusionCraftingRecipe(
-                            CELLS,
-                            ItemRefer.Essentia_Cell_T4.get(1),
-                            10,
-                            new AspectList().add(Aspect.WATER, 256)
-                                .add(Aspect.VOID, 256)
-                                .add(Aspect.EXCHANGE, 128),
-                            ItemRefer.Essentia_Cell_T3.get(1),
-                            ingredients(
-                                GTOreDictUnificator.get(OrePrefixes.ring, Materials.Europium, 1),
-                                ItemList.Emitter_LuV.get(1L),
-                                new ItemStack(ItemRegistry.bw_realglas, 1, 4),
-                                GTOreDictUnificator.get(OrePrefixes.plate, Materials.StellarAlloy, 1),
-                                GTOreDictUnificator.get(OrePrefixes.cellPlasma, Materials.Helium, 1),
-                                new ItemStack(ConfigItems.itemShard, 1, 6)))))
+            ItemRefer.Essentia_Cell_T4.get(1)).setPages(new ResearchPage("tc.research_text." + CELLS + ".0"))
                 .setParents(LEG)
                 .setConcealed()
                 .registerResearchItem();

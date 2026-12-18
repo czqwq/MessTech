@@ -11,16 +11,21 @@ import com.MessTech.common.block.MTBlocks;
 import com.MessTech.common.command.MTCommand;
 import com.MessTech.common.command.MTGoUpFlight;
 import com.MessTech.common.command.MTProfileCachedCommand;
+import com.MessTech.common.command.alias.MTCommandAliasRegistry;
 import com.MessTech.common.container.ContainerUltimatePatternTerminal;
 import com.MessTech.common.entity.MTEntityDEBlast;
 import com.MessTech.common.entity.MTEntityPiggy;
 import com.MessTech.common.entity.MTEntityVoidstarArrow;
 import com.MessTech.common.galacticraft.MTGalacticraftSpaceHandler;
+import com.MessTech.common.items.MEInfiniteDiskCellHandler;
+import com.MessTech.common.items.MEOreStorageDiskCellHandler;
+import com.MessTech.common.items.MTAngelWingsFlight;
 import com.MessTech.common.items.MTItems;
 import com.MessTech.common.machine.MTMiningPlantRegistry;
 import com.MessTech.common.machine.loaders.MTMachineLoader;
 import com.MessTech.common.network.MTNetwork;
 import com.MessTech.common.parts.PartUltimatePatternTerminal;
+import com.MessTech.common.potion.MTSustenanceEffects;
 import com.MessTech.common.process.MTProcessHandler;
 import com.MessTech.common.recipe.MTAssemblyLineProbe;
 import com.MessTech.common.recipe.MTChemicalTwisterRecipes;
@@ -30,7 +35,6 @@ import com.MessTech.common.recipe.MTVendingMachineRecipes;
 import com.MessTech.common.recipe.RecipeMessFood;
 import com.MessTech.common.thaumcraft.MTThaumcraftResearch;
 import com.MessTech.common.util.MTKillBase;
-import com.MessTech.common.wireless.MTWirelessContent;
 import com.gtnewhorizon.gtnhlib.config.ConfigException;
 import com.gtnewhorizon.gtnhlib.config.ConfigurationManager;
 
@@ -51,6 +55,8 @@ import cpw.mods.fml.relauncher.Side;
 import gregtech.api.enums.Mods;
 
 public class CommonProxy implements IGuiHandler {
+
+    public void previewMachineLink(net.minecraft.nbt.NBTTagCompound tag) {}
 
     /**
      * GUI id of the Ultimate Pattern Terminal, handed to {@code EntityPlayer#openGui}. The part's side is packed into
@@ -89,9 +95,9 @@ public class CommonProxy implements IGuiHandler {
         MTNetwork.register();
         NetworkRegistry.INSTANCE.registerGuiHandler(MessTech.instance, this);
         MTItems.registerItems();
-        // Wireless ME network: the binding tool item, its GUI factory, the server-side link runtime and the
-        // left-click unbind listener. The core block/tile entity go in postInit with the other blocks (MTBlocks).
-        MTWirelessContent.preInit();
+        MTAngelWingsFlight.init();
+        com.MessTech.common.conduit.MTEssentiaConduits.preInit();
+
         // Ultra dense AE2 cables (items only; the controller blocks are registered with the other blocks). See
         // docs/ultra-ae2.md.
         com.MessTech.common.ae2.MTUltraAeContent.preInit();
@@ -131,10 +137,22 @@ public class CommonProxy implements IGuiHandler {
 
     public void init(FMLInitializationEvent event) {
         MT_LOG.info("I'm a info here watching you");
+        appeng.api.AEApi.instance()
+            .registries()
+            .cell()
+            .addCellHandler(new MEOreStorageDiskCellHandler());
+        appeng.api.AEApi.instance()
+            .registries()
+            .cell()
+            .addCellHandler(new MEInfiniteDiskCellHandler());
         RecipeMessFood.register();
+        MTItems.angelWings.registerRecipes();
     }
 
+    public void updateAngelWingsFlight(int entityId, boolean flying) {}
+
     public void postInit(FMLPostInitializationEvent event) {
+        MTSustenanceEffects.register();
         MT_LOG.info("Loading Machine!");
         MTBlocks.registerBlocks();
         MTMachineLoader.loadMachines();
@@ -147,6 +165,7 @@ public class CommonProxy implements IGuiHandler {
     }
 
     public void serverStarting(FMLServerStartingEvent event) {
+        MTSustenanceEffects.verifyRegistration();
         MT_LOG.debug("Hello the mess world!");
         // /messtech - see MTCommand. Commands belong to this event, not to preInit.
         event.registerServerCommand(new MTCommand());
@@ -200,6 +219,10 @@ public class CommonProxy implements IGuiHandler {
     }
 
     public void serverStarted(FMLServerStartedEvent event) {
+        // /addAlias and the top-level aliases from config/commandaliases.txt (CommandAlias port). This waits until
+        // every
+        // mod's normal server command is registered, which lets us detect root conflicts instead of overwriting them.
+        MTCommandAliasRegistry.registerCommands(MinecraftServer.getServer());
         // The same late pools the client builds on its first tick (MTClientRecipePools); a remote client has no server
         // events, so it needs that client-side pass.
         MTRecipeMaps.populateNanoScaleFoundryRecipes();

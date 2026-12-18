@@ -566,7 +566,7 @@ public class MTDTPF extends MTWirelessMultiMachineBase<MTDTPF>
             public CheckRecipeResult process() {
                 setEuModifier(getEuModifier());
                 setSpeedBonus(getSpeedBonus());
-                setOverclock(isTierAtLeast(4) ? 4 : 2, getLevelTier() == LevelTier.TIER5 ? 2 : 4);
+                setOverclock(isTierAtLeast(4) ? 4 : 2, getLevelTier() == LevelTier.TIER4 ? 4 : 2);
                 // 等级5: speed=4, power=2;等级4: speed=4, power=4;等级1-3: speed=2, power=2
                 return super.process();
             }
@@ -685,7 +685,6 @@ public class MTDTPF extends MTWirelessMultiMachineBase<MTDTPF>
     protected MultiblockTooltipBuilder createTooltip() {
         MultiblockTooltipBuilder tt = new MultiblockTooltipBuilder();
         tt.addMachineType(translateToLocal("machine.dtpf.machinetype"))
-            .addInfo(translateToLocal("machine.dtpf.tooltip.desc"))
             .addInfo(translateToLocal("machine.dtpf.tooltip.flavour"))
             .addSeparator()
             .addInfo(translateToLocal("machine.dtpf.tooltip.runtime.header"))
