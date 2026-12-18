@@ -4,6 +4,12 @@ package com.colossalchest2.client;
 import java.util.Calendar;
 import java.util.Locale;
 
+import com.colossalchest2.ChestGui;
+import com.colossalchest2.ChestTile;
+import com.colossalchest2.ColossalChests;
+import com.colossalchest2.CoreTile;
+import com.colossalchest2.MiniTile;
+import com.colossalchest2.Shape;
 import net.minecraft.block.Block;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.FontRenderer;
@@ -19,7 +25,6 @@ import net.minecraft.util.ResourceLocation;
 import net.minecraft.world.IBlockAccess;
 import net.minecraftforge.common.util.ForgeDirection;
 
-import com.colossalchest2.*;
 import com.colossalchest2.ColossalChests.Part;
 import com.colossalchest2.ColossalChests.Tier;
 import com.colossalchest2.storage.DisplayStats;
