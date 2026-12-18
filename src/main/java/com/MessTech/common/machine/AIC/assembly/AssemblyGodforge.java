@@ -101,8 +101,7 @@ final class AssemblyGodforge {
                 changed = true;
             }
         } while (changed);
-        if (!path.contains(
-            rings == 3 ? ForgeOfGodsUpgrade.END : rings == 2 ? ForgeOfGodsUpgrade.CD : START))
+        if (!path.contains(rings == 3 ? ForgeOfGodsUpgrade.END : rings == 2 ? ForgeOfGodsUpgrade.CD : START))
             throw new IllegalArgumentException("Incomplete Godforge ring upgrade path");
         return path;
     }

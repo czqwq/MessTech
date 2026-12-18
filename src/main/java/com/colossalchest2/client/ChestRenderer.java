@@ -1,36 +1,5 @@
 package com.colossalchest2.client;
 
-
-import java.util.Calendar;
-import java.util.Locale;
-
-import com.colossalchest2.ChestGui;
-import com.colossalchest2.ChestTile;
-import com.colossalchest2.ColossalChests;
-import com.colossalchest2.CoreTile;
-import com.colossalchest2.MiniTile;
-import com.colossalchest2.Shape;
-import net.minecraft.block.Block;
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.FontRenderer;
-import net.minecraft.client.model.ModelChest;
-import net.minecraft.client.renderer.RenderBlocks;
-import net.minecraft.client.renderer.Tessellator;
-import net.minecraft.client.renderer.entity.RenderItem;
-import net.minecraft.client.renderer.tileentity.TileEntitySpecialRenderer;
-import net.minecraft.item.ItemStack;
-import net.minecraft.tileentity.TileEntity;
-import net.minecraft.util.IIcon;
-import net.minecraft.util.ResourceLocation;
-import net.minecraft.world.IBlockAccess;
-import net.minecraftforge.common.util.ForgeDirection;
-
-import com.colossalchest2.ColossalChests.Part;
-import com.colossalchest2.ColossalChests.Tier;
-import com.colossalchest2.storage.DisplayStats;
-
-import cpw.mods.fml.client.registry.ISimpleBlockRenderingHandler;
-
 import static org.lwjgl.opengl.GL11.GL_ALL_ATTRIB_BITS;
 import static org.lwjgl.opengl.GL11.GL_ALPHA_TEST;
 import static org.lwjgl.opengl.GL11.GL_CULL_FACE;
@@ -46,6 +15,36 @@ import static org.lwjgl.opengl.GL11.glPushMatrix;
 import static org.lwjgl.opengl.GL11.glRotatef;
 import static org.lwjgl.opengl.GL11.glScaled;
 import static org.lwjgl.opengl.GL11.glTranslated;
+
+import java.util.Calendar;
+import java.util.Locale;
+
+import net.minecraft.block.Block;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.FontRenderer;
+import net.minecraft.client.model.ModelChest;
+import net.minecraft.client.renderer.RenderBlocks;
+import net.minecraft.client.renderer.Tessellator;
+import net.minecraft.client.renderer.entity.RenderItem;
+import net.minecraft.client.renderer.tileentity.TileEntitySpecialRenderer;
+import net.minecraft.item.ItemStack;
+import net.minecraft.tileentity.TileEntity;
+import net.minecraft.util.IIcon;
+import net.minecraft.util.ResourceLocation;
+import net.minecraft.world.IBlockAccess;
+import net.minecraftforge.common.util.ForgeDirection;
+
+import com.colossalchest2.ChestGui;
+import com.colossalchest2.ChestTile;
+import com.colossalchest2.ColossalChests;
+import com.colossalchest2.ColossalChests.Part;
+import com.colossalchest2.ColossalChests.Tier;
+import com.colossalchest2.CoreTile;
+import com.colossalchest2.MiniTile;
+import com.colossalchest2.Shape;
+import com.colossalchest2.storage.DisplayStats;
+
+import cpw.mods.fml.client.registry.ISimpleBlockRenderingHandler;
 
 final class ChestRenderer extends TileEntitySpecialRenderer implements ISimpleBlockRenderingHandler {
 
