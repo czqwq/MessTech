@@ -23,18 +23,22 @@ MixinConduitOffsets_Essentia 使用 EIO 预留的第八个位置，与已有七�
 - 数值源自 MTEnderEssentiaConduit.MAX_EXTRACT_PER_TICK=64：整张连通网络每个世界 tick
   最多从外部抽取 64 点源质，所有源质种类、输入端和通道共用这一个预算。移除每秒 8 种以及
   每种每秒 64 点的限制。按 20 tick/秒计算，理论上限为 1280 点/秒（游戏卡顿时按实际 tick 计时）。
-  MTEssentiaConduitNetwork.extractionAllowance 汇总各成员 extractedThisTick，按 extractionTick
-  重置；主动 takeEssentia 与 TC 设备向导管 addEssentia 共用入口预算。缓存出网不重复扣除抽取预算，
+  MTEssentiaConduitNetwork.extractionAllowance 在每个世界 tick 首次查询时汇总 extractionTick
+  匹配的成员记录，成员加入或读取存档时使缓存失效。只有成功入网才扣减剩余额度并更新入口记录，
+  空闲时无需逐根写回零值。主动 takeEssentia 与 TC 设备向导管 addEssentia 共用入口预算。缓存出网不重复扣除抽取预算，
   因而旧缓存可在某个 tick 集中交付；该限制是抽取上限，不是缓存交付上限。
 - 默认端口为 INPUT，GUI 勾选提取、不勾选加入，与 EIO 流体导管一致。支持输入、输出、双向及禁用。
   扳手重新启用禁用端口时也使用此默认模式；NBT 中明确保存的连接模式仍按原值读取。
   输入端吸力为 SUCTION=128；输出端吸力为 0。双向端以邻居吸力决定流向，低于 128 的邻居作来源。
 - 网络使用 IEssentiaTransport 操作，IAspectContainer 只用于枚举多种源质和读取数量，不直接修改容器。
   输入检查 canOutputTo / 源质存量 / 最低吸力，输出检查 canInputFrom / 正吸力 / 吸力类型 / 容器种类限制，实际以接口返回量结算。
+  TC4 的 TileTubeFilter 通过 IAspectContainer 暴露过滤类型，其 doesContainerAccept 恒为 false。
+  对该管道按 aspectFilter 和吸力类型匹配，通过继承自 TileTube 的传输接口交付。
 - 每根导管暂存 BUFFER_CAPACITY=512 点，总容量在所有种类和通道间共享，无独立种类数量上限。
   目标拒收的余量不销毁；缓存及本 tick 抽取记录写入 NBT，拆下导管时也随物品保存，放置恢复。
   每条缓存记录包含源质和通道颜色，变更端口颜色不会给已有缓存改色；旧版无颜色记录迁移到绿色。
-  限速记录由网络成员汇总，普通网络重建或同 tick 拆装不会清零；合并网络时剩余额度取成员总用量。
+  EIO 先解除导管与导管束的关联，再生成掉落物。onRemovedFromBundle 记录拆除时间，使已清空缓存的导管
+  在同 tick 拆装时也能保留抽取记录。合并或重建网络时按成员本 tick 已用总量扣减额度，最低为零。
 - 每 tick 轮换导管、输入面和源质遍历起点，避免持续优先第一个输入和源质。
 - 源质只在已加载的相邻区块查询；不强加载区块。可用 EIO 扳手断开/连接导管。
 
@@ -48,7 +52,9 @@ MixinConduitOffsets_Essentia 使用 EIO 预留的第八个位置，与已有七�
   支持始终开启、有信号开启、无信号开启、从不开启；默认 ON（收到信号工作），与 EIO 流体导管一致。
   NBT 未保存 redstone 时使用默认值，已保存的有效红石模式保持原值。
   MTEnderEssentiaConduit.inputEnabled 使用同束红石导管所选颜色；仅红色额外接受方块外部红石信号，
-  与 AbstractLiquidConduit.autoExtractForDir 的信号来源一致。OUTPUT 交付不受抽取红石模式限制。
+  与 AbstractLiquidConduit.autoExtractForDir 的信号来源一致。网络只遍历 EIO 外部连接进行传输。
+  始终开启和从不开启跳过信号查询。MTLoadedRedstone 在区块边缘对弱充能、强充能和红石线的邻接查询
+  逐个检查加载状态，仍接收已加载一侧的红石信号。OUTPUT 交付不受抽取红石模式限制。
 - 输入和输出各有 FILTER_SIZE=8 格独立黑白名单；空列表允许全部。非空白名单仅允许所列类型，
   黑名单拒绝所列类型。GUI 沿用 EIO in_out_settings 背景、双栏、按钮位置、原生槽位和玩家背包。
   左侧为输出过滤，右侧为抽取过滤；每侧保留 8 格，按 5+3 两行排列。删除内置源质列表和分页。

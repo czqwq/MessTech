@@ -1,0 +1,5 @@
+{
+  "after": "colossalchests2:iron",
+  "upgrade_slots": 4,
+  "max_size": 6
+}

@@ -1,11 +1,16 @@
 package com.MessTech.common.machine.AIC;
 
+import static com.gtnewhorizon.gtnhlib.util.CoordinatePacker.pack;
+
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.network.NetworkManager;
 import net.minecraft.network.Packet;
 import net.minecraft.network.play.server.S35PacketUpdateTileEntity;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.AxisAlignedBB;
+
+import com.MessTech.common.block.MTBlocks;
+import com.gtnewhorizon.structurelib.alignment.enumerable.ExtendedFacing;
 
 import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
 
@@ -21,31 +26,59 @@ public class TileEntityAICCore extends TileEntity {
     private boolean rendererActive;
     /** 已解锁的环等级：1..3；0 表示尚未成型。 */
     private int ringTier;
-    /** 舰轴（本地 X 轴）在世界的旋转：0=+X, 1=-Z, 2=-X, 3=+Z。 */
-    private int axisRotation;
+    private ExtendedFacing facing = ExtendedFacing.SOUTH_NORMAL_NONE;
     private boolean ringRotationEnabled = true;
     private long ringAnimationTicks;
     private long ringAnimationEpoch;
     private boolean hasController;
     private int controllerX, controllerY, controllerZ;
 
-    public void setController(int x, int y, int z) {
-        if (hasController && controllerX == x && controllerY == y && controllerZ == z) return;
+    boolean belongsTo(IGregTechTileEntity owner) {
+        return hasController && owner != null
+            && owner.getWorld() == worldObj
+            && controllerX == owner.getXCoord()
+            && controllerY == owner.getYCoord()
+            && controllerZ == owner.getZCoord();
+    }
+
+    boolean canBind(IGregTechTileEntity owner) {
+        return !hasController || belongsTo(owner);
+    }
+
+    boolean bind(IGregTechTileEntity owner) {
+        if (!canBind(owner)) return false;
+        // A newly formed controller at the same coordinates supersedes any queued removal.
+        AICCoreRemovals.get(worldObj)
+            .consume(pack(xCoord, yCoord, zCoord), pack(owner.getXCoord(), owner.getYCoord(), owner.getZCoord()));
+        if (hasController) return true;
         hasController = true;
-        controllerX = x;
-        controllerY = y;
-        controllerZ = z;
+        controllerX = owner.getXCoord();
+        controllerY = owner.getYCoord();
+        controllerZ = owner.getZCoord();
         markDirty();
+        return true;
+    }
+
+    void removeAnchor() {
+        if (worldObj.getBlock(xCoord, yCoord, zCoord) == MTBlocks.aicCore
+            && worldObj.getTileEntity(xCoord, yCoord, zCoord) == this) {
+            worldObj.setBlockToAir(xCoord, yCoord, zCoord);
+        }
     }
 
     @Override
     public void updateEntity() {
-        if (worldObj.isRemote || !rendererActive || !hasController || worldObj.getTotalWorldTime() % 20 != 0) return;
+        if (worldObj.isRemote || !hasController || worldObj.getTotalWorldTime() % 20 != 0) return;
+        if (AICCoreRemovals.get(worldObj)
+            .consume(pack(xCoord, yCoord, zCoord), pack(controllerX, controllerY, controllerZ))) {
+            removeAnchor();
+            return;
+        }
         if (!worldObj.blockExists(controllerX, controllerY, controllerZ)) return;
         final TileEntity tile = worldObj.getTileEntity(controllerX, controllerY, controllerZ);
         if (!(tile instanceof IGregTechTileEntity base) || !(base.getMetaTileEntity() instanceof MTAIC aic)
             || !aic.ownsRenderer(xCoord, yCoord, zCoord)) {
-            setRendererState(false, 0, axisRotation, ringRotationEnabled);
+            removeAnchor();
         }
     }
 
@@ -70,20 +103,19 @@ public class TileEntityAICCore extends TileEntity {
         return ringTier;
     }
 
-    public int getAxisRotation() {
-        return axisRotation;
+    public ExtendedFacing getFacing() {
+        return facing;
     }
 
     /** 服务端调用：写入渲染状态并同步到客户端。 */
-    public void setRendererState(boolean active, int tier, int rotation, boolean rotating) {
-        if (rendererActive == active && ringTier == tier && axisRotation == rotation && ringRotationEnabled == rotating)
-            return;
+    void setRendererState(int tier, ExtendedFacing orientation, boolean rotating) {
+        if (rendererActive && ringTier == tier && facing == orientation && ringRotationEnabled == rotating) return;
         ringAnimationTicks = elapsedRingTicks();
         ringAnimationEpoch = currentTick();
         ringRotationEnabled = rotating;
-        rendererActive = active;
+        rendererActive = true;
         ringTier = Math.max(0, Math.min(3, tier));
-        axisRotation = rotation & 3;
+        facing = orientation;
         markDirty();
         if (worldObj != null) {
             worldObj.markBlockForUpdate(xCoord, yCoord, zCoord);
@@ -116,7 +148,7 @@ public class TileEntityAICCore extends TileEntity {
         super.writeToNBT(nbt);
         nbt.setBoolean("AICActive", rendererActive);
         nbt.setByte("AICTier", (byte) ringTier);
-        nbt.setByte("AICRotation", (byte) axisRotation);
+        nbt.setInteger("AICFacing", facing.getIndex());
         nbt.setBoolean("AICRingRotation", ringRotationEnabled);
         nbt.setLong("AICRingAnimationTicks", elapsedRingTicks());
         nbt.setLong("AICRingAnimationEpoch", currentTick());
@@ -131,7 +163,13 @@ public class TileEntityAICCore extends TileEntity {
         super.readFromNBT(nbt);
         rendererActive = nbt.getBoolean("AICActive");
         ringTier = Math.max(0, Math.min(3, nbt.getByte("AICTier")));
-        axisRotation = nbt.getByte("AICRotation") & 3;
+        facing = nbt.hasKey("AICFacing") ? ExtendedFacing.byIndex(nbt.getInteger("AICFacing"))
+            : switch (nbt.getByte("AICRotation") & 3) {
+            case 1 -> ExtendedFacing.EAST_NORMAL_NONE;
+            case 2 -> ExtendedFacing.NORTH_NORMAL_NONE;
+            case 3 -> ExtendedFacing.WEST_NORMAL_NONE;
+            default -> ExtendedFacing.SOUTH_NORMAL_NONE;
+            };
         ringRotationEnabled = !nbt.hasKey("AICRingRotation") || nbt.getBoolean("AICRingRotation");
         ringAnimationTicks = nbt.getLong("AICRingAnimationTicks");
         ringAnimationEpoch = nbt.getLong("AICRingAnimationEpoch");

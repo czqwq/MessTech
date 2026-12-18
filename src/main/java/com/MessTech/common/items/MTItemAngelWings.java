@@ -88,7 +88,8 @@ public final class MTItemAngelWings extends Item implements IBauble {
             equipped.stackSize = 1;
             inventory.setInventorySlotContents(slot, equipped);
             inventory.markDirty();
-            if (!player.capabilities.isCreativeMode && --stack.stackSize == 0) return null;
+            // 1.7.10's ItemInWorldManager reads stackSize and clears an empty hand itself.
+            if (!player.capabilities.isCreativeMode) --stack.stackSize;
             break;
         }
         return stack;

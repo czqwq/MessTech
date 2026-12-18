@@ -7,6 +7,9 @@ import java.util.List;
 import java.util.Map;
 
 import appeng.api.storage.data.IAEStack;
+import appeng.util.item.FluidList;
+import appeng.util.item.HashBasedItemList;
+import appeng.util.item.ItemList;
 
 /** Snapshot differences must be computed before projecting either total into AE2's long change events. */
 public final class AEInventoryChanges {
@@ -15,6 +18,7 @@ public final class AEInventoryChanges {
 
     /** Null preserves AE2's original path when neither snapshot contains an overflowing aggregate. */
     public static <T extends IAEStack<T>> List<T> between(Iterable<T> before, Iterable<T> after) {
+        if (!mayOverflow(before) && !mayOverflow(after)) return null;
         Map<T, BigInteger> previous = snapshot(before);
         Map<T, BigInteger> current = snapshot(after);
         if (!hasLargeTotal(previous) && !hasLargeTotal(current)) return null;
@@ -28,6 +32,23 @@ public final class AEInventoryChanges {
             append(changes, entry.getKey(), entry.getValue());
         }
         return changes;
+    }
+
+    /** Primitive AE lists already coalesce duplicates. Other iterables may contain several networks' contributions. */
+    private static boolean mayOverflow(Iterable<? extends IAEStack<?>> inventory) {
+        boolean unique = inventory instanceof ItemList || inventory instanceof HashBasedItemList
+            || inventory instanceof FluidList;
+        long remaining = Long.MAX_VALUE;
+        for (IAEStack<?> stack : inventory) {
+            if (AELargeCount.large(stack) != null) return true;
+            if (unique) continue;
+            // A resource cannot exceed the sum of all positive contributions, even across nested networks.
+            long amount = stack.getStackSize();
+            if (amount <= 0) continue;
+            if (amount > remaining) return true;
+            remaining -= amount;
+        }
+        return false;
     }
 
     private static <T extends IAEStack<T>> Map<T, BigInteger> snapshot(Iterable<T> inventory) {
@@ -44,7 +65,7 @@ public final class AEInventoryChanges {
         return false;
     }
 
-    private static <T extends IAEStack<T>> void append(List<T> changes, T prototype, BigInteger difference) {
+    public static <T extends IAEStack<T>> void append(List<T> changes, T prototype, BigInteger difference) {
         if (difference.signum() == 0) return;
         // Use a symmetric limit: consumers may negate a removal, so Long.MIN_VALUE must never be emitted.
         long magnitude = difference.abs()

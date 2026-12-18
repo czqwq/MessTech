@@ -9,10 +9,10 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 import javax.annotation.Nullable;
 
-import net.minecraft.entity.item.EntityItem;
 import net.minecraft.inventory.InventoryCrafting;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
@@ -21,6 +21,7 @@ import net.minecraft.world.World;
 import net.minecraftforge.common.util.ForgeDirection;
 
 import com.MessTech.common.machine.MTSmallMolecularArcaneAssembler;
+import com.MessTech.common.pattern.ArcaneRefundData;
 import com.MessTech.common.recipe.MTArcaneAssemblyRecipes;
 import com.MessTech.common.recipe.MTArcaneAssemblyRecipes.PatternMatch;
 
@@ -87,6 +88,9 @@ public class MTEHatchPatternAccess extends MTEHatchInputBus implements ICrafting
     public static final int SLOT_COUNT = (TIER + 1) * (TIER + 1);
 
     private static final IIconContainer PATTERN_PROVIDER_OVERLAY = Textures.BlockIcons.OVERLAY_HATCH_PATTERN_PROVIDER;
+    private static final String REFUND_KEY = "mtArcaneRefund";
+    private static final String TICKET_KEY = "mtArcaneRefundTicket";
+    private static final int RETRY_LIMIT = 32;
 
     /** One operation's exact ingredients, shared by all matching dispatches in this buffer. */
     public record BufferedInputs(ItemId pattern, Map<ItemId, Integer> materials) {
@@ -109,6 +113,9 @@ public class MTEHatchPatternAccess extends MTEHatchInputBus implements ICrafting
     private final Map<BufferedInputs, Long> bufferedInputs = new LinkedHashMap<>();
     private final Map<BufferedInputs, Long> bufferedInputsView = Collections.unmodifiableMap(bufferedInputs);
     private final Map<ICraftingPatternDetails, PatternMatch> advertisedPatterns = new HashMap<>();
+    private String pendingRefund = "";
+    private String dropTicket = "";
+    private boolean redeemTicket;
     @Nullable
     private AENetworkProxy gridProxy;
     @Nullable
@@ -152,7 +159,8 @@ public class MTEHatchPatternAccess extends MTEHatchInputBus implements ICrafting
             translateToLocal("machine.patternaccesshatch.tooltip.2"),
             translateToLocal("machine.patternaccesshatch.tooltip.3"),
             translateToLocal("machine.patternaccesshatch.tooltip.4"),
-            translateToLocal("machine.patternaccesshatch.tooltip.5") };
+            translateToLocal("machine.patternaccesshatch.tooltip.5"),
+            translateToLocal("machine.patternaccesshatch.tooltip.6") };
     }
 
     /** Only encoded arcane patterns may enter through pipes/hoppers either; the base bus would accept anything. */
@@ -376,35 +384,67 @@ public class MTEHatchPatternAccess extends MTEHatchInputBus implements ICrafting
     }
 
     @Override
+    public void setItemNBT(NBTTagCompound tag) {
+        super.setItemNBT(tag);
+        // GT may query drops before breakBlock, including previews. Only destruction can move the ingredients.
+        if (bufferedInputs.isEmpty() && pendingRefund.isEmpty()) return;
+        if (dropTicket.isEmpty()) dropTicket = UUID.randomUUID()
+            .toString();
+        tag.setString(TICKET_KEY, dropTicket);
+    }
+
+    private static String recoveryKey(IGregTechTileEntity base) {
+        return "at:" + base.getOwnerUuid()
+            + ":"
+            + base.getWorld().provider.dimensionId
+            + ":"
+            + base.getXCoord()
+            + ":"
+            + base.getYCoord()
+            + ":"
+            + base.getZCoord();
+    }
+
+    @Override
     public void onBlockDestroyed() {
         IGregTechTileEntity base = getBaseMetaTileEntity();
-        if (base != null && base.isServerSide()) {
+        if (base != null && base.isServerSide() && (!bufferedInputs.isEmpty() || !pendingRefund.isEmpty())) {
+            ArcaneRefundData data = ArcaneRefundData.get(base.getWorld());
+            // Some removals skip getDrops entirely. Let the same owner recover at this position in that case.
+            if (dropTicket.isEmpty()) dropTicket = recoveryKey(base);
+            data.move(pendingRefund, dropTicket);
             for (Map.Entry<BufferedInputs, Long> entry : bufferedInputs.entrySet()) {
-                List<IAEItemStack> refund = new ArrayList<>();
                 for (ItemStack stack : entry.getKey()
                     .unitInputs()) {
-                    refund.add(
-                        AEItemStack.create(stack)
-                            .setStackSize(stack.stackSize * entry.getValue()));
-                }
-                for (IAEItemStack remaining : injectIntoNetwork(refund)) {
-                    ItemStack stack = remaining.getItemStack();
-                    for (long left = remaining.getStackSize(); left > 0; left -= stack.stackSize) {
-                        stack.stackSize = (int) Math.min(left, Math.clamp(stack.getMaxStackSize(), 1, Byte.MAX_VALUE));
-                        base.getWorld()
-                            .spawnEntityInWorld(
-                                new EntityItem(
-                                    base.getWorld(),
-                                    base.getXCoord() + 0.5,
-                                    base.getYCoord() + 0.5,
-                                    base.getZCoord() + 0.5,
-                                    stack.copy()));
-                    }
+                    NBTTagCompound encoded = new NBTTagCompound();
+                    AEItemStack.create(stack)
+                        .setStackSize(Math.multiplyExact(stack.stackSize, entry.getValue()))
+                        .writeToNBT(encoded);
+                    data.add(dropTicket, encoded);
                 }
             }
             bufferedInputs.clear();
+            pendingRefund = dropTicket;
+            // Give every distinct entry one chance before the hatch leaves the network.
+            retryRefund(data, Integer.MAX_VALUE);
         }
         super.onBlockDestroyed();
+    }
+
+    private void retryRefund(ArcaneRefundData data, int limit) {
+        if (!isActive()) return;
+        boolean pending = data.retry(pendingRefund, limit, tag -> {
+            IAEItemStack stack = AEItemStack.loadItemStackFromNBT(tag);
+            if (stack == null) return tag.getLong("Cnt");
+            List<IAEItemStack> left = injectIntoNetwork(Collections.singletonList(stack));
+            return left.isEmpty() ? 0L
+                : left.get(0)
+                    .getStackSize();
+        });
+        if (!pending) {
+            pendingRefund = "";
+            markDirty();
+        }
     }
     // endregion
 
@@ -431,6 +471,19 @@ public class MTEHatchPatternAccess extends MTEHatchInputBus implements ICrafting
         super.onFirstTick(aBaseMetaTileEntity);
         getProxy().onReady();
         updateValidGridProxySides();
+        if (!aBaseMetaTileEntity.isServerSide()) return;
+        ArcaneRefundData data = ArcaneRefundData.get(aBaseMetaTileEntity.getWorld());
+        String recovery = recoveryKey(aBaseMetaTileEntity);
+        if (redeemTicket || data.contains(recovery)) {
+            // Claim once, even if a duplicate drop was made. A normal chunk reload keeps its private key.
+            String claimed = UUID.randomUUID()
+                .toString();
+            data.move(pendingRefund, claimed);
+            data.move(recovery, claimed);
+            pendingRefund = data.contains(claimed) ? claimed : "";
+            redeemTicket = false;
+            markDirty();
+        }
     }
 
     @Override
@@ -491,6 +544,7 @@ public class MTEHatchPatternAccess extends MTEHatchInputBus implements ICrafting
     public void saveNBTData(NBTTagCompound aNBT) {
         super.saveNBTData(aNBT);
         getProxy().writeToNBT(aNBT);
+        if (!pendingRefund.isEmpty()) aNBT.setString(redeemTicket ? TICKET_KEY : REFUND_KEY, pendingRefund);
         NBTTagList buffered = new NBTTagList();
         bufferedInputs.forEach((inputs, count) -> {
             NBTTagCompound entry = new NBTTagCompound();
@@ -511,6 +565,11 @@ public class MTEHatchPatternAccess extends MTEHatchInputBus implements ICrafting
     @Override
     public void loadNBTData(NBTTagCompound aNBT) {
         super.loadNBTData(aNBT);
+        disableSort = true;
+        disableFilter = true;
+        redeemTicket = aNBT.hasKey(TICKET_KEY);
+        pendingRefund = aNBT.getString(redeemTicket ? TICKET_KEY : REFUND_KEY);
+        dropTicket = "";
         if (aNBT.hasKey("proxy")) getProxy().readFromNBT(aNBT);
         bufferedInputs.clear();
         NBTTagList buffered = aNBT.getTagList("bufferedArcaneInputs", 10);
@@ -541,6 +600,9 @@ public class MTEHatchPatternAccess extends MTEHatchInputBus implements ICrafting
         if (!aBaseMetaTileEntity.isServerSide()) return;
 
         aBaseMetaTileEntity.setActive(isActive());
+        if (!pendingRefund.isEmpty() && aTimer % 20 == 0) {
+            retryRefund(ArcaneRefundData.get(aBaseMetaTileEntity.getWorld()), RETRY_LIMIT);
+        }
         // Retry the pattern change until the grid accepts it: a network that was offline/unpowered at the first attempt
         // would otherwise never learn about the patterns.
         if (patternsDirty && aTimer % 20 == 0 && postPatternChange()) {

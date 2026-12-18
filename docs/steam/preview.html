@@ -1,0 +1,1636 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>蒸汽多方块图鉴 · MessTech</title>
+<!-- Standalone design drawings. All textures and data are embedded. -->
+<style>
+*{box-sizing:border-box}
+:root{
+  color-scheme:dark;--base:#111922;--surface:#18222c;--fg:#e7edf1;--dim:#a1b1bd;--line:#2c3945;
+  --accent:#ffbc76;--tint:#e69951;--glass:#192531ef;
+  --nav:clamp(216px,17vw,282px);--aside:clamp(270px,21vw,338px);--head:68px;--pad:clamp(16px,1.55vw,28px)
+}
+body.steelMode{--accent:#a9dbff;--tint:#72b8df}
+body{margin:0;background:var(--base);color:var(--fg);font:14px/1.5 "Segoe UI","Microsoft YaHei UI","PingFang SC",sans-serif;font-variant-numeric:tabular-nums}
+[hidden]{display:none!important}
+h1,h2,h3,p,hr{margin:0}h1,h2,h3{font-weight:600}
+button,input{font:inherit;color:inherit;border:0;background:none;margin:0;padding:0}
+button{display:inline-flex;align-items:center;justify-content:center;gap:7px;cursor:pointer;white-space:nowrap;user-select:none;border-radius:6px;color:var(--dim)}
+button:hover{background:#ffffff0d;color:var(--fg)}
+button:focus-visible,input:focus-visible,canvas:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+button:disabled{opacity:.35;cursor:default}
+svg{display:block;width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;flex:none}
+header,.brand,.switch,.navTitle,.find,.heading,.layers,label,.hints,.hints span,.tabs,#metrics,#highlight,.sectionTitle,.row,#offset{display:flex;align-items:center}
+header{height:var(--head);border-bottom:1px solid var(--line);padding:0 var(--pad);gap:18px;background:#141e28;position:relative;z-index:5}
+.brand{gap:11px;margin-right:auto}
+.brand .mark{width:37px;height:37px;stroke:none}
+.brand strong{font:700 23px/1 "Segoe UI",sans-serif;letter-spacing:-.7px}
+h1{font-size:16px;letter-spacing:1px;margin-left:10px;padding-left:22px;border-left:1px solid #41505c;color:#cfd9e0}
+.switch,#tools,.layers,#downloads,#highlight{background:var(--glass);border:1px solid #ffffff24;border-radius:9px;box-shadow:0 3px 14px #0002}
+.switch{padding:3px;gap:2px;font-size:13px}
+.switch button{padding:7px 13px;font-weight:500;line-height:18px}
+.switch button[aria-pressed=true],.tool[aria-pressed=true]{color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,transparent)}
+.tiers{background:#0d161f;box-shadow:none;border-color:#35414d}
+.tiers button{padding:7px 17px;gap:9px;font-size:14px}
+.tiers button[aria-pressed=true]{background:color-mix(in srgb,var(--tint) 20%,#121a23);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 40%,transparent)}
+.ingot{width:16px;height:16px;border-radius:3px;background:linear-gradient(135deg,#fcda99,#dd9149 52%,#af602d);box-shadow:inset 2px 2px #ffeecc55,inset -2px -2px #5e250655,0 1px 3px #0006}
+.ingot.steel{background:linear-gradient(135deg,#e1f3fc,#89a5bb 52%,#576d85);box-shadow:inset 2px 2px #e6f4ff66,inset -2px -2px #283f5755,0 1px 3px #0006}
+.export{position:relative}
+#export{color:#e2ebf1;border:1px solid #425360;background:#22303d;height:38px;padding:0 14px}
+#export:hover,#export[aria-expanded=true]{background:#314354}
+.tiny{width:14px}
+#downloads{position:absolute;top:calc(100% + 9px);right:0;width:205px;padding:6px;background:#1a2734;box-shadow:0 10px 24px #0005}
+#downloads button{width:100%;padding:11px 12px;color:var(--fg);justify-content:space-between}
+#downloads b{font-size:12px;font-weight:500;color:var(--accent)}
+main{display:grid;grid-template-columns:var(--nav) minmax(0,1fr) var(--aside);height:calc(100vh - var(--head));height:calc(100dvh - var(--head))}
+nav,aside{display:flex;flex-direction:column;background:#151f29;min-height:0}
+nav{border-right:1px solid var(--line);padding-top:20px}
+.navTitle{padding:0 var(--pad);justify-content:space-between;gap:9px}
+.navTitle h2,.tabs button{font-size:15px}
+#results{font-size:13px;color:var(--dim)}
+.find{margin:15px calc(var(--pad) - 5px) 11px;gap:8px;padding:0 11px;width:auto;height:36px;border-radius:6px;background:#0f1821;color:#8395a6;box-shadow:inset 0 0 0 1px #303e4d;flex:none}
+.find:focus-within{box-shadow:inset 0 0 0 1px var(--accent)}
+.find svg{width:16px}
+.find input{width:100%;min-width:0;font-size:13px;outline:none;color:var(--fg)}
+input::placeholder{color:#8293a3}
+#catalog,.scroll{overflow:auto;scrollbar-width:thin;scrollbar-color:#425362 transparent}
+#catalog{padding:0 9px 14px}
+#none{padding:10px 20px;color:var(--dim)}
+.card{position:relative;display:flex;width:100%;min-height:66px;padding:5px 9px;gap:12px;justify-content:flex-start;text-align:left;margin-bottom:3px;color:#d4dfe8;border:1px solid transparent;border-radius:8px}
+.card[aria-current=true]{background:color-mix(in srgb,var(--tint) 13%,#19232c);border-color:color-mix(in srgb,var(--tint) 38%,transparent);color:var(--accent)}
+.card small{display:block;color:#94a6b6;font-size:12px;letter-spacing:.3px;margin-top:3px}
+.card[aria-current=true] small{color:inherit;opacity:.82}
+.card canvas{width:58px;height:50px}
+.card svg{margin-left:auto;width:15px;display:none}
+.card[aria-current=true] svg{display:block}
+#workspace{isolation:isolate;position:relative;overflow:hidden;min-height:0;background:radial-gradient(ellipse at 50% 42%,#2b4050 0,#1a2936 55%,#111d28 91%)}
+#scene{display:block;width:100%;height:100%;position:absolute;inset:0;cursor:grab;touch-action:none;user-select:none}
+#scene:active{cursor:grabbing}
+.heading{position:absolute;top:var(--pad);left:calc(var(--pad) + 4px);right:var(--pad);pointer-events:none;align-items:flex-start;justify-content:space-between;gap:14px}
+#title{font-size:clamp(24px,2.1vw,36px);line-height:1.35;letter-spacing:1.2px;text-shadow:0 1px 8px #0005}
+#feature{font-size:14px;color:#b8c6cf;margin-top:6px}
+.views{pointer-events:auto;background:#111d29d9}
+.views button[aria-pressed=true]{background:#354a5b;color:#f5fbff}
+.views svg{width:16px}
+#tools{position:absolute;right:var(--pad);top:50%;transform:translateY(-50%);padding:4px}
+.tool{height:34px;width:34px;color:#cedae4}
+#tools .tool{display:flex}
+#tools hr{border:none;border-top:1px solid #ffffff23;margin:4px}
+#probe{position:absolute;pointer-events:none;font-size:13px;color:#f1f6fa;background:#0d171ff5;border:1px solid #46596a;padding:7px 11px;border-radius:6px;max-width:95%;box-shadow:0 4px 14px #0003}
+#probe small{display:block;font-size:12px;color:#b3c5d3;margin-top:3px}
+#highlight{position:absolute;top:calc(var(--pad) + 78px);left:var(--pad);font-size:13px;gap:7px;padding:4px 5px 4px 11px;color:var(--accent)}
+#highlight button{color:inherit;padding:3px}
+.dock{position:absolute;left:0;right:0;bottom:2.6%;display:grid;justify-items:center;gap:16px;pointer-events:none}
+.layers{padding:9px 14px;gap:8px;width:min(510px,92%);pointer-events:auto;background:#14212eef}
+.layers label{gap:8px;margin-right:4px}
+.layers label svg{color:#9eafbf}
+.layers .tool{width:25px;height:27px}
+.layers .tool svg{width:16px;height:16px}
+#layer{flex:1;min-width:36px;height:22px;appearance:none;cursor:pointer}
+#layer::-webkit-slider-runnable-track{background:linear-gradient(to right,var(--accent) var(--amount),#415263 var(--amount));height:4px;border-radius:4px}
+#layer::-webkit-slider-thumb{appearance:none;width:13px;height:13px;background:var(--accent);border-radius:100%;margin-top:-4.5px;box-shadow:0 1px 4px #0006}
+#layer::-moz-range-track{height:4px;background:#415263}
+#layer::-moz-range-progress,#layer::-moz-range-thumb{background:var(--accent)}
+#value{font-size:14px;min-width:50px;text-align:center;color:#b2c4d2}
+#value b{color:var(--accent);font-weight:600}
+#solo{font-size:13px;padding:5px 9px;gap:7px}
+#solo:before{content:"";width:12px;height:12px;border:1px solid #788b9b;border-radius:3px}
+#solo[aria-pressed=true]{color:var(--accent)}
+#solo[aria-pressed=true]:before{background:var(--accent);box-shadow:inset 0 0 0 2px var(--base);border-color:var(--accent)}
+.hints{gap:24px;color:#97acbb;font-size:12px}
+.hints span{gap:5px}
+.hints svg{width:16px;height:16px}
+aside{border-left:1px solid var(--line)}
+.tabs{border-bottom:1px solid var(--line);padding:0 var(--pad);gap:22px;flex:none}
+.tabs button{flex:1;gap:8px;border-radius:0;padding:18px 0 15px;border-bottom:2px solid transparent}
+.tabs button[aria-pressed=true]{color:var(--accent);border-color:var(--accent);font-weight:600}
+.scroll{padding:0 var(--pad) 24px}
+#metrics{padding:20px 0;justify-content:space-between;border-bottom:1px solid var(--line)}
+#metrics div{display:grid;gap:3px}
+#metrics span,.sectionTitle,#pickHint,#offset,.minor{color:var(--dim);font-size:12px}
+#metrics b{font:600 21px/1.3 "Segoe UI",sans-serif;white-space:nowrap;color:#f2f6fa}
+.sectionTitle{justify-content:space-between;margin:16px 0 7px}
+.sectionTitle span:first-child{font-size:13px;color:#b9c9d5;font-weight:500}
+.row{width:calc(100% + 14px);margin:0 -7px;padding:4px 7px;gap:11px;color:#d7e3ed;font-size:13px;justify-content:flex-start;min-height:36px}
+.row img{width:27px;height:27px;image-rendering:pixelated}
+.row .qty{margin-left:auto;font:500 14px "Segoe UI",sans-serif}
+.row[aria-pressed=true]{background:color-mix(in srgb,var(--tint) 14%,transparent);color:var(--accent)}
+#pickHint{margin-top:11px}
+.desc{border-top:1px solid var(--line);margin-top:20px;padding-top:16px}
+h3{font-size:14px;margin-bottom:8px}
+.desc p,#spec p{font-size:13px;line-height:1.82;color:#b4c4cf}
+#offset{margin-top:13px;gap:6px;justify-content:space-between;flex-wrap:wrap}
+#offset b{font-weight:500;color:#d1dfeb}
+#spec h3{margin-top:19px}
+table{width:100%;border-collapse:collapse;font-size:13px}
+td,th{font-weight:400;text-align:right;padding:8px 0;border-bottom:1px solid var(--line)}
+td:first-child,th:first-child{text-align:left;color:#b6c7d4}
+.activeCol{color:var(--accent);font-weight:600}
+#zone{padding:14px 0 12px;border-bottom:1px solid var(--line)}
+.slotToggle{display:flex;gap:6px}
+.slotToggle button{flex:1;font-size:13px;border:1px solid #3b5060;padding:7px 4px;color:#c7d7e1}
+.slotToggle button[aria-pressed=true]{color:var(--accent);border-color:var(--tint);background:color-mix(in srgb,var(--accent) 10%,transparent)}
+#zoneText{margin-top:8px;font-size:12px;line-height:1.75;color:#b8cbd6}
+#trialTools{display:flex;align-items:center;gap:6px;margin-top:6px}
+#trialTools button{font-size:12px;color:var(--accent);padding:3px 4px}
+#trialInfo{font-size:12px;margin-right:auto;color:#b6c7d4}
+#portMenu{position:absolute;background:#15222efa;border:1px solid #526775;box-shadow:0 12px 30px #0006;z-index:3;border-radius:9px;padding:7px;width:222px;max-height:calc(100% - 12px);overflow-y:auto;scrollbar-width:thin}
+#portMenu .sectionTitle{margin:0 0 5px;padding:1px 5px}
+#portMenu button{display:flex;width:100%;justify-content:flex-start;font-size:13px;gap:10px;padding:5px 8px;color:#dfeaf1}
+#portMenu button[aria-pressed=true]{color:var(--accent);background:#ffffff0c}
+#portMenu img{width:24px;height:24px;image-rendering:pixelated}
+#portMenu small{margin-left:auto;font-size:11px;color:var(--accent)}
+#portMenu [data-material="I"]{border-top:1px solid var(--line);border-radius:0;margin-top:3px;padding-top:8px}
+#portMenu .sectionTitle button{width:auto;padding:3px}
+.trialOn #scene{cursor:crosshair}
+#overview{font-size:14px;color:#d4e0ea;padding:9px}
+#atlas{padding:0;background:#14202b;color:var(--fg);border:1px solid #394957;border-radius:12px;width:min(94vw,1600px);max-width:96vw;max-height:92dvh;overflow:auto;scrollbar-width:thin;scrollbar-color:#425362 transparent}
+#atlas::backdrop{background:#010810c9}
+.atlasHead{display:flex;align-items:center;gap:12px;position:sticky;top:0;z-index:1;background:#192733;padding:13px 20px;border-bottom:1px solid #354454}
+.atlasHead h2{font-size:17px;margin-right:auto}
+.atlasHead span{font-size:13px;color:var(--dim);font-weight:400;margin-left:10px}
+#sameScale{padding:7px 12px;border:1px solid #405463;font-size:13px}
+#sameScale[aria-pressed=true]{color:var(--accent);border-color:var(--accent)}
+#atlasGrid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:1px;background:#32404e}
+#atlasGrid button{border-radius:0;display:grid;gap:5px;text-align:left;background:#182633;justify-items:center;justify-content:stretch;min-width:0;padding:13px 10px 12px}
+#atlasGrid button:hover,#atlasGrid button[aria-current=true]{background:#263b4c}
+#atlasGrid canvas{width:100%;max-height:185px;object-fit:contain;aspect-ratio:1.55;display:block}
+#atlasGrid b{font-size:14px;color:var(--fg);font-weight:500}
+#atlasGrid small{font-size:12px;color:#b1c2cf}
+@media(max-width:1180px){#atlasGrid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-width:880px){#atlasGrid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:730px){#overview span{display:none}#overview{padding:6px}}
+@media(max-width:590px){
+  #atlasGrid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .atlasHead{padding:10px 12px;gap:5px}.atlasHead h2{font-size:15px}.atlasHead span{display:none}
+  #atlasGrid small{font-size:11px}#atlasGrid button{padding:9px 3px}
+}
+#tryFlag{position:absolute;bottom:calc(2.6% + 95px);left:50%;transform:translateX(-50%);white-space:nowrap;display:flex;align-items:center;gap:10px;border-radius:7px;padding:6px 10px;background:#10212ef2;font-size:12px;border:1px solid #405565}
+#tryFlag button{font-size:12px;color:var(--accent)}
+@media(max-width:730px),(max-height:570px){#tryFlag{bottom:69px}}
+#spec p{margin:12px 0}
+#spec code{word-break:break-all;color:#c7e4f6}
+#spec .switch{background:#0f1923;box-shadow:none}
+#spec .switch button{flex:1;padding:6px 3px}
+#spec .switch button[aria-pressed=true]{box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 42%,transparent)}
+#spec .sectionTitle{margin:13px 0 6px}
+#spec .sectionTitle b{font-weight:500;color:var(--accent)}
+#spec .estimate{display:grid;gap:3px;padding:9px 0 9px 12px;border-left:3px solid var(--tint);margin:12px 0;background:linear-gradient(90deg,color-mix(in srgb,var(--tint) 10%,transparent),transparent)}
+#spec .estimate b{font-size:21px;color:var(--accent);font-weight:600}
+#spec .estimate span,#spec .estimate small,#spec .hint{font-size:12px;color:#bcd0df;line-height:1.6}
+#spec .hint{margin:6px 0 0}
+#spec .warning,#trialStatus{color:var(--accent);font-size:12px;line-height:1.7;margin:6px 0 0}
+#spec table{font-size:12px}
+#spec td,#spec th{padding:7px 0}
+#spec th:first-child{white-space:nowrap}
+#spec .hatchTable td:first-child{width:52%}
+#spec .hatchTable small{margin-left:5px;color:var(--accent)}
+#spec .hatchTable td:last-child{white-space:nowrap}
+#trialStatus span{color:#bfd0dc;display:block}
+.mobile{display:none}
+@media(max-width:1210px){
+  :root{--pad:15px;--nav:208px;--aside:258px}
+  .views button{padding:7px 10px}.views svg{display:none}
+  .card{gap:8px}.card canvas{width:53px;height:46px}.card svg{width:13px}
+  .tabs{gap:12px}.tabs button{font-size:14px}
+}
+@media(min-width:941px) and (max-width:1070px){
+  .heading{display:block}.views{margin-top:12px;width:max-content}
+  #highlight{top:137px}
+}
+@media(max-height:780px){
+  :root{--head:58px}
+  .dock{bottom:2%;gap:10px}
+  .card{min-height:56px;padding:3px 7px}.card canvas{height:44px;width:51px}
+  .row{min-height:32px;padding:3px 7px}.row img{width:24px;height:24px}
+  #metrics{padding:13px 0}.sectionTitle{margin:11px 0 5px}
+  .tabs button{padding:14px 0 11px}.desc{margin-top:14px;padding-top:13px}
+}
+@media(max-width:940px){
+  :root{--head:58px;--aside:256px}
+  .mobile{display:inline-flex}
+  header{gap:11px}.brand{gap:9px}
+  h1{display:none}.brand strong{font-size:20px}
+  .brand .mark{width:32px;height:32px}
+  .tiers button{padding:6px 12px}
+  main{grid-template-columns:minmax(0,1fr) var(--aside)}
+  nav{position:fixed;top:0;bottom:0;left:0;width:min(310px,88%);z-index:10;display:none}
+  #scrim{position:fixed;inset:0;background:#030a11b8;z-index:9}
+  nav.open{display:flex}
+  #results{margin-right:auto}
+}
+@media(max-width:730px){
+  :root{--pad:14px}
+  main{display:block;height:auto}
+  #workspace{height:clamp(420px,68vh,750px);height:clamp(420px,68svh,750px)}
+  header{gap:7px;padding:0 10px 0 6px}
+  .brand strong{font-size:18px}
+  #export{width:36px;height:34px;padding:0}
+  #export span,#export .tiny,.hints{display:none}
+  .tiers button{padding:6px 10px;font-size:13px;gap:6px}
+  .ingot{width:13px;height:13px}
+  aside{border:0;border-top:1px solid var(--line)}
+  #metrics{justify-content:space-around;text-align:center;padding:11px 0}
+  .row{min-height:39px;font-size:14px}
+  .tabs button{padding:12px 0}
+  #inventory{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:26px}
+  #tools{padding:2px;right:9px}
+  #tools .tool{width:29px;height:32px}
+  .layers{gap:3px;padding:7px 8px;width:min(510px,96%)}
+  .layers label{gap:5px;font-size:13px}.layers label svg{width:15px}
+  #solo{gap:4px;padding:6px 4px}#value{font-size:13px;min-width:40px}
+  .dock{bottom:12px}
+  .heading{left:15px;right:10px}
+  #title{font-size:21px}#feature{font-size:12px;margin-top:3px}
+  .views{font-size:12px;padding:2px;gap:0}.views button{padding:6px 8px}
+  #highlight{top:69px;font-size:12px}
+}
+@media(max-width:530px){
+  #inventory{display:block}.brand strong{font-size:16px}
+  .tiers button{padding:6px 8px}.brand .mark{width:28px}.brand{gap:5px}
+}
+@media(max-width:410px){
+  .views button{padding:6px}.heading{gap:4px}
+  .brand strong{display:none}.tiers button{font-size:12px}
+  #title{font-size:19px}#feature{font-size:11px}
+}
+@media(max-width:355px){.views button{font-size:0;gap:0}.views svg{display:block}.layers label{font-size:0;gap:0}}
+@media(max-height:570px) and (min-width:731px){
+  .hints{display:none}.dock{bottom:10px}#feature{display:none}#title{font-size:19px}
+  .heading{top:10px;display:flex}.views{margin:0}
+}
+</style>
+</head>
+<body>
+<svg xmlns="http://www.w3.org/2000/svg" aria-hidden="true" style="position:absolute;width:0;height:0">
+<defs>
+<symbol id="cube" viewBox="0 0 24 24"><path d="M12 2 2.5 7.3v9.5L12 22l9.5-5.2V7.3L12 2Zm0 10.5v9M2.5 7.3l9.5 5.2 9.5-5.2"/></symbol>
+<symbol id="search" viewBox="0 0 24 24"><circle cx="10" cy="10" r="6.8"/><path d="m15 15 6 6"/></symbol>
+<symbol id="save" viewBox="0 0 24 24"><path d="M4 16v4h16v-4M7.5 10 12 14.5l4.5-4.5M12 3v11"/></symbol>
+<symbol id="list" viewBox="0 0 24 24"><path d="M3 5h18M3 12h18M3 19h18"/></symbol>
+<symbol id="tiles" viewBox="0 0 24 24"><path d="M3 3h7v7H3zm11 0h7v7h-7zM3 14h7v7H3zm11 0h7v7h-7z"/></symbol>
+<symbol id="cross" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+<symbol id="front" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="1"/><path d="M3 14h18M9 14v6m6-6v6"/></symbol>
+<symbol id="top" viewBox="0 0 24 24"><path d="m12 6 10 6-10 6-10-6 10-6Zm0-4v7m-3-3 3 3 3-3M5 18l7 4 7-4"/></symbol>
+<symbol id="layers" viewBox="0 0 24 24"><path d="m12 3 10 5-10 5L2 8l10-5ZM2 12l10 5 10-5M2 16l10 5 10-5"/></symbol>
+<symbol id="ruler" viewBox="0 0 24 24"><path d="m2 16 14-14 6 6L8 22l-6-6ZM13 5l3 3m-6 0 2 2m-5 1 3 3m-6 0 2 2"/></symbol>
+<symbol id="fit" viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/><circle cx="12" cy="12" r="3.3"/></symbol>
+<symbol id="zoomIn" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></symbol>
+<symbol id="zoomOut" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+<symbol id="next" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+<symbol id="down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+<symbol id="gauge" viewBox="0 0 24 24"><path d="M3 18a10 10 0 1 1 18 0ZM12 14l5-6M5 11l1 1m6-7v1"/><circle cx="12" cy="14" r="1"/></symbol>
+<symbol id="move" viewBox="0 0 24 24"><path d="M12 2v20M2 12h20M9 5l3-3 3 3M5 9l-3 3 3 3m4 4 3 3 3-3m4-4 3-3-3-3"/></symbol>
+<symbol id="mouse" viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" rx="7"/><path d="M12 6v4"/></symbol>
+<symbol id="rotate" viewBox="0 0 24 24"><path d="M2 12c0-6 20-6 20 0s-13 6-18 2m5-2-5 2 2 5"/></symbol>
+</defs>
+</svg>
+<header>
+  <button class="tool mobile" id="openNav" aria-label="打开机器目录"><svg><use href="#list"/></svg></button>
+  <div class="brand">
+    <svg viewBox="0 0 38 38" class="mark" aria-hidden="true">
+      <path d="m2 12 16 8.5v16L2 28zm34 0-16 8.5v16L36 28z" fill="#ec9b4e"/>
+      <path d="m20 20.5 16-8.5v16l-16 8.5" fill="#a56437"/>
+      <path d="M2 9.8 18.8 1 36 9.8l-17 8.8zm8 0 9 4.7 9-4.7L19 5z" fill-rule="evenodd" fill="#ffca86"/>
+      <path d="M6 18v8l3 1.6v-4l2.2 3.8 2-1.6v4l2 1.1v-8l-2.6-1.4-1.5 1.6-2-3.5zm16.5 4 11-5.8v3l-4 2.1v5.3L26.6 28v-5l-4.1 2.1z" fill="#1a2430"/>
+    </svg>
+    <strong>MessTech</strong><h1>蒸汽多方块图鉴</h1>
+  </div>
+  <button id="overview" aria-label="机型总览" title="机型总览"><svg><use href="#tiles"/></svg><span>机型总览</span></button>
+  <div class="tiers switch" role="group" aria-label="结构等级">
+    <button data-tier="0"><i class="ingot"></i>青铜</button>
+    <button data-tier="1"><i class="ingot steel"></i>高压钢</button>
+  </div>
+  <div class="export">
+    <button id="export" aria-expanded="false" aria-controls="downloads" aria-label="导出图纸">
+      <svg><use href="#save"/></svg><span>导出图纸</span><svg class="tiny"><use href="#down"/></svg>
+    </button>
+    <div id="downloads" hidden>
+      <button data-file="png">当前视图 <b>PNG</b></button>
+      <button data-file="json">当前结构 <b>JSON</b></button>
+      <button data-file="all">全部结构 <b>JSON</b></button>
+    </div>
+  </div>
+</header>
+<main>
+  <div id="scrim" hidden></div>
+  <nav id="library" aria-label="机器目录">
+    <div class="navTitle"><h2>机器目录</h2><span id="results"></span>
+      <button class="tool mobile" id="closeNav" aria-label="关闭目录"><svg><use href="#cross"/></svg></button>
+    </div>
+    <label class="find"><svg><use href="#search"/></svg><input id="query" type="search" aria-label="搜索机器" placeholder="搜索机器" autocomplete="off"></label>
+    <div id="catalog"></div><p id="none" hidden>未找到匹配的机器</p>
+  </nav>
+  <section id="workspace" aria-label="结构视图">
+    <canvas id="scene" tabindex="0" aria-label="立体结构。方向键旋转，滚轮缩放，按 Home 复位"></canvas>
+    <div class="heading">
+      <div><h2 id="title"></h2><div id="feature"></div></div>
+      <div class="views switch" role="group" aria-label="观察角度">
+        <button data-view="iso" title="立体"><svg><use href="#cube"/></svg>立体</button>
+        <button data-view="front" title="正面"><svg><use href="#front"/></svg>正面</button>
+        <button data-view="top" title="俯视"><svg><use href="#top"/></svg>俯视</button>
+      </div>
+    </div>
+    <div id="probe" hidden></div>
+    <div id="portMenu" hidden></div>
+    <div id="tryFlag" hidden>点击通用仓位可更换仓室 <button>退出试摆</button></div>
+    <div id="tools">
+      <button class="tool" id="rulers" title="尺寸标注" aria-label="尺寸标注" aria-pressed="true"><svg><use href="#ruler"/></svg></button>
+      <button class="tool" id="reset" title="复位视角和缩放（Home）" aria-label="复位视角和缩放"><svg><use href="#fit"/></svg></button>
+      <hr>
+      <button class="tool" id="plus" title="放大" aria-label="放大"><svg><use href="#zoomIn"/></svg></button>
+      <button class="tool" id="minus" title="缩小" aria-label="缩小"><svg><use href="#zoomOut"/></svg></button>
+    </div>
+    <div class="dock">
+      <div class="layers">
+        <label for="layer"><svg><use href="#layers"/></svg>层级</label>
+        <button id="lower" class="tool" aria-label="下一层"><svg><use href="#zoomOut"/></svg></button>
+        <input id="layer" type="range" min="1" value="1" max="1" step="1">
+        <button id="higher" class="tool" aria-label="上一层"><svg><use href="#zoomIn"/></svg></button>
+        <output for="layer" id="value"></output>
+        <button id="solo" aria-pressed="false" title="单独查看当前层">仅本层</button>
+      </div>
+      <div class="hints"><span><svg><use href="#rotate"/></svg>拖动旋转</span><span><svg><use href="#move"/></svg>右键平移</span><span><svg><use href="#mouse"/></svg>滚轮缩放</span></div>
+    </div>
+    <div id="highlight" hidden><span></span><button aria-label="清除高亮"><svg><use href="#cross"/></svg></button></div>
+  </section>
+  <aside>
+    <div class="tabs">
+      <button data-tab="parts"><svg><use href="#cube"/></svg>结构用料</button>
+      <button data-tab="spec"><svg><use href="#gauge"/></svg>运行参数</button>
+    </div>
+    <div class="scroll">
+      <div id="metrics"></div>
+      <section id="zone">
+        <div class="slotToggle">
+          <button id="sockets" aria-pressed="false"></button>
+          <button id="trial" aria-pressed="false">试摆仓室</button>
+        </div>
+        <p id="zoneText"></p>
+        <div id="trialTools" hidden>
+          <span id="trialInfo"></span><button id="preset">载入示例</button><button id="empty">清空</button>
+        </div>
+        <p id="trialStatus" hidden></p>
+      </section>
+      <section id="parts">
+        <div id="inventory"></div>
+        <p id="pickHint">点击材料可在结构中定位</p>
+      </section>
+      <section id="spec" hidden>
+        <div class="sectionTitle"><span id="supplyTitle">供汽仓</span><b id="machineLimit"></b></div>
+        <div class="switch" id="supply" role="group" aria-label="选择试算用供汽仓"></div>
+        <p class="hint" id="supplyHint"></p>
+        <div class="sectionTitle"><span>超频档位</span><b id="ocSummary"></b></div>
+        <div class="switch" id="overclock" role="group" aria-label="选择试算超频档位"></div>
+        <output id="estimate" class="estimate" aria-live="polite"></output>
+        <p id="capacityWarning" class="warning" hidden></p>
+        <table id="compare"></table>
+        <p class="hint">示例按当前电压上限、满并行和长配方计算。超频会提高加工速度和耗汽量，配方电压上限保持不变。耗时低于 1 tick 时，剩余速度折算为额外并行。</p>
+        <h3>供汽与配方</h3>
+        <table class="hatchTable">
+          <thead><tr><th>供汽仓</th><th>容量（L）</th></tr></thead>
+          <tbody id="hatchTable"></tbody>
+        </table>
+        <p>多个供汽仓合并供汽，配方电压取最高供汽仓等级与机型上限中的较低值。压模机和组装机最高 MV，其余机型包括电路组装机最高 HV。</p>
+        <p>动力蒸汽与配方流体分开存放。至少安装一个供汽仓、一个输入和一个输出。物品可用蒸汽总线或普通总线，流体用输入仓和输出仓。</p>
+        <div id="recipeInfo"></div>
+      </section>
+      <section class="desc"><h3>结构说明</h3><p id="description"></p><div id="offset"></div></section>
+    </div>
+  </aside>
+</main>
+<dialog id="atlas" aria-labelledby="atlasTitle">
+  <div class="atlasHead">
+    <h2 id="atlasTitle">机型总览<span>宽 × 深 × 高</span></h2>
+    <button id="sameScale" aria-pressed="false">统一比例</button>
+    <button class="tool" id="dismiss" aria-label="关闭总览"><svg><use href="#cross"/></svg></button>
+  </div>
+  <div id="atlasGrid"></div>
+</dialog>
+<script>
+'use strict';
+// Facing the controller, x goes right, y goes up from the base, z goes away from the viewer.
+// A recipe map's maxIO is [items in, items out, fluids in, fluids out]. Four slots per steam bus.
+const blocks = {
+  C:['镀铜砖块','脱氧钢机械方块'],
+  F:['青铜框架','钢框架'],
+  P:['青铜管道方块','钢管道方块'],
+  G:['青铜齿轮箱机械方块','钢齿轮箱机械方块'],
+  M:['铁块','钢块'],
+  H:['青铜燃烧室','钢燃烧室'],
+  V:['任意等级玻璃'],
+  W:['水源'],
+  '~':['控制器'],
+  S:['蒸汽仓'],
+  A:['大型蒸汽输入仓'],
+  B:['巨型蒸汽输入仓'],
+  I:['输入总线（蒸汽）'],
+  O:['输出总线（蒸汽）'],
+  J:['输入总线'],
+  K:['输出总线'],
+  L:['输入仓'],
+  R:['输出仓']
+};
+const ports='SABIOJKLR';
+// GregtechCustomHatches.run1(), MTLargeSteamInputHatch and MTHugeSteamInputHatch.
+const supply={
+  S:{name:'普通',tier:1,capacity:64000},
+  A:{name:'大型',tier:2,capacity:1000000},
+  B:{name:'巨型',tier:3,capacity:2147483647}
+};
+const voltage=['无供汽','LV','MV','HV'],eu=[0,32,128,512];
+const maxTier=a=>['extruder','assembler'].includes(a.id)?2:3;
+const format=n=>n.toLocaleString('en-US');
+const overclocks=Array.from({length:5},(_,level)=>({level,speed:2**level,steam:4**level}));
+const speeds = {
+  precision:[12,16], forming:[16,24], bulk:[24,32]
+};
+const tiers = [
+  {name:'青铜',duration:1.25,steam:1},
+  {name:'高压钢',duration:0.625,steam:2}
+];
+const label=(k,t)=>blocks[k][t] || blocks[k][0];
+const machines=[];
+const key=(x,y,z)=>x+32*z+1024*y;
+function design(id,name,w,d,io,group,feature,notes,draw,base='') {
+  const m=w>>1, grid=new Map();
+  function at(k,x,y,z) {
+    if(!(k in blocks) || x<0 || x>=w || z<0 || z>=d || y<0 || y>=32)
+      throw Error(name+' / '+[k,x,y,z]);
+    grid.set(key(x,y,z),{x,y,z,k});
+  }
+  function box(k,x1,x2,y1,y2,z1,z2) {
+    for(let y=y1;y<=y2;y++) for(let z=z1;z<=z2;z++)
+      for(let x=x1;x<=x2;x++) at(k,x,y,z);
+  }
+  const X=(k,a,b,y,z)=>box(k,a,b,y,y,z,z);
+  const Y=(k,x,a,b,z)=>box(k,x,x,a,b,z,z);
+  const Z=(k,x,y,a,b)=>box(k,x,x,y,y,a,b);
+  function rim(k,x1,x2,y,z1,z2) {
+    X(k,x1,x2,y,z1); X(k,x1,x2,y,z2);
+    Z(k,x1,y,z1,z2); Z(k,x2,y,z1,z2);
+  }
+  // An octagon with bevelled corners. Use solid=true for lids and floors.
+  function ring(k,x,y,z,r,solid=false) {
+    const cut=Math.ceil(r/2);
+    for(let a=-r;a<=r;a++) for(let b=-r;b<=r;b++) {
+      const q=Math.abs(a)+Math.abs(b);
+      if(q<=2*r-cut && (solid || Math.max(Math.abs(a),Math.abs(b))===r || q===2*r-cut))
+        at(k,x+a,y,z+b);
+    }
+  }
+  function bed(x1,x2,z1,z2,cut=1) {
+    for(let x=x1;x<=x2;x++) for(let z=z1;z<=z2;z++)
+      if(Math.min(x-x1,x2-x)+Math.min(z-z1,z2-z)>=cut) at('C',x,0,z);
+  }
+  function posts(k,x1,x2,y1,y2,z1,z2) {
+    for(const x of [x1,x2]) for(const z of [z1,z2]) Y(k,x,y1,y2,z);
+  }
+  draw({at,box,X,Y,Z,rim,ring,bed,posts});
+  // Only the controller is pinned. Each C, including the plinth and the crown, matches the same alternatives.
+  const ni=Math.ceil(io[0]/4), no=Math.ceil(io[1]/4);
+  const left=m-Math.max(2,ni),right=m+Math.max(2,no);
+  box('C',left,right,0,1,0,0);
+  at('~',m,1,0);
+  // The flanks of wet machines have extra casing supports.
+  const supports=n=>n===0?[]:n===1?[d>>1]:[2,d-3];
+  for(const z of supports(io[2])) Y('C',0,0,1,z);
+  for(const z of supports(io[3])) Y('C',w-1,0,1,z);
+  // Optional wiring overlay. Never write a hatch into the structure or the exported shape.
+  const example=new Map([[key(m,0,0),'S']]);
+  for(let i=1;i<=ni;i++) example.set(key(m-i,1,0),'I');
+  for(let i=1;i<=no;i++) example.set(key(m+i,1,0),'O');
+  for(const z of supports(io[2]))example.set(key(0,1,z),'L');
+  for(const z of supports(io[3]))example.set(key(w-1,1,z),'R');
+  const cells=Array.from(grid.values()), h=1+Math.max(...cells.map(b=>b.y));
+  const counts={};
+  for(const b of cells) counts[b.k]=(counts[b.k]||0)+1;
+  const recipes=id+'Recipes';
+  machines.push({id,name,w,d,h,m,io,group,feature,notes,base,recipes,cells,counts,example,layout:new Map(example)});
+}
+
+// Metalwork. The discharge end of the die and the lathe spindle run along x.
+design('extruder','压模机',11,7,[2,1,0,0],'forming','横置模筒与回汽弯管',
+  '左侧齿轮箱推动水平压杆，原料沿中轴穿过右端模口。上方管路跨过模筒，模口前留出一格出料位。',
+  ({bed,box,X,Y,Z,at,posts})=>{
+    bed(0,10,0,6,2);
+    for(const z of [1,5]) X('F',1,9,1,z);
+    box('C',1,9,1,1,2,4);
+    box('C',1,3,2,4,2,4);
+    box('G',1,2,2,3,1,1);
+    posts('F',0,3,1,4,2,4);
+    Z('G',1,4,2,4);
+    box('C',1,2,5,5,2,4);
+    X('M',3,9,3,3);
+    for(const x of [4,6,8]) {
+      box('C',x,x,2,4,2,4);
+      at('G',x,3,2);at('G',x,3,4);
+      Z('M',x,4,2,4);
+    }
+    for(const z of [2,4]) X('P',4,8,2,z);
+    box('C',9,9,2,4,2,4);
+    at('M',10,3,3); at('G',9,3,2);
+    for(const x of [2,8]) Y('P',x,5,6,3);
+    X('P',2,8,6,3);
+    for(const x of [2,8]) {at('G',x,6,3);Y('P',x,1,4,5)}
+  });
+design('bender','卷板机',9,6,[2,1,0,0],'forming','三组对辊与贯通料床',
+  '两侧的齿轮箱夹持三对辊轴，沿料床依次卷板。前排可见上下两组传动，后排由一根总管供汽。',
+  ({bed,box,X,Y,Z,at})=>{
+    bed(0,8,0,5);
+    box('C',0,8,1,1,1,4);
+    for(const x of [2,4,6]) {
+      for(const z of [1,4]) {
+        Y('G',x,2,3,z); at('C',x,4,z);
+        if(x!==4) Y('F',x+(x===2?-1:1),2,4,z);
+      }
+      for(const y of [2,3]) Z('M',x,y,2,3);
+      Z('P',x,4,2,3);
+    }
+    X('P',1,7,3,5);
+    for(const x of [0,8]) Z('F',x,2,1,4);
+  });
+design('assembler','组装机',15,7,[9,1,1,0],'precision','三跨工位与连续装配轨',
+  '三个工位各有一套悬挂工具头，共用一条顶部供汽管。连续装配轨贯穿三个工位，复杂配方可用三条输入总线供料。',
+  ({bed,box,X,Y,Z,at})=>{
+    bed(0,14,0,6,2);
+    box('C',0,14,1,1,2,4);
+    X('M',0,14,2,3);
+    for(const z of [1,5]) X('F',1,13,1,z);
+    for(const x of [2,7,12]) {
+      for(const z of [1,5]) {
+        Y('C',x,1,4,z);at('G',x,4,z);
+        for(const a of [-1,1]) Y('F',x+a,2,4,z);
+      }
+      box('C',x-1,x+1,5,5,1,5);
+      Z('P',x,5,1,5); at('G',x,4,3);
+      for(const z of [2,4]) at('M',x,4,z);
+    }
+    X('P',2,12,6,3);
+    for(const x of [2,7,12]) at('G',x,6,3);
+    for(const z of [2,4]) X('P',1,13,2,z);
+  });
+design('circuitAssembler','电路组装机',11,9,[6,1,1,0],'precision','双工位玻璃罩与焊料总管',
+  '两套下压头共用一条板材轨道。玻璃罩包围工作区，后侧架空管线分两路接到顶盖，可用两条输入总线分送基板和元件。',
+  ({bed,box,rim,posts,X,Y,Z,at})=>{
+    bed(0,10,0,8,2);
+    box('C',1,9,1,1,1,7);
+    for(let y=2;y<=4;y++) rim('V',1,9,y,1,7);
+    posts('F',1,9,2,4,1,7);
+    for(const z of [1,7]) Y('C',5,2,4,z);
+    X('M',2,8,2,4);
+    for(const z of [3,5]) X('P',2,8,2,z);
+    rim('C',1,9,5,1,7);
+    box('V',2,8,5,5,2,6);
+    for(const x of [3,7]) {
+      Z('C',x,5,1,7);Y('G',x,4,5,4);at('M',x,3,4);
+      Z('P',x,6,4,7);at('G',x,6,4);
+    }
+    X('P',3,7,6,7);Y('P',5,1,6,8);at('C',5,6,7);
+  });
+design('lathe','车床',13,5,[1,2,0,0],'forming','主轴箱与滑动刀架',
+  '左端主轴箱与右端尾座同轴，中段留出开放的加工空间。两根纵向导轨支承偏置的刀架，切屑从前侧下方排出。',
+  ({bed,box,X,Y,Z,at})=>{
+    bed(0,12,0,4);
+    for(const z of [1,3]) X('F',1,11,1,z);
+    X('C',0,12,1,2);
+    for(const z of [1,3]) X('P',1,11,2,z);
+    box('C',0,2,1,4,1,3);
+    Z('G',2,3,1,3);Y('G',1,2,3,0);
+    X('P',0,2,5,2);
+    box('C',10,11,2,3,1,3);
+    Y('G',11,2,3,1);at('G',12,3,2);
+    X('M',3,9,3,2);Z('M',3,3,1,3);
+    Z('C',7,2,1,3);Y('G',7,3,4,1);at('M',7,4,2);
+  });
+design('cutter','板材切割机',9,11,[2,4,1,0],'forming','圆锯门架与前后送料台',
+  '板材从前往后穿过锯盘下沿，两侧玻璃挡板围住切割区。输入仓接冷却液，顶部横梁承托传动箱。',
+  ({bed,box,X,Y,Z,at,posts})=>{
+    bed(0,8,0,10,2);
+    box('C',2,6,1,1,1,9);
+    for(const x of [2,6]) Z('P',x,2,1,9);
+    for(const z of [1,3,7,9]) X('M',3,5,2,z);
+    posts('F',1,7,1,6,4,6);
+    for(const x of [1,7]) {
+      Y('C',x,1,6,5);at('G',x,4,5);
+      box('V',x,x,2,3,2,3);box('V',x,x,2,3,7,8);
+    }
+    for(const z of [4,6]) X('C',1,7,7,z);
+    X('P',1,7,7,5);X('G',1,7,4,5);
+    for(let z=3;z<=7;z++) for(let y=2;y<=6;y++)
+      if(Math.abs(y-4)+Math.abs(z-5)<=3) at('M',4,y,z);
+    Y('G',4,6,7,5); at('G',4,4,5);
+    for(const x of [1,7]) Z('C',x,1,1,9);
+  });
+design('extractor','提取机',5,5,[1,1,0,0],'forming','单筒压榨塔与外置回管',
+  '从底座上料，顶盖上的齿轮箱带动竖直压杆。正面玻璃观察带与背部回管分开，侧面框架将上盖固定到底座。',
+  ({bed,box,Y,ring,posts,at})=>{
+    bed(0,4,0,4);
+    box('C',1,3,1,1,1,3);
+    for(let y=2;y<=4;y++) ring('V',2,y,2,1);
+    posts('F',1,3,2,4,1,3);
+    Y('M',2,3,4,2);
+    box('C',1,3,5,5,1,3);
+    at('G',2,6,2);
+    for(const x of [0,4]) {Y('P',x,1,5,2);at('G',x,5,2)}
+    Y('P',2,1,5,4);
+  });
+design('fluidExtraction','流体提取机',11,6,[1,1,0,1],'forming','加热釜与冷凝塔',
+  '左侧矮釜加热原料，蒸出物经过顶部连管进入右侧玻璃塔。输出仓接液体，输出总线收集残余物。',
+  ({bed,box,X,Y,Z,posts,at})=>{
+    bed(0,10,0,5,1);
+    X('C',1,9,1,3);
+    for(const [x,h] of [[2,4],[8,6]]) {
+      box('C',x-1,x+1,1,1,2,4);
+      box('C',x-1,x+1,h,h,2,4);
+      for(let y=2;y<h;y++) {
+        for(const z of [2,4]) at(x===2?'H':'V',x,y,z);
+        X(x===2?'C':'V',x-1,x+1,y,3);
+        at('P',x,y,3);
+      }
+      posts('F',x-1,x+1,2,h-1,2,4);
+      Y('P',x, h+1,7,3);at('G',x,h,3);
+    }
+    X('P',2,8,7,3);
+    X('P',2,8,2,1);
+    for(const x of [2,5,8]) Y('C',x,1,1,1);
+    Z('P',9,1,2,4);
+  });
+design('hammer','锻造锤',7,7,[2,2,2,2],'forming','双柱落锤与独立砧座',
+  '横梁下悬挂两格高的锤头，砧座和锤头之间留一层空气。需要流体的锻造配方可从通用仓位接入管线。',
+  ({bed,box,X,Y,Z,posts,at})=>{
+    bed(0,6,0,6,2);
+    box('C',1,5,1,1,2,4);
+    box('M',2,4,2,2,2,4);
+    for(const x of [1,5]) {
+      Y('C',x,2,7,3);
+      for(const z of [2,4]) {Y('F',x,2,7,z);at('G',x,6,z)}
+      Y('P',x===1?0:6,1,7,3);
+    }
+    box('C',1,5,7,7,2,4);
+    X('P',0,6,8,3);
+    Y('G',3,7,9,3);
+    at('P',3,6,3);X('M',2,4,5,3);
+    box('M',2,4,4,4,2,4);
+    Z('G',3,5,2,4);
+  },'ForgeHammer');
+design('macerator','粉碎机',9,7,[1,4,0,0],'bulk','阶梯料斗与双辊破碎腔',
+  '大开口料斗向下逐层收窄，底部两根并排辊轴由前后齿轮箱带动。打开第 3 层俯视，可沿两轴看到中间的落料缝。',
+  ({bed,box,X,Y,Z,rim,posts,at})=>{
+    bed(0,8,0,6,2);
+    box('C',1,7,1,1,1,5);
+    for(const x of [3,5]) {
+      Z('M',x,2,2,4);for(const z of [1,5]) at('G',x,2,z);
+    }
+    for(const x of [2,6]) Z('C',x,2,1,5);
+    posts('F',1,7,2,4,1,5);
+    rim('C',2,6,3,1,5);rim('P',1,7,4,1,5);
+    rim('C',1,7,5,0,6);
+    for(const z of [1,5]) X('C',2,6,5,z);
+    for(const x of [0,8]) Y('P',x,1,4,3);
+    for(const x of [1,7]) for(const z of [0,6]) at('G',x,5,z);
+  },'Macerator');
+design('alloySmelter','合金炉',9,7,[2,1,0,0],'forming','双炉膛与共用烟道',
+  '炉膛左右并排，两根侧管把蒸汽送到炉底。中间的汇合段以玻璃封闭，顶部烟道在两座炉膛上方收拢。',
+  ({bed,box,X,Y,Z,rim,at})=>{
+    bed(0,8,0,6,2);
+    box('C',1,7,1,1,1,5);
+    for(const x of [2,6]) {
+      for(const y of [2,3]) {
+        rim('C',x-1,x+1,y,1,5);
+        for(const z of [1,5]) at(y===2?'H':'V',x,y,z);
+        Z('H',x,2,2,4);
+      }
+      box('C',x-1,x+1,4,4,1,5);
+      Z('P',x,5,2,4);
+    }
+    Y('V',4,2,3,2);Y('G',4,2,3,3);
+    X('C',2,6,5,3);X('C',3,5,6,3);
+    Y('H',4,7,8,3);
+    for(const x of [0,8]) Z('P',x,2,2,4);
+  },'AlloySmelter');
+design('chemicalBath','化学浸洗机',13,8,[2,6,2,2],'precision','双槽玻璃池与横移吊梁',
+  '左右两个玻璃池以中隔墙分开，吊梁跨过两槽。两种进液与两种出液各走独立仓，槽内为空，药液由配方扣取。',
+  ({bed,box,X,Y,Z,rim,at,posts})=>{
+    bed(0,12,0,7,2);
+    box('C',1,11,1,1,1,6);
+    for(let y=2;y<=3;y++) {
+      rim('V',1,11,y,1,6);
+      Z('C',6,y,1,6);
+    }
+    posts('C',1,11,2,3,1,6);
+    rim('P',1,11,4,1,6);
+    for(const x of [1,6,11]) Y('F',x,2,6,4);
+    X('C',1,11,6,4);
+    for(const x of [3,9]) {
+      at('G',x,6,4);Y('P',x,3,5,4);X('F',x-1,x+1,3,4);
+    }
+    for(const x of [1,11]) Y('P',x,2,5,7);
+    X('P',1,11,5,7);
+    for(const x of [1,6,11]) Z('P',x,5,5,7);
+  });
+design('fluidSolidifier','流体固化器',11,7,[1,1,1,0],'forming','高位浇包与环形模台',
+  '左侧浇包从高处向模台供液，右侧环形模台围绕齿轮箱布置。输入总线放模具，输入仓接熔融流体。',
+  ({bed,box,X,Y,Z,at,ring,posts})=>{
+    bed(0,10,0,6,2);
+    box('C',1,3,1,1,2,4);
+    posts('F',1,3,2,4,2,4);
+    Y('P',2,2,4,3);
+    box('H',1,3,4,4,2,4);
+    box('C',1,3,5,5,2,4);at('V',2,5,2);
+    ring('C',7,1,3,3,true);ring('F',7,2,3,2);
+    ring('P',7,2,3,3);
+    for(const [x,z] of [[4,3],[5,1],[7,0],[9,1],[10,3],[9,5],[7,6],[5,5]]) at('M',x,2,z);
+    Y('G',7,2,3,3);
+    X('P',3,5,5,3);Y('G',5,4,5,3);
+    Z('P',1,2,2,4);
+  });
+design('sifter','筛选机',9,9,[1,9,1,1],'bulk','三层错向筛床与分料口',
+  '三层框架筛床交替换向，前缘齿轮箱驱动各层。最多九种物品产出可分给三条输出总线，进液和回液按配方接入。',
+  ({bed,X,Y,Z,rim,posts,at})=>{
+    bed(0,8,0,8,2);
+    posts('C',1,7,1,6,1,7);
+    for(const y of [1,3,5]) {
+      rim('C',1,7,y,1,7);
+      for(const a of [2,4,6]) {
+        if(y===3) Z('F',a,y,2,6);else X('F',2,6,y,a);
+      }
+      at('G',y===3?5:3,y,1);at('G',y===3?3:5,y,7);
+    }
+    for(const x of [0,8]) {Y('P',x,1,5,4);at('P',x,5,5)}
+    rim('P',2,6,6,2,6);
+    for(const z of [1,7]) X('F',2,6,6,z);
+  });
+design('thermalCentrifuge','热力离心机',9,9,[1,3,0,0],'precision','环形热腔与立式转鼓',
+  '底部燃烧室围住竖轴，观察带上方的转鼓逐级收口。四根外置立管将上下两道环管连通，顶部齿轮箱与下轴承同心。',
+  ({bed,Y,ring,at})=>{
+    bed(0,8,0,8,2);
+    ring('C',4,1,4,3,true);
+    for(const [k,y,r] of [['H',2,3],['P',3,3],['V',4,3],['V',5,3],['P',6,3],
+      ['C',7,3],['C',7,2],['G',8,2],['C',9,2],['C',9,1]]) ring(k,4,y,4,r);
+    for(const [x,z] of [[4,0],[4,8],[0,4],[8,4]]) {
+      Y('P',x,2,6,z);at('G',x,3,z);at('G',x,6,z);
+    }
+    for(const x of [2,6]) for(const z of [2,6]) Y('F',x,2,6,z);
+    Y('G',4,2,10,4);
+    for(const y of [3,5]) ring('M',4,y,4,1);
+  });
+design('centrifuge','离心机',11,11,[2,6,1,1],'precision','十字转臂与四个分离罐',
+  '四个分离罐围绕中轴等距布置，低位管道环接回液。各罐由十字形传动臂连接，物品和流体可分别输出。',
+  ({bed,box,X,Y,Z,ring,at})=>{
+    bed(0,10,0,10,4);
+    ring('P',5,1,5,4);
+    for(const [x,z] of [[5,2],[5,8],[2,5],[8,5]]) {
+      for(const y of [1,4]) box('C',x-1,x+1,y,y,z-1,z+1);
+      Y('G',x,2,3,z);at('P',x,5,z);
+      for(const y of [2,3]) {
+        ring('V',x,y,z,1);
+        for(const a of [-1,1]) for(const b of [-1,1]) at('F',x+a,y,z+b);
+      }
+    }
+    Y('G',5,1,6,5);
+    X('M',2,8,4,5);Z('M',5,4,2,8);
+    ring('C',5,5,5,1);at('G',5,4,5);
+  },'Centrifuge');
+design('fluidHeater','流体加热器',7,5,[1,1,1,1],'forming','三折加热管与底部热排',
+  '折返管三次跨越热排，玻璃挡板让管路保持可见。可通过输入总线放置配方用电路。',
+  ({bed,box,X,Y,Z,at,posts})=>{
+    bed(0,6,0,4);
+    box('C',1,5,1,1,1,3);
+    X('H',1,5,2,1);X('H',1,5,2,3);
+    box('V',1,5,3,5,3,3);
+    posts('F',1,5,3,6,1,3);
+    for(const x of [0,2,4,6]) Y('P',x,2,6,2);
+    for(const x of [1,5]) at('P',x,6,2);
+    at('P',3,2,2);
+    for(const x of [0,2,4,6]) at('G',x,6,2);
+    for(const z of [1,3]) X('C',1,5,6,z);
+  });
+design('compressor','压缩机',7,11,[1,1,1,0],'forming','对向活塞与四角拉杆',
+  '前后两套活塞沿纵向相向施压，压板之间保留一格行程。两侧各布置上下两根拉杆，需要流体时可另接输入仓。',
+  ({bed,box,X,Y,Z,at})=>{
+    bed(0,6,0,10,2);
+    box('C',1,5,1,1,1,9);
+    for(const z of [1,9]) {
+      box('C',1,5,2,5,z,z);
+      X('G',2,4,3,z);at('P',3,5,z);
+    }
+    for(const z of [4,6]) box('M',2,4,2,4,z,z);
+    for(const z of [2,7]) {
+      Z('P',3,3,z,z+1);
+      for(const x of [2,4]) Z('G',x,3,z,z+1);
+    }
+    for(const x of [1,5]) {
+      for(const y of [2,4]) Z('F',x,y,2,8);
+      Z('P',x,5,1,9);
+    }
+    for(const x of [0,6]) for(const z of [2,8]) Y('C',x,1,2,z);
+  },'Compressor');
+design('furnace','熔炉',7,9,[1,1,0,0],'bulk','贯通炉膛与错位双烟囱',
+  '狭长炉膛沿进深排列，两排燃烧室夹住中间的过料通道。两座不同高度的烟囱从拱顶引出，侧面留有观察窗。',
+  ({bed,box,X,Y,Z,at})=>{
+    bed(0,6,0,8,2);
+    box('C',1,5,1,1,1,7);
+    for(const x of [1,5]) {
+      Z('H',x,2,1,7);Z('V',x,3,1,7);
+      Z('C',x,4,1,7);Z('P',x===1?0:6,2,2,6);
+      for(const z of [1,4,7]) {at('C',x,3,z);at('G',x,4,z)}
+    }
+    for(const z of [1,7]) {
+      X('C',2,4,4,z);
+      for(const x of [2,4]) Y('C',x,2,3,z);
+      at('H',3,2,z);at('V',3,3,z);
+    }
+    box('C',2,4,5,5,1,7);
+    for(const [z,y] of [[2,7],[6,9]]) {
+      Y('H',3,6,y,z);at('P',3,y,z);
+      X('G',2,4,5,z);
+    }
+  },'FurnaceMulti');
+design('oreWasher','洗矿厂',17,9,[1,3,1,0],'bulk','双级水槽与架空冲洗管',
+  '左侧高槽粗洗，右侧低槽沉降，中间为传动架。玻璃围住两池静水，池水按水源格单独计数，配方用水仍由输入仓提供。',
+  ({bed,box,X,Y,Z,rim,at})=>{
+    bed(0,16,0,8,3);
+    for(const [a,b,y] of [[1,6,3],[10,15,2]]) {
+      box('C',a,b,1,y-1,1,7);
+      rim('V',a,b,y,1,7);
+      box('W',a+1,b-1,y,y,2,6);
+      for(const x of [a,b]) for(const z of [1,7]) Y('F',x,y,y+1,z);
+      for(const z of [1,7]) X('P',a,b,y+1,z);
+      for(const x of [a+2,a+3]) {
+        Y('G',x,y-1,y,1);Y('G',x,y-1,y,7);
+      }
+      Z('F',a+2,y+1,2,6);
+      for(const z of [3,5]) at('P',a+2,y+2,z);
+    }
+    box('C',7,9,1,1,1,7);
+    for(const z of [2,6]) {
+      for(const x of [7,9]) Y('F',x,2,6,z);
+      Y('G',8,2,5,z);X('C',7,9,6,z);
+    }
+    Z('P',8,6,2,6);
+    for(const z of [3,5]) {
+      X('P',3,12,6,z);
+      at('P',12,5,z);
+    }
+    Z('M',8,4,2,6);
+  },'Washer');
+// Hand-drawn 32px material tiles. Rotated pipes use the same local axis in all projections.
+const cache=new Map();
+const tileSize=32;
+function tile(k,t,mode='face',light=1,occlusion=0) {
+  const id=[k,t,mode,light,occlusion].join('/');
+  if(cache.has(id)) return cache.get(id);
+  const c=document.createElement('canvas'),g=c.getContext('2d');
+  c.width=c.height=tileSize;
+  const dark='#172028',edge='#292d31',gold='#e19843',teal='#63ded7';
+  const base=t?'#8496a7':'#bd7136',pale=t?'#dce9ec':'#ffce87',deep=t?'#3c5062':'#69391f';
+  const rect=(x,y,w,h,color)=>{g.fillStyle=color;g.fillRect(x,y,w,h)};
+  const box=(x,y,n,fill,hi,lo,w=1)=>{
+    rect(x,y,n,n,lo);rect(x,y,n-w,n-w,hi);rect(x+w,y+w,n-2*w,n-2*w,fill);
+  };
+  function disc(x,y,r,color) {
+    for(let i=-r;i<=r;i++){
+      const hw=Math.floor(Math.sqrt((r+.2)**2-i*i));
+      rect(x-hw,y+i,hw*2+1,1,color);
+    }
+  }
+  function bolt(x,y) {
+    rect(x,y,3,3,'#151c23bc');rect(x,y,2,2,'#d7c6a9');rect(x,y,1,1,'#fff6d8');
+    rect(x+1,y+1,1,1,'#574939');
+  }
+  function panel(fill=base,hi=pale,lo=deep) {
+    box(0,0,32,lo,'#221e1c','#141820');
+    box(1,1,30,fill,hi,lo,2);
+    rect(3,3,26,2,'#ffffff28');rect(3,26,26,3,'#1c102732');
+    rect(3,3,2,26,'#ffffff17');rect(26,3,3,26,'#20182322');
+  }
+  function screws(){for(const x of [3,26]) for(const y of [3,26]) bolt(x,y)}
+  const stripes=t?['#293e52','#476378','#88a3b9','#d5edff','#a6c1d5','#7693a9','#5a778b','#2d4359']:
+    ['#602f17','#99532b','#e39048','#ffd18a','#ffb764','#d77d37','#a95628','#6d351c'];
+  if(k==='F') {
+    for(let i=3;i<29;i++) {
+      for(const x of [i,31-i]){
+        rect(x-2,i,5,1,dark);rect(x-1,i,3,1,base);rect(x-1,i,1,1,pale);
+      }
+    }
+    for(let j=0;j<4;j++) {
+      rect(0,0,32,4,deep);rect(0,0,32,1,pale);rect(1,1,30,2,base);
+      g.translate(32,0);g.rotate(Math.PI/2);
+    }
+    box(12,12,8,base,pale,dark);bolt(15,15);screws();
+  } else if(k==='V') {
+    rect(0,0,32,32,'#60dcef4d');
+    for(let j=0;j<4;j++){
+      rect(0,0,32,2,'#81c9d6');rect(0,0,32,1,'#2c627b');
+      g.translate(32,0);g.rotate(Math.PI/2);
+    }
+    for(let i=4;i<17;i++) {
+      rect(20-i,i,2,2,'#e2ffffaa');rect(16-i,i,1,1,'#e2ffff7a');rect(31-i,27-i%3,1,1,'#aedeea85');
+    }
+    for(let j=0;j<7;j++) rect(20+j,26-j,2,2,'#d1ffffa2');
+  } else if(k==='W') {
+    rect(0,0,32,32,'#1687bcda');
+    for(let i=0;i<10;i++) rect((i*17)%30,(i*7)%29,3+(i*5)%9,1,i%3?'#5cd5ee':'#276594');
+    rect(0,0,32,1,'#8de1ee88');
+  } else if(k==='P') {
+    panel('#394655','#8795a0',dark);
+    box(2,2,28,dark,'#11161b','#8993a0');
+    if(mode==='end') {
+      for(const [x,color] of [[15,edge],[13,base],[11,pale],[10,deep],[8,base],[6,dark],[4,'#080e13']])
+        disc(15,15,x-1,color);
+      screws();
+    } else {
+      if(mode==='across') {g.translate(32,0);g.rotate(Math.PI/2)}
+      for(const x of [3,12,21]) {
+        stripes.forEach((v,i)=>rect(x+i,0,1,32,v));
+      }
+      for(const y of [2,25]) {
+        rect(0,y,32,5,dark);rect(1,y,30,3,'#576369');rect(1,y,30,1,'#d2d3c8');
+        bolt(4,y);bolt(25,y);
+      }
+    }
+  } else if(k==='G') {
+    panel(t?'#586e7b':'#805031',pale,dark);
+    disc(15,15,14,edge);disc(15,15,13,'#0e171d');
+    for(let i=0;i<8;i++){
+      let x=Math.round(15+10*Math.cos(i*Math.PI/4)),y=Math.round(15+10*Math.sin(i*Math.PI/4));
+      box(x-2,y-2,5,gold,'#ffe099','#96451d');
+    }
+    disc(15,16,10,'#7c3d1a');disc(15,15,9,'#ffcb71');disc(15,16,8,'#da842f');
+    disc(15,15,6,dark);disc(15,15,4,'#aab5b5');disc(15,15,2,'#3b434b');screws();
+  } else if(k==='H') {
+    panel('#613c32','#be7135',dark);
+    box(3,3,26,'#262327','#232022','#df8840',2);
+    for(const x of [6,12,18,24]){
+      rect(x-1,6,4,19,'#9b331d');rect(x-1,10,4,13,'#ff6726');
+      rect(x,13-(x%4),2,8,'#ffe280');
+    }
+    for(const y of [4,24]) rect(4,y,24,3,'#262126');
+    screws();
+  } else if(k==='M') {
+    panel(t?'#73869a':'#b0b8b8',t?'#aabfcc':'#e6efee','#526172');
+    for(let i=6;i<25;i+=4) rect(5,i,22,1,i%3?'#ffffff1d':'#39495730');
+    rect(3,3,26,1,'#fff9e887');rect(4,4,1,22,'#fff9e87d');
+    for(const x of [4,25]) for(const y of [4,25]) rect(x,y,2,2,'#475159');
+  } else if(k==='C') {
+    panel();
+    box(6,6,20,base,'#30242150','#ffecd039');
+    rect(7,7,18,1,'#32221940');
+    if(!t && mode!=='top') {
+      rect(4,15,24,2,'#43241265');rect(4,17,24,1,'#f8b3626b');
+      for(const [x,y] of [[12,5],[20,18]]) {
+        rect(x,y,2,9,'#55321f63');rect(x+2,y,1,9,'#f8b36255');
+      }
+    }
+    screws();
+  } else {
+    panel('#374752','#b0c1c6',dark);box(3,3,26,'#14212a',dark,'#73868d',2);
+    if(k==='~') {
+      disc(15,13,10,'#6a391b');disc(15,12,10,'#ffb753');disc(15,12,8,'#242f36');
+      disc(15,12,7,'#f9ecc6');rect(8,15,16,6,'#29353b');
+      for(let j=0;j<=5;j++) rect(15+j,13-j,2,2,'#c84123');
+      disc(15,14,2,'#3a3732');
+      rect(6,22,6,4,'#5bf5bd');rect(14,22,4,4,gold);rect(20,22,5,4,'#080e16');
+    } else if(supply[k]) {
+      const rim=k==='S'?gold:k==='A'?'#7fe1ff':'#c4a0ff';
+      disc(15,15,11,rim);disc(15,15,8,dark);
+      rect(14,6,3,20,rim);rect(6,14,20,3,rim);disc(15,15,4,'#ffde82');disc(15,15,2,deep);
+      if(k!=='S')for(let i=0;i<supply[k].tier;i++)rect(18+i*4,25,3,3,rim);
+    } else {
+      const col='IJ'.includes(k)?'#65d6ff':'OK'.includes(k)?'#ff9b4d':k==='L'?teal:'#bb9aff';
+      if('IOJK'.includes(k)) {
+        if('OK'.includes(k)){g.translate(32,32);g.rotate(Math.PI)}
+        rect(13,6,6,13,col);
+        for(let i=0;i<8;i++) rect(7+i,14+i,18-i*2,1,col);
+        rect(7,24,18,2,col);
+        if('JK'.includes(k))rect(7,27,18,1,col);
+      } else {
+        disc(15,18,7,col);
+        for(let i=0;i<=6;i++) rect(15-i,5+2*i,i*2+1,2,col);
+        rect(11,17,2,4,'#edffff');
+      }
+    }
+    screws();
+  }
+  const pixels=g.getImageData(0,0,32,32),data=pixels.data;
+  let seed=6384;
+  for(let i=0;i<data.length;i+=4) {
+    const x=(i/4)%32,y=Math.floor(i/128);
+    let factor=light;
+    if(occlusion&1) factor*=.68+.32*Math.min(1,x/12);
+    if(occlusion&2) factor*=.68+.32*Math.min(1,(31-x)/12);
+    if(occlusion&4) factor*=.68+.32*Math.min(1,y/12);
+    if(occlusion&8) factor*=.68+.32*Math.min(1,(31-y)/12);
+    seed=(seed*16807)%2147483647;
+    const grain=(seed/2147483647-.5)*12;
+    if(k==='H' && data[i]>230) factor=Math.max(factor,.98);
+    for(let j=0;j<3;j++) data[i+j]=data[i+j]*factor+grain;
+  }
+  g.putImageData(pixels,0,0);
+  cache.set(id,c);
+  return c;
+}
+const $=q=>document.querySelector(q), $$=q=>[...document.querySelectorAll(q)];
+const scene=$('#scene');
+const defaults={yaw:.604,pitch:.5,zoom:1,dx:0,dy:0};
+const state={...defaults,index:0,t:0,view:'iso',layer:1,solo:false,rulers:true,focus:'',tab:'parts',trial:false,feed:'S',oc:0};
+const current=()=>machines[state.index];
+const isSlot=k=>k==='C'||ports.includes(k);
+function withPorts(a,trial) {
+  if(!trial)return a.cells;
+  return a.cells.map(b=>{
+    const k=a.layout.get(key(b.x,b.y,b.z));
+    return b.k==='C'&&k?{...b,k}:b;
+  });
+}
+let displayed=[],amounts={};
+const clamp=(v,a,b)=>Math.max(a,Math.min(v,b));
+const holes='FVW';
+const position=[1,1024,32];
+let targets=[];
+function camera(a,bounds,width,height,mini) {
+  const {w,d}=a, {yaw,pitch,dx,dy,zoom,lo,hi}=bounds;
+  const c=Math.cos(yaw),s=Math.sin(yaw),p=Math.sin(pitch),q=Math.cos(pitch);
+  const ax=[[c,s*p,s*q],[0,-q,p],[s,-c*p,-c*q]];
+  const compact=width<510, short=height<580;
+  const top=mini?2:compact&&width>420&&height>=580&&innerWidth>940?130:short?65:94;
+  const bottom=mini?2:(innerWidth<=730||innerHeight<=570?67:110)+(bounds.trial?30:0);
+  const padding=mini?3:compact?52:80;
+  const spanX=Math.abs(c)*w+Math.abs(s)*d;
+  const spanY=p*(Math.abs(s)*w+Math.abs(c)*d)+q*(hi-lo);
+  const scale=zoom*Math.min((width-padding*(mini?1:1.55))/spanX,
+      Math.max(100*(mini?0:1),height-top-bottom-(mini?0:compact?49:82))/spanY);
+  const centerX=width/2+dx-(mini?0:compact?9:10);
+  const centerY=(height+top-bottom)/2+dy-(mini?0:7);
+  function project(x,y,z) {
+    const rx=x-w/2, rz=z-d/2;
+    return [centerX+scale*(rx*c+rz*s),centerY+scale*((rx*s-rz*c)*p-(y-(lo+hi)/2)*q)];
+  }
+  // Each plane uses a signed local horizontal and vertical axis, with winding toward the eye.
+  const sides=[
+    [0,s>0?3:-3,-2,s>0?.71:.95],
+    [1,1,-3,1.14],
+    [2,c>0?1:-1,-2,c>0?.98:.78]
+  ].filter(([n])=>Math.abs(ax[n][2])>1e-5).map(([n,u,v,light])=>{
+    const i=Math.abs(u)-1,j=Math.abs(v)-1,sign=Math.sign(ax[n][2]);
+    const ux=ax[i][0]*Math.sign(u)*scale,uy=ax[i][1]*Math.sign(u)*scale;
+    const vx=ax[j][0]*Math.sign(v)*scale,vy=ax[j][1]*Math.sign(v)*scale;
+    return {n,i,j,light,ux,uy,vx,vy,normal:position[n]*sign,
+      du:position[i]*Math.sign(u),dv:position[j]*Math.sign(v),
+      ox:(ax[n][0]*sign*scale-ux-vx)/2,oy:(ax[n][1]*sign*scale-uy-vy)/2};
+  });
+  return {ax,project,scale,sides,c,s,p,q};
+}
+function ground(g,a,cam,width,height,y) {
+  const {w,d}=a,{scale,project,p}=cam;
+  if(p<.04)return;
+  g.save();
+  const [x0,y0]=project(w/2,y,d/2);
+  const radius=Math.max(width,height)*.77;
+  const fade=g.createRadialGradient(x0,y0,0,x0,y0,radius);
+  fade.addColorStop(0,'#89b7ce59');fade.addColorStop(.54,'#84aab936');fade.addColorStop(1,'#93b7c300');
+  g.strokeStyle=fade;g.lineWidth=.8;
+  const r=Math.min(100,Math.ceil(radius/(scale*p))+3);
+  const x=Math.round(w/2),z=Math.round(d/2);
+  g.beginPath();
+  for(let i=-r;i<=r;i++){
+    g.moveTo(...project(x+i,y,z-r));g.lineTo(...project(x+i,y,z+r));
+    g.moveTo(...project(x-r,y,z+i));g.lineTo(...project(x+r,y,z+i));
+  }
+  g.stroke();
+  const [ax,,az]=cam.ax;
+  g.transform(ax[0]*scale,ax[1]*scale,az[0]*scale,az[1]*scale,x0,y0);
+  g.save();g.scale(w*.84,d*.84);
+  const shadow=g.createRadialGradient(0,0,.1,.04,.05,1);
+  shadow.addColorStop(0,'#01080ed9');shadow.addColorStop(.63,'#02070c8c');shadow.addColorStop(1,'#050b1100');
+  g.fillStyle=shadow;g.fillRect(-1,-1,2.1,2.1);g.restore();
+  g.fillStyle='#03070e65';g.beginPath();
+  for(const b of a.cells)if(b.y===y)g.rect(b.x-w/2+.1,b.z-d/2+.09,1.13,1.14);
+  g.fill();g.restore();
+}
+function measure(g,a,cam,lo,hi,width,height) {
+  const {w,d}=a,{project,c,s,p,q}=cam;
+  if(p>.99999&&Math.abs(s)<.00001&&c>0) {
+    const [left,back]=project(0,lo,d),[right,front]=project(w,lo,0);
+    g.save();
+    g.fillStyle='#bccedc';g.strokeStyle='#92c3da8a';g.lineWidth=1;
+    g.strokeRect(left,back,right-left,front-back);
+    g.font='12px "Segoe UI",sans-serif';g.textAlign='center';g.textBaseline='middle';
+    const step=cam.scale<16?2:1;
+    for(let i=0;i<w;i+=step)g.fillText(i,left+(i+.5)*cam.scale,back-12);
+    for(let j=0;j<d;j+=step)g.fillText(j,left-13,front-(j+.5)*cam.scale);
+    g.fillStyle='#f0bd85';
+    g.fillText('X',right+9,back-12);g.fillText('Z',left-13,back-12);
+    g.fillText('▲  正面　 '+w+' × '+d,(left+right)/2,front+15);
+    g.restore();
+    return;
+  }
+  const x=s>0?w:0,z=c>0?0:d, inset=width<480?16:23;
+  function line(from,to,ox,oy,text) {
+    const x0=from[0]+ox,y0=from[1]+oy,x1=to[0]+ox,y1=to[1]+oy;
+    if(Math.hypot(x0-x1,y0-y1)<32)return;
+    const mx=(x0+x1)/2,my=(y0+y1)/2;
+    if(mx<10||mx>width-12||my<18||my>height-38)return;
+    g.save();
+    g.lineWidth=1;
+    g.strokeStyle='#a1c5d887';
+    g.beginPath();g.moveTo(x0,y0);g.lineTo(x1,y1);g.stroke();
+    g.fillStyle='#c8e0ec';
+    for(const [x,y] of [[x0,y0],[x1,y1]]) {
+      g.beginPath();g.moveTo(x-.16*ox,y-.16*oy);g.lineTo(x+.16*ox,y+.16*oy);g.stroke();
+      g.fillRect(x-1.6,y-1.6,3.2,3.2);
+    }
+    g.font='600 '+(width<480?12:14)+'px "Segoe UI",sans-serif';
+    g.textAlign='center';g.textBaseline='middle';
+    const bw=g.measureText(text).width+14;
+    g.fillStyle='#192832';g.fillRect(mx-bw/2,my-10,bw,20);
+    g.fillStyle='#c9e2f0';g.fillText(text,mx,my-.5);
+    g.restore();
+  }
+  if(Math.abs(c)>.04 || p>.98) {
+    const l=Math.hypot(c,s*p);
+    line(project(0,lo,z),project(w,lo,z),-s*p*Math.sign(c)*inset/l,Math.abs(c)*inset/l,String(w));
+  }
+  if(Math.abs(s)>.04 || p>.98){
+    const l=Math.hypot(s,c*p);
+    line(project(x,lo,0),project(x,lo,d),c*p*(Math.sign(s)||1)*inset/l,Math.abs(s)*inset/l,String(d));
+  }
+  if(hi-lo>1 && q>.3) {
+    const xx=c>=0?0:w,zz=s>=0?0:d;
+    line(project(xx,lo,zz),project(xx,hi,zz),-inset,0,String(hi-lo));
+  }
+}
+// Find the pipe direction once per design. Continuous runs read as pipes across several blocks.
+for(const a of machines) {
+  const map=new Map(a.cells.map(b=>[key(b.x,b.y,b.z),b.k]));
+  for(const b of a.cells) if(b.k==='P') {
+    const i=key(b.x,b.y,b.z);
+    const scores=position.map(v=>[i-v,i+v].reduce((n,j)=>n+(map.get(j)==='P'?3:map.get(j)==='G'?1:0),0));
+    b.axis=scores[1]===Math.max(...scores)?1:scores[0]>=scores[2]?0:2;
+  }
+}
+function drawModel(canvas,a,t,opt,mini=false) {
+  const width=mini?canvas.width:canvas.clientWidth,height=mini?canvas.height:canvas.clientHeight;
+  if(!width||!height)return;
+  const ratio=mini?1:clamp(devicePixelRatio,1.5,2.5);
+  if(!mini) {
+    const pw=Math.round(width*ratio),ph=Math.round(height*ratio);
+    if(canvas.width!==pw||canvas.height!==ph){canvas.width=pw;canvas.height=ph}
+    targets=[];
+  }
+  const g=canvas.getContext('2d');
+  g.setTransform(ratio,0,0,ratio,0,0);
+  g.clearRect(0,0,width,height);
+  g.imageSmoothingEnabled=false;
+  const lo=opt.solo?opt.layer-1:0,hi=opt.layer;
+  const cam=camera(a,{...opt,lo,hi},width,height,mini);
+  const {project,ax,sides}=cam;
+  if(!mini)ground(g,a,cam,width,height,lo);
+  const depth=b=>b.x*ax[0][2]+b.y*ax[1][2]+b.z*ax[2][2];
+  const cells=withPorts(a,opt.trial).filter(b=>b.y>=lo&&b.y<hi).sort((a,b)=>depth(a)-depth(b));
+  const map=new Map(cells.map(b=>[key(b.x,b.y,b.z),b.k]));
+  function paint(set,highlight=false) {
+    const read=i=>!highlight||map.get(i)===opt.focus?map.get(i):undefined;
+    const solid=i=>{const k=read(i);return k&&!holes.includes(k)};
+    for(const b of set) {
+      const {x,y,z,k}=b,idx=key(x,y,z),pt=project(x+.5,y+.5,z+.5);
+      for(const f of sides) {
+        const outside=idx+f.normal,adjacent=read(outside);
+        if(adjacent && (!holes.includes(adjacent) || (k===adjacent && k!=='F')))continue;
+        const {ux,uy,vx,vy}=f,px=pt[0]+f.ox,py=pt[1]+f.oy;
+        const mask=mini||holes.includes(k)?0:
+          (solid(outside-f.du)?1:0)|(solid(outside+f.du)?2:0)|
+          (solid(outside-f.dv)?4:0)|(solid(outside+f.dv)?8:0);
+        const mode=k==='P'?(b.axis===f.n?'end':b.axis===f.i?'across':'along'):f.n===1?'top':'face';
+        const img=tile(k,t,mode,f.light,mask);
+        const r=ratio/tileSize;
+        g.setTransform(ux*r,uy*r,vx*r,vy*r,px*ratio,py*ratio);
+        g.drawImage(img,-.12,-.12,32.24,32.24);
+        if(!mini && (!opt.focus||highlight)) targets.push({b,px,py,ux,uy,vx,vy});
+      }
+    }
+  }
+  if(opt.focus){
+    g.globalAlpha=.115;paint(cells);g.globalAlpha=1;
+    paint(cells.filter(b=>b.k===opt.focus),true);
+  }else paint(cells);
+  g.setTransform(ratio,0,0,ratio,0,0);
+  if(!mini && opt.rulers)measure(g,a,cam,lo,hi,width,height);
+}
+function pick(x,y) {
+  for(let i=targets.length-1;i>=0;i--) {
+    const {b,px,py,ux,uy,vx,vy}=targets[i];
+    const det=ux*vy-uy*vx,rx=x-px,ry=y-py;
+    const u=(rx*vy-ry*vx)/det,v=(ry*ux-rx*uy)/det;
+    if(u>=0&&u<=1&&v>=0&&v<=1)return b;
+  }
+}
+let pendingFrame=0;
+function render() {
+  $('#probe').hidden=true;
+  $('#portMenu').hidden=true;
+  if(!pendingFrame) pendingFrame=requestAnimationFrame(()=>{
+    pendingFrame=0;drawModel(scene,current(),state.t,state);
+  });
+}
+function pressed(el,on){el.setAttribute('aria-pressed',String(on))}
+function catalog() {
+  const box=$('#catalog');
+  box.innerHTML=machines.map((a,i)=>'<button class="card" data-index="'+i+'"><canvas width="174" height="150" aria-hidden="true"></canvas>'+
+    '<span>'+a.name+'<small>'+a.w+' × '+a.d+'</small></span><svg><use href="#next"/></svg></button>').join('');
+  for(const item of $$('.card')) item.onclick=()=>{choose(+item.dataset.index);drawer(false)};
+  $('#query').oninput=filterList;
+}
+function atlas() {
+  const grid=$('#atlasGrid'),same=$('#sameScale').getAttribute('aria-pressed')==='true';
+  grid.innerHTML='';
+  // Use one projection and the largest bounding box to compare absolute sizes.
+  const common={...defaults,dx:0,dy:0};
+  const fit=a=>camera(a,{...common,lo:0,hi:a.h},520,336,true).scale;
+  const min=Math.min(...machines.map(fit));
+  machines.forEach((a,i)=>{
+    const btn=document.createElement('button');
+    btn.setAttribute('aria-current',String(i===state.index));
+    btn.innerHTML='<canvas width="520" height="336" aria-hidden="true"></canvas><b>'+a.name+
+      '</b><small>'+[a.w,a.d,a.h].join(' × ')+'　'+a.counts.C+' 个通用仓位</small>';
+    drawModel(btn.querySelector('canvas'),a,state.t,{...common,layer:a.h,zoom:same?min/fit(a):1},true);
+    btn.onclick=()=>{
+      $('#atlas').close();$('#query').value='';filterList();choose(i);
+      $('.card[aria-current=true]').scrollIntoView({block:'nearest'});
+    };
+    grid.append(btn);
+  });
+}
+$('#overview').onclick=()=>{atlas();$('#atlas').showModal();$('#atlas').scrollTop=0};
+$('#sameScale').onclick=e=>{pressed(e.currentTarget,e.currentTarget.getAttribute('aria-pressed')!=='true');atlas()};
+$('#dismiss').onclick=()=>$('#atlas').close();
+$('#atlas').onclick=e=>{if(e.target===$('#atlas'))$('#atlas').close()};
+function filterList() {
+  const q=$('#query').value.trim().toLowerCase().replace(/蒸汽|高压|青铜|\s/g,'');
+  let n=0;
+  for(const item of $$('.card')) {
+    const a=machines[+item.dataset.index];
+    const visible=(a.name+' '+a.feature+' '+a.id).toLowerCase().includes(q);
+    item.hidden=!visible;
+    if(visible)n++;
+  }
+  $('#results').textContent=(n===machines.length?n:n+' / '+machines.length)+' 台';
+  $('#none').hidden=!!n;
+}
+function drawer(open){
+  $('#library').classList.toggle('open',open);$('#scrim').hidden=!open;
+  if(open) $('.card[aria-current=true]').scrollIntoView({block:'nearest'});
+}
+$('#openNav').onclick=()=>drawer(true);
+$('#closeNav').onclick=$('#scrim').onclick=()=>drawer(false);
+$('#query').onkeydown=e=>{
+  if(e.key==='Enter') $('.card:not([hidden])')?.click();
+  if(e.key==='Escape'){$('#query').value='';filterList();e.stopPropagation()}
+};
+function setTier(t) {
+  state.t=t;
+  document.body.classList.toggle('steelMode',!!t);
+  for(const el of $$('[data-tier]'))pressed(el,+el.dataset.tier===t);
+  for(const item of $$('.card')) {
+    const a=machines[+item.dataset.index];
+    drawModel(item.querySelector('canvas'),a,t,{...defaults,layer:a.h},true);
+  }
+  refreshPanel();
+}
+function choose(index) {
+  const a=machines[index];
+  state.index=index;state.layer=a.h;state.solo=false;state.focus='';
+  $('#title').textContent='蒸汽'+a.name;
+  $('#feature').textContent=a.feature;
+  $('#layer').max=a.h;
+  for(const card of $$('.card'))card.setAttribute('aria-current',String(+card.dataset.index===index));
+  refreshPanel();setView('iso');
+}
+function refreshPanel() {
+  const a=current();
+  displayed=withPorts(a,state.trial);
+  amounts={};
+  for(const b of displayed)amounts[b.k]=(amounts[b.k]||0)+1;
+  $('#sockets').textContent='通用仓位 · '+a.counts.C;
+  pressed($('#trial'),state.trial);
+  $('#zoneText').textContent='任意'+label('C',state.t)+'均可换成供汽仓、物品总线或流体仓。输入和输出共用全部仓位。'+
+    (state.trial?'点击模型即可更换仓室。':'');
+  $('#trialTools').hidden=$('#tryFlag').hidden=!state.trial;
+  $('#workspace').classList.toggle('trialOn',state.trial);
+  $('#trialInfo').textContent='已放 '+a.layout.size+' 格';
+  $('#metrics').innerHTML=[['占地',a.w+' × '+a.d],['高度',a.h],['总格数',a.cells.length]]
+    .map(([k,v])=>'<div><span>'+k+'</span><b>'+v+'</b></div>').join('');
+  $('#description').textContent=a.notes;
+  $('#offset').innerHTML='<span title="按 StructureLib 的水平、垂直、进深顺序">控制器偏移</span><b>('+[a.m,a.h-2,0].join(', ')+')</b>';
+  const list=$('#inventory');
+  list.innerHTML='';
+  for(const [title,keys] of [[state.trial?'试摆后的用料':'方块','~CFPGMHVW'],['已放仓室',ports]]) {
+    if(![...keys].some(k=>amounts[k]))continue;
+    const box=document.createElement('section');
+    box.innerHTML='<div class="sectionTitle"><span>'+title+'</span><span class="quantityLabel"></span></div>';
+    for(const k of keys)if(amounts[k]){
+      const row=document.createElement('button');
+      row.className='row';row.dataset.k=k;
+      row.innerHTML='<img alt="" src="'+tile(k,state.t).toDataURL()+'"><span>'+label(k,state.t)+'</span><span class="qty"></span>';
+      row.title='定位'+label(k,state.t);row.onclick=()=>focusMaterial(k);
+      box.append(row);
+    }
+    list.append(box);
+  }
+  $('#recipeInfo').innerHTML='<h3>配方池</h3><code>'+a.recipes+'</code><p>配方槽上限为物品 '+a.io[0]+' 入、'+a.io[1]+' 出，流体 '+a.io[2]+' 入、'+a.io[3]+' 出。示例按蒸汽总线每条 4 格计算，实际可按配方调整。</p>'+
+    '<h3>等级与对照</h3><p>两档占地和控制器位置相同。全部分级材料使用同一等级，玻璃、仓室和水源不参与判级。</p>'+
+    '<p>'+(a.base?'参考 GT5U 的 <code>MTESteam'+a.base+'</code>。':'本机沿用 GT5U 蒸汽多方块的分级方式。')+
+    '常规蒸汽粉碎机为 8 并行，青铜和高压钢耗时倍率分别为 1.6 和 0.8。</p>';
+  refreshSpecs();
+  updateLayer();
+  try{history.replaceState(null,'','#'+a.id+(state.t?'-steel':''))}catch{}
+}
+function setupSpecs() {
+  for(const [k,h] of Object.entries(supply)) {
+    const button=document.createElement('button');
+    button.dataset.feed=k;
+    button.title=label(k,0)+' · '+format(h.capacity)+' L';
+    button.textContent=h.name+' '+voltage[h.tier];
+    button.onclick=()=>{state.feed=k;refreshSpecs()};
+    $('#supply').append(button);
+    $('#hatchTable').insertAdjacentHTML('beforeend','<tr><td>'+label(k,0)+'<small>'+voltage[h.tier]+'</small></td><td>'+format(h.capacity)+'</td></tr>');
+  }
+  for(const {level,speed,steam} of overclocks) {
+    const button=document.createElement('button');
+    button.dataset.oc=level;
+    button.textContent=level?level+' 档':'关闭';
+    button.title='速度 ×'+speed+' · 耗汽 ×'+steam;
+    button.onclick=()=>{state.oc=level;refreshSpecs()};
+    $('#overclock').append(button);
+  }
+}
+function installed(a) {
+  let tier=0,capacity=0,count=0,input=false,output=false;
+  for(const k of a.layout.values()) {
+    if(supply[k]) {
+      tier=Math.max(tier,supply[k].tier);
+      capacity+=supply[k].capacity;
+      count++;
+    }
+    if('IJL'.includes(k))input=true;
+    if('OKR'.includes(k))output=true;
+  }
+  const missing=[];
+  if(!tier)missing.push('供汽仓');
+  if(!input)missing.push('输入');
+  if(!output)missing.push('输出');
+  return {tier,capacity,count,missing,recipeTier:Math.min(maxTier(a),tier)};
+}
+function refreshSpecs() {
+  const a=current(),trial=installed(a),oc=overclocks[state.oc],cap=maxTier(a);
+  const source=state.trial?trial:supply[state.feed],effective=Math.min(source.tier,cap);
+  const parallels=speeds[a.group],rate=tiers.map((t,i)=>eu[effective]*parallels[i]*t.steam*oc.steam);
+  const status=$('#trialStatus');
+  status.hidden=!state.trial;
+  status.innerHTML=(trial.missing.length?'缺少'+trial.missing.join('、'):'当前配方上限 '+voltage[trial.recipeTier]+' · '+eu[trial.recipeTier]+' EU/t')+
+    (trial.count?'<span>'+trial.count+' 个供汽仓 · 共 '+format(trial.capacity)+' L</span>':'');
+  $('#supplyTitle').textContent=state.trial?'试摆供汽仓':'供汽仓试算';
+  $('#machineLimit').textContent='机型上限 '+voltage[cap];
+  $('#supply').hidden=state.trial;
+  for(const button of $$('[data-feed]'))pressed(button,button.dataset.feed===state.feed);
+  $('#supplyHint').textContent=(state.trial?(source.tier?'最高供汽等级 '+voltage[source.tier]:'当前没有供汽仓'):label(state.feed,state.t)+' · '+format(source.capacity)+' L')+
+    (source.tier>cap?'，本机最高支持 '+voltage[cap]+' 配方。':'');
+  $('#ocSummary').textContent='速度 ×'+oc.speed+' · 耗汽 ×'+oc.steam;
+  for(const button of $$('[data-oc]'))pressed(button,+button.dataset.oc===state.oc);
+  $('#estimate').innerHTML=effective?
+    '<span>'+tiers[state.t].name+' · '+voltage[effective]+' 满载耗汽示例</span><b>'+format(rate[state.t])+' L/t</b>'+
+    '<small>'+eu[effective]+' EU/t × '+parallels[state.t]+' 并行 × '+tiers[state.t].steam+' × '+oc.steam+'</small>':
+    '<span>尚未安装供汽仓</span><small>在模型上点击任意通用仓位，选择蒸汽仓、大型或巨型蒸汽输入仓。</small>';
+  const warning=$('#capacityWarning');
+  warning.hidden=rate[state.t]<=source.capacity;
+  warning.textContent='示例每刻耗汽超过供汽仓总容量。可增加供汽仓或降低超频档位。';
+  const rows=[
+    ['结构等级',...tiers.map(t=>t.name)],['基础并行',...parallels],
+    ['配方上限',...tiers.map(()=>effective?voltage[effective]+' · '+eu[effective]+' EU/t':'—')],
+    ['耗时倍率',...tiers.map(t=>t.duration/oc.speed+'×')],['耗汽系数',...tiers.map(t=>t.steam*oc.steam+'×')],
+    ['满载 L/t',...rate.map(n=>effective?format(n):'—')]
+  ];
+  $('#compare').innerHTML=rows.map((row,i)=>{
+    const tag=i?'td':'th';
+    return '<tr>'+row.map((v,j)=>'<'+tag+(j===state.t+1?' class="activeCol"':'')+'>'+v+'</'+tag+'>').join('')+'</tr>';
+  }).join('');
+}
+function showTab(tab) {
+  state.tab=tab;
+  for(const item of $$('[data-tab]'))pressed(item,item.dataset.tab===tab);
+  $('#spec').hidden=tab!=='spec';$('#parts').hidden=tab!=='parts';
+  $('.scroll').scrollTop=0;
+}
+function layerCount(k) {
+  return displayed.filter(b=>b.k===k&&(state.solo?b.y===state.layer-1:b.y<state.layer)).length;
+}
+function updateLayer() {
+  const a=current(),n=state.layer,partial=state.solo||n<a.h;
+  $('#layer').value=n;$('#layer').style.setProperty('--amount',100*(n-1)/(a.h-1)+'%');
+  $('#value').innerHTML='<b>'+n+'</b> / '+a.h;
+  $('#lower').disabled=n===1;$('#higher').disabled=n===a.h;
+  pressed($('#solo'),state.solo);
+  for(const el of $$('.quantityLabel'))el.textContent=partial?'选层 / 总计':'数量';
+  for(const el of $$('.row')){
+    const k=el.dataset.k;
+    el.querySelector('.qty').textContent=(partial?layerCount(k)+' / ':'')+amounts[k];
+    pressed(el,k===state.focus);
+  }
+  const h=$('#highlight');h.hidden=!state.focus;
+  const zones=state.focus==='C'&&!state.trial;
+  pressed($('#sockets'),zones);
+  if(state.focus) h.querySelector('span').textContent=(zones?'通用仓位':label(state.focus,state.t))+' × '+layerCount(state.focus);
+  $('#pickHint').textContent=state.focus?'再次点击材料或按 Esc 取消定位':'点击材料可在结构中定位';
+  render();
+}
+function focusMaterial(k) {
+  state.focus=k===state.focus?'':k;
+  if(state.focus&&!layerCount(k)){state.solo=false;state.layer=current().h}
+  updateLayer();
+}
+function setView(v) {
+  state.view=v;Object.assign(state,defaults);
+  if(v==='front'){state.yaw=state.pitch=0}
+  if(v==='top'){state.yaw=0;state.pitch=Math.PI/2}
+  for(const el of $$('[data-view]'))pressed(el,el.dataset.view===v);
+  render();
+}
+function moveLayer(n){state.layer=clamp(n,1,current().h);updateLayer()}
+function zoom(f){state.zoom=clamp(state.zoom*f,.4,4);render()}
+function rotate(x,y) {
+  state.yaw+=x;state.pitch=clamp(state.pitch+y,0,Math.PI/2);
+  if(state.view!=='iso') {
+    state.view='iso';
+    for(const el of $$('[data-view]'))pressed(el,el.dataset.view==='iso');
+  }
+  render();
+}
+for(const el of $$('[data-tier]'))el.onclick=()=>setTier(+el.dataset.tier);
+for(const el of $$('[data-view]'))el.onclick=()=>setView(el.dataset.view);
+for(const el of $$('[data-tab]'))el.onclick=()=>showTab(el.dataset.tab);
+$('#highlight button').onclick=()=>focusMaterial('');
+$('#layer').oninput=e=>moveLayer(+e.target.value);
+$('#lower').onclick=()=>moveLayer(state.layer-1);
+$('#higher').onclick=()=>moveLayer(state.layer+1);
+$('#solo').onclick=()=>{state.solo=!state.solo;updateLayer()};
+$('#rulers').onclick=()=>{state.rulers=!state.rulers;pressed($('#rulers'),state.rulers);render()};
+$('#plus').onclick=()=>zoom(1.2);
+$('#minus').onclick=()=>zoom(1/1.2);
+$('#reset').onclick=()=>setView('iso');
+function toggleTrial(enabled,focus='') {
+  state.trial=enabled;state.focus=focus;
+  if(focus&&!layerCount(focus)){state.solo=false;state.layer=current().h}
+  refreshPanel();
+}
+$('#trial').onclick=()=>toggleTrial(!state.trial);
+$('#tryFlag button').onclick=()=>toggleTrial(false);
+$('#sockets').onclick=()=>toggleTrial(false,state.focus==='C'&&!state.trial?'':'C');
+$('#empty').onclick=()=>{current().layout.clear();toggleTrial(true)};
+$('#preset').onclick=()=>{current().layout=new Map(current().example);toggleTrial(true)};
+function portMenu(b,x,y) {
+  const menu=$('#portMenu'),a=current(),id=key(b.x,b.y,b.z);
+  menu.innerHTML='<div class="sectionTitle"><span>第 '+(b.y+1)+' 层　X '+b.x+'　Z '+b.z+'</span>'+
+    '<button aria-label="关闭"><svg><use href="#cross"/></svg></button></div>';
+  menu.querySelector('button').onclick=()=>{menu.hidden=true};
+  for(const k of 'C'+ports){
+    const btn=document.createElement('button');
+    btn.innerHTML='<img alt="" src="'+tile(k,state.t).toDataURL()+'">'+
+      (k==='C'?'恢复外壳':label(k,state.t))+(supply[k]?'<small>'+voltage[supply[k].tier]+'</small>':'');
+    if(supply[k])btn.title=format(supply[k].capacity)+' L';
+    btn.dataset.material=k;pressed(btn,k===b.k);
+    btn.onclick=()=>{
+      if(k==='C') a.layout.delete(id);else a.layout.set(id,k);
+      toggleTrial(true);
+    };
+    menu.append(btn);
+  }
+  $('#probe').hidden=true;menu.hidden=false;menu.scrollTop=0;
+  menu.style.left=clamp(x+8,6,scene.clientWidth-menu.offsetWidth-6)+'px';
+  menu.style.top=clamp(y-menu.offsetHeight/2,6,scene.clientHeight-menu.offsetHeight-6)+'px';
+}
+document.addEventListener('pointerdown',e=>{if(!e.target.closest('#portMenu'))$('#portMenu').hidden=true});
+const pointers=new Map();
+let moved=false;
+function separation(){
+  const [a,b]=Array.from(pointers.values());
+  return Math.hypot(a.x-b.x,a.y-b.y);
+}
+function probe(e) {
+  const panel=$('#probe'),rect=scene.getBoundingClientRect();
+  const x=e.clientX-rect.left,y=e.clientY-rect.top,b=pick(x,y);
+  panel.hidden=!b;
+  if(!b)return;
+  panel.innerHTML=label(b.k,state.t)+(isSlot(b.k)?(state.trial?' · 点击更换':' · 通用仓位'):'')+
+    (supply[b.k]?'<small>'+voltage[supply[b.k].tier]+' · '+format(supply[b.k].capacity)+' L</small>':'')+
+    '<small>第 '+(b.y+1)+' 层　X '+b.x+'　Z '+b.z+'</small>';
+  panel.style.left=clamp(x+14,6,rect.width-panel.offsetWidth-6)+'px';
+  panel.style.top=(y<panel.offsetHeight+20?y+14:y-panel.offsetHeight-10)+'px';
+}
+scene.oncontextmenu=e=>e.preventDefault();
+scene.onpointerdown=e=>{
+  scene.setPointerCapture(e.pointerId);
+  pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  moved=pointers.size>1;$('#probe').hidden=true;
+};
+scene.onpointermove=e=>{
+  const old=pointers.get(e.pointerId);
+  if(!old){if(e.pointerType==='mouse'&&$('#portMenu').hidden)probe(e);return}
+  const dx=e.clientX-old.x,dy=e.clientY-old.y;
+  if(!moved&&Math.hypot(dx,dy)<3)return;
+  moved=true;
+  const dual=pointers.size===2,before=dual?separation():0;
+  pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  if(dual&&before>0)zoom(separation()/before);
+  if(dual||e.buttons&6||e.shiftKey){
+    state.dx+=dx/pointers.size;state.dy+=dy/pointers.size;render();
+  } else rotate(-dx*.009,dy*.009);
+};
+scene.onpointerup=e=>{
+  pointers.delete(e.pointerId);
+  if(!moved&&e.button===0){
+    const rect=scene.getBoundingClientRect(),x=e.clientX-rect.left,y=e.clientY-rect.top;
+    const b=pick(x,y);
+    if(state.trial&&b&&isSlot(b.k))portMenu(b,x,y);
+    else probe(e);
+  }
+};
+scene.onpointercancel=e=>pointers.delete(e.pointerId);
+scene.onpointerleave=()=>{$('#probe').hidden=true};
+scene.onwheel=e=>{e.preventDefault();zoom(Math.exp(-clamp(e.deltaY,-150,150)*.0015))};
+scene.onkeydown=e=>{
+  const actions={ArrowLeft:()=>rotate(.14,0),ArrowRight:()=>rotate(-.14,0),
+    ArrowUp:()=>rotate(0,.12),ArrowDown:()=>rotate(0,-.12),Home:()=>setView('iso'),
+    PageUp:()=>moveLayer(state.layer+1),PageDown:()=>moveLayer(state.layer-1),
+    '+':()=>zoom(1.2),'=':()=>zoom(1.2),'-':()=>zoom(1/1.2)};
+  if(actions[e.key]){e.preventDefault();actions[e.key]()}
+};
+// Export depth-first StructureLib arrays directly, without transpose(). Empty exterior columns are ignored.
+function blueprint(a,t,trial=false) {
+  const map=new Map(a.cells.map(b=>[key(b.x,b.y,b.z),b.k]));
+  const pillars=new Set(a.cells.map(b=>key(b.x,0,b.z)));
+  const shape=Array.from({length:a.d},(_,z)=>Array.from({length:a.h},(_,i)=>
+    Array.from({length:a.w},(_,x)=>map.get(key(x,a.h-1-i,z))||(pillars.has(key(x,0,z))?'-':' ')).join('')));
+  const materials={};
+  for(const [k,count] of Object.entries(a.counts))materials[k]={name:label(k,t),count};
+  return {
+    id:a.id,machine:a.name,feature:a.feature,notes:a.notes,
+    dimensions:{width:a.w,depth:a.d,height:a.h},
+    proposal:{...tiers[t],parallel:speeds[a.group][t],recipeMap:a.recipes,maxEUt:eu[maxTier(a)],maxTier:voltage[maxTier(a)],overclocks},
+    steamInputs:Object.entries(supply).map(([k,h])=>({name:label(k,t),tier:voltage[h.tier],capacityL:h.capacity})),
+    offset:[a.m,a.h-2,0],materials,
+    interchangeable:{symbol:'C',count:a.counts.C,accepts:[...ports].map(k=>label(k,t)),
+      rule:'全部 C 共用一套仓室选项。每放置一个仓室，少用一个外壳。至少安装一个供汽仓、一个输入和一个输出。多个供汽仓合并供汽，配方等级受机型上限约束。'},
+    ...(trial?{optionalLayout:withPorts(a,true).filter(b=>ports.includes(b.k))
+      .map(({x,y,z,k})=>({x,y,z,name:label(k,t)})),layoutOrigin:'仅供试摆，坐标原点为正面左下角，Y 向上。'}:{}),
+    orientation:'shape[z][row] 从前到后，行从上到下，字符从左到右。直接 addShape，无需 transpose。~ 控制器，- 空气，空格不检查。水源 W 单列。',
+    shape
+  };
+}
+function downloads(open){
+  $('#downloads').hidden=!open;$('#export').setAttribute('aria-expanded',String(open));
+}
+function save(blob,filename) {
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=filename;
+  a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+}
+function download(type) {
+  downloads(false);
+  const a=current(),stem='MessTech-'+a.id+(state.t?'-steel':'-bronze');
+  if(type==='png') {
+    drawModel(scene,a,state.t,state);
+    const c=document.createElement('canvas'),g=c.getContext('2d');
+    c.width=scene.width;c.height=scene.height;
+    g.fillStyle='#192937';g.fillRect(0,0,c.width,c.height);g.drawImage(scene,0,0);
+    const ratio=c.width/scene.clientWidth;
+    g.scale(ratio,ratio);
+    g.fillStyle='#f0f7ff';g.font='600 19px "Microsoft YaHei UI",sans-serif';
+    g.fillText('蒸汽'+a.name+' · '+tiers[state.t].name,18,31);
+    g.font='13px "Microsoft YaHei UI",sans-serif';g.fillStyle='#b9ccdb';
+    g.fillText('占地 '+a.w+' × '+a.d+'　高 '+a.h+'　'+(state.solo?'仅第 ':'显示至第 ')+state.layer+' 层'+
+      (state.focus?'　'+label(state.focus,state.t):''),18,54);
+    c.toBlob(b=>save(b,stem+'.png'));
+  }else{
+    const out=type==='all'?machines.flatMap(a=>[0,1].map(t=>blueprint(a,t))):blueprint(a,state.t,state.trial);
+    save(new Blob([JSON.stringify(out,null,2)],{type:'application/json'}),type==='all'?'MessTech-steam.json':stem+'.json');
+  }
+}
+$('#export').onclick=()=>downloads($('#downloads').hidden);
+for(const el of $$('[data-file]'))el.onclick=()=>download(el.dataset.file);
+document.addEventListener('click',e=>{if(!e.target.closest('.export'))downloads(false)});
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'&&!$('#atlas').open){drawer(false);downloads(false);focusMaterial('');$('#probe').hidden=true}
+});
+new ResizeObserver(render).observe(scene);
+matchMedia('(max-width:940px)').addEventListener('change',()=>drawer(false));
+const start=location.hash.slice(1).split('-');
+setupSpecs();catalog();filterList();showTab('parts');
+state.t=Number(start[1]==='steel');
+choose(Math.max(0,machines.findIndex(a=>a.id===start[0])));
+setTier(state.t);
+if(state.index) $('.card[aria-current=true]').scrollIntoView({block:'nearest'});
+</script>
+</body>
+</html>

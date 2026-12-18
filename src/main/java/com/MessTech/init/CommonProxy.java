@@ -11,11 +11,14 @@ import com.MessTech.common.block.MTBlocks;
 import com.MessTech.common.command.MTCommand;
 import com.MessTech.common.command.MTGoUpFlight;
 import com.MessTech.common.command.MTProfileCachedCommand;
+import com.MessTech.common.command.alias.MTCommandAliasRegistry;
 import com.MessTech.common.container.ContainerUltimatePatternTerminal;
 import com.MessTech.common.entity.MTEntityDEBlast;
 import com.MessTech.common.entity.MTEntityPiggy;
 import com.MessTech.common.entity.MTEntityVoidstarArrow;
 import com.MessTech.common.galacticraft.MTGalacticraftSpaceHandler;
+import com.MessTech.common.items.MEInfiniteDiskCellHandler;
+import com.MessTech.common.items.MEOreStorageDiskCellHandler;
 import com.MessTech.common.items.MTAngelWingsFlight;
 import com.MessTech.common.items.MTItems;
 import com.MessTech.common.machine.MTMiningPlantRegistry;
@@ -137,6 +140,14 @@ public class CommonProxy implements IGuiHandler {
 
     public void init(FMLInitializationEvent event) {
         MT_LOG.info("I'm a info here watching you");
+        appeng.api.AEApi.instance()
+            .registries()
+            .cell()
+            .addCellHandler(new MEOreStorageDiskCellHandler());
+        appeng.api.AEApi.instance()
+            .registries()
+            .cell()
+            .addCellHandler(new MEInfiniteDiskCellHandler());
         RecipeMessFood.register();
         MTItems.angelWings.registerRecipes();
     }
@@ -211,6 +222,10 @@ public class CommonProxy implements IGuiHandler {
     }
 
     public void serverStarted(FMLServerStartedEvent event) {
+        // /addAlias and the top-level aliases from config/commandaliases.txt (CommandAlias port). This waits until
+        // every
+        // mod's normal server command is registered, which lets us detect root conflicts instead of overwriting them.
+        MTCommandAliasRegistry.registerCommands(MinecraftServer.getServer());
         // The same late pools the client builds on its first tick (MTClientRecipePools); a remote client has no server
         // events, so it needs that client-side pass.
         MTRecipeMaps.populateNanoScaleFoundryRecipes();

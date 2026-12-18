@@ -20,6 +20,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.stream.Stream;
 
 import javax.annotation.Nullable;
@@ -98,7 +99,7 @@ public class MTNanoScaleFoundry extends MTMultiThreadMachineBase<MTNanoScaleFoun
 
     private final Map<String, BoardTankState> boardTanks = new HashMap<>();
     private final Map<IGrid, Map<GTUtility.ItemId, ItemStack>> meItemSnapshots = new IdentityHashMap<>();
-    private final Map<IGrid, Map<Fluid, FluidStack>> meFluidSnapshots = new IdentityHashMap<>();
+    private final Map<IGrid, Map<GTUtility.FluidId, FluidStack>> meFluidSnapshots = new IdentityHashMap<>();
 
     @Override
     public void startRecipeProcessing() {
@@ -552,11 +553,18 @@ public class MTNanoScaleFoundry extends MTMultiThreadMachineBase<MTNanoScaleFoun
             @Override
             protected @NotNull CheckRecipeResult validateRecipe(@NotNull GTRecipe recipe) {
                 // A locked recipe bypasses findRecipeMatches, so validate its selector against this source too.
-                if (machineMode == MODE_ONE_STEP_CIRCUIT_POOL
-                    && (!recipe.mEnabled || !recipe.isRecipeInputEqual(false, false, inputFluids, inputItems))) {
+                if (machineMode == MODE_ONE_STEP_CIRCUIT_POOL && (!recipe.mEnabled
+                    || !recipe.isRecipeInputEqual(false, false, matchingFluids(recipe, inputFluids), inputItems))) {
                     return CheckRecipeResultRegistry.NO_RECIPE;
                 }
                 return super.validateRecipe(recipe);
+            }
+
+            @Override
+            protected @NotNull ParallelHelper createParallelHelper(@NotNull GTRecipe recipe) {
+                // Keep the full input list for the next candidate. Even the locked fast path must only see
+                // the live stacks with the right tags for this recipe.
+                return super.createParallelHelper(recipe).setFluidInputs(matchingFluids(recipe, inputFluids));
             }
 
             @Override
@@ -574,41 +582,25 @@ public class MTNanoScaleFoundry extends MTMultiThreadMachineBase<MTNanoScaleFoun
         if (machineMode != MODE_ONE_STEP_CIRCUIT_POOL) return super.doCheckRecipe();
         CheckRecipeResult result = CheckRecipeResultRegistry.NO_RECIPE;
         for (int circuit = 1; circuit <= 9; circuit++) {
-            for (DualInputBinding binding : getThreadDualInputs(circuit)) {
-                CheckRecipeResult found = processOneStepInputs(
-                    circuit,
-                    new ArrayList<>(),
-                    new ArrayList<>(Collections.singletonList(binding)));
-                if (found.wasSuccessful()) return found;
-                if (found != CheckRecipeResultRegistry.NO_RECIPE) result = found;
-            }
-            ArrayList<MTEHatchInputBus> buses = getThreadInputBuses(circuit);
-            if (isInputSeparationEnabled()) {
-                for (MTEHatchInputBus bus : buses) {
-                    CheckRecipeResult found = processOneStepInputs(
-                        circuit,
-                        new ArrayList<>(Collections.singletonList(bus)),
-                        new ArrayList<>());
-                    if (found.wasSuccessful()) return found;
-                    if (found != CheckRecipeResultRegistry.NO_RECIPE) result = found;
-                }
-            } else if (!buses.isEmpty()) {
-                CheckRecipeResult found = processOneStepInputs(circuit, buses, new ArrayList<>());
-                if (found.wasSuccessful()) return found;
-                if (found != CheckRecipeResultRegistry.NO_RECIPE) result = found;
-            }
+            final int selector = circuit;
+            CheckRecipeResult found = checkSources(
+                circuit,
+                (buses, buffers, color) -> processOneStepInputs(selector, buses, buffers, color));
+            if (found.wasSuccessful()) return found;
+            if (found != CheckRecipeResultRegistry.NO_RECIPE) result = found;
         }
         return result;
     }
 
     private CheckRecipeResult processOneStepInputs(int circuit, ArrayList<MTEHatchInputBus> buses,
-        ArrayList<DualInputBinding> dualInputs) {
+        ArrayList<DualInputBinding> dualInputs, byte color) {
         ArrayList<ItemStack> items = getThreadItems(buses, dualInputs);
         ItemStack selector = GTUtility.getIntegratedCircuit(circuit);
         selector.stackSize = 0;
         items.add(selector);
         processingLogic.setInputItems(items);
-        processingLogic.setInputFluids(getThreadFluidStacks(buses, dualInputs));
+        processingLogic
+            .setInputFluids(getThreadFluidStacks(dualInputs, getThreadFluidHatches(Collections.singleton(color))));
         return processingLogic.process();
     }
 
@@ -631,32 +623,55 @@ public class MTNanoScaleFoundry extends MTMultiThreadMachineBase<MTNanoScaleFoun
         if (recipeMap == null || !mMachine) return CheckRecipeResultRegistry.NO_RECIPE;
         if (thread.isActive()) return CheckRecipeResultRegistry.NO_RECIPE;
 
-        int circuit = thread.getCircuitNumber();
+        return checkSources(
+            thread.getCircuitNumber(),
+            (buses, buffers, color) -> tryStartThread(thread, buses, buffers, color));
+    }
+
+    @FunctionalInterface
+    private interface SourceCheck {
+
+        CheckRecipeResult check(ArrayList<MTEHatchInputBus> buses, ArrayList<DualInputBinding> buffers, byte color);
+    }
+
+    /** A selector identifies a recipe pool. Within it, GT treats each paint color as a separate input group. */
+    private CheckRecipeResult checkSources(int circuit, SourceCheck check) {
         ArrayList<MTEHatchInputBus> buses = getThreadInputBuses(circuit);
         ArrayList<DualInputBinding> dualInputs = getThreadDualInputs(circuit);
         if (buses.isEmpty() && dualInputs.isEmpty()) return CheckRecipeResultRegistry.NO_RECIPE;
 
+        Set<Byte> colors = new TreeSet<>(getThreadColors(buses, dualInputs));
+        for (MTEHatchInput hatch : GTUtility.filterValidMTEs(mInputHatches)) {
+            if (hatch.getColor() != -1) colors.add(hatch.getColor());
+        }
+        if (colors.isEmpty()) colors.add((byte) -1);
+
         CheckRecipeResult result = CheckRecipeResultRegistry.NO_RECIPE;
         for (DualInputBinding binding : dualInputs) {
-            CheckRecipeResult found = tryStartThread(
-                thread,
-                new ArrayList<>(),
-                new ArrayList<>(Collections.singletonList(binding)));
-            if (found.wasSuccessful()) return found;
-            if (found != CheckRecipeResultRegistry.NO_RECIPE) result = found;
-        }
-        if (isInputSeparationEnabled()) {
-            for (MTEHatchInputBus bus : buses) {
-                CheckRecipeResult found = tryStartThread(
-                    thread,
-                    new ArrayList<>(Collections.singletonList(bus)),
-                    new ArrayList<>());
+            for (byte color : colors) {
+                if (binding.color != -1 && binding.color != color) continue;
+                CheckRecipeResult found = check
+                    .check(new ArrayList<>(), new ArrayList<>(Collections.singletonList(binding)), color);
                 if (found.wasSuccessful()) return found;
                 if (found != CheckRecipeResultRegistry.NO_RECIPE) result = found;
             }
-        } else if (!buses.isEmpty()) {
-            CheckRecipeResult found = tryStartThread(thread, buses, new ArrayList<>());
-            if (found.wasSuccessful() || found != CheckRecipeResultRegistry.NO_RECIPE) return found;
+        }
+        for (byte color : colors) {
+            ArrayList<MTEHatchInputBus> group = new ArrayList<>();
+            for (MTEHatchInputBus bus : buses) {
+                if (bus.getColor() != -1 && bus.getColor() != color) continue;
+                group.add(bus);
+                if (!isInputSeparationEnabled()) continue;
+                CheckRecipeResult found = check.check(group, new ArrayList<>(), color);
+                if (found.wasSuccessful()) return found;
+                if (found != CheckRecipeResultRegistry.NO_RECIPE) result = found;
+                group.clear();
+            }
+            if (!group.isEmpty()) {
+                CheckRecipeResult found = check.check(group, new ArrayList<>(), color);
+                if (found.wasSuccessful()) return found;
+                if (found != CheckRecipeResultRegistry.NO_RECIPE) result = found;
+            }
         }
         return result;
     }
@@ -676,24 +691,28 @@ public class MTNanoScaleFoundry extends MTMultiThreadMachineBase<MTNanoScaleFoun
     }
 
     private CheckRecipeResult tryStartThread(WorkThread thread, ArrayList<MTEHatchInputBus> buses,
-        ArrayList<DualInputBinding> dualInputs) {
+        ArrayList<DualInputBinding> dualInputs, byte color) {
         RecipeMap<?> recipeMap = thread.getRecipeMap();
         ArrayList<ItemStack> items = getThreadItems(buses, dualInputs);
 
-        // GT5U color model: a thread sees only fluid hatches matching its input-bus colors, plus uncolored ones.
-        ArrayList<FluidStack> fluidStacks = getThreadFluidStacks(buses, dualInputs);
+        ArrayList<FluidStack> fluidStacks = getThreadFluidStacks(
+            dualInputs,
+            getThreadFluidHatches(Collections.singleton(color)));
         if (items.isEmpty() && fluidStacks.isEmpty()) return CheckRecipeResultRegistry.NO_RECIPE;
 
         ItemStack[] itemInputs = items.toArray(new ItemStack[0]);
-        FluidStack[] fluidInputs = fluidStacks.toArray(new FluidStack[0]);
+        FluidStack[] offered = fluidStacks.toArray(new FluidStack[0]);
         GTRecipe recipe = recipeMap.findRecipeQuery()
             .items(itemInputs)
-            .fluids(fluidInputs)
-            .filter(
-                candidate -> thread.getCircuitNumber() != 4
-                    || getBoardTank(thread) != null && getBoardTank(thread).canProcess(candidate))
+            .fluids(offered)
+            .filter(candidate -> {
+                if (thread.getCircuitNumber() == 4
+                    && (getBoardTank(thread) == null || !getBoardTank(thread).canProcess(candidate))) return false;
+                return candidate.isRecipeInputEqual(false, false, matchingFluids(candidate, offered), itemInputs);
+            })
             .find();
         if (recipe == null) return CheckRecipeResultRegistry.NO_RECIPE;
+        FluidStack[] fluidInputs = matchingFluids(recipe, offered);
 
         long recipeTier = thread.getCircuitNumber() == 2
             ? recipe.getMetadataOrDefault(NanochipAssemblyMatrixTierKey.INSTANCE, 1)
@@ -750,7 +769,7 @@ public class MTNanoScaleFoundry extends MTMultiThreadMachineBase<MTNanoScaleFoun
         RecipeTask task = thread.start(duration, recipeMap, outputItems, outputFluids);
         task.setEUt(perUnitEUt * parallel);
         task.setParallel(parallel);
-        task.setInputColors(toColorArray(getThreadColors(buses, dualInputs)));
+        task.setInputColors(new byte[] { color });
         if (thread.getCircuitNumber() == 9) {
             task.setModuleData(optical);
         } else if (thread.getCircuitNumber() == 4) {
@@ -893,17 +912,20 @@ public class MTNanoScaleFoundry extends MTMultiThreadMachineBase<MTNanoScaleFoun
         ArrayList<FluidStack> fluids = new ArrayList<>();
         for (MTEHatchInput hatch : hatches) {
             if (hatch instanceof MTEHatchInputME meHatch) {
-                Map<Fluid, FluidStack> networkFluids;
+                Map<GTUtility.FluidId, FluidStack> networkFluids;
                 try {
                     networkFluids = meFluidSnapshots.computeIfAbsent(
                         meHatch.getProxy()
                             .getGrid(),
-                        ignored -> new IdentityHashMap<>());
+                        ignored -> new HashMap<>());
                 } catch (GridAccessException ignored) {
                     continue;
                 }
                 for (FluidStack fluid : meHatch.getStoredFluids()) {
-                    if (fluid != null) fluids.add(networkFluids.computeIfAbsent(fluid.getFluid(), ignored -> fluid));
+                    if (fluid != null) {
+                        GTUtility.FluidId id = GTUtility.FluidId.createNoCopy(fluid.getFluid(), null, fluid.tag);
+                        fluids.add(networkFluids.computeIfAbsent(id, ignored -> fluid));
+                    }
                 }
             } else if (hatch instanceof MTEHatchMultiInput multiInput) {
                 fluids.addAll(Arrays.asList(multiInput.getStoredFluid()));
@@ -919,6 +941,32 @@ public class MTNanoScaleFoundry extends MTMultiThreadMachineBase<MTNanoScaleFoun
         Set<FluidStack> seen = Collections.newSetFromMap(new IdentityHashMap<>());
         fluids.removeIf(fluid -> fluid == null || fluid.amount <= 0 || !seen.add(fluid));
         return fluids;
+    }
+
+    /**
+     * GT counts by Fluid, but its actual debit uses FluidStack.isFluidEqual (including NBT). Expose only live
+     * stacks that the recipe can debit. A recipe requiring two tags of the same fluid cannot safely use GT's
+     * pooled counter or its recipe lock, so reject that ambiguous combination.
+     */
+    private static FluidStack[] matchingFluids(GTRecipe recipe, FluidStack[] offered) {
+        if (recipe.mFluidInputs.length == 0) return new FluidStack[0];
+        Map<Fluid, FluidStack> costs = new IdentityHashMap<>();
+        for (int i = 0; i < recipe.mFluidInputs.length; i++) {
+            FluidStack[] alternatives = recipe.mAltFluidInputs != null && i < recipe.mAltFluidInputs.length
+                ? recipe.mAltFluidInputs[i]
+                : null;
+            if (alternatives == null) alternatives = new FluidStack[] { recipe.mFluidInputs[i] };
+            for (FluidStack cost : alternatives) {
+                if (cost == null || cost.amount <= 0) continue;
+                FluidStack previous = costs.put(cost.getFluid(), cost);
+                if (previous != null && !previous.isFluidEqual(cost)) return new FluidStack[0];
+            }
+        }
+        ArrayList<FluidStack> matched = new ArrayList<>();
+        for (FluidStack stack : offered) {
+            if (stack != null && stack.isFluidEqual(costs.get(stack.getFluid()))) matched.add(stack);
+        }
+        return matched.toArray(new FluidStack[0]);
     }
 
     /** Valid programmable hatches; {@code GTUtility.filterValidMTEs} cannot take them (not MetaTileEntity). */
@@ -1323,6 +1371,7 @@ public class MTNanoScaleFoundry extends MTMultiThreadMachineBase<MTNanoScaleFoun
             if (task.getInputColors() == null) task.setInputColors(toColorArray(getThreadColors(buses, buffers)));
             Set<Byte> colors = new HashSet<>();
             for (byte color : task.getInputColors()) colors.add(color);
+            buffers.removeIf(binding -> !colors.isEmpty() && binding.color != -1 && !colors.contains(binding.color));
             ArrayList<FluidStack> inputs = getThreadFluidStacks(buffers, getThreadFluidHatches(colors));
             List<FluidStack> requests;
             if (thread.getCircuitNumber() == 8) {

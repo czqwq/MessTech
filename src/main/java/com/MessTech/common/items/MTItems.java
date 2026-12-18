@@ -2,6 +2,8 @@ package com.MessTech.common.items;
 
 import net.minecraft.item.ItemStack;
 
+import com.MessTech.common.ae2.MTItemSuperconductorP2P;
+
 import cpw.mods.fml.common.registry.GameRegistry;
 
 public final class MTItems {
@@ -94,6 +96,9 @@ public final class MTItems {
     // endregion
 
     public static final MECreativeOreDisk meCreativeOreDisk = new MECreativeOreDisk();
+    public static final MEOreStorageDisk meOreStorageDisk = new MEOreStorageDisk();
+    public static final MEInfiniteDisk meInfiniteItemDisk = new MEInfiniteDisk(MEInfiniteDisk.Kind.ITEMS);
+    public static final MEInfiniteDisk meInfiniteFluidDisk = new MEInfiniteDisk(MEInfiniteDisk.Kind.FLUIDS);
     public static final MTNACComponentItem nacComponentItem = new MTNACComponentItem();
     public static final ItemMessFood messFood = new ItemMessFood();
 
@@ -111,6 +116,9 @@ public final class MTItems {
 
     /** The Ultimate Pattern Terminal (终极样板编码终端) as an AE cable part item. */
     public static final ItemUltimatePatternTerminal ultimatePatternTerminal = new ItemUltimatePatternTerminal();
+
+    /** Standalone lossless GT EU P2P tunnel part, independent of AE2's normal GT tunnel. */
+    public static final MTItemSuperconductorP2P superconductorP2P = new MTItemSuperconductorP2P();
 
     /** The game console (游戏机): right click opens a window running a copy of DOOM. */
     public static final MTItemGameConsole gameConsole = new MTItemGameConsole();
@@ -134,12 +142,16 @@ public final class MTItems {
 
     public static void registerItems() {
         GameRegistry.registerItem(meCreativeOreDisk, "MECreativeOreDisk");
+        GameRegistry.registerItem(meOreStorageDisk, "MEOreStorageDisk");
+        GameRegistry.registerItem(meInfiniteItemDisk, "MEInfiniteItemDisk");
+        GameRegistry.registerItem(meInfiniteFluidDisk, "MEInfiniteFluidDisk");
         GameRegistry.registerItem(nacComponentItem, "MTNACComponentItem");
         GameRegistry.registerItem(messFood, "MessFood");
         GameRegistry.registerItem(piggy, "MTItemPiggy");
         GameRegistry.registerItem(angelWings, "AngelWings");
         GameRegistry.registerItem(voidstarBow, "VoidstarBow");
         GameRegistry.registerItem(ultimatePatternTerminal, "UltimatePatternTerminal");
+        GameRegistry.registerItem(superconductorP2P, "SuperconductorP2P");
         GameRegistry.registerItem(gameConsole, "GameConsole");
         GameRegistry.registerItem(essentiaUpgrade, "MTEssentiaUpgrade");
         GameRegistry.registerItem(combProcessingModule, "CombProcessingModule");

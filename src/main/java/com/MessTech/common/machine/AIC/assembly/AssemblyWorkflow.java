@@ -9,8 +9,10 @@ import java.util.Map;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagList;
+import net.minecraftforge.fluids.FluidStack;
 
 import com.MessTech.common.items.MTItemProcessingModule;
+import com.MessTech.common.recipe.MTRecipeMaps;
 
 import appeng.api.storage.data.IAEStack;
 import appeng.util.item.AEFluidStack;
@@ -76,8 +78,14 @@ public final class AssemblyWorkflow {
                     map.getAllRecipes()
                         .size());
             }
-            return RECIPE_INDEX.get(pool)
-                .get(recipe);
+            Map<NBTTagCompound, GTRecipe> index = RECIPE_INDEX.get(pool);
+            GTRecipe match = index.get(recipe);
+            if (match != null || map != MTRecipeMaps.aicExoticModuleRecipes) return match;
+            // Before the exotic pool was sorted, each JVM could enumerate its plasmas in a different order.
+            for (var entry : index.entrySet()) {
+                if (matchesLegacyExotic(recipe, entry.getKey())) return entry.getValue();
+            }
+            return null;
         }
 
         public NBTTagCompound write() {
@@ -90,8 +98,44 @@ public final class AssemblyWorkflow {
         }
     }
 
+    static boolean matchesLegacyExotic(NBTTagCompound saved, NBTTagCompound current) {
+        // Preserve the complete fingerprint, including NBT, multiplicity and any positional probabilities.
+        for (int chance : current.getIntArray("fluidInputChances")) if (chance != 10000) return false;
+        NBTTagCompound normalized = (NBTTagCompound) saved.copy();
+        for (String key : List.of("in", "orderedFluidInputs")) {
+            if (!current.hasKey(key)) continue;
+            if (!saved.hasKey(key, 9)) return false;
+            NBTTagList oldList = saved.getTagList(key, 10);
+            NBTTagList newList = current.getTagList(key, 10);
+            if (oldList.tagCount() != newList.tagCount()) return false;
+            Map<NBTTagCompound, Integer> counts = new HashMap<>();
+            for (int i = 0; i < oldList.tagCount(); i++) {
+                counts.merge(oldList.getCompoundTagAt(i), 1, Integer::sum);
+                counts.merge(newList.getCompoundTagAt(i), -1, Integer::sum);
+            }
+            for (int count : counts.values()) if (count != 0) return false;
+            normalized.setTag(key, newList);
+        }
+        return current.equals(normalized);
+    }
+
+    private static GTRecipe preserveExoticOrder(Step step, GTRecipe accounting) {
+        // A restored AE CPU compares the entire encoded pattern, including the input list order. resolve() has
+        // already verified the full multiset. Reorder only the private accounting copy for the saved workflow.
+        NBTTagList slots = step.recipe.getTagList("orderedFluidInputs", 10);
+        if (slots.tagCount() == 0 || slots.equals(orderedFluids(accounting.mFluidInputs))) return accounting;
+        if (slots.tagCount() != accounting.mFluidInputs.length) throw new IllegalArgumentException("recipe");
+        GTRecipe ordered = accounting.copy();
+        for (int i = 0; i < slots.tagCount(); i++) {
+            FluidStack fluid = FluidStack.loadFluidStackFromNBT(slots.getCompoundTagAt(i));
+            if (fluid == null) throw new IllegalArgumentException("recipe");
+            ordered.mFluidInputs[i] = fluid;
+        }
+        return ordered;
+    }
+
     public record Compiled(AssemblyResources inputs, AssemblyResources outputs, BigInteger energy, long voltage,
-        List<Step> steps) {}
+        List<Step> steps, List<Long> operations) {}
 
     public Compiled compile() {
         if (compiledCache != null && compiledOmitReusableInputs == omitReusableInputs
@@ -102,6 +146,7 @@ public final class AssemblyWorkflow {
         AssemblyResources stock = new AssemblyResources();
         BigInteger energy = BigInteger.ZERO;
         long voltage = 0;
+        List<Long> counts = new ArrayList<>();
         AssemblySettlement settlement = netSettlement ? new AssemblySettlement() : null;
         for (Step step : steps) {
             GTRecipe recipe = step.resolve();
@@ -109,7 +154,10 @@ public final class AssemblyWorkflow {
                 || !AssemblyMachineCatalog.permits(step.module, step.pool, recipe))
                 throw new IllegalArgumentException("recipe");
             GTRecipe accounting = AssemblyRecipeConditions.accountingRecipe(step.pool, recipe, omitReusableInputs);
+            if (MTRecipeMaps.aicExoticModuleRecipes.unlocalizedName.equals(step.pool))
+                accounting = preserveExoticOrder(step, accounting);
             long operations = effectiveOperations(accounting, step.operations, version);
+            counts.add(operations);
             if (netSettlement) {
                 settlement.add(accounting, operations, version < 2);
             } else {
@@ -155,7 +203,7 @@ public final class AssemblyWorkflow {
         compiledSteps = List.copyOf(steps);
         compiledOmitReusableInputs = omitReusableInputs;
         compiledNetSettlement = netSettlement;
-        compiledCache = new Compiled(inputs, stock, energy, voltage, compiledSteps);
+        compiledCache = new Compiled(inputs, stock, energy, voltage, compiledSteps, List.copyOf(counts));
         return compiledCache;
     }
 
@@ -313,7 +361,7 @@ public final class AssemblyWorkflow {
         return list;
     }
 
-    private static NBTTagList orderedFluids(net.minecraftforge.fluids.FluidStack[] stacks) {
+    private static NBTTagList orderedFluids(FluidStack[] stacks) {
         NBTTagList list = new NBTTagList();
         for (var stack : stacks) {
             NBTTagCompound entry = new NBTTagCompound();

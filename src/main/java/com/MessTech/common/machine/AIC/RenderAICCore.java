@@ -2,6 +2,7 @@ package com.MessTech.common.machine.AIC;
 
 import java.awt.image.BufferedImage;
 import java.nio.ByteBuffer;
+import java.nio.FloatBuffer;
 import java.util.HashSet;
 import java.util.Set;
 
@@ -20,6 +21,8 @@ import net.minecraft.util.IIcon;
 import org.lwjgl.BufferUtils;
 import org.lwjgl.opengl.GL11;
 
+import com.gtnewhorizon.structurelib.alignment.enumerable.ExtendedFacing;
+
 import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
 import tectech.thing.casing.TTCasingsContainer;
@@ -36,8 +39,9 @@ public class RenderAICCore extends TileEntitySpecialRenderer {
 
     private static final float CORE_RADIUS = 11.5F;
     private static final float[] RING_SPEED = { 1.6F, -1.1F, 2.1F };
-    /** 环相对核心的轴向位置（模型坐标 X：76/89/102，核心在 89）。 */
+    /** 环相对核心的轴向位置（模型坐标 X：100/113/126，核心在 113）。 */
     private static final float[] RING_AXIAL = { -13.0F, 0.0F, 13.0F };
+    private static final FloatBuffer[] RING_TRANSFORMS = new FloatBuffer[ExtendedFacing.VALUES.length];
     private static final float[] FACE_SHADE = { 0.55F, 1.00F, 0.80F, 0.82F, 0.62F, 0.66F };
 
     private static int plasmaTexture = -1;
@@ -86,7 +90,7 @@ public class RenderAICCore extends TileEntitySpecialRenderer {
 
         drawCore(time);
         drawCorona();
-        drawRings(core.getRingAnimationTime(partialTicks), core.getRingTier(), core.getAxisRotation() * 90F);
+        drawRings(core.getRingAnimationTime(partialTicks), core.getRingTier(), core.getFacing());
 
         GL11.glColor4f(1F, 1F, 1F, 1F);
         GL11.glDisable(GL11.GL_BLEND);
@@ -154,7 +158,7 @@ public class RenderAICCore extends TileEntitySpecialRenderer {
 
     // ---------------------------------------------------------------- rotating block rings
 
-    private static void drawRings(float time, int tier, float machineRotation) {
+    private static void drawRings(float time, int tier, ExtendedFacing facing) {
         final int count = Math.max(0, Math.min(3, tier));
         if (count == 0) return;
         if (ringLists == null) return;
@@ -165,14 +169,22 @@ public class RenderAICCore extends TileEntitySpecialRenderer {
         GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
         GL11.glDepthMask(true);
         GL11.glColor4f(1F, 1F, 1F, 1F);
+        FloatBuffer orientation = RING_TRANSFORMS[facing.getIndex()];
+        if (orientation == null) {
+            orientation = BufferUtils.createFloatBuffer(16);
+            AICRingStructure.writeTransform(facing, orientation);
+            RING_TRANSFORMS[facing.getIndex()] = orientation;
+        }
+        GL11.glPushMatrix();
+        GL11.glMultMatrix(orientation);
         for (int i = 0; i < count; i++) {
             GL11.glPushMatrix();
-            GL11.glRotatef(machineRotation, 0F, 1F, 0F);
             GL11.glTranslatef(RING_AXIAL[i], 0F, 0F);
             GL11.glRotatef(time * RING_SPEED[i], 1F, 0F, 0F);
             GL11.glCallList(ringLists[i]);
             GL11.glPopMatrix();
         }
+        GL11.glPopMatrix();
         GL11.glColor4f(1F, 1F, 1F, 1F);
     }
 

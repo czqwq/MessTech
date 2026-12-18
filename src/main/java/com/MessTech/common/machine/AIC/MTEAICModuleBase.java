@@ -16,12 +16,14 @@ import com.gtnewhorizon.structurelib.alignment.constructable.ISurvivalConstructa
 import com.gtnewhorizon.structurelib.structure.IStructureDefinition;
 import com.gtnewhorizon.structurelib.structure.ISurvivalBuildEnvironment;
 import com.gtnewhorizon.structurelib.structure.StructureDefinition;
+import com.gtnewhorizon.structurelib.util.Vec3Impl;
 
 import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
 import gregtech.api.enums.HatchElement;
 import gregtech.api.enums.Mods;
 import gregtech.api.enums.Textures;
+import gregtech.api.enums.TierEU;
 import gregtech.api.interfaces.IIconContainer;
 import gregtech.api.interfaces.ITexture;
 import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
@@ -70,6 +72,11 @@ public abstract class MTEAICModuleBase extends MTWirelessMultiMachineBase<MTEAIC
     private static final int HORIZONTAL_OFFSET = 3;
     private static final int VERTICAL_OFFSET = 3;
     private static final int DEPTH_OFFSET = 0;
+    private static final Vec3Impl FIRST_CORNER = new Vec3Impl(-HORIZONTAL_OFFSET, -VERTICAL_OFFSET, -DEPTH_OFFSET);
+    private static final Vec3Impl LAST_CORNER = new Vec3Impl(
+        MODULE_SHAPE[0][0].length() - 1 - HORIZONTAL_OFFSET,
+        MODULE_SHAPE[0].length - 1 - VERTICAL_OFFSET,
+        MODULE_SHAPE.length - 1 - DEPTH_OFFSET);
 
     /** 神锻模块的机壳贴图页（与 MTEBaseModule.TEXTURE_INDEX 相同），模块 I/O 仓也按它染色。 */
     private static final int TEXTURE_INDEX = 960;
@@ -98,7 +105,9 @@ public abstract class MTEAICModuleBase extends MTWirelessMultiMachineBase<MTEAIC
         .addElement('G', ofBlock(TTCasingsContainer.GodforgeCasings, 4))
         .build();
 
-    protected boolean isConnected = false;
+    // Only the active controller may grant a connection. The GUI setter is client-only.
+    private boolean isConnected;
+    private boolean waitingForModuleChunks;
 
     public MTEAICModuleBase(int aID, String aName, String aNameRegional) {
         super(aID, aName, aNameRegional);
@@ -129,7 +138,9 @@ public abstract class MTEAICModuleBase extends MTWirelessMultiMachineBase<MTEAIC
     }
 
     public void connect() {
+        if (isConnected) return;
         isConnected = true;
+        scheduleRecipeCheckImmediate();
     }
 
     public void disconnect() {
@@ -137,11 +148,17 @@ public abstract class MTEAICModuleBase extends MTWirelessMultiMachineBase<MTEAIC
     }
 
     public boolean isConnected() {
-        return isConnected;
+        return isConnected && !waitingForModuleChunks;
     }
 
     public void setConnected(boolean connected) {
-        this.isConnected = connected;
+        if (getBaseMetaTileEntity() != null && getBaseMetaTileEntity().isClientSide()) isConnected = connected;
+    }
+
+    @Override
+    public void onUnload() {
+        disconnect();
+        super.onUnload();
     }
 
     @Override
@@ -187,10 +204,43 @@ public abstract class MTEAICModuleBase extends MTWirelessMultiMachineBase<MTEAIC
 
     @Override
     public void onPostTick(IGregTechTileEntity aBaseMetaTileEntity, long aTick) {
-        // 与神锻一致：只有被控制器连接的模块才继续 tick / 加工。
         if (aBaseMetaTileEntity.isServerSide()) {
+            // The module extends beyond the main hull. Do not let GT treat a partially loaded structure as broken.
+            if (waitingForModuleChunks || mStartUpCheck == 1 || mUpdate == 1 || aTick % 20 == 0) {
+                if (!moduleChunksLoaded(aBaseMetaTileEntity)) {
+                    waitingForModuleChunks = true;
+                    mMachine = false;
+                    aBaseMetaTileEntity.setActive(false);
+                    return;
+                }
+                if (waitingForModuleChunks) {
+                    waitingForModuleChunks = false;
+                    checkStructure(true, aBaseMetaTileEntity);
+                }
+            }
+            // Structure checks must run even before the controller chunk is loaded.
             super.onPostTick(aBaseMetaTileEntity, aTick);
+            if (!isConnected()) aBaseMetaTileEntity.setActive(false);
         }
+    }
+
+    private boolean moduleChunksLoaded(IGregTechTileEntity base) {
+        Vec3Impl first = getExtendedFacing().getWorldOffset(FIRST_CORNER);
+        Vec3Impl last = getExtendedFacing().getWorldOffset(LAST_CORNER);
+        return base.getWorld()
+            .checkChunksExist(
+                base.getXCoord() + Math.min(first.get0(), last.get0()),
+                0,
+                base.getZCoord() + Math.min(first.get2(), last.get2()),
+                base.getXCoord() + Math.max(first.get0(), last.get0()),
+                255,
+                base.getZCoord() + Math.max(first.get2(), last.get2()));
+    }
+
+    @Override
+    protected void runMachine(IGregTechTileEntity base, long tick) {
+        // GT may already have a saved output waiting for its final tick.
+        if (isConnected()) super.runMachine(base, tick);
     }
 
     /**
@@ -198,11 +248,7 @@ public abstract class MTEAICModuleBase extends MTWirelessMultiMachineBase<MTEAIC
      */
     @Override
     public CheckRecipeResult checkProcessing() {
-        if (!isConnected) {
-            mMaxProgresstime = 0;
-            mProgresstime = 0;
-            return CheckRecipeResultRegistry.NO_RECIPE;
-        }
+        if (!isConnected()) return CheckRecipeResultRegistry.NO_RECIPE;
         return super.checkProcessing();
     }
 
@@ -216,6 +262,15 @@ public abstract class MTEAICModuleBase extends MTWirelessMultiMachineBase<MTEAIC
                 setSpeedBonus(getSpeedBonus());
                 setOverclock(2, 4);
                 return super.process();
+            }
+
+            @Override
+            protected CheckRecipeResult validateRecipe(GTRecipe recipe) {
+                // Expanded amperage pays for parallel operations only. The no-OC calculator uses recipe EU/t.
+                if (hasExpandedParallelPower() && recipe.mEUt > getProcessingVoltage()) {
+                    return CheckRecipeResultRegistry.insufficientVoltage(recipe.mEUt);
+                }
+                return super.validateRecipe(recipe);
             }
 
             @Override
@@ -281,14 +336,17 @@ public abstract class MTEAICModuleBase extends MTWirelessMultiMachineBase<MTEAIC
     }
 
     /** 功率面板填入的处理电压（EU/t），无线扣电按它算；对应神锻模块的 processingVoltage。 */
-    private long processingVoltage = 2_000_000_000L;
+    private static final long LEGACY_VOLTAGE = 2_000_000_000L;
+    private long processingVoltage;
 
     public long getProcessingVoltage() {
-        return processingVoltage;
+        if (processingVoltage > 0) return processingVoltage;
+        return hasExpandedParallelPower() ? TierEU.RECIPE_MAX : LEGACY_VOLTAGE;
     }
 
     public void setProcessingVoltage(long value) {
         this.processingVoltage = Math.max(1L, value);
+        markDirty();
     }
 
     @Override
@@ -350,14 +408,33 @@ public abstract class MTEAICModuleBase extends MTWirelessMultiMachineBase<MTEAIC
     @Override
     public void saveNBTData(NBTTagCompound aNBT) {
         super.saveNBTData(aNBT);
-        aNBT.setBoolean("AICModuleConnected", isConnected);
-        aNBT.setLong("AICProcessingVoltage", processingVoltage);
+        writeVoltage(aNBT);
+    }
+
+    @Override
+    public void setItemNBT(NBTTagCompound tag) {
+        super.setItemNBT(tag);
+        if (hasExpandedParallelPower()) writeVoltage(tag);
+    }
+
+    private void writeVoltage(NBTTagCompound tag) {
+        tag.setLong("AICProcessingVoltage", getProcessingVoltage());
+        if (hasExpandedParallelPower()) tag.setBoolean("AICVoltageLimitApplied", true);
     }
 
     @Override
     public void loadNBTData(NBTTagCompound aNBT) {
         super.loadNBTData(aNBT);
-        isConnected = aNBT.getBoolean("AICModuleConnected");
-        if (aNBT.hasKey("AICProcessingVoltage")) processingVoltage = Math.max(1L, aNBT.getLong("AICProcessingVoltage"));
+        // A saved connection never proves that the controller is still present or has a free socket.
+        isConnected = false;
+        processingVoltage = 0;
+        if (aNBT.hasKey("AICProcessingVoltage")) {
+            long saved = aNBT.getLong("AICProcessingVoltage");
+            // Only migrate the old default once. Explicitly choosing 2G in the new panel must survive a reload.
+            if (hasExpandedParallelPower() && !aNBT.getBoolean("AICVoltageLimitApplied") && saved == LEGACY_VOLTAGE) {
+                saved = TierEU.RECIPE_MAX;
+            }
+            processingVoltage = Math.max(1L, saved);
+        }
     }
 }

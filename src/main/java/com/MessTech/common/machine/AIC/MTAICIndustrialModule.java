@@ -49,7 +49,6 @@ import gregtech.api.util.MultiblockTooltipBuilder;
 import gregtech.api.util.ParallelHelper;
 import gregtech.api.util.VoidProtectionHelper;
 import gregtech.api.util.shutdown.ShutDownReason;
-import gregtech.api.util.shutdown.ShutDownReasonRegistry;
 import gregtech.common.gui.modularui.multiblock.base.MTEMultiBlockBaseGui;
 import gregtech.common.tileentities.machines.IDualInputHatch;
 import gregtech.common.tileentities.machines.IRecipeProcessingAwareHatch;
@@ -662,7 +661,7 @@ public abstract class MTAICIndustrialModule extends MTEAICModuleBase {
         super.onPostTick(base, tick);
         if (!base.isServerSide()) return;
         if (!ready()) {
-            if (mStartUpCheck < 0 && hasIndustrialTask()) stopMachine(ShutDownReasonRegistry.NONE);
+            // Loss of the controller grant pauses a prepaid batch. GT calls stopMachine for a broken local structure.
             onIdleTick();
             syncNativeProgress();
             base.setActive(false);
@@ -826,7 +825,6 @@ public abstract class MTAICIndustrialModule extends MTEAICModuleBase {
         cachedRecipe = null;
         signedRecipe = null;
         readMechanism(state);
-        isConnected = false;
         status = "aic.industrial.status.inputs";
         checkRecipeResult = CheckRecipeResultRegistry.NONE;
         mMaxProgresstime = mProgresstime = 0;

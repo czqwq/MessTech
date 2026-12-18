@@ -12,6 +12,7 @@ import java.util.UUID;
 
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.EntityPlayerMP;
+import net.minecraft.inventory.IInventory;
 import net.minecraft.inventory.InventoryCrafting;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
@@ -37,6 +38,7 @@ import appeng.api.storage.data.IAEStack;
 import appeng.container.ContainerNull;
 import appeng.me.GridAccessException;
 import appeng.util.inv.MEInventoryCrafting;
+import appeng.util.inv.WrapperInventoryRange;
 import gregtech.api.interfaces.ITexture;
 import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
 import gregtech.api.metatileentity.MetaTileEntity;
@@ -55,6 +57,7 @@ public class MTMachinePatternInput extends MTEHatchCraftingInputME implements Ma
 
     private static gregtech.api.interfaces.IIconContainer overlay;
     private static gregtech.api.interfaces.IIconContainer busOverlay;
+    private static final ThreadLocal<MTMachinePatternInput> WAILA_SOURCE = new ThreadLocal<>();
 
     @Override
     @cpw.mods.fml.relauncher.SideOnly(cpw.mods.fml.relauncher.Side.CLIENT)
@@ -97,14 +100,10 @@ public class MTMachinePatternInput extends MTEHatchCraftingInputME implements Ma
     public int stuckBuffers() {
         int count = 0;
         RecipeMap<?> map = currentMap();
-        for (var entry : remote.entrySet()) if (!entry.getValue()
-            .isEmpty()
-            && (map == null || !matchesCircuit(entry.getKey())
-                || !map.unlocalizedName.equals(
-                    MachinePatternMetadata.recipeMap(
-                        entry.getKey()
-                            .getPattern()))))
-            count++;
+        for (var entry : remote.entrySet()) {
+            if (!entry.getValue()
+                .isEmpty() && !matchesSelection(entry.getKey(), map)) count++;
+        }
         return count;
     }
 
@@ -165,21 +164,17 @@ public class MTMachinePatternInput extends MTEHatchCraftingInputME implements Ma
     }
 
     public boolean accepts(ICraftingPatternDetails details, MTPatternIntegrationCore core) {
-        RecipeMap<?> map = currentMap();
-        if (map == null || core() != core
+        if (core == null || core() != core
             || !isActive()
             || !getBaseMetaTileEntity().isAllowedToWork()
             || !core.isActive()) return false;
-        if (!map.unlocalizedName.equals(MachinePatternMetadata.recipeMap(details.getPattern()))) return false;
-        if (!matchesCircuit(details)) return false;
+        if (!matchesSelection(details, currentMap()) || !supportsInputs(details)) return false;
         try {
             if (getProxy().getGrid() != core.getProxy()
                 .getGrid()) return false;
         } catch (GridAccessException offline) {
             return false;
         }
-        if (!supportsFluids()) for (IAEStack<?> input : details.getAEInputs())
-            if (input != null && !(input instanceof IAEItemStack)) return false;
         return !details.isCraftable() && !details.isInputOnly();
     }
 
@@ -192,19 +187,42 @@ public class MTMachinePatternInput extends MTEHatchCraftingInputME implements Ma
         return MachinePatternMetadata.ghostCircuit(getStackInSlot(getCircuitSlot()));
     }
 
-    private boolean matchesCircuit(ICraftingPatternDetails details) {
-        return MachinePatternMetadata.circuitMatches(details.getPattern(), getStackInSlot(getCircuitSlot()));
+    @Override
+    public IInventory getPatterns() {
+        // AE's MOVE_REGION and optimizer traverse the entire returned inventory, including any non-pattern slots.
+        return new WrapperInventoryRange(this, 0, numSlots(), false);
+    }
+
+    private boolean matchesSelection(ICraftingPatternDetails details, RecipeMap<?> map) {
+        ItemStack pattern = details.getPattern();
+        return map != null && map.unlocalizedName.equals(MachinePatternMetadata.recipeMap(pattern))
+            && MachinePatternMetadata.circuitMatches(pattern, getStackInSlot(getCircuitSlot()));
+    }
+
+    private boolean matchesLocalSelection(ICraftingPatternDetails details, RecipeMap<?> map) {
+        return details != null
+            && (!MachinePatternMetadata.valid(details.getPattern()) || matchesSelection(details, map));
+    }
+
+    private boolean supportsInput(IAEStack<?> stack) {
+        return stack == null || stack instanceof IAEItemStack || (supportsFluids() && stack instanceof IAEFluidStack);
+    }
+
+    private boolean supportsInputs(ICraftingPatternDetails details) {
+        for (var input : details.getAEInputs()) if (!supportsInput(input)) return false;
+        return true;
     }
 
     @Override
     public void provideCrafting(ICraftingProviderHelper helper) {
         if (!isActive()) return;
-        for (int i = 0; i < 36; i++) {
+        RecipeMap<?> map = currentMap();
+        for (int i = 0; i < numSlots(); i++) {
             ItemStack stack = getStackInSlot(i);
             if (stack == null || !(stack.getItem() instanceof ICraftingPatternItem item)) continue;
             var details = item.getPatternForItem(stack, getBaseMetaTileEntity().getWorld());
             // Unmarked local patterns retain native behavior; marked machine patterns must match their selector.
-            if (details != null && (!MachinePatternMetadata.valid(stack) || matchesCircuit(details)))
+            if (matchesLocalSelection(details, map) && supportsInputs(details))
                 helper.addCraftingOption(medium(), details);
         }
     }
@@ -217,7 +235,7 @@ public class MTMachinePatternInput extends MTEHatchCraftingInputME implements Ma
     @Override
     public boolean pushPattern(ICraftingPatternDetails details, InventoryCrafting table) {
         if (!isActive() || !getBaseMetaTileEntity().isAllowedToWork()) return false;
-        if (MachinePatternMetadata.valid(details.getPattern()) && !matchesCircuit(details)) return false;
+        if (!matchesLocalSelection(details, currentMap()) || !supportsInputs(details)) return false;
         PatternSlot<MTEHatchCraftingInputME> buffer = null;
         if (!integrated(details)) {
             var slots = super.inventories();
@@ -232,9 +250,7 @@ public class MTMachinePatternInput extends MTEHatchCraftingInputME implements Ma
         }
         if (!(table instanceof MEInventoryCrafting me)) return false;
         for (int i = 0; i < me.getSizeInventory(); i++) {
-            IAEStack<?> stack = me.getAEStackInSlot(i);
-            if (stack != null && !(stack instanceof IAEItemStack)
-                && !(supportsFluids() && stack instanceof IAEFluidStack)) return false;
+            if (!supportsInput(me.getAEStackInSlot(i))) return false;
         }
         if (buffer == null) buffer = remote.computeIfAbsent(
             details,
@@ -283,8 +299,13 @@ public class MTMachinePatternInput extends MTEHatchCraftingInputME implements Ma
     @Override
     public Iterator<PatternSlot<MTEHatchCraftingInputME>> inventories() {
         List<PatternSlot<MTEHatchCraftingInputME>> all = new ArrayList<>();
-        super.inventories().forEachRemaining(all::add);
-        all.addAll(remote.values());
+        // GT reads the live shared circuit when it first tries a buffer. A queued job may outlive that selection.
+        // Do not require the core to stay online once the ingredients have been delivered.
+        boolean collectingWaila = WAILA_SOURCE.get() == this;
+        RecipeMap<?> map = currentMap();
+        super.inventories().forEachRemaining(
+            slot -> { if (collectingWaila || matchesLocalSelection(slot.getPatternDetails(), map)) all.add(slot); });
+        remote.forEach((details, slot) -> { if (collectingWaila || matchesSelection(details, map)) all.add(slot); });
         return all.iterator();
     }
 
@@ -299,7 +320,7 @@ public class MTMachinePatternInput extends MTEHatchCraftingInputME implements Ma
     @Override
     public void onContentsChanged(int slot) {
         super.onContentsChanged(slot);
-        if (slot >= 0 && slot < 36 && getBaseMetaTileEntity() != null && getBaseMetaTileEntity().isServerSide())
+        if (slot >= 0 && slot < numSlots() && getBaseMetaTileEntity() != null && getBaseMetaTileEntity().isServerSide())
             onPatternChange(slot, getStackInSlot(slot));
     }
 
@@ -339,6 +360,8 @@ public class MTMachinePatternInput extends MTEHatchCraftingInputME implements Ma
             + configuredCircuit();
         if (!state.equals(previousState)) {
             previousState = state;
+            notifyWatchers();
+            for (var slave : getProxyHatches()) slave.onParentInvChange();
             MTPatternIntegrationCore core = core();
             if (core != null) core.patternsChanged();
             try {
@@ -412,7 +435,13 @@ public class MTMachinePatternInput extends MTEHatchCraftingInputME implements Ma
     @Override
     public void getWailaNBTData(EntityPlayerMP player, TileEntity tile, NBTTagCompound tag, World world, int x, int y,
         int z) {
-        super.getWailaNBTData(player, tile, tag, world, x, y, z);
+        // The native Waila summary also walks inventories(). Include paused buffers in the stock count.
+        WAILA_SOURCE.set(this);
+        try {
+            super.getWailaNBTData(player, tile, tag, world, x, y, z);
+        } finally {
+            WAILA_SOURCE.remove();
+        }
         tag.setString("mtCore", coreLink == null ? "" : coreLink.coordinates());
         var map = currentMap();
         tag.setString("mtMap", map == null ? "" : map.unlocalizedName);

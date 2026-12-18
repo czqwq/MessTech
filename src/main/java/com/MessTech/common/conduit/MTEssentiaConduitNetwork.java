@@ -15,11 +15,14 @@ import thaumcraft.api.aspects.Aspect;
 import thaumcraft.api.aspects.AspectList;
 import thaumcraft.api.aspects.IAspectContainer;
 import thaumcraft.api.aspects.IEssentiaTransport;
+import thaumcraft.common.tiles.TileTubeFilter;
 
 /** Shared ingress budget across all aspects, colors and input ports; buffered transfers are charged only once. */
 public class MTEssentiaConduitNetwork extends AbstractConduitNetwork<MTEnderEssentiaConduit, MTEnderEssentiaConduit> {
 
     private long lastTick = Long.MIN_VALUE;
+    private long allowanceTick = Long.MIN_VALUE;
+    private int remainingAllowance;
     private int cursor;
     private boolean transferring;
 
@@ -27,25 +30,44 @@ public class MTEssentiaConduitNetwork extends AbstractConduitNetwork<MTEnderEsse
         super(MTEnderEssentiaConduit.class, MTEnderEssentiaConduit.class);
     }
 
+    @Override
+    public void addConduit(MTEnderEssentiaConduit conduit) {
+        super.addConduit(conduit);
+        // Ender IO may attach a new member to an existing network without rebuilding it.
+        invalidateAllowance();
+    }
+
+    void invalidateAllowance() {
+        allowanceTick = Long.MIN_VALUE;
+    }
+
     public int extractionAllowance() {
-        int used = 0;
-        for (MTEnderEssentiaConduit conduit : conduits) {
-            long tick = conduit.getBundle()
-                .getWorld()
-                .getTotalWorldTime();
-            if (conduit.extractionTick != tick) {
-                conduit.extractionTick = tick;
-                conduit.extractedThisTick = 0;
-                conduit.dirtyStorage();
+        if (conduits.isEmpty()) return 0;
+        long tick = conduits.get(0)
+            .getBundle()
+            .getWorld()
+            .getTotalWorldTime();
+        if (allowanceTick != tick) {
+            allowanceTick = tick;
+            remainingAllowance = MTEnderEssentiaConduit.MAX_EXTRACT_PER_TICK;
+            for (MTEnderEssentiaConduit conduit : conduits) {
+                if (conduit.extractionTick != tick) continue;
+                remainingAllowance = Math.max(0, remainingAllowance - conduit.extractedThisTick);
+                if (remainingAllowance == 0) break;
             }
-            used = Math.min(MTEnderEssentiaConduit.MAX_EXTRACT_PER_TICK, used + conduit.extractedThisTick);
         }
-        return MTEnderEssentiaConduit.MAX_EXTRACT_PER_TICK - used;
+        return remainingAllowance;
     }
 
     private void record(MTEnderEssentiaConduit inlet, int amount) {
+        if (amount <= 0) return;
+        // store() already marked this inlet dirty. Stale counters on idle conduits can be ignored.
+        if (inlet.extractionTick != allowanceTick) {
+            inlet.extractionTick = allowanceTick;
+            inlet.extractedThisTick = 0;
+        }
         inlet.extractedThisTick += amount;
-        inlet.dirtyStorage();
+        remainingAllowance -= amount;
     }
 
     /** Native TC pushes share exactly the same budget as our active extraction. */
@@ -93,7 +115,7 @@ public class MTEssentiaConduitNetwork extends AbstractConduitNetwork<MTEnderEsse
             for (Aspect aspect : input.input) if (aspect != null) result.add(aspect);
         }
         for (MTEnderEssentiaConduit outlet : conduits) {
-            for (ForgeDirection dir : ForgeDirection.VALID_DIRECTIONS) {
+            for (ForgeDirection dir : outlet.getExternalConnections()) {
                 if (!outlet.accepts(dir, false) || outlet.port(dir).outputColor != input.inputColor) continue;
                 IEssentiaTransport target = outlet.neighbour(dir);
                 if (target == null || !target.canInputFrom(dir.getOpposite())) continue;
@@ -136,13 +158,17 @@ public class MTEssentiaConduitNetwork extends AbstractConduitNetwork<MTEnderEsse
                             .keySet()))
                         deliver(conduit, aspect, color);
                 }
+                Set<ForgeDirection> external = conduit.getExternalConnections();
+                if (external.isEmpty()) continue;
                 for (int d = 0; d < ForgeDirection.VALID_DIRECTIONS.length; d++) {
                     ForgeDirection dir = ForgeDirection.VALID_DIRECTIONS[Math
                         .floorMod(d + cursor, ForgeDirection.VALID_DIRECTIONS.length)];
-                    if (!conduit.inputEnabled(dir) || conduit.space() <= 0 || extractionAllowance() <= 0) continue;
+                    if (!external.contains(dir) || !conduit.accepts(dir, true)) continue;
+                    if (conduit.space() <= 0 || extractionAllowance() <= 0) break;
                     IEssentiaTransport source = conduit.neighbour(dir);
                     ForgeDirection face = dir.getOpposite();
                     if (source == null || !source.canOutputTo(face)
+                        || !conduit.inputEnabled(dir)
                         || source.getSuctionAmount(face) >= MTEnderEssentiaConduit.SUCTION
                         || source.getMinimumSuction() > MTEnderEssentiaConduit.SUCTION) continue;
                     DyeColor color = conduit.port(dir).inputColor;
@@ -192,7 +218,8 @@ public class MTEssentiaConduitNetwork extends AbstractConduitNetwork<MTEnderEsse
 
     private boolean hasReceiver(Aspect aspect, DyeColor color) {
         for (MTEnderEssentiaConduit outlet : conduits) {
-            for (ForgeDirection dir : ForgeDirection.VALID_DIRECTIONS) {
+            for (ForgeDirection dir : outlet.getExternalConnections()) {
+                if (!outlet.accepts(dir, false)) continue;
                 if (receives(outlet, dir, outlet.neighbour(dir), aspect, color)) return true;
             }
         }
@@ -206,8 +233,11 @@ public class MTEssentiaConduitNetwork extends AbstractConduitNetwork<MTEnderEsse
         if (target == null || !target.canInputFrom(face) || target.getSuctionAmount(face) <= 0) return false;
         if (outlet.inputEnabled(dir) && target.getSuctionAmount(face) < MTEnderEssentiaConduit.SUCTION) return false;
         Aspect requested = target.getSuctionType(face);
-        return (requested == null || requested == aspect)
-            && (!(target instanceof IAspectContainer) || ((IAspectContainer) target).doesContainerAccept(aspect));
+        if (requested != null && requested != aspect) return false;
+        // TileTubeFilter exposes its filter via IAspectContainer and always rejects direct container insertion.
+        // It still transports matching essentia through the inherited TileTube API.
+        if (target instanceof TileTubeFilter tube) return tube.aspectFilter == null || tube.aspectFilter == aspect;
+        return !(target instanceof IAspectContainer) || ((IAspectContainer) target).doesContainerAccept(aspect);
     }
 
     private void deliver(MTEnderEssentiaConduit source, Aspect aspect, DyeColor color) {
@@ -215,7 +245,7 @@ public class MTEssentiaConduitNetwork extends AbstractConduitNetwork<MTEnderEsse
         if (remaining <= 0) return;
         for (int i = 0; i < conduits.size(); i++) {
             MTEnderEssentiaConduit outlet = conduits.get(Math.floorMod(i + cursor, conduits.size()));
-            for (ForgeDirection dir : ForgeDirection.VALID_DIRECTIONS) {
+            for (ForgeDirection dir : outlet.getExternalConnections()) {
                 if (!outlet.accepts(dir, false)) continue;
                 IEssentiaTransport target = outlet.neighbour(dir);
                 if (!receives(outlet, dir, target, aspect, color)) continue;

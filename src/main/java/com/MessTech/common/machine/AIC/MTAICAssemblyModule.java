@@ -24,14 +24,17 @@ import net.minecraftforge.fluids.FluidStack;
 
 import org.jetbrains.annotations.NotNull;
 
+import com.MessTech.common.items.MTDiskTransaction;
 import com.MessTech.common.items.MTItemProcessingModule;
-import com.MessTech.common.items.MTItems;
 import com.MessTech.common.machine.AIC.assembly.AssemblyBusInputs;
 import com.MessTech.common.machine.AIC.assembly.AssemblyMETransaction;
 import com.MessTech.common.machine.AIC.assembly.AssemblyMachineCatalog;
+import com.MessTech.common.machine.AIC.assembly.AssemblyParts;
 import com.MessTech.common.machine.AIC.assembly.AssemblyPatternEncoding;
 import com.MessTech.common.machine.AIC.assembly.AssemblyRecipeConditions;
 import com.MessTech.common.machine.AIC.assembly.AssemblyResources;
+import com.MessTech.common.machine.AIC.assembly.AssemblyRun;
+import com.MessTech.common.machine.AIC.assembly.AssemblyUpkeep;
 import com.MessTech.common.machine.AIC.assembly.AssemblyWorkflow;
 import com.MessTech.common.machine.AIC.assembly.AssemblyWorkflowTransfer;
 import com.MessTech.common.machine.hatch.MTAssemblyUplinkHatch;
@@ -66,6 +69,8 @@ import gregtech.api.util.MultiblockTooltipBuilder;
 import gregtech.common.blocks.ItemMachines;
 import gregtech.common.gui.modularui.multiblock.base.MTEMultiBlockBaseGui;
 import gregtech.common.tileentities.machines.IDualInputHatch;
+import gregtech.common.tileentities.machines.multi.purification.MTEPurificationPlant;
+import gregtech.common.tileentities.machines.multi.purification.MTEPurificationUnitBase;
 import tectech.thing.casing.TTCasingsContainer;
 
 public final class MTAICAssemblyModule extends MTEAICModuleBase {
@@ -107,6 +112,11 @@ public final class MTAICAssemblyModule extends MTEAICModuleBase {
     private long moduleCacheTick = Long.MIN_VALUE;
     private List<ItemStack> cachedModules = List.of();
     private final Map<AssemblyMachineCatalog.Configuration, Long> moduleQuantities = new HashMap<>();
+    private final Map<AssemblyMachineCatalog.Configuration, Integer> infinity = new HashMap<>();
+    private final AssemblyUpkeep upkeep = new AssemblyUpkeep();
+    private AssemblyUpkeep.Demand busDemand = new AssemblyUpkeep.Demand();
+    private AssemblyRun.Completion busWear = new AssemblyRun.Completion();
+    private boolean upkeepPaused;
     public String status = "aic.assembly.status.idle";
     public int busWorkflow;
     public long busParallel = Integer.MAX_VALUE;
@@ -148,8 +158,8 @@ public final class MTAICAssemblyModule extends MTEAICModuleBase {
         public boolean isItemValid(int slot, ItemStack stack) {
             if (slot == PACK_OUTPUT) return false;
             if (slot == 0) return stack != null && stack.getItem() instanceof MTItemProcessingModule;
-            if (slot == 1) return stack != null && ItemMachines
-                .getMetaTileEntity(stack) instanceof gregtech.api.interfaces.tileentity.RecipeMapWorkable;
+            if (slot == 1) return stack != null
+                && AssemblyMachineCatalog.supportedController(ItemMachines.getMetaTileEntity(stack));
             if (slot == 18) return isStorageDisk(stack);
             return true;
         }
@@ -315,10 +325,10 @@ public final class MTAICAssemblyModule extends MTEAICModuleBase {
     }
 
     public static boolean isStorageDisk(ItemStack stack) {
-        return stack != null && AEApi.instance()
+        return MTDiskTransaction.supports(stack) || stack != null && AEApi.instance()
             .registries()
             .cell()
-            .getCellInventory(stack, null, StorageChannel.ITEMS) != null;
+            .getCellInventory(stack.copy(), null, StorageChannel.ITEMS) != null;
     }
 
     public void changed(int slot) {
@@ -374,6 +384,9 @@ public final class MTAICAssemblyModule extends MTEAICModuleBase {
         if (moduleCacheTick == tick) return cachedModules;
         List<ItemStack> modules = new ArrayList<>();
         moduleQuantities.clear();
+        infinity.clear();
+        long plants = 0;
+        List<AssemblyMachineCatalog.Configuration> configurations = new ArrayList<>();
         for (MTProcessingModuleHatch hatch : moduleHatches) {
             if (!hatch.isValid()) continue;
             for (int i = 0; i < hatch.getSizeInventory(); i++) {
@@ -381,33 +394,67 @@ public final class MTAICAssemblyModule extends MTEAICModuleBase {
                 AssemblyMachineCatalog.Configuration configuration = AssemblyMachineCatalog.resolve(stack);
                 if (configuration != null) {
                     modules.add(stack.copy());
-                    long current = moduleQuantities.getOrDefault(configuration, 0L);
-                    long quantity = MTItemProcessingModule.quantity(stack);
-                    moduleQuantities.put(configuration, current + Math.min(Long.MAX_VALUE - current, quantity));
+                    configurations.add(configuration.identity());
+                    if (configuration.machine() instanceof MTEPurificationPlant)
+                        plants = Math.max(plants, MTItemProcessingModule.quantity(stack));
                 }
             }
+        }
+        for (int i = 0; i < modules.size(); i++) {
+            ItemStack stack = modules.get(i);
+            var configuration = configurations.get(i);
+            long quantity = MTItemProcessingModule.quantity(stack);
+            if (!MTItemProcessingModule.isDebug(stack) && configuration.machine() instanceof MTEPurificationUnitBase<?>
+                && quantity > plants) continue;
+            moduleQuantities.merge(configuration, quantity, (x, y) -> x + Math.min(Long.MAX_VALUE - x, y));
+            int target = stack.getTagCompound()
+                .getCompoundTag("assembly")
+                .getInteger("infinityTargetParallel");
+            infinity.merge(configuration, Math.max(1, target), Math::min);
         }
         cachedModules = List.copyOf(modules);
         moduleCacheTick = tick;
         return cachedModules;
     }
 
-    private long moduleQuantity(ItemStack module) {
+    long moduleQuantity(ItemStack module) {
         AssemblyMachineCatalog.Configuration wanted = AssemblyMachineCatalog.resolve(module);
         if (wanted == null) return 0;
         installedModules();
-        return moduleQuantities.getOrDefault(wanted, 0L);
+        return moduleQuantities.getOrDefault(wanted.identity(), 0L);
     }
 
     public boolean hasModules(AssemblyWorkflow.Compiled compiled) {
         try {
-            for (AssemblyWorkflow.Step step : compiled.steps()) {
-                if (moduleQuantity(step.module()) <= 0) return false;
-            }
+            runPlan(compiled);
             return true;
-        } catch (ArithmeticException overflow) {
+        } catch (RuntimeException invalid) {
             return false;
         }
+    }
+
+    AssemblyRun runPlan(AssemblyWorkflow.Compiled compiled) {
+        installedModules();
+        AssemblyResources available = new AssemblyResources();
+        if (compiled.steps()
+            .stream()
+            .anyMatch(step -> {
+                var machine = AssemblyMachineCatalog.resolve(step.module())
+                    .machine();
+                return machine instanceof gregtech.common.tileentities.machines.multi.MTESpinmatron
+                    || machine.getClass()
+                        .getSimpleName()
+                        .equals("TST_BiosphereIII");
+            })) {
+            // Stocking hatches expose only their filters outside a recipe processing window.
+            startRecipeProcessing();
+            try {
+                available = new AssemblyBusInputs(getStoredInputs(), getStoredFluids()).snapshot();
+            } finally {
+                endRecipeProcessing();
+            }
+        }
+        return new AssemblyRun(compiled, moduleQuantities, infinity, getProcessingVoltage(), available);
     }
 
     public boolean hasRecipeEnvironment(AssemblyWorkflow.Compiled compiled) {
@@ -429,8 +476,10 @@ public final class MTAICAssemblyModule extends MTEAICModuleBase {
 
     int cycleTicks(AssemblyWorkflow.Compiled compiled) {
         long speed = Long.MAX_VALUE;
-        for (AssemblyWorkflow.Step step : compiled.steps())
+        for (AssemblyWorkflow.Step step : compiled.steps()) if (!(AssemblyMachineCatalog.resolve(step.module())
+            .machine() instanceof tectech.thing.metaTileEntity.multi.godforge.MTEBaseModule))
             speed = Math.min(speed, speed(moduleQuantity(step.module())));
+        if (speed == Long.MAX_VALUE) speed = 1;
         return (int) Math.max(1L, MTAssemblyUplinkHatch.CYCLE_TICKS / Math.max(1, speed));
     }
 
@@ -538,12 +587,15 @@ public final class MTAICAssemblyModule extends MTEAICModuleBase {
             metric.setLong("batch", busInFlight ? busRunningCount : 0);
             metric.setInteger("total", busInFlight ? busTotalTicks : 0);
             metric.setInteger("progress", busInFlight ? Math.max(0, busTotalTicks - busRemainingTicks) : 0);
-            metric.setInteger("state", busRemainingTicks > 0 ? (ready() ? 1 : 3) : (!busPending.isEmpty() ? 2 : 4));
+            metric.setInteger(
+                "state",
+                busRemainingTicks > 0 ? (ready() && !upkeepPaused ? 1 : 3) : (!busPending.isEmpty() ? 2 : 4));
             entries.setTag("bus", metric);
         }
         for (int i = 0; i < uplinks.size(); i++) {
             MTAssemblyUplinkHatch hatch = uplinks.get(i);
-            if (hatch.isValid() && hatch.belongsTo(this)) hatch.appendProcessingRows(rows, entries, i + 1, ready());
+            if (hatch.isValid() && hatch.belongsTo(this))
+                hatch.appendProcessingRows(rows, entries, i + 1, ready() && !upkeepPaused);
         }
         Set<Integer> represented = new HashSet<>();
         for (int i = 0; i < rows.tagCount(); i++) {
@@ -609,21 +661,23 @@ public final class MTAICAssemblyModule extends MTEAICModuleBase {
         int total = processingTotalTicks();
         tag.setInteger("total", total);
         tag.setInteger("progress", Math.max(0, total - processingRemainingTicks()));
-        tag.setBoolean("working", total > 0 && ready());
+        tag.setBoolean("working", total > 0 && ready() && !upkeepPaused);
         tag.setBoolean("autoEncode", autoEncode);
         tag.setInteger("workflow", busWorkflow + 1);
         tag.setLong("parallel", busRunningCount);
+        tag.setString("energy", busPaidEnergy);
         tag.setString("name", busRemainingTicks > 0 ? busRunningName : workflow(busWorkflow).name);
         if (busRemainingTicks <= 0) {
             for (MTAssemblyUplinkHatch hatch : uplinks) {
                 if (!hatch.isValid() || !hatch.belongsTo(this) || hatch.remainingTicks() <= 0) continue;
                 tag.setBoolean("uplinkActive", true);
+                tag.setString("energy", hatch.paidEnergy());
                 tag.setString("name", hatch.runningName());
                 tag.setLong("parallel", hatch.runningCount());
                 break;
             }
         }
-        tag.setString("energy", busPaidEnergy);
+
         tag.setInteger("uplinks", uplinks.size());
         tag.setInteger("inputBuses", mInputBusses.size() + mDualInputHatches.size());
         tag.setInteger("inputHatches", mInputHatches.size());
@@ -658,7 +712,7 @@ public final class MTAICAssemblyModule extends MTEAICModuleBase {
         tag.setInteger("maxProgress", total);
         tag.setInteger("progress", Math.max(0, total - processingRemainingTicks()));
         tag.setFloat("efficiency", total > 0 ? 100.0F : 0.0F);
-        tag.setBoolean("isActive", ready() && total > 0);
+        tag.setBoolean("isActive", ready() && !upkeepPaused && total > 0);
     }
 
     private void flushBusOutputs() {
@@ -717,11 +771,72 @@ public final class MTAICAssemblyModule extends MTEAICModuleBase {
         return groups;
     }
 
+    private List<AssemblyUpkeep.Demand> activeDemands() {
+        List<AssemblyUpkeep.Demand> demands = new ArrayList<>();
+        if (busRemainingTicks > 1 || busRemainingTicks == 1 && busPending.isEmpty() && canFinish(busWear))
+            demands.add(busDemand);
+        for (var hatch : uplinks) {
+            if (hatch.isValid() && hatch.belongsTo(this) && hatch.advancing()) demands.add(hatch.upkeep());
+        }
+        return demands;
+    }
+
+    private boolean pay(AssemblyResources cost) {
+        return pay(cost, cost);
+    }
+
+    private boolean pay(AssemblyResources cost, AssemblyResources required) {
+        if (required.isEmpty()) return true;
+        try (AssemblyMETransaction transaction = new AssemblyMETransaction()) {
+            AssemblyBusInputs supplies = null;
+            boolean committed = false;
+            try {
+                startRecipeProcessing();
+                checkRecipeResult = CheckRecipeResultRegistry.SUCCESSFUL;
+                try {
+                    supplies = new AssemblyBusInputs(getStoredInputs(), getStoredFluids());
+                    if (supplies.parallels(required, 1) == 0) return false;
+                    supplies.consume(cost, 1);
+                } finally {
+                    endRecipeProcessing();
+                }
+                committed = checkRecipeResult.wasSuccessful();
+                return committed;
+            } finally {
+                if (!committed && supplies != null) {
+                    supplies.restoreLocalInputs();
+                    busPending.addAll(transaction.rollback(), 1);
+                }
+                updateSlots();
+            }
+        }
+    }
+
+    public boolean canFinish(AssemblyRun.Completion completion) {
+        if (completion.empty()) return true;
+        installedModules();
+        return completion.ready(moduleQuantities);
+    }
+
+    public boolean finishWear(AssemblyRun.Completion completion) {
+        if (completion.empty()) return true;
+        if (!completion.finish(moduleHatches, this::pay)) {
+            status = "aic.assembly.status.electrode";
+            return false;
+        }
+        moduleCacheTick = Long.MIN_VALUE;
+        revision++;
+        markDirty();
+        return true;
+    }
+
     private void advanceBus() {
         if (busRemainingTicks > 0) {
+            if (busRemainingTicks == 1 && (!busPending.isEmpty() || !finishWear(busWear))) return;
             busRemainingTicks--;
             if (busRemainingTicks == 0) {
-                busPending = busRunning;
+                if (busPending.isEmpty()) busPending = busRunning;
+                else busPending.addAll(busRunning, 1);
                 busRunning = new AssemblyResources();
             }
             markDirty();
@@ -731,13 +846,15 @@ public final class MTAICAssemblyModule extends MTEAICModuleBase {
             || (mOutputBusses.isEmpty() && mOutputHatches.isEmpty())
             || workflow(busWorkflow).steps.isEmpty()) return;
         AssemblyBusInputs selected = null;
+        AssemblyBusInputs supplies = null;
         BigInteger paid = BigInteger.ZERO;
         boolean committed = false;
         AssemblyMETransaction transaction = new AssemblyMETransaction();
         try {
             var compiled = workflow(busWorkflow).compile();
+            AssemblyRun run = runPlan(compiled);
             if (compiled.outputs()
-                .isEmpty() || !hasModules(compiled)) {
+                .isEmpty()) {
                 status = "aic.assembly.status.invalid";
                 return;
             }
@@ -759,7 +876,7 @@ public final class MTAICAssemblyModule extends MTEAICModuleBase {
                     .maximumMultiplier());
             limit = Math.min(
                 limit,
-                getUserEU(ownerUUID).divide(compiled.energy())
+                getUserEU(ownerUUID).divide(run.energy)
                     .min(BigInteger.valueOf(Long.MAX_VALUE))
                     .longValue());
             if (limit <= 0) {
@@ -767,21 +884,37 @@ public final class MTAICAssemblyModule extends MTEAICModuleBase {
                 return;
             }
             AssemblyResources outputs = null;
+            AssemblyRun.Completion wear = null;
             long count = 0;
             startRecipeProcessing();
             checkRecipeResult = CheckRecipeResultRegistry.SUCCESSFUL;
             try {
-                for (AssemblyBusInputs group : busInputGroups()) {
+                var groups = busInputGroups();
+                supplies = groups.get(groups.size() - 1);
+                AssemblyResources reserve = upkeep.reserve(activeDemands(), run.upkeep);
+                reserve.addAll(run.roundItems, 1);
+                if (supplies.parallels(reserve, 1) == 0) {
+                    status = "aic.assembly.status.upkeep";
+                    return;
+                }
+                for (AssemblyBusInputs group : groups) {
                     count = group.parallels(compiled.inputs(), limit);
+                    if (group == supplies && !reserve.isEmpty()) {
+                        var available = supplies.snapshot();
+                        available.addAll(reserve, -1);
+                        for (var input : compiled.inputs()
+                            .stacks()) count = Math.min(count, available.amount(input) / input.getStackSize());
+                    }
                     if (count <= 0) continue;
+                    wear = run.completion(count);
                     outputs = new AssemblyResources();
                     outputs.addAll(compiled.outputs(), count);
-                    BigInteger cost = compiled.energy()
-                        .multiply(BigInteger.valueOf(count));
+                    BigInteger cost = run.energy.multiply(BigInteger.valueOf(count));
                     if (!addEUToGlobalEnergyMap(ownerUUID, cost.negate())) return;
                     paid = cost;
                     selected = group;
                     group.consume(compiled.inputs(), count);
+                    supplies.consume(run.roundItems, 1);
                     break;
                 }
             } finally {
@@ -796,6 +929,8 @@ public final class MTAICAssemblyModule extends MTEAICModuleBase {
                 status = "aic.assembly.status.waitingInputs";
                 return;
             }
+            busDemand = run.upkeep;
+            busWear = wear;
             busRunning = outputs;
             busRemainingTicks = busTotalTicks = cycleTicks(compiled);
             busRunningName = workflow(busWorkflow).name;
@@ -815,6 +950,7 @@ public final class MTAICAssemblyModule extends MTEAICModuleBase {
             try {
                 if (selected != null && !committed) {
                     selected.restoreLocalInputs();
+                    if (supplies != null && selected != supplies) supplies.restoreLocalInputs();
                     busPending.addAll(transaction.rollback(), 1);
                     if (paid.signum() > 0) addEUToGlobalEnergyMap(ownerUUID, paid);
                     busRunning = new AssemblyResources();
@@ -846,31 +982,49 @@ public final class MTAICAssemblyModule extends MTEAICModuleBase {
                 markDirty();
                 return;
             }
-            ItemStack source = null;
-            startRecipeProcessing();
-            checkRecipeResult = CheckRecipeResultRegistry.SUCCESSFUL;
-            try {
-                for (ItemStack input : getStoredInputs()) {
-                    if (input.stackSize <= 0 || !AssemblyPatternEncoding.isPattern(input)) continue;
-                    source = input;
-                    input.stackSize--;
-                    break;
-                }
-            } finally {
-                endRecipeProcessing();
-            }
-            if (!checkRecipeResult.wasSuccessful()) {
-                if (source != null) source.stackSize++;
-                status = "aic.assembly.status.inputTransactionFailed";
-            } else if (source == null) status = "aic.assembly.status.noBlankPattern";
-            else {
-                patternInventory.setStackInSlot(1, encoded);
-                status = "aic.assembly.status.encoded";
-                markDirty();
-            }
-            updateSlots();
+            encodeFromBus(encoded);
         } catch (RuntimeException invalid) {
             status = "aic.assembly.status.patternFailed";
+        }
+    }
+
+    private void encodeFromBus(ItemStack encoded) {
+        ItemStack source = null;
+        boolean committed = false;
+        try (AssemblyMETransaction transaction = new AssemblyMETransaction()) {
+            try {
+                checkRecipeResult = CheckRecipeResultRegistry.SUCCESSFUL;
+                startRecipeProcessing();
+                try {
+                    for (ItemStack input : getStoredInputs()) {
+                        if (input.stackSize <= 0 || !AssemblyPatternEncoding.isPattern(input)) continue;
+                        source = input;
+                        input.stackSize--;
+                        break;
+                    }
+                } finally {
+                    endRecipeProcessing();
+                }
+                if (!checkRecipeResult.wasSuccessful()) {
+                    status = "aic.assembly.status.inputTransactionFailed";
+                } else if (source == null) {
+                    status = "aic.assembly.status.noBlankPattern";
+                } else {
+                    patternInventory.setStackInSlot(1, encoded);
+                    committed = true;
+                    status = "aic.assembly.status.encoded";
+                    markDirty();
+                }
+            } finally {
+                if (!committed && source != null) {
+                    // A local stack is the inventory itself. An ME stack only mirrors the network.
+                    source.stackSize++;
+                    busPending.addAll(transaction.rollback(), 1);
+                    markDirty();
+                }
+            }
+        } finally {
+            updateSlots();
         }
     }
 
@@ -883,7 +1037,39 @@ public final class MTAICAssemblyModule extends MTEAICModuleBase {
                 .map(
                     stack -> stack.getTagCompound()
                         .toString())
-                .reduce(AssemblyRecipeConditions.environmentStamp(this), (left, right) -> left + right);
+                .reduce(
+                    AssemblyRecipeConditions.environmentStamp(this) + "/" + getProcessingVoltage(),
+                    (left, right) -> left + right);
+            // A change in boost fluid or culture availability can make a previously rejected AE offer valid.
+            boolean dynamicInputs = moduleQuantities.keySet()
+                .stream()
+                .anyMatch(
+                    source -> source.machine() instanceof gregtech.common.tileentities.machines.multi.MTESpinmatron
+                        || source.machine()
+                            .getClass()
+                            .getSimpleName()
+                            .equals("TST_BiosphereIII"));
+            if (ready() && dynamicInputs) {
+                startRecipeProcessing();
+                try {
+                    var supplies = new AssemblyBusInputs(getStoredInputs(), getStoredFluids()).snapshot();
+                    boolean boost = supplies.amount(
+                        appeng.util.item.AEFluidStack
+                            .create(gregtech.api.enums.Materials.BiocatalyzedPropulsionFluid.getFluid(1)))
+                        > 0;
+                    stamp += "/" + boost;
+                    for (var program : workflows) {
+                        if (!program.published) continue;
+                        for (var step : program.steps) {
+                            GTRecipe recipe = step.resolve();
+                            if (recipe != null && recipe.mSpecialItems instanceof ItemStack culture)
+                                stamp += "/" + (supplies.amount(AEItemStack.create(culture)) > 0);
+                        }
+                    }
+                } finally {
+                    endRecipeProcessing();
+                }
+            }
             if (!stamp.equals(moduleStamp)) {
                 moduleStamp = stamp;
                 revision++;
@@ -895,6 +1081,18 @@ public final class MTAICAssemblyModule extends MTEAICModuleBase {
             base.setActive(false);
             return;
         }
+        try {
+            upkeepPaused = !upkeep.advance(activeDemands(), this::pay);
+        } catch (ArithmeticException overflow) {
+            upkeepPaused = true;
+        }
+        if (!upkeepPaused && processingTotalTicks() > 0) markDirty();
+        if (upkeepPaused) {
+            status = "aic.assembly.status.upkeep";
+            base.setActive(false);
+            return;
+        }
+        if (status.equals("aic.assembly.status.electrode")) status = "aic.assembly.status.idle";
         advanceBus();
         if (autoEncode && tick % 20 == 0) encodePattern();
         boolean working = busRemainingTicks > 0;
@@ -911,7 +1109,13 @@ public final class MTAICAssemblyModule extends MTEAICModuleBase {
                     status = "aic.assembly.status.invalid";
                     continue;
                 }
-                if (!hasModules(compiled)) {
+                AssemblyRun run;
+                AssemblyResources reserve;
+                try {
+                    run = runPlan(compiled);
+                    reserve = upkeep.reserve(activeDemands(), run.upkeep);
+                    reserve.addAll(run.roundItems, 1);
+                } catch (RuntimeException invalid) {
                     status = "aic.assembly.status.invalid";
                     continue;
                 }
@@ -928,21 +1132,32 @@ public final class MTAICAssemblyModule extends MTEAICModuleBase {
                     count,
                     compiled.outputs()
                         .maximumMultiplier());
-                if (compiled.energy()
-                    .signum() > 0)
-                    count = Math.min(
-                        count,
-                        getUserEU(ownerUUID).divide(compiled.energy())
-                            .min(BigInteger.valueOf(Long.MAX_VALUE))
-                            .longValue());
+                if (run.energy.signum() > 0) count = Math.min(
+                    count,
+                    getUserEU(ownerUUID).divide(run.energy)
+                        .min(BigInteger.valueOf(Long.MAX_VALUE))
+                        .longValue());
                 if (count <= 0) {
                     status = "aic.assembly.status.power";
                     continue;
                 }
-                BigInteger cost = compiled.energy()
-                    .multiply(BigInteger.valueOf(count));
+                BigInteger cost = run.energy.multiply(BigInteger.valueOf(count));
+                AssemblyRun.Completion wear;
+                int ticks;
+                try {
+                    wear = run.completion(count);
+                    ticks = cycleTicks(compiled);
+                } catch (RuntimeException invalid) {
+                    status = "aic.assembly.status.invalid";
+                    continue;
+                }
                 if (!addEUToGlobalEnergyMap(ownerUUID, cost.negate())) continue;
-                hatch.start(job, count, cycleTicks(compiled));
+                if (!pay(run.roundItems, reserve)) {
+                    addEUToGlobalEnergyMap(ownerUUID, cost);
+                    status = "aic.assembly.status.upkeep";
+                    continue;
+                }
+                hatch.start(job, count, ticks, cost.toString(), run.upkeep, wear);
                 costingEU = cost;
                 costingEUText = cost.toString();
                 status = "aic.assembly.status.running";
@@ -950,7 +1165,8 @@ public final class MTAICAssemblyModule extends MTEAICModuleBase {
                 break;
             }
         }
-        if (working) status = "aic.assembly.status.running";
+        if (status.equals("aic.assembly.status.electrode")) working = false;
+        else if (working) status = "aic.assembly.status.running";
         else if (!busPending.isEmpty() || uplinks.stream()
             .anyMatch(hatch -> hatch.isValid() && hatch.hasPendingOutputs()))
             status = "aic.assembly.status.waitingOutputs";
@@ -990,6 +1206,7 @@ public final class MTAICAssemblyModule extends MTEAICModuleBase {
             var configuration = debug ? AssemblyMachineCatalog.debugConfiguration(packaging.getStackInSlot(1), profile)
                 : AssemblyMachineCatalog.configuration(packaging.getStackInSlot(1), profile, choices);
             AssemblyResources resources = new AssemblyResources();
+            if (!debug) configuration = selectedParts(configuration, quantity, true);
             resources.addAll(configuration.materials(), quantity);
             String header = debug ? StatCollector.translateToLocal("aic.assembly.debugModule.structureBypass")
                 : StatCollector.translateToLocalFormatted(
@@ -999,6 +1216,30 @@ public final class MTAICAssemblyModule extends MTEAICModuleBase {
             return header + "\n" + resources.describe();
         } catch (RuntimeException invalid) {
             return StatCollector.translateToLocal("aic.assembly.pack.unsupported") + "\n" + invalid.getMessage();
+        }
+    }
+
+    AssemblyMachineCatalog.Configuration selectedParts(AssemblyMachineCatalog.Configuration configuration,
+        long quantity, boolean preview) {
+        if (!AssemblyParts.flexible(configuration)) return configuration;
+        AssemblyResources available = new AssemblyResources();
+        for (int i = 1; i < 18; i++) {
+            ItemStack stack = packaging.getStackInSlot(i);
+            if (stack != null) available.add(AEItemStack.create(stack), stack.stackSize);
+        }
+        ItemStack disk = packaging.getStackInSlot(18);
+        if (disk != null) {
+            IMEInventory<IAEItemStack> cell = AEApi.instance()
+                .registries()
+                .cell()
+                .getCellInventory(disk.copy(), null, StorageChannel.ITEMS);
+            if (cell != null) available.addAll(cellContents(cell), 1);
+        }
+        try {
+            return AssemblyParts.select(configuration, available, quantity);
+        } catch (IllegalArgumentException missing) {
+            if (preview) return configuration;
+            throw missing;
         }
     }
 
@@ -1022,13 +1263,7 @@ public final class MTAICAssemblyModule extends MTEAICModuleBase {
                 || packaging.getStackInSlot(PACK_OUTPUT) != null) throw new IllegalArgumentException("carrier");
             ItemStack disk = packaging.getStackInSlot(18);
             ItemStack diskCopy = disk == null ? null : disk.copy();
-            IMEInventory<IAEItemStack> cell = diskCopy == null ? null
-                : AEApi.instance()
-                    .registries()
-                    .cell()
-                    .getCellInventory(diskCopy, null, StorageChannel.ITEMS);
-            if (diskCopy != null && (diskCopy.stackSize != 1 || cell == null))
-                throw new IllegalArgumentException("disk");
+            List<IAEItemStack> transfers = new ArrayList<>();
             ItemStack result;
             ItemStack[] after = new ItemStack[18];
             for (int i = 1; i < 18; i++) {
@@ -1036,20 +1271,13 @@ public final class MTAICAssemblyModule extends MTEAICModuleBase {
                 after[i] = stack == null ? null : stack.copy();
             }
             if (unload) {
-                if (!MTItemProcessingModule.isPacked(carrier) || cell == null)
+                if (!MTItemProcessingModule.isPacked(carrier) || diskCopy == null)
                     throw new IllegalArgumentException("unload");
-                AssemblyResources refund = refundMaterials(carrier);
-                AssemblyResources expected = cellContents(cell);
-                expected.addAll(refund, 1);
-                for (IAEStack<?> resource : refund.stacks()) {
-                    if (cell.injectItems((IAEItemStack) resource, Actionable.MODULATE, null) != null)
-                        throw new IllegalArgumentException("full");
+                for (IAEStack<?> resource : refundMaterials(carrier).stacks()) {
+                    if (!(resource instanceof IAEItemStack item)) throw new IllegalArgumentException("materials");
+                    transfers.add(item);
                 }
-                // A voiding/filter cell may report acceptance without retaining the assets.
-                if (!expected.same(cellContents(cell))) throw new IllegalArgumentException("full");
-                MTItemProcessingModule item = (MTItemProcessingModule) carrier.getItem();
-                result = new ItemStack(
-                    item.isDebugVariant() ? MTItems.debugProcessingModule : MTItems.processingModule);
+                result = ((MTItemProcessingModule) carrier.getItem()).blankStack();
             } else {
                 if (MTItemProcessingModule.isPacked(carrier) || quantity <= 0)
                     throw new IllegalArgumentException("carrier");
@@ -1059,8 +1287,8 @@ public final class MTAICAssemblyModule extends MTEAICModuleBase {
                     ? AssemblyMachineCatalog.debugConfiguration(packaging.getStackInSlot(1), profile)
                     : AssemblyMachineCatalog.configuration(packaging.getStackInSlot(1), profile, choices);
                 AssemblyResources required = new AssemblyResources();
+                if (!debug) configuration = selectedParts(configuration, quantity, false);
                 required.addAll(configuration.materials(), quantity);
-                AssemblyResources expected = cell == null ? null : cellContents(cell);
                 for (IAEStack<?> resource : required.stacks()) {
                     long left = resource.getStackSize();
                     for (int i = 1; i < 18; i++) {
@@ -1072,24 +1300,19 @@ public final class MTAICAssemblyModule extends MTEAICModuleBase {
                         left -= take;
                         if (stack.stackSize == 0) after[i] = null;
                     }
-                    if (left > 0 && cell != null) {
-                        IAEItemStack taken = cell.extractItems(
-                            (IAEItemStack) resource.copy()
-                                .setStackSize(left),
-                            Actionable.MODULATE,
-                            null);
-                        if (taken == null || !taken.equals(resource) || taken.getStackSize() != left)
+                    if (left > 0) {
+                        if (diskCopy == null || !(resource instanceof IAEItemStack item))
                             throw new IllegalArgumentException("materials");
-                        expected.add(resource, -left);
-                        left = 0;
+                        transfers.add(
+                            item.copy()
+                                .setStackSize(left));
                     }
-                    if (left != 0) throw new IllegalArgumentException("materials");
                 }
-                if (cell != null && !expected.same(cellContents(cell))) throw new IllegalArgumentException("disk");
                 result = MTItemProcessingModule.create(configuration, quantity, debug);
             }
-            // All operations above mutate isolated stack/disk copies. Commit only after the complete transaction
-            // succeeds.
+            // A copy of a UUID-backed disk still opens the live world inventory. Stage every local slot and
+            // construct the output before committing the entire disk bill in one operation.
+            if (diskCopy != null) applyPackagingBill(diskCopy, transfers, unload);
             for (int i = 1; i < 18; i++) packaging.setStackInSlot(i, after[i]);
             packaging.setStackInSlot(0, null);
             packaging.setStackInSlot(18, diskCopy);
@@ -1104,6 +1327,41 @@ public final class MTAICAssemblyModule extends MTEAICModuleBase {
                 default -> "aic.assembly.status.packfailed";
             };
         }
+    }
+
+    private static void applyPackagingBill(ItemStack disk, List<IAEItemStack> transfers, boolean refund) {
+        if (disk.stackSize != 1) throw new IllegalArgumentException("disk");
+        if (MTDiskTransaction.supports(disk)) {
+            if (!MTDiskTransaction
+                .apply(disk, refund ? List.of() : transfers, refund ? transfers : List.of(), Actionable.MODULATE))
+                throw new IllegalArgumentException(refund ? "full" : "materials");
+            return;
+        }
+
+        // Conventional cells store the inventory on the copied stack. Validate the entire bill first and
+        // verify what was retained afterwards, including for cells with filtering or void upgrades.
+        IMEInventory<IAEItemStack> cell = AEApi.instance()
+            .registries()
+            .cell()
+            .getCellInventory(disk, null, StorageChannel.ITEMS);
+        if (cell == null) throw new IllegalArgumentException("disk");
+        if (transfers.isEmpty()) return;
+        AssemblyResources expected = cellContents(cell);
+        for (IAEItemStack item : transfers) {
+            if (!refund && expected.amount(item) < item.getStackSize()) throw new IllegalArgumentException("materials");
+            expected.add(item, refund ? item.getStackSize() : -item.getStackSize());
+        }
+        for (IAEItemStack item : transfers) {
+            if (refund) {
+                if (cell.injectItems(item.copy(), Actionable.MODULATE, null) != null)
+                    throw new IllegalArgumentException("full");
+            } else {
+                IAEItemStack taken = cell.extractItems(item.copy(), Actionable.MODULATE, null);
+                if (taken == null || !taken.equals(item) || taken.getStackSize() != item.getStackSize())
+                    throw new IllegalArgumentException("materials");
+            }
+        }
+        if (!expected.same(cellContents(cell))) throw new IllegalArgumentException(refund ? "full" : "disk");
     }
 
     public void refundQueued() {
@@ -1137,6 +1395,9 @@ public final class MTAICAssemblyModule extends MTEAICModuleBase {
         tag.setInteger("assemblyBusWorkflow", busWorkflow);
         tag.setLong("assemblyBusParallel", busParallel);
         tag.setBoolean("assemblyAutoEncode", autoEncode);
+        tag.setTag("assemblyUpkeepCredits", upkeep.write());
+        tag.setTag("assemblyBusDemand", busDemand.write());
+        tag.setTag("assemblyBusWear", busWear.write());
         tag.setTag("assemblyBusRunning", busRunning.write());
         tag.setTag("assemblyBusPending", busPending.write());
         tag.setInteger("assemblyBusTicks", busRemainingTicks);
@@ -1187,6 +1448,9 @@ public final class MTAICAssemblyModule extends MTEAICModuleBase {
             ? Math.clamp(tag.getLong("assemblyBusParallel"), 1, Integer.MAX_VALUE)
             : Integer.MAX_VALUE;
         autoEncode = tag.getBoolean("assemblyAutoEncode");
+        upkeep.load(tag.getTagList("assemblyUpkeepCredits", 10));
+        busDemand = AssemblyUpkeep.Demand.read(tag.getTagList("assemblyBusDemand", 10));
+        busWear = AssemblyRun.Completion.read(tag.getTagList("assemblyBusWear", 10));
         busRunning = AssemblyResources.read(tag.getTagList("assemblyBusRunning", 10));
         busPending = AssemblyResources.read(tag.getTagList("assemblyBusPending", 10));
         busRemainingTicks = Math.max(0, tag.getInteger("assemblyBusTicks"));

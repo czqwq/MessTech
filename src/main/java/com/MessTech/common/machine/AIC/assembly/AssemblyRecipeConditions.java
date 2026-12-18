@@ -3,9 +3,9 @@ package com.MessTech.common.machine.AIC.assembly;
 import static gregtech.api.util.GTRecipeConstants.*;
 
 import java.util.HashMap;
-import java.util.IdentityHashMap;
 import java.util.Map;
 import java.util.Set;
+import java.util.WeakHashMap;
 
 import net.minecraft.block.Block;
 import net.minecraft.item.ItemStack;
@@ -26,16 +26,23 @@ import gregtech.api.recipe.RecipeMap;
 import gregtech.api.recipe.RecipeMaps;
 import gregtech.api.recipe.RecipeMetadataKey;
 import gregtech.api.recipe.metadata.CentrifugeRecipeKey;
+import gregtech.api.recipe.metadata.PurificationPlantBaseChanceKey;
 import gregtech.api.util.GTRecipe;
 import gregtech.api.util.recipe.Sievert;
+import gregtech.common.tileentities.machines.multi.MTEIndustrialCentrifuge;
 import gregtech.common.tileentities.machines.multi.MTENaquadahFuelRefinery;
+import gregtech.common.tileentities.machines.multi.purification.MTEPurificationUnitBase;
 import gtPlusPlus.core.block.ModBlocks;
+import gtPlusPlus.xmod.gregtech.common.tileentities.machines.multi.processing.MTEIndustrialCentrifugeLegacy;
 import gtPlusPlus.xmod.gregtech.common.tileentities.machines.multi.production.chemplant.MTEChemicalPlant;
+import kubatech.tileentity.gregtech.multiblock.MTEDEFusionCrafter;
+import tectech.thing.metaTileEntity.multi.godforge.MTEBaseModule;
+import tectech.thing.metaTileEntity.multi.godforge.MTEPlasmaModule;
 
 /** Admission rules follow the source machine and TST's BottledChaosRecipeSupport.sourceRequirements. */
 public final class AssemblyRecipeConditions {
 
-    private static final Map<AssemblyMachineCatalog.Configuration, Map<String, Integer>> TIERS = new IdentityHashMap<>();
+    private static final Map<AssemblyMachineCatalog.Configuration, Map<String, Integer>> TIERS = new WeakHashMap<>();
 
     private static final Set<RecipeMetadataKey<?>> SUPPORTED = Set.of(
         COIL_HEAT,
@@ -66,19 +73,25 @@ public final class AssemblyRecipeConditions {
         return failure(machine, pool, recipe).isEmpty();
     }
 
-    public static boolean permitsDebug(GTRecipe recipe) {
-        // Debug assemblies bypass structural, thermal, casing, cleanroom, gravity and special-metadata gates.
-        return AssemblyWorkflow.ordinaryRecipe(recipe);
+    public static boolean permitsDebug(String pool, GTRecipe recipe) {
+        // Debug modules bypass structure requirements, but still need a computable material balance.
+        return AssemblyWorkflow.ordinaryRecipe(recipe)
+            && AssemblyPurification.supported(RecipeMap.ALL_RECIPE_MAPS.get(pool), recipe);
     }
 
     public static String failure(AssemblyMachineCatalog.Configuration machine, String poolName, GTRecipe recipe) {
         if (!AssemblyWorkflow.ordinaryRecipe(recipe)) return "recipe";
         RecipeMap<?> pool = RecipeMap.ALL_RECIPE_MAPS.get(poolName);
+        if (!AssemblyPurification.supported(pool, recipe)) return "purification";
         String type = machine.machine()
             .getClass()
             .getSimpleName();
         for (var entry : recipe.getMetadataStorage()
             .getEntries()) {
+            if (entry.getKey() == PurificationPlantBaseChanceKey.INSTANCE
+                && machine.machine() instanceof MTEPurificationUnitBase<?>) continue;
+            if ((entry.getKey() == FOG_PLASMA_TIER || entry.getKey() == FOG_PLASMA_MULTISTEP)
+                && machine.machine() instanceof MTEPlasmaModule) continue;
             if (!SUPPORTED.contains(entry.getKey())) return "metadata";
         }
         if (recipe.mEUt > machine.voltage()) return "voltage";
@@ -90,22 +103,39 @@ public final class AssemblyRecipeConditions {
         if (radiation != null && (pool != BartWorksRecipeMaps.bacterialVatRecipes || radiation.sievert < 0
             || !AssemblyStructureBill.bioVat(machine.machine()))) return "radiation";
         int heat = requiredHeat(pool, type, recipe);
-        if (heat > machine.heat()) return "heat";
+        if (heat > machine.heat() && !(machine.machine() instanceof MTEBaseModule)
+            && !AssemblyMachineAdapter.dynamic(machine)) return "heat";
         if (recipe.getMetadataOrDefault(GLASS, 0) > machine.glassTier()) return "glass";
-        int compression = type.equals("MTEBlackHoleCompressor") ? 2 : type.equals("MTEHIPCompressor") ? 1 : 0;
+        boolean dynamic = AssemblyMachineAdapter.dynamic(machine);
+        int compression = dynamic ? Integer.MAX_VALUE
+            : type.equals("MTEBlackHoleCompressor") ? 2 : type.equals("MTEHIPCompressor") ? 1 : 0;
         if (recipe.getMetadataOrDefault(COMPRESSION_TIER, 0) > compression) return "compression";
-        if (recipe.getMetadataOrDefault(CentrifugeRecipeKey.INSTANCE, false) && type.equals("MTEIndustrialCentrifuge"))
+        if (recipe.getMetadataOrDefault(CentrifugeRecipeKey.INSTANCE, false)
+            && (machine.machine() instanceof MTEIndustrialCentrifuge
+                || machine.machine() instanceof MTEIndustrialCentrifugeLegacy))
             return "heavy";
-        int chemicalTier = materialTier(machine, "chemical");
+        int chemicalTier = dynamic && type.equals("GT_TileEntity_IntensifyChemicalDistorter") ? Integer.MAX_VALUE
+            : materialTier(machine, "chemical");
         int preciseTier = materialTier(machine, "precise");
         int refineryTier = materialTier(machine, "refinery");
         int quantumTier = materialTier(machine, "quantum");
         int draconicTier = materialTier(machine, "draconic");
+        // MTEDEFusionCrafter.checkMachine also requires the second fusion casing above core tier three.
+        if (machine.machine() instanceof MTEDEFusionCrafter && draconicTier > 3
+            && machine.materials()
+                .amount(AEItemStack.create(new ItemStack(GregTechAPI.sBlockCasings4, 1, 8))) == 0)
+            return "tier";
         if (recipe.getMetadataOrDefault(CHEMPLANT_CASING_TIER, 0) > chemicalTier
             || recipe.getMetadataOrDefault(PRECISE_ASSEMBLER_CASING_TIER, 0) > preciseTier
             || recipe.getMetadataOrDefault(NFR_COIL_TIER, 0) > refineryTier
             || recipe.getMetadataOrDefault(DEFC_CASING_TIER, 0) > draconicTier) return "tier";
-        if (recipe.mSpecialValue > 0 && heat == 0) {
+        // GTRecipeBuilder also writes these two metadata values to mSpecialValue. Only accept exact aliases.
+        // The casing is checked above and the selected Godforge host is checked by AssemblyGodforge.bind.
+        boolean tierAlias = (machine.machine() instanceof MTEDEFusionCrafter
+            && recipe.mSpecialValue == recipe.getMetadataOrDefault(DEFC_CASING_TIER, 0))
+            || (machine.machine() instanceof MTEPlasmaModule
+                && recipe.mSpecialValue == recipe.getMetadataOrDefault(FOG_PLASMA_TIER, 0));
+        if (recipe.mSpecialValue > 0 && heat == 0 && !tierAlias) {
             int required = recipe.mSpecialValue;
             if (recipe.getMetadata(COMPRESSION_TIER) != null) {
                 if (required > compression) return "compression";
@@ -127,7 +157,9 @@ public final class AssemblyRecipeConditions {
     }
 
     public static GTRecipe accountingRecipe(String pool, GTRecipe recipe) {
-        if (RecipeMap.ALL_RECIPE_MAPS.get(pool) != RecipeMaps.quantumForceTransformerRecipes) return recipe;
+        RecipeMap<?> map = RecipeMap.ALL_RECIPE_MAPS.get(pool);
+        if (AssemblyPurification.isPool(map)) return AssemblyPurification.accountingRecipe(map, recipe);
+        if (map != RecipeMaps.quantumForceTransformerRecipes) return recipe;
         GTRecipe copy = recipe.copy();
         int chance = gtPlusPlus.xmod.gregtech.common.tileentities.machines.multi.production.MTEQuantumForceTransformer
             .getBaseOutputChance(recipe);
@@ -173,7 +205,7 @@ public final class AssemblyRecipeConditions {
     }
 
     /** The same packed block conversions used by the native machines and BottledChaosMachineParameters.Upgrades. */
-    private static int materialTier(AssemblyMachineCatalog.Configuration configuration, String kind) {
+    private static synchronized int materialTier(AssemblyMachineCatalog.Configuration configuration, String kind) {
         Map<String, Integer> tiers = TIERS.computeIfAbsent(configuration, ignored -> new HashMap<>());
         if (tiers.containsKey(kind)) return tiers.get(kind);
         int result = 0;
@@ -320,10 +352,11 @@ public final class AssemblyRecipeConditions {
         return text.toString();
     }
 
-    private static int requiredHeat(RecipeMap<?> pool, String type, GTRecipe recipe) {
+    static int requiredHeat(RecipeMap<?> pool, String type, GTRecipe recipe) {
         int heat = recipe.getMetadataOrDefault(COIL_HEAT, 0);
         if (pool == RecipeMaps.blastFurnaceRecipes || pool == RecipeMaps.vacuumFurnaceRecipes
             || pool == RecipeMaps.alloyBlastSmelterRecipes
+            || pool == tectech.recipe.TecTechRecipeMaps.godforgeMoltenRecipes
             || type.contains("PlasmaForge")) heat = Math.max(heat, recipe.mSpecialValue);
         return heat;
     }

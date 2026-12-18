@@ -122,6 +122,7 @@ public class BosesCraftingArray extends MTMultiMachineBase<BosesCraftingArray> i
     private List<NaniteStep> naniteSteps;
     private long naniteSubticks;
     private boolean naniteStalled;
+    private boolean pendingLegacyNaniteRestore;
 
     /**
      * Whether an Astral Array Fabricator has been consumed from an input bus to unlock auto-adjust mode. Saved like
@@ -254,6 +255,21 @@ public class BosesCraftingArray extends MTMultiMachineBase<BosesCraftingArray> i
     }
 
     @Override
+    public boolean onRunningTick(ItemStack stack) {
+        // Spawn chunks can load before the server-started event populates the BEC recipe map.
+        // Wait for that map before charging any EU or allowing legacy progress to advance.
+        if (pendingLegacyNaniteRestore) {
+            if (getRecipeMap().getAllRecipes()
+                .isEmpty()) return false;
+            restoreLegacyNaniteRequirement();
+            buildNaniteSteps(mMaxProgresstime);
+            pendingLegacyNaniteRestore = false;
+            markDirty();
+        }
+        return super.onRunningTick(stack);
+    }
+
+    @Override
     protected void incrementProgressTime() {
         if (naniteSteps == null || naniteSteps.isEmpty()) {
             setNaniteStalled(false);
@@ -315,6 +331,7 @@ public class BosesCraftingArray extends MTMultiMachineBase<BosesCraftingArray> i
     }
 
     private void beginNaniteRecipe(GTRecipe recipe, int duration) {
+        pendingLegacyNaniteRestore = false;
         naniteSubticks = 0;
         setNaniteStalled(false);
         requiredNanites = recipe.getMetadata(GTRecipeConstants.NANITE_TIERS);
@@ -340,6 +357,7 @@ public class BosesCraftingArray extends MTMultiMachineBase<BosesCraftingArray> i
     }
 
     private void clearNaniteRecipe() {
+        pendingLegacyNaniteRestore = false;
         requiredNanites = null;
         naniteSteps = null;
         naniteSubticks = 0;
@@ -431,12 +449,16 @@ public class BosesCraftingArray extends MTMultiMachineBase<BosesCraftingArray> i
     public void saveNBTData(NBTTagCompound aNBT) {
         super.saveNBTData(aNBT);
         aNBT.setBoolean("becAutoAdjust", autoAdjustUnlocked);
-        aNBT.setIntArray(
-            "becNaniteTiers",
-            requiredNanites == null ? new int[0]
-                : Arrays.stream(requiredNanites)
-                    .mapToInt(Enum::ordinal)
-                    .toArray());
+        if (pendingLegacyNaniteRestore) {
+            aNBT.removeTag("becNaniteTiers");
+        } else {
+            aNBT.setIntArray(
+                "becNaniteTiers",
+                requiredNanites == null ? new int[0]
+                    : Arrays.stream(requiredNanites)
+                        .mapToInt(Enum::ordinal)
+                        .toArray());
+        }
         aNBT.setLong("becNaniteSubticks", naniteSubticks);
     }
 
@@ -447,16 +469,17 @@ public class BosesCraftingArray extends MTMultiMachineBase<BosesCraftingArray> i
         clearNaniteRecipe();
         if (mMaxProgresstime > 0) {
             int[] savedTiers = aNBT.getIntArray("becNaniteTiers");
-            if (aNBT.hasKey("becNaniteTiers") && Arrays.stream(savedTiers)
+            // An earlier migration could save an empty array after scanning an unpopulated map.
+            if (savedTiers.length > 0 && Arrays.stream(savedTiers)
                 .allMatch(index -> index >= 0 && index < NaniteTier.values().length)) {
                 requiredNanites = Arrays.stream(savedTiers)
                     .mapToObj(index -> NaniteTier.values()[index])
                     .toArray(NaniteTier[]::new);
                 naniteSubticks = Math.max(0, aNBT.getLong("becNaniteSubticks"));
+                buildNaniteSteps(mMaxProgresstime);
             } else {
-                restoreLegacyNaniteRequirement();
+                pendingLegacyNaniteRestore = true;
             }
-            buildNaniteSteps(mMaxProgresstime);
         }
     }
 

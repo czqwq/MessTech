@@ -8,6 +8,18 @@ dependencies {
         attachManifestVersionToJar = false
     }
     implementation(gtnhDev("GT5-Unofficial"))
+    // Older repository metadata may be unavailable offline even when the TST dev artifact is cached.
+    def tstVersion = '0.8.0'
+    def tstArtifact = 'Twist-Space-Technology-Mod'
+    def tstCache = fileTree(new File(gradle.gradleUserHomeDir,
+        "caches/modules-2/files-2.1/com.github.Nxer/${tstArtifact}/${tstVersion}")) {
+        include "*/${tstArtifact}-${tstVersion}-dev.jar"
+    }
+    if (gradle.startParameter.offline && tstCache.files.size() == 1) {
+        compileOnly(files(tstCache.singleFile))
+    } else {
+        compileOnly("com.github.Nxer:${tstArtifact}:${tstVersion}:dev") { transitive = false }
+    }
     implementation(gtnhDev("Applied-Energistics-2-Unofficial"))
     testImplementation("junit:junit:4.13.2")
     // Baubles Expanded (GTNH's 1.7.10 baubles fork) backs the wireless binding tool's dedicated accessory slot.
@@ -58,6 +70,9 @@ dependencies {
     // when the mod is present, so they are compile-time only here and the pack supplies them at runtime.
     compileOnly(gtnhDev("Angelica")) { transitive = false }
     compileOnly(gtnhDev("NotEnoughItems")) { transitive = false }
+    // Match the crafting station API supplied at runtime by GT5U.
+    compileOnly("com.github.GTNewHorizons:TinkersConstruct:1.14.119-GTNH:dev") { transitive = false }
+    testImplementation("com.github.GTNewHorizons:TinkersConstruct:1.14.119-GTNH:dev") { transitive = false }
 
     //runtime
     runtimeOnlyNonPublishable(gtnhDev("Angelica"))

@@ -31,6 +31,7 @@ public enum MTItemList {
     MTAICExoticModule,
     MTComputingCenter,
     MTHatchRack,
+    MTResearchHolder,
     MTAssFactory,
     AssMatrixBlock,
     AdvAssMatrixBlock,
@@ -74,6 +75,7 @@ public enum MTItemList {
     MTReactorCoolantInputHatch,
     MTReactorHotCoolantOutputHatch,
     MTChemicalTwister,
+    MTChemicalTwisterLegacy,
     /** The comb processing module (蜂窝处理模块): non-consumed catalyst of the Chemical Twister's mode 2. */
     MTCombProcessingModule,
     MTHugeChemicalReactor,
@@ -137,7 +139,30 @@ public enum MTItemList {
     WirelessNetworkBindingTool,
     /** LEG upgrade item (源质发电机升级), 10 metadata values. */
     MTEssentiaUpgrade,
-    MTBabyAssembler;
+    MTBabyAssembler,
+
+    MTSteamExtruder,
+    MTSteamBender,
+    MTSteamAssembler,
+    MTSteamCircuitAssembler,
+    MTSteamLathe,
+    MTSteamCutter,
+    MTSteamExtractor,
+    MTSteamFluidExtractor,
+    MTSteamForgeHammer,
+    MTSteamMacerator,
+    MTSteamAlloySmelter,
+    MTSteamChemicalBath,
+    MTSteamFluidSolidifier,
+    MTSteamSifter,
+    MTSteamThermalCentrifuge,
+    MTSteamCentrifuge,
+    MTSteamFluidHeater,
+    MTSteamCompressor,
+    MTSteamFurnace,
+    MTSteamOreWasher,
+    MTLargeSteamInputHatch,
+    MTHugeSteamInputHatch;
 
     /** Reactor access hatches ordered EV..UIV (index {@code tier - MTReactorAccessHatch.MIN_TIER}). */
     public static final MTItemList[] REACTOR_ACCESS_HATCHES = { MTReactorAccessHatch_EV, MTReactorAccessHatch_IV,

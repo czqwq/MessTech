@@ -44,7 +44,7 @@ public final class MTAssemblyModuleRecipes {
             ItemList.Sensor_UIV.get(8));
         research(
             ItemList.Sensor_UIV.get(1),
-            new ItemStack(MTItems.processingModule),
+            MTItems.processingModule.blankStack(),
             new Object[] { ItemList.Hull_UIV.get(1), circuit(Materials.UIV, 2), ItemList.Sensor_UIV.get(2),
                 ItemList.Emitter_UIV.get(2), part(OrePrefixes.plate, Materials.Infinity, 8),
                 part(OrePrefixes.wireGt04, Materials.SuperconductorUIV, 4) },
@@ -55,11 +55,13 @@ public final class MTAssemblyModuleRecipes {
             2304);
 
         research(
-            new ItemStack(MTItems.processingModule),
+            MTItems.processingModule.blankStack(),
             MTItemList.MTProcessingModuleHatch.get(1),
             new Object[] { ItemList.Hull_UIV.get(1), ItemList.Automation_ChestBuffer_UIV.get(1),
-                new ItemStack(MTItems.processingModule, 4), circuit(Materials.UIV, 4), ItemList.Robot_Arm_UIV.get(4),
-                ItemList.Field_Generator_UIV.get(2), part(OrePrefixes.plate, Materials.Infinity, 16) },
+                MTItems.processingModule.blankStack(), MTItems.processingModule.blankStack(),
+                MTItems.processingModule.blankStack(), MTItems.processingModule.blankStack(), circuit(Materials.UIV, 4),
+                ItemList.Robot_Arm_UIV.get(4), ItemList.Field_Generator_UIV.get(2),
+                part(OrePrefixes.plate, Materials.Infinity, 16) },
             TierEU.RECIPE_UIV,
             16_777_216,
             8192,

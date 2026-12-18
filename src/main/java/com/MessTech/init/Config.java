@@ -9,6 +9,7 @@ import com.gtnewhorizon.gtnhlib.config.Config.DefaultFloat;
 import com.gtnewhorizon.gtnhlib.config.Config.DefaultInt;
 import com.gtnewhorizon.gtnhlib.config.Config.DefaultString;
 import com.gtnewhorizon.gtnhlib.config.Config.LangKeyPattern;
+import com.gtnewhorizon.gtnhlib.config.Config.Name;
 import com.gtnewhorizon.gtnhlib.config.Config.Order;
 import com.gtnewhorizon.gtnhlib.config.Config.RangeDouble;
 import com.gtnewhorizon.gtnhlib.config.Config.RangeFloat;
@@ -92,6 +93,11 @@ public class Config {
             "render, in the effect's first palette colour, so the markers never show up as characters." })
         @DefaultBoolean(true)
         public boolean TEXT_EFFECTS = true;
+
+        @Name("EnableCrashSound")
+        @Comment("Client-side: play the CrashPipe sound on crashes, including those handled by BetterCrashes.")
+        @DefaultBoolean(false)
+        public boolean ENABLE_CRASH_SOUND = false;
 
         @Comment({ "Open Galacticraft's celestial selection screen (tier 0, Earth only) for a player who crosses the",
             "altitude a rocket would leave the atmosphere at while climbing at 256 blocks/s or more." })

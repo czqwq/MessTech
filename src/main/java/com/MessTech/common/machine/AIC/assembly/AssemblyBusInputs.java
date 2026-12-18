@@ -47,6 +47,12 @@ public final class AssemblyBusInputs {
                 fluid.amount));
     }
 
+    public AssemblyResources snapshot() {
+        AssemblyResources resources = new AssemblyResources();
+        for (Entry entry : entries) resources.add(entry.identity, entry.amount());
+        return resources;
+    }
+
     public long parallels(AssemblyResources inputs, long limit) {
         for (IAEStack<?> input : inputs.stacks()) {
             long available = 0;

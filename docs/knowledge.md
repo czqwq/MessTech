@@ -204,6 +204,10 @@ MTMultiMachineBase<T>
 
 ## Machines
 
+### 工业蒸汽多方块
+
+20 款双等级加工机、两种供汽仓、四档超频及配方见 [设计说明](steam/design.md) 和 [离线预览](steam/preview.html)。五档锅炉、无线蒸汽网络、上下行仓与护目镜见 [后续需求](steam/TODO.md)。
+
 ### MTDTPF
 - Extends `MTWirelessMultiMachineBase`; wireless needs an AAF in the controller slot + tier >= 5 (`detecttier()`),
   then no-overclock, 0.75 EU/duration modifier, wireless parallel selector.
@@ -345,9 +349,9 @@ MTMultiMachineBase<T>
 - The four `B` positions must share one `pipe` channel tier, using the GT autoclave's bronze, steel, titanium and
   tungstensteel pipe casings (tiers 1–4). Duration is `1/3 × 0.75^pipeTier`, EU/t is `0.85×`, and module bonuses
   multiply those factors. It uses lossy overclocking and the modular base's default single parallel.
-- The highest accepted energy hatch tier caps the undiscounted recipe EU/t. With multiple hatches or a multi-amp hatch
-  the processing budget uses full amps at that tier, calculated from the combined input EU/t. A single standard hatch
-  uses one amp. The controller is registered at 32485.
+- `MTBabyAssembler.RECIPE_TIER_BONUS` allows recipes up to two tiers above the highest energy hatch, before discounts.
+  Both the recipe check and GT's tier-skip limit use that allowance. The actual input budget still uses full amps
+  at the installed voltage. A single standard hatch supplies one amp. The controller is registered at 32485.
 
 ### MTLargeProcessingFactory (LPF, ported from GT++ 5.09.51.242)
 - Port of `MTEIndustrialMultiMachine` (deleted from GT5U by PR 4384). Extends `MTModuleMultiMachineBase`: base parallel
@@ -385,8 +389,9 @@ MTMultiMachineBase<T>
   the MAX tier voltage. The original rejected laser hatches (`checkNoLaser`); allowing them is intentional here, so the
   multi-amp/laser output is what "generates past MAX" means. Wireless output stays off. Fuel table =
   `assets/messtech/data/essentia.json` (GoodGenerator's file) through
-  `MTEssentiaEnergyData`; `checkProcessing()` keeps `mMaxProgresstime = 1` and calls `convertEssentia(...)` every tick,
-  burning until `voltage × amps` and carrying the rest in `mLeftEnergy`.
+  `MTEssentiaEnergyData`. The generator starts a one-tick cycle only when `convertEssentia(...)` produces power.
+  Stored energy in `mLeftEnergy` can finish discharging after the fuel runs out. With no remaining output it clears
+  progress and efficiency. While idle it also checks every 20 ticks for refills from TC and ME essentia tiles.
 - Hatch counts are checked by hand in `checkMachine` (the structure hatch element is a preview filter only, see
   `GT5U-NOTES.md` §4): exactly one input hatch, exactly one dynamo, at least one essentia hatch; errors are
   `machine.leg.structure.error.*`.
@@ -452,8 +457,9 @@ MTMultiMachineBase<T>
   (`inputBusesContainAll`): when the buses hold the catalyst, the machine keeps that local copy and immediately returns
   the AE-provided copy to the network; otherwise the AE copy is the catalyst for the job and is returned once it
   finishes. The hatch groups accepted material by encoded pattern and exact ingredient variant. Removing a pattern
-  leaves its accepted materials available to finish. Breaking the hatch refunds unused materials to its ME network
-  and drops any remainder.
+  leaves its accepted materials available to finish. Breaking the hatch first refunds to ME. If the network cannot
+  receive everything, `ArcaneRefundData` keeps the remaining long quantities in the world. Place the dropped hatch
+  in the same save and reconnect it to ME to redeem the ticket. See `machine-pattern-integration.md`.
 - Buffer: six primal aspects in centivis (100 CV = 1 vis). Capacity per aspect = the controller-slot wand / sceptre's
   `getMaxVis`, using the same `ItemWandCasting && !isStaff` predicate as the arcane workbench slot, so 法杖/权杖 work
   and 手杖/手权杖 do not. Without one the controller waits with the "请放入法杖/权杖！" result. Swapping in a smaller
@@ -535,8 +541,20 @@ MTMultiMachineBase<T>
   奇点纳米收容总线 -> 奇点纳米蜂群收容总线, 消音仓 -> 消声仓.
 
 ### MTChemicalTwister
-- Structure: `A` containment field machine casing, `B` fusion coil block, `C` **heating coils**, `D` chemically inert
-  machine casing with the hatches.
+- `MTMachineLoader` registers the double helix controller as `MTItemList.MTChemicalTwister` (32497,
+  `MTChemicalTwister`). The assembler recipe and chemical recipe page use this entry. Both tiers fit a 17×17×17
+  box with controller offset `(8, 8, 0)`. The [standalone preview](chemical-twister/preview.html) exports each tier
+  in the same top-down order used by `transpose` in `createStructureDefinition`.
+- `MTChemicalTwisterLegacy` retains ID 32433, internal name `Large Chemical Twister` and both original layouts
+  (450 / 403 blocks). Its `newMetaEntity` keeps the legacy type. Each class caches its own definition for checks,
+  hints and survival construction. Both use the same processing, modes, heat and NBT logic. The legacy tooltip calls
+  GT5U's `addStructureDeprecatedLine()`, so NEI omits the old controller from recipe catalysts. In `GTRecipes` the
+  old controller alone crafts into one new controller. Conversion is one-way and requires rebuilding the structure.
+- The new level 1 tower uses 315 containment field machine casings (`A`), 112 `compactFusionCoil` meta 3 blocks
+  (`B`), 320 matching heating coils (`C`) and 338 chemically inert machine casings (`D`). Level 2 uses 541 `F`,
+  376 `G`, 20 `H`, 104 `I` and 112 `J`. Including the controller, the totals are 1,086 and 1,154. Any `D` or `H`
+  accepts hatches or buses. The preview highlights 20 convenient sites per new tier, eight around the controller
+  and three on each side of the base.
 - Face + `getCasingTexture()` = **the formed structure**, not the mode. Level 1: GT LCR face
   (`createTextureWithCasing`, four `OVERLAY_FRONT_LARGE_CHEMICAL_REACTOR*` overlays, idle/running + glow) on
   `Casings.ChemicallyInertMachineCasing` (element `D`, also the LCR's casing). Level 2: GT++ QFT face (four
@@ -551,11 +569,11 @@ MTMultiMachineBase<T>
   `getHeatingCapacity() = getCoilHeat() + 100 * (GTUtility.getTier(getMaxInputVoltage()) - 2)` (EBF formula, MV the
   neutral tier: cupronickel = 1701 K on LV energy, 1801 K on MV).
 - Level 2 (概率毁灭者): `structure_tier2` = piece `tier2`, same bounding box/controller spot as level 1 (`8, 8, 0`
-  offsets work for both). Letters **F-J**, not A-E: one element map per definition, level 1 uses A-E, a collision would
-  let each piece accept the other's blocks (hatches anywhere). F `BulkProductionFrame`, G
+  offsets work for both). Each definition has one element map shared by both tiers. Level 1 uses A-D and level 2
+  uses F-J. F `BulkProductionFrame`, G
   `QuantumForceTransformerCoilCasing`, **H `SpaceTimeContinuumRipper` + that piece's hatches**, I
-  `SpaceTimeBendingCore`, J `ForceFieldGlass`; geometry untouched. No coil ring: level 1 keeps EBF formula + coil
-  error, level 2 runs at `MTRecipeMaps.QFT_PROBABILITY_DESTROYER_HEAT = 12601` (Hypogen); `checkMachine` checks level 2
+  `SpaceTimeBendingCore`, J `ForceFieldGlass`. Level 1 keeps the EBF formula and coil error. Level 2 has no heating
+  coil and runs at `MTRecipeMaps.QFT_PROBABILITY_DESTROYER_HEAT = 12601` (Hypogen); `checkMachine` checks level 2
   first, speculatively (`null` error list).
 - Modes: `totalMachineMode() = 3` (0 化学扭曲, 1 概率毁灭者, 2 蜂窝处理者); base class adds GUI button, NBT round-trip,
   Waila line, screwdriver (`onScrewdriverRightClick`, refused while running) switches. `getRecipeMap()` =
@@ -817,12 +835,25 @@ MTMultiMachineBase<T>
 ### MTComputingCenter
 - 3 modes, screwdriver switches, blocked while active or heat present.
 - Mode 0: racks produce computation; energy = 1A UEV + 1A UEV per 1,000,000 computation (ceil).
-- Mode 1: research station; holder + data stick; consumes nothing until completion; packet-loss logic.
+- Modes 1 and 2 use the Nano Research Holder (`MTResearchHolder`, 32496) at F. Upgrade a TecTech Object Holder
+  with one redstone comparator in a shapeless craft. The original slot, status indicator and player inventory use
+  `MTEHatchObjectHolderGui`. The ghost slot on the right accepts an NEI product and stores one marker independently
+  of the real input. Left-click it with an empty hand to clear.
+- Mode 1 uses the real holder input and a data stick. For a shared research input, `ResearchRecipeSelector`
+  prefers the marked output with matching NBT, then matching item and metadata, then the first eligible recipe.
+  Selection is snapshotted at job start. Changing the marker affects the next job. Inputs are consumed on completion.
+  The marker is ignored by scanner mode and is never a real inventory slot.
 - Mode 2: scanner; same research-style logic; `RecipeMaps.scannerHandlers.findRecipe(...)`;
   required computation = `researchTime * 2^(tier-1)`, `eRequiredData = 1`,
   EU = `max(|eut|, TierEU.RECIPE_UV)`.
 - Wireless computation output via `WirelessComputationPacket.uploadData(...)` with real world tick.
 - Waila mode uses string mode tag.
+
+### BosesCraftingArray save compatibility
+
+When an active older job has missing, empty or invalid `becNaniteTiers`, defer its reconstruction until the BEC
+recipe map has been populated by `CommonProxy.serverStarted`. No power is charged and no progress is made while
+waiting. Saving again during this window keeps the tiers absent so the next load still performs the migration.
 
 ### MTAssFactory
 - Extends `MTMultiMachineBase` (not wireless).
@@ -1237,9 +1268,12 @@ MTMultiMachineBase<T>
   `mMaterialCache` (`getFluidStack`) - GT++ materials (Rhugnor, Quantum, AstralTitanium, ...) are **not** GT `Materials`
   and carry no `ItemData`.
 - Recursive expansion and packed molten/polyethylene quantities use exact long arithmetic and split large stacks.
-  Duration/EU outside the native recipe int range reject that generated recipe with a warning rather than silently
-  reducing its cost; sorted signatures retain repeated split entries. Matching still follows GT's native input
-  semantics; this change does not replace the dependency's parallel calculator.
+  `OneStepPower` preserves the nominal energy of an expanded recipe above int EU/t by rounding up its duration at
+  RECIPE_MAX and then rounding up EU/t at that duration. This keeps selector 8 (Planck) available. Unrepresentable
+  durations or energy totals are rejected. Sorted signatures retain repeated split entries.
+- Both modes try input groups separately by circuit and dye color. Uncolored inputs are shared. Auxiliary fluids
+  follow the active task's colors. ME fluid snapshots are deduplicated by network and tagged fluid identity.
+  A recipe requiring ambiguous tags of the same fluid cannot safely use GT's fluid-only parallel calculation.
 - Input order is normalised after packing: merged again (packing can duplicate 16x/leftover wires) and sorted by
   display name, so a part family (both RAM chips, every superconductor wire, every board) stays adjacent, then by ore
   dictionary signature, item and amount; fluids by localized name.
@@ -1594,7 +1628,7 @@ them, and that logger (`Gregtech.general.loggingOreDict`) is off by default.
 - Always wireless (`EnableWirelessFunc=true`, `EnableWireless=true`), drawing directly from the wireless network.
 - GUI parallel selector (`SpaceModuleInfinityGui`): default 1, max Integer.MAX_VALUE, synced via `wirelessParallel`.
 - Power: base 1A MAX (`GTValues.V[14]`), each extra parallel +1A UXV (`GTValues.V[13]`).
-- `checkProcessing()`: validates wireless balance, deducts cost, sets `lEUt` and 20-tick duration.
+- Each module applies its own duration and wireless cost before committing the task.
 
 ### Tick-batched output framework (miner)
 - `SpaceModuleInfinityBase` owns a shared tick-batched output framework:
@@ -1605,6 +1639,10 @@ them, and that logger (`Gregtech.general.loggingOreDict`) is off by default.
   - each tick generates one sub-output and accumulates it
   - final `mOutputItems`/`mOutputFluids` are the accumulated total
 - Shutdown is deferred until all sub-outputs finish (`shutdownRequestedDuringBatch`).
+- `SpaceMiningInputs` opens each participating local or elevator hatch once per subtask. Stocking fluid hatches on
+  the same grid share a snapshot per fluid and NBT. Each subtask publishes its output only after settlement.
+  Failure restores local inputs and wireless EU. Unaccepted ME refunds retain source coordinates across saves
+  and block new work until returned. Earlier paid outputs survive a later failed withdrawal.
 
 ### Mixin / elevator mounting (latest)
 - Late Mixin infra:
@@ -1664,7 +1702,8 @@ them, and that logger (`Gregtech.general.loggingOreDict`) is off by default.
   - supports distance cycling (`cycle/range/step`) and overdrive time/bonus modifiers
   - applies Asteroid Outpost computation/plasma discounts when the team project is finished
   - caps parallels by wireless parallel, local/parent computation, plasma and input stack sizes
-  - validates/deducts wireless EU, consumes inputs via `recipe.consumeInput` + `depleteInput` for plasma, generates weighted
+  - charges `(1A MAX + (actual parallels - 1) × 1A UXV) × duration` after applying all limits. The panel sets the maximum.
+    It debits the recipe and additional plasma from the same snapshots and generates weighted
     ore outputs and applies whitelist/blacklist filtering
 - NBT saves/loads distance, overdrive, cycle/range/step, cycleDistance, the whitelist flag and the filter inventory.
 - Remaining vs the original: full asteroid info/calculator panels and the 64-slot filter grid (GUI has a compact 8-slot
@@ -2245,6 +2284,38 @@ them, and that logger (`Gregtech.general.loggingOreDict`) is off by default.
   `NetHandlerLoginServer` 加载，端到端缓存命中需要真实 online-mode 客户端，当前只做到 mixin/refmap/编译期校验；
   `/pfc` 本身随服务器启动注册（`FMLServerStartingEvent`）。
 
+## 指令别名（`/addAlias` / `/addAliasClient`，从 CommandAlias 移植）
+- 来源：独立模组 **CommandAlias 4.0**（`com.darkere.commandalias`，NeoForge 1.21，MIT）。保留原模组的两个顶层入口：
+  `/addAlias "<别名>" -> "<命令>"`（权限等级 4）和 `config/commandaliases.txt`（每行 `别名 | 命令`）。别名根不挂在
+  `/messtech` 下，和原模组一样直接使用 `/别名 ...`。
+- 文件：`common/command/alias/MTCommandAliasRegistry`（读取/写回、别名前缀匹配、`%名称%` 参数替换与动态注册）、
+  `MTCommandAddAlias`、`MTCommandAliasRoot`；在 `CommonProxy#serverStarted` 调用
+  `MTCommandAliasRegistry.registerCommands(MinecraftServer.getServer())`，此时所有模组的普通服务器指令都已注册，
+  可以完整检查根名冲突。
+- 1.7.10 没有 Brigadier 命令树，因此按别名首词共享一个 `MTCommandAliasRoot`；调用时在已注册别名里取最长的完整前缀，
+  余下参数先按出现顺序替换命令模板里的 `%...%` 对，再原样追加。例：`warp | tp %player%` 执行 `/warp Steve 0 64 0`
+  -> `tp Steve 0 64 0`。命令模板交给原版命令管理器执行，所以目标指令自己的权限检查照常生效；别名根本身和原模组
+  一样不额外要求权限。
+- 服务端按完整别名跟踪本次展开链。重复进入同一个别名或超过 16 层时停止，指令结束或抛出异常后清除记录。
+- `/addAlias` 会立即把新别名写入文件并动态注册新的首词命令根，不需要重启；别名根与其他模组/原版命令重名时拒绝添加，
+  启动时读到重名项则跳过并记录警告。手工编辑配置文件仍需服务器重启后生效（原模组提示的 `/reload` 在 1.7.10
+  没有对应的通用命令重注册机制）。
+- **客户端本地映射 `/addAliasClient`**（`client/command/alias/*`）：只修改当前客户端的
+  `config/commandaliases-client.txt`，格式同样是每行 `别名 | 命令`，并在 `ClientProxy#preInit` 注册。例：
+  `/addAliasClient "1" -> "home 1"` 后输入 `/1`，客户端先展开成 `/home 1`，再交回正常客户端命令分发；客户端没有
+  同名本地命令时，服务端只会收到 `/home 1`，完全看不到 `/1`、`/addAliasClient` 或本地文件。
+- 客户端映射支持与服务器版相同的多词别名、最长前缀和 `%...%` 参数替换；本地目标也可以是另一个客户端命令，因此
+  可以链式解析，并用 16 层展开上限拦截循环。别名根若与已有客户端命令（包括 `addAliasClient`）重名，添加或加载时
+  会拒绝/跳过。`/addAliasClient` 添加后立即生效，手工改文件需要重启客户端。
+- 语言键：`command.addalias.*`、`command.alias.usage`、`command.addaliasclient.*`、`command.clientalias.usage`
+  同时进中英两份 lang；别名本身与命令模板保持用户输入，不翻译。
+
+## 滋养与饱腹代偿联用
+
+满血时联用这两个效果可以无消耗抵伤，这是保留的彩蛋。`MTSustenanceEffects.compensateDamage`
+按当前饥饿度和已有零头计算抵伤，`MixinAppleCoreMutator_Nourishment` 阻止满血时扣减饥饿度。
+单次超出可抵扣量的伤害照常结算。
+
 ## 混沌终焉·虚无贯星弓 (`MTItemVoidstarBow` / `MTEntityVoidstarArrow`)
 - `item.messtech.voidstarBow.name` = `混沌终焉·虚无贯星弓` / `Chaos Finale: Voidstar Piercer`; registry `VoidstarBow`,
   unlocalized `messtech.voidstarBow`, tab `tabCombat`, max stack 1, durability 1,024 (`MTItemVoidstarBow.MAX_DAMAGE`).
@@ -2293,33 +2364,18 @@ them, and that logger (`Gregtech.general.loggingOreDict`) is off by default.
 - **The glint**: `Item#hasEffect(ItemStack)` returns `true`, so the purple enchantment glint is drawn wherever the bow
   renders (`ItemRenderer.java:132` in hand, `RenderItem.java:561` in the inventory), enchanted or not.
 - **The magic circle** (`MTMagicCircleRenderer`, client only, on `MinecraftForge.EVENT_BUS` from `ClientProxy#preInit`):
-  world-space textured quads in `RenderWorldLastEvent`, **not** a particle (v1 was rune particles, a dotted circle). Design
-  from the Yes Steve Model pack's bow charge effect `wine_fox / 05_magical` (`animations/arm.animation.json` ->
-  `use_mainhand:bow`, `ysmGlowdamofazhen` / `ysmGlowmofazhen*` bones of `models/main.json`, sprites `191,191` / `161,50` of
-  `textures/magic.png`) - a *model*, not a renderer, so it is rebuilt as world space quads:
-  - Two motifs, thin violet line art by `tmp/chaosbow/gen_voidstar_ysm_circles.py` (256x256, 2x supersampled):
-    `misc/magicRing.png` big (24 segment ring, inscribed square with corner marks, inner circle), `misc/magicFlower.png`
-    small (four pointed compass flower, four short diagonal petals). The pack's pixels are another author's CC BY-NC-SA art:
-    same motifs, **not** the same file - do not paste `magic.png` here.
-  - Two quads per circle: a 27 unit plane + a 16.2 unit plane (60%) turned 45 degrees about its centre (`INNER_RATIO` /
-    `INNER_ANGLE`); that turned inner copy is what reads as a magic circle rather than a decal.
-  - Four bones parented to the big one, nine units off its pivot = `1.33` big radii (`CORNER_DISTANCE`), each `0.70` big
-    radii across (`CORNER_RADIUS`), carried **around** it by its spin - reproduced by turning the corner positions with the
-    big circle's angle.
-  - Pack spin rates, degrees per second: big 18 (`BIG_SPIN_PER_SECOND`, keys 0 -> 90 over five seconds), small 180
-    (`SMALL_SPIN_PER_SECOND`), alternating direction. Every small circle **bursts** (scale keys 3 and 4, collapse to 0,
-    settle: `burstScale()`, `BURST_SCALE` / `BURST_COLLAPSE`) while sliding along the weapon axis (`0,0,38` to `0,0,-24`,
-    `AXIAL_FLIGHT`). Corners start at 10%, 17%, 24%, 31% of the draw, settling over the next 35% each; the big circle joins
-    at 62% (`BIG_FIRST`) and flies forward as it grows (`BIG_GROWTH`, keys `0,0,-42` to `0,0,13`).
-  - The card hangs `1.90` blocks ahead (`DISTANCE`, `0.25` below the eye), perpendicular to `getLook(partialTicks)`, from
-    `right = normalize((-fz, 0, fx))` and `up = right x forward` (straight up/down: the world's x axis). Two batches, one
-    per sprite, depth mask off, depth test on.
-  - Pack blending: plain alpha (`GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA`, its `entityTranslucent` render type), not v1's
-    additive, culling off. One deviation, `setBrightness(0xF000F0)`: the pack uses world light, a summoned circle should
-    glow in a cave.
-  - Pure function of the draw (`getMaxItemUseDuration() - getItemInUseCount()` over `Config#VOIDSTAR_BOW_DRAW_TICKS` = 80
-    ticks): full draw = one circle centred, four in the diagonal corners, all turning (corners burst at 0.4 / 0.7 / 1.0 /
-    1.2 s, settled by 2.6; big circle joins at 2.5, complete at 3.7).
+  seven independent sprites in `textures/misc/voidstarCircle.png` (1024×1024). The `.png.mcmeta` enables linear
+  filtering and clamping. `Sprite` measures UVs from the top left of the PNG and samples within the first and last
+  texel centres of each sprite to avoid bleeding across tile boundaries.
+  - The twelve-petal inner ring, six-pointed star, rune ring and six crescent seals unfold with the configured draw
+    duration. Pierce uses cyan/violet and DE uses orange/gold. The plane follows the player's interpolated yaw and
+    pitch with an open centre. The inscriptions use alpha blending. Motes, flares and the wave use additive blending.
+  - `PlayerUseItemEvent.Stop` provides the remaining use ticks before the client clears the stack. Each release
+    freezes the pose and charge fraction. The markings fade in place over 0.25 seconds. A full draw emits one
+    0.65-second wave measured from reaching full charge, so releasing early never starts it and releasing late
+    never restarts it. A new draw can overlap the previous fade.
+  - Only the local player gets a circle because the renderer checks `Minecraft.thePlayer`. Other clients reconstruct
+    the basic use pose in `EntityOtherPlayerMP#onUpdate` from the synced eating flag.
 - **The arrow** (`MTEntityVoidstarArrow`, entity id 1, registered in `CommonProxy#preInit`, rendered with vanilla's
   `RenderArrow` from `ClientProxy#preInit`):
   - **Straight flight**: `getLook(1.0F)` direction, zero spread (no `setThrowableHeading` jitter of up to 0.0075 per axis),
@@ -2445,13 +2501,6 @@ them, and that logger (`Gregtech.general.loggingOreDict`) is off by default.
     (`codechicken/nei/util/RenderTooltipEventHelper`, from `GuiContainerManager` line 633) and honours `alternativeRenderer`
     (line 648), and the marker NEI appends to the first line (`GuiDraw.TOOLTIP_LINESPACE = "\u00a7h"`) is a section code, so
     `MTTextAnimation.visibleText` strips it and the name still matches.
-- **Limitation**: the magic circle reads the drawing client's own use state, so *other* players do not see somebody else's
-  circle (1.7.10 does not sync item use - the vanilla bow pose has the same hole). Arrow, trail, bursts and tunnel are
-  unaffected: they travel with the entity.
-- Verification: `gradlew compileJava`; the texture generators self-check their output
-  (`tmp/chaosbow/gen_voidstar_textures.py`, `tmp/chaosbow/gen_voidstar_ysm_circles.py`) and the shell loops are not part of
-  the build. The Yes Steve Model pack is not a dependency: its JSON files only supplied the layout, timing and spin rates
-  (read with the throwaway `tmp/chaosbow/inspect_ysm*.py`).
 
 ## 彩虹小扳手 (Rainbow Wrench) - GT5U tool / wrench registration
 
@@ -2640,3 +2689,17 @@ A GT5U tool item with an animated rainbow icon and three pinned numbers (耐久 
   createPartFromItemStack 用 **AE2 原版线缆 stack** 作为 part 父类构造参数（材质/颜色/渲染一致），part 继承
   PartDenseCable/PartCableGlass，覆写 getItemStack()/getItemStack(PartItemStack) 返回自己的物品 stack
   （存档/掉落/WAILA 往返）。
+
+## P2P（超导GT EU）
+
+- `MTItemSuperconductorP2P` 是自定义 `IPartItem`，贴图复用 AE2 的 `ItemPart.P2PTunnel`。`MTPartSuperconductorP2P`
+  继承 `PartP2PTunnelStatic`，独立于普通 GT EU P2P 按部件类分组连接，并实现 AE2 的 `IPartGT5Power`，由
+  GT 的 `LayerIEnergyConnected` 接入电缆层。
+- 输入端按各输出端接收的安培数分配电流，原样传递电压，不应用 `AEConfig.TUNNEL_POWER_LOSS`。仅激活的输出端供电，
+  同一次传输回到原输入端时拒绝重入。空手右键查询输入端维度、坐标、名称和频率。
+- 输出依次匹配 GT `IEnergyConnected`、IC2 `IEnergySink` 和启用 `mOutputRF` 时的 RF `IEnergyReceiver`。
+  RF 沿用普通通道的过载判定，每个输出端每次至多消耗 1 A，接收设备更换时清除余量。超过 int 上限的单包 RF
+  仍检查过载，无法接收时不扣安培。
+- `MTBetterP2PCompat` 在加载完成时向 BetterP2P 1.4.8 注册静态通道（ID 103，占用时跳过并记录警告）。
+  普通内存卡仅允许同类绑定，高级内存卡换成超导版时由 BetterP2P 扣除背包中的超导通道。
+- 装配机配方为普通 GT EU P2P ×1 + HV 电路 ×4 + 熔融 HV 超导粗胚 9216 L → 本部件 ×1，HV、15 秒。

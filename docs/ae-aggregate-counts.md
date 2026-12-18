@@ -1,7 +1,20 @@
 # AE2 超 long 汇总数量
 
 范围：多个正常物品/流体库存的同一种资源合计超过 `Long.MAX_VALUE`，每个底层库存和每次请求仍使用 long。
-目标依赖为 AE2 `rv3-beta-1095-GTNH`；不扩展磁盘容量、存档库存计数或超 long 的单次合成需求。
+目标依赖为 AE2 `rv3-beta-1095-GTNH`；普通 AE2 磁盘容量与超 long 的单次合成需求不在此补丁范围内。专用矿物词典磁盘另有 UUID 世界存档，并为其单条物品数量保存精确整数。
+
+## UUID 矿物词典存储盘
+
+- `MEOreStorageDisk` 的通用盘按 TakoTech 默认规则接收 `ore`、`rawOre`、`crushed`、`dustImpure`、`dustPure` 前缀。粉碎矿专用盘排除洗净矿和离心矿。普通粉专用盘排除含杂粉和洁净粉。矿典规则只限制写入，旧盘中的物品仍可取出。
+- 第 1 格放一张无库存、无升级的 AE 64k 物品盘。唯一一张 AE 矿典卡放在第 2 至第 8 格，依次合成通用、矿石、粉碎矿、洗净矿、离心矿、含杂粉、洁净粉盘（元数据 0 至 6）。其余格必须为空，禁止平移和镜像。宝石盘和普通粉盘保留物品，无合成配方。
+- 矿物盘的配方输出不带 UUID。AE2 的 `PatternHelper` 会缓存配方结果，分子装配室每次复制该结果。服务端在 ME 箱或驱动器中首次挂载，或首次实际写入时才给每张实物盘分配独立的 UUID。已有 UUID 继续使用原库存。
+- 每盘最多 `Integer.MAX_VALUE` 种，达到上限后仍能增加已有类型的数量。单次存取按 long 处理，单条库存使用 `BigInteger`，向 AE 列表提供 `IAELargeCount` 精确值，终端显示和同步沿用下文的 AE 数量扩展。
+
+## 物品盘和流体盘的存档与交换
+
+- `MTDiskSavedData` 保持两份主世界数据的原格式。矿物盘使用 `messtech_ore_disks` 中的 UUID 键，无限盘使用 `messtech_infinite_disks` 中的 `UUID:通道 ID` 键。每个键只在首次访问时解码，多个处理器共享一个 `MTDiskContents` 索引。读档清空索引，保存时只重新编码变更过的盘。
+- 同一资源按 AE2 身份合并。存档保留 `Cnt` 的 long 投影，超过上限时另写十进制 `messtechExactCount`。无法解析的物品、流体和数量按原始 NBT 保留，避免写入其它资源时丢失。读取库存时返回副本，单次存取只采用请求的 `getStackSize()`。例如，合成 CPU 退回超过 long 上限的流体时，未扣减的余量留待下一次退回。
+- 集成装配通过 `MTDiskTransaction.apply` 使用矿物盘和无限物品盘。模拟与实际执行均验证全部扣减数量、矿词或分区限制及最终种类数。同类材料累计校验，新增材料不能抵扣本次缺口。仅实际执行通过后才更新受影响的记录并通知共享库存的网络。调用方负责保存实物所在槽。
 
 ## 数量与请求
 
@@ -11,7 +24,7 @@
 - 两类列表 mixin 覆盖 `ItemList`、`HashBasedItemList`、`FluidList` 的 `addStorage`。AE2 原有 `NetworkItemList` 的跨网络过滤/去重不变，中间网络和最终列表的合并均保留超限量。
 - `NetworkInventoryHandler.getAvailableItem` 既有封顶逻辑现在能够读取合法正数；`MECraftingInventory` 不再收到溢出负数。`extractItems` 仍按每次 long 请求量和剩余需求访问各底层库存。
 - `MixinAEPlatform_QuantityDivision` 修复非负数量 `ceilDiv` 的中间加法溢出，公式为 `a / b + (a % b == 0 ? 0 : 1)`。
-- `MixinAEPlatform_InventoryChanges` / `AEInventoryChanges`：快照比较时先按资源身份合并各网络贡献，再用真实总量做差，避免原有 `setStackSize(-getStackSize())` 丢失超限部分。任一快照存在超限总量时使用该路径；普通快照继续交给 AE2 原逻辑。通知差量限制在 `[-Long.MAX_VALUE, Long.MAX_VALUE]`，保留方向与非零变化，不把超 long 的差量作为实际请求量；输入快照不变，通知条目不携带大数量状态。
+- `MixinAEPlatform_InventoryChanges` / `AEInventoryChanges` 先扫描有无扩展数量。已按身份去重的普通物品和流体列表可直接回到 AE2。跨网络列表还会检查所有正数的合计是否可能超过 long，只有可能超限时才建立精确数量表。按资源身份合并各网络贡献，再用真实总量做差，避免 `setStackSize(-getStackSize())` 丢失超限部分。通知差量限制在 `[-Long.MAX_VALUE, Long.MAX_VALUE]`，保留方向与非零变化，通知条目不携带大数量状态。
 
 ## 同步与终端
 
@@ -25,6 +38,8 @@
 - 物品数量单位为个，流体沿用 AE2 的 mB 单位。界面使用原有语言键，不增加说明文字。
 
 ## 验证范围
+
+`MTDiskContentsTest` 覆盖无法解码条目的保留、同一盘索引复用、数量回落、单次 long 上限、多种材料的整批校验、普通快照跳过建表。该测试使用接口替身，未覆盖游戏内实际挂载、网络通知和分子装配室。
 
 `src/test/java/com/MessTech/common/ae/AELargeCountTest.java` 覆盖 long 投影、包扩展往返与连续记录边界、非法/截断数据拒绝、E/Z 等数量格式边界、最大 long 请求的向上取整。
 `src/test/java/com/MessTech/common/ae/AEInventoryChangesTest.java` 覆盖超限快照回落时的微小差量、相同超限快照无通知、超大增减的双向封顶、同资源的多网络贡献、资源增删及普通快照回退；使用接口替身，不代替实际 Mixin 应用验证。

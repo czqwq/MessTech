@@ -41,6 +41,7 @@ public class MTEnderEssentiaConduit extends AbstractConduit {
     final Map<DyeColor, Map<Aspect, Integer>> buffer = new EnumMap<>(DyeColor.class);
     long extractionTick = Long.MIN_VALUE;
     int extractedThisTick;
+    private long removalTick = Long.MIN_VALUE;
     private MTEssentiaConduitNetwork network;
     private final EnumMap<ForgeDirection, MTEssentiaPortSettings> ports = new EnumMap<>(ForgeDirection.class);
     // A demand-driven provider queries our typed suction synchronously from getEssentiaType/Amount.
@@ -59,13 +60,24 @@ public class MTEnderEssentiaConduit extends AbstractConduit {
     }
 
     @Override
+    public void onRemovedFromBundle() {
+        // Ender IO detaches the bundle before it asks for the dropped stack.
+        removalTick = bundle.getWorld()
+            .getTotalWorldTime();
+        super.onRemovedFromBundle();
+    }
+
+    @Override
     public ItemStack createItem() {
         ItemStack stack = new ItemStack(MTEssentiaConduits.item);
-        NBTTagCompound storage = new NBTTagCompound();
-        writeStorage(storage);
-        boolean currentExtraction = bundle != null && extractionTick == bundle.getWorld()
-            .getTotalWorldTime() && extractedThisTick > 0;
-        if (!buffer.isEmpty() || currentExtraction) stack.setTagCompound(storage);
+        long tick = bundle == null ? removalTick
+            : bundle.getWorld()
+                .getTotalWorldTime();
+        if (!buffer.isEmpty() || (extractedThisTick > 0 && extractionTick == tick)) {
+            NBTTagCompound storage = new NBTTagCompound();
+            writeStorage(storage);
+            stack.setTagCompound(storage);
+        }
         return stack;
     }
 
@@ -148,13 +160,11 @@ public class MTEnderEssentiaConduit extends AbstractConduit {
     public boolean inputEnabled(ForgeDirection face) {
         if (!accepts(face, true) || bundle == null) return false;
         MTEssentiaPortSettings settings = port(face);
+        if (settings.redstone == RedstoneControlMode.IGNORE) return true;
+        if (settings.redstone == RedstoneControlMode.NEVER) return false;
         int signal = ConduitUtil.getInternalSignalForColor(bundle, settings.signalColor);
-        if (settings.signalColor == DyeColor.RED) {
-            TileEntity tile = bundle.getEntity();
-            signal = Math.max(
-                signal,
-                bundle.getWorld()
-                    .getStrongestIndirectPower(tile.xCoord, tile.yCoord, tile.zCoord));
+        if (signal == 0 && settings.signalColor == DyeColor.RED) {
+            signal = MTLoadedRedstone.strongestPower(bundle.getEntity());
         }
         return RedstoneControlMode.isConditionMet(settings.redstone, signal);
     }
@@ -283,6 +293,7 @@ public class MTEnderEssentiaConduit extends AbstractConduit {
         }
         extractionTick = tag.hasKey("extractionTick") ? tag.getLong("extractionTick") : Long.MIN_VALUE;
         extractedThisTick = Math.max(0, Math.min(MAX_EXTRACT_PER_TICK, tag.getInteger("extractedThisTick")));
+        if (network != null) network.invalidateAllowance();
     }
 
     @Override

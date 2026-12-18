@@ -109,111 +109,105 @@ public class MTChemicalTwister extends MTMultiMachineBase<MTChemicalTwister>
     /** The level 2 (概率毁灭者) piece; its hatches sit on the SpaceTimeContinuumRipper. */
     protected static final String STRUCTURE_PIECE_TIER2 = "tier2";
 
+    // Double helix towers. Layers run from top to bottom, with the controller at (8, 8, 0) after transpose.
+    // The preview highlights 20 convenient hatch locations. All D and H casings accept hatches.
     // spotless:off
-    private static final String[][] structure_tier2 = new String[][]{
-        {"                 ","                 ","                 ","                 ","                 ","                 ","                 ","                 ","                 ","                 ","                 ","                 ","                 ","                 ","                 ","                 ","                 "},
-        {"                 ","                 ","                 ","                 ","                 ","                 ","                 ","                 ","                 ","                 ","                 ","                 ","                 ","                 ","                 ","                 ","                 "},
-        {"                 ","                 ","                 ","                 ","                 ","                 ","                 ","                 ","        F        ","                 ","                 ","                 ","                 ","                 ","                 ","                 ","                 "},
-        {"                 ","                 ","                 ","                 ","                 ","                 ","                 ","       FHF       ","       HIH       ","       FHF       ","                 ","                 ","                 ","                 ","                 ","                 ","                 "},
-        {"                 ","                 ","                 ","                 ","                 ","                 ","      F H F      ","       I I       ","      H   H      ","       I I       ","      F H F      ","                 ","                 ","                 ","                 ","                 ","                 "},
-        {"                 ","                 ","                 ","                 ","                 ","     F  H  F     ","      I J I      ","       JJJ       ","     HJJJJJH     ","       JJJ       ","      I J I      ","     F  H  F     ","                 ","                 ","                 ","                 ","                 "},
-        {"        H        ","                 ","                 ","                 ","    F   H   F    ","     I  J  I     ","       JGJ       ","      JGGGJ      ","H   HJGGGGGJH   H","      JGGGJ      ","       JGJ       ","     I  J  I     ","    F   H   F    ","                 ","                 ","                 ","        H        "},
-        {"       HHH       ","                 ","                 ","   F    H    F   ","    I       I    ","       JJJ       ","      JGGGJ      ","H    JGGGGGJ    H","H  H JGGGGGJ H  H","H    JGGGGGJ    H","      JGGGJ      ","       JJJ       ","    I       I    ","   F    H    F   ","                 ","                 ","       HHH       "},
-        {"     FHH~HHF     ","    F   H   F    ","   F    H    F   ","  FI   H H   IF  "," F    H   H    F ","F    H JJJ H    F","H   H JGGGJ H   H","H  H JGGGGGJ H  H","HHH  JGGGGGJ  HHH","H  H JGGGGGJ H  H","H   H JGGGJ H   H","F    H JJJ H    F"," F    H   H    F ","  FI   H H   IF  ","   F    H    F   ","    F   H   F    ","     FHHHHHF     "},
-        {"       HHH       ","                 ","                 ","   F    H    F   ","    I       I    ","       JJJ       ","      JGGGJ      ","H    JGGGGGJ    H","H  H JGGGGGJ H  H","H    JGGGGGJ    H","      JGGGJ      ","       JJJ       ","    I       I    ","   F    H    F   ","                 ","                 ","       HHH       "},
-        {"        H        ","                 ","                 ","                 ","    F   H   F    ","     I     I     ","       JJJ       ","      JJGJJ      ","H   H JGGGJ H   H","      JJGJJ      ","       JJJ       ","     I     I     ","    F   H   F    ","                 ","                 ","                 ","        H        "},
-        {"                 ","                 ","                 ","                 ","                 ","     F  H  F     ","      I   I      ","       JJJ       ","     H JJJ H     ","       JJJ       ","      I   I      ","     F  H  F     ","                 ","                 ","                 ","                 ","                 "},
-        {"                 ","                 ","                 ","                 ","                 ","                 ","      F H F      ","       I I       ","      H   H      ","       I I       ","      F H F      ","                 ","                 ","                 ","                 ","                 ","                 "},
-        {"                 ","                 ","                 ","                 ","                 ","                 ","                 ","       FHF       ","       HIH       ","       FHF       ","                 ","                 ","                 ","                 ","                 ","                 ","                 "},
-        {"                 ","                 ","                 ","                 ","                 ","                 ","                 ","                 ","        F        ","                 ","                 ","                 ","                 ","                 ","                 ","                 ","                 "},
-        {"                 ","                 ","                 ","                 ","                 ","                 ","                 ","                 ","                 ","                 ","                 ","                 ","                 ","                 ","                 ","                 ","                 "},
-        {"                 ","                 ","                 ","                 ","                 ","                 ","                 ","                 ","                 ","                 ","                 ","                 ","                 ","                 ","                 ","                 ","                 "},
-
+    private static final String[][] structure_string = {
+        {"                 ","                 ","       DDD       ","      AAAAA      ","     BAAAAAB     ","    BB DDD BB    ","   AA       AA   ","  DAAD     DAAD  ","  DAAD     DAAD  ","  DAAD     DAAD  ","   AA       AA   ","    BB DDD BB    ","     BAAAAAB     ","      AAAAA      ","       DDD       ","                 ","                 "},
+        {"                 ","       ABA       ","   D AAAAAAA     ","   BAADABADADBD  ","   DAD ABA DAA   ","  AAD  ABA  DAA  ","  AD  DCCCD  DA  "," AAAAAC   CAAAAA "," BABBBC   CBBBAB "," AAAAAC   CAAAAA ","  AD  DCCCD  DA  ","  AAD  ABA  DAA  ","   AAD ABA DAD   ","  DBDADABADAAB   ","     AAAAAAA D   ","       ABA       ","                 "},
+        {"                 ","       DDD       ","   D  DDBDD      ","   BDDAABAACDBD  ","   DAA  B  CCD   ","   DA       CC   ","  DA   AAA   CC  "," DDA  ACCCA  CCD "," DBBB AC CA BBBD "," DCC  ACCCA  ADD ","  CC   AAA   AD  ","   CC       AD   ","   DCC  B  AAD   ","  DBDCAABAADDB   ","      DDBDD  D   ","       DDD       ","                 "},
+        {"                 ","                 ","         CC      ","         CCC     ","           CC    ","            CC   ","                 ","       AAA       ","       A A       ","       AAA       ","                 ","   CC            ","    CC           ","     CCC         ","      CC         ","                 ","                 "},
+        {"                 ","                 ","       CCCC      ","       CCCCC     ","                 ","                 ","                 ","       CCC       ","       C C       ","       CCC       ","                 ","                 ","                 ","     CCCCC       ","      CCCC       ","                 ","                 "},
+        {"                 ","                 ","      CCCC       ","     CCCCC       ","     C           ","                 ","                 ","       DDD       ","       D D       ","       DDD       ","                 ","                 ","           C     ","       CCCCC     ","       CCCC      ","                 ","                 "},
+        {"                 ","                 ","      CC         ","     CCC         ","    CC           ","   CC            ","        A        ","       AAA       ","      AA AA      ","       AAA       ","        A        ","            CC   ","           CC    ","         CCC     ","         CC      ","                 ","                 "},
+        {"       DDD       ","       AAA       ","                 ","     C           ","    CC           ","   CC            ","  CC   BBB       ","  CC  BCCCB      ","      BC CB      ","      BCCCB  CC  ","       BBB   CC  ","            CC   ","           CC    ","           C     ","                 ","                 ","                 "},
+        {"      AD~DA      ","      AAAAA      ","       DBD       ","       DBD       ","       DBD       ","   C   DBD       ","  CC   DDD       ","  CC  DCCCD  CC  ","  CC  DC CD  CC  ","  CC  DCCCD  CC  ","       DDD   CC  ","             C   ","                 ","                 ","                 ","                 ","                 "},
+        {"       DDD       ","       AAA       ","                 ","                 ","                 ","            CC   ","       BBB   CC  ","  CC  BCCCB  CC  ","  CC  BC CB  CC  ","  CC  BCCCB  CC  ","  CC   BBB       ","   CC            ","                 ","                 ","                 ","                 ","                 "},
+        {"                 ","                 ","                 ","           C     ","           CC    ","            CC   ","        A    CC  ","       AAA   CC  ","      AA AA      ","  CC   AAA       ","  CC    A        ","   CC            ","    CC           ","     C           ","                 ","                 ","                 "},
+        {"                 ","                 ","         CC      ","         CCC     ","           CC    ","            CC   ","                 ","       DDD       ","       D D       ","       DDD       ","                 ","   CC            ","    CC           ","     CCC         ","      CC         ","                 ","                 "},
+        {"                 ","                 ","       CCCC      ","       CCCCC     ","                 ","                 ","                 ","       CCC       ","       C C       ","       CCC       ","                 ","                 ","                 ","     CCCCC       ","      CCCC       ","                 ","                 "},
+        {"                 ","       ABA       ","      CCCC       ","     CCCCC       ","     C           ","                 ","                 "," A     AAA     A "," B     A A     B "," A     AAA     A ","                 ","                 ","           C     ","       CCCCC     ","       CCCC      ","       ABA       ","                 "},
+        {"       DDD       ","       AAA       ","   D  CCBDD      ","   BDCCCBAADDBD  ","   DCC  B  ADD   ","   CC       AD   ","  DA   AAA   AD  ","DADA  ACCCA  ADAD","DABBB AC CA BBBAD","DADA  ACCCA  ADAD","  DA   AAA   AD  ","   DA       CC   ","   DDA  B  CCD   ","  DBDDAABCCCDB   ","      DDBCC  D   ","       AAA       ","       DDD       "},
+        {"       DDD       ","     AAAAAAA     ","   DAADDDDDAA    ","   BDDDABADDDBD  ","  ADDD ABA DDDA  "," AADD  ABA  DDAA "," ADD  DCCCD  DDA ","DADAAAC   CAAADAD","DADBBBC   CBBBDAD","DADAAAC   CAAADAD"," ADD  DCCCD  DDA "," AADD  ABA  DDAA ","  ADDD ABA DDDA  ","  DBDDDABADDDB   ","    AADDDDDAAD   ","     AAAAAAA     ","       DDD       "},
+        {"       DDD       ","       DDD       ","       DDD       ","   DD  DDD  DD   ","   DDD     DDD   ","    D  DDD  D    ","                 ","DDDD D     D DDDD","DDDD D     D DDDD","DDDD D     D DDDD","                 ","    D  DDD  D    ","   DDD     DDD   ","   DD  DDD  DD   ","       DDD       ","       DDD       ","       DDD       "}
     };
-    /*
-    Level 2 (概率毁灭者 / Probability Destroyer) repeats the shape with its own letters: StructureLib binds the
-    element map to the whole structure definition, not per shape, and level 1 already means different casings with A-E.
-    F: BulkProductionFrame   G: QuantumForceTransformerCoilCasing   H: SpaceTimeContinuumRipper + its hatches
-    I: SpaceTimeBendingCore   J: ForceFieldGlass
-    Offsets 8, 8, 0 (same controller position as level 1)
-    */
 
-    //spotless:on
-
-    // spotless:off
-    @SuppressWarnings("SpellCheckingInspection")
-    private static final String[][] structure_string = new String[][]{
-        {"        D        ","        D        ","        D        ","        D        ","        D        ","        D        ","        D        ","        D        ","DDDDDDDDDDDDDDDDD","        D        ","        D        ","        D        ","        D        ","        D        ","        D        ","        D        ","        D        "},
-        {"        D        ","                 ","                 ","                 ","                 ","                 ","                 ","                 ","D               D","                 ","                 ","                 ","                 ","                 ","                 ","                 ","        D        "},
-        {"        D        ","                 ","                 ","                 ","                 ","                 ","                 ","                 ","D               D","                 ","                 ","                 ","                 ","                 ","                 ","                 ","        D        "},
-        {"        D        ","                 ","                 ","                 ","                 ","                 ","                 ","                 ","D               D","                 ","                 ","                 ","                 ","                 ","                 ","                 ","        D        "},
-        {"        D        ","                 ","                 ","                 ","                 ","                 ","                 ","       B B       ","D       B       D","       B B       ","                 ","                 ","                 ","                 ","                 ","                 ","        D        "},
-        {"        D        ","                 ","                 ","                 ","                 ","                 ","      B A B      ","       AAA       ","D     AAAAA     D","       AAA       ","      B A B      ","                 ","                 ","                 ","                 ","                 ","        D        "},
-        {"      DDDDD      ","                 ","                 ","                 ","                 ","     B  A  B     ","       ACA       ","      ACCCA      ","D    ACCACCA    D","      ACCCA      ","       ACA       ","     B  A  B     ","                 ","                 ","                 ","                 ","        D        "},
-        {"      DDDDD      ","                 ","                 ","                 ","                 ","     B AAA B     ","      ACCCA      ","     ACCCCCA     ","D    ACCACCA    D","     ACCCCCA     ","      ACCCA      ","     B AAA B     ","                 ","                 ","                 ","                 ","        D        "},
-        {"DDDDDDDD~DDDDDDDD","D       B       D","D       B       D","D       B       D","D     BBBBB     D","D    B AAA B    D","D   B ACACA B   D","D   BACCACCAB   D","DBBBBAAA AAABBBBD","D   BACCACCAB   D","D   B ACACA B   D","D    B AAA B    D","D     BBBBB     D","D       B       D","D       B       D","D       B       D","DDDDDDDDDDDDDDDDD"},
-        {"      DDDDD      ","                 ","                 ","                 ","                 ","     B AAA B     ","      ACCCA      ","     ACCCCCA     ","D    ACCACCA    D","     ACCCCCA     ","      ACCCA      ","     B AAA B     ","                 ","                 ","                 ","                 ","        D        "},
-        {"      DDDDD      ","                 ","                 ","                 ","                 ","     B     B     ","       AAA       ","      AACAA      ","D     ACACA     D","      AACAA      ","       AAA       ","     B     B     ","                 ","                 ","                 ","                 ","        D        "},
-        {"        D        ","                 ","                 ","                 ","                 ","                 ","      B   B      ","       AAA       ","D      AAA      D","       AAA       ","      B   B      ","                 ","                 ","                 ","                 ","                 ","        D        "},
-        {"        D        ","                 ","                 ","                 ","                 ","                 ","                 ","       B B       ","D       B       D","       B B       ","                 ","                 ","                 ","                 ","                 ","                 ","        D        "},
-        {"        D        ","                 ","                 ","                 ","                 ","                 ","                 ","                 ","D               D","                 ","                 ","                 ","                 ","                 ","                 ","                 ","        D        "},
-        {"        D        ","                 ","                 ","                 ","                 ","                 ","                 ","                 ","D               D","                 ","                 ","                 ","                 ","                 ","                 ","                 ","        D        "},
-        {"        D        ","                 ","                 ","                 ","                 ","                 ","                 ","                 ","D               D","                 ","                 ","                 ","                 ","                 ","                 ","                 ","        D        "},
-        {"        D        ","        D        ","        D        ","        D        ","        D        ","        D        ","        D        ","        D        ","DDDDDDDDDDDDDDDDD","        D        ","        D        ","        D        ","        D        ","        D        ","        D        ","        D        ","        D        "},
-
+    private static final String[][] structure_tier2 = {
+        {"                 ","                 ","       FFF       ","      FGGGF      ","     IFFFFFI     ","    II III II    ","   FF       FF   ","  FGFI     IFGF  ","  FGFI     IFGF  ","  FGFI     IFGF  ","   FF       FF   ","    II III II    ","     IFFFFFI     ","      FGGGF      ","       FFF       ","                 ","                 "},
+        {"                 ","       FIF       ","   F FFFFFFF     ","   IFFFFJFFFFIF  ","   FFF FJF FFF   ","  FFF  FJF  FFF  ","  FF  FGGGF  FF  "," FFFFFG   GFFFFF "," IFJJJG   GJJJFI "," FFFFFG   GFFFFF ","  FF  FGGGF  FF  ","  FFF  FJF  FFF  ","   FFF FJF FFF   ","  FIFFFFJFFFFI   ","     FFFFFFF F   ","       FIF       ","                 "},
+        {"                 ","       FFF       ","   F  GFIFG      ","   IGGFFIFFGFIF  ","   FGF  I  GGG   ","   GF       GG   ","  GF   FFF   GG  "," FFF  FGGGF  GGF "," FIII FG GF IIIF "," FGG  FGGGF  FFF ","  GG   FFF   FG  ","   GG       FG   ","   GGG  I  FGF   ","  FIFGFFIFFGGI   ","      GFIFG  F   ","       FFF       ","                 "},
+        {"                 ","                 ","         GG      ","   I     GGG I   ","           GG    ","            GG   ","        J        ","       FFF       ","      JF FJ      ","       FFF       ","        J        ","   GG            ","    GG           ","   I GGG     I   ","      GG         ","                 ","                 "},
+        {"                 ","                 ","       GGGG      ","   F   GGGGG F   ","                 ","                 ","        J        ","       GGG       ","      JG GJ      ","       GGG       ","        J        ","                 ","                 ","   F GGGGG   F   ","      GGGG       ","                 ","                 "},
+        {"                 ","                 ","      GGGG       ","   J GGGGG   J   ","     G           ","                 ","        J        ","       FFF       ","      JF FJ      ","       FFF       ","        J        ","                 ","           G     ","   J   GGGGG J   ","       GGGG      ","                 ","                 "},
+        {"                 ","                 ","      GG         ","   J GGG     J   ","    GG           ","   GG            ","        I        ","       FFF       ","      IF FI      ","       FFF       ","        I        ","            GG   ","           GG    ","   J     GGG J   ","         GG      ","                 ","                 "},
+        {"       HHH       ","       FFF       ","                 ","   J G       J   ","    GG           ","   GG            ","  GG   JJJ       ","  GG  JGGGJ      ","      JG GJ      ","      JGGGJ  GG  ","       JJJ   GG  ","            GG   ","           GG    ","   J       G J   ","                 ","                 ","                 "},
+        {"      FH~HF      ","      FFFFF      ","       FIF       ","   J   FIF   J   ","       FIF       ","   G   FIF       ","  GG   JJJ       ","  GG  JGGGJ  GG  ","  GG  JG GJ  GG  ","  GG  JGGGJ  GG  ","       JJJ   GG  ","             G   ","                 ","   J         J   ","                 ","                 ","                 "},
+        {"       HHH       ","       FFF       ","                 ","   J         J   ","                 ","            GG   ","       JJJ   GG  ","  GG  JGGGJ  GG  ","  GG  JG GJ  GG  ","  GG  JGGGJ  GG  ","  GG   JJJ       ","   GG            ","                 ","   J         J   ","                 ","                 ","                 "},
+        {"                 ","                 ","                 ","   J       G J   ","           GG    ","            GG   ","        I    GG  ","       FFF   GG  ","      IF FI      ","  GG   FFF       ","  GG    I        ","   GG            ","    GG           ","   J G       J   ","                 ","                 ","                 "},
+        {"                 ","                 ","         GG      ","   J     GGG J   ","           GG    ","            GG   ","        J        ","       FFF       ","      JF FJ      ","       FFF       ","        J        ","   GG            ","    GG           ","   J GGG     J   ","      GG         ","                 ","                 "},
+        {"                 ","                 ","       GGGG      ","   F   GGGGG F   ","                 ","                 ","        J        ","       GGG       ","      JG GJ      ","       GGG       ","        J        ","                 ","                 ","   F GGGGG   F   ","      GGGG       ","                 ","                 "},
+        {"                 ","       FIF       ","      GGGG       ","   I GGGGG   I   ","     G           ","                 ","        J        "," F     FFF     F "," I    JF FJ    I "," F     FFF     F ","        J        ","                 ","           G     ","   I   GGGGG I   ","       GGGG      ","       FIF       ","                 "},
+        {"       FFF       ","       GGG       ","   F  GGIFG      ","   IGGGGIFFGFIF  ","   FGG  I  FGG   ","   GG       FG   ","  GF   FFF   FG  ","FGFF  FGGGF  FFGF","FGIII FG GF IIIGF","FGFF  FGGGF  FFGF","  GF   FFF   FG  ","   GF       GG   ","   GGF  I  GGF   ","  FIFGFFIGGGGI   ","      GFIGG  F   ","       GGG       ","       FFF       "},
+        {"       HHH       ","     FFFFFFF     ","   FFFFFFFFFF    ","   IFFFFJFFFFIF  ","  FFFF FJF FFFF  "," FFFF  FJF  FFFF "," FFF  FGGGF  FFF ","HFFFFFG   GFFFFFH","HFFJJJG   GJJJFFH","HFFFFFG   GFFFFFH"," FFF  FGGGF  FFF "," FFFF  FJF  FFFF ","  FFFF FJF FFFF  ","  FIFFFFJFFFFI   ","    FFFFFFFFFF   ","     FFFFFFF     ","       HHH       "},
+        {"       FFF       ","       FFF       ","       FFF       ","   FF  FFF  FF   ","   FFF     FFF   ","    F  III  F    ","                 ","FFFF I     I FFFF","FFFF I     I FFFF","FFFF I     I FFFF","                 ","    F  III  F    ","   FFF     FFF   ","   FF  FFF  FF   ","       FFF       ","       FFF       ","       FFF       "}
     };
     // spotless:on
 
-    private static final IStructureDefinition<MTChemicalTwister> STRUCTURE_DEFINITION = StructureDefinition
-        .<MTChemicalTwister>builder()
-        .addShape(STRUCTURE_PIECE_MAIN, transpose(structure_string))
-        .addElement(
-            'D',
-            HatchElementBuilder.<MTChemicalTwister>builder()
-                .atLeast(
-                    HatchElement.InputBus,
-                    HatchElement.OutputBus,
-                    HatchElement.InputHatch,
-                    HatchElement.OutputHatch,
-                    HatchElement.Energy.or(HatchElement.ExoticEnergy))
-                .casingIndex(Casings.ChemicallyInertMachineCasing.textureId)
-                .hint(1)
-                .buildAndChain(
-                    ofBlock(
-                        Casings.ChemicallyInertMachineCasing.getBlock(),
-                        Casings.ChemicallyInertMachineCasing.getBlockMeta())))
-        .addElement('A', Casings.ContainmentFieldMachineCasing.asElement())
-        .addElement('B', ofBlock(compactFusionCoil, 3))
-        .addElement(
-            'C',
-            GTStructureChannels.HEATING_COIL
-                .use(activeCoils(ofCoil(MTChemicalTwister::setCoilLevel, MTChemicalTwister::getCoilLevel))))
-        // level 2 (概率毁灭者): shape as in structure_tier2, letters F-J, hatches on the
-        // SpaceTimeContinuumRipper (element H). No coil ring: that mode runs at a fixed 12601 K.
-        .addShape(STRUCTURE_PIECE_TIER2, transpose(structure_tier2))
-        .addElement('F', Casings.BulkProductionFrame.asElement())
-        .addElement('G', Casings.QuantumForceTransformerCoilCasing.asElement())
-        .addElement(
-            'H',
-            HatchElementBuilder.<MTChemicalTwister>builder()
-                .atLeast(
-                    HatchElement.InputBus,
-                    HatchElement.OutputBus,
-                    HatchElement.InputHatch,
-                    HatchElement.OutputHatch,
-                    HatchElement.Energy.or(HatchElement.ExoticEnergy))
-                // The ripper has no GT casing texture page (Casings#textureId is -1) and
-                // HatchElementBuilder#casingIndex rejects <= 0 - that crashed the game during class init. GT++'s own
-                // QFT uses TAE.getIndexFromPage(0, 10) for this casing's hatches, so we match it.
-                .casingIndex(TAE.getIndexFromPage(0, 10))
-                .hint(1)
-                .buildAndChain(
-                    ofBlock(
-                        Casings.SpaceTimeContinuumRipper.getBlock(),
-                        Casings.SpaceTimeContinuumRipper.getBlockMeta())))
-        .addElement('I', Casings.SpaceTimeBendingCore.asElement())
-        .addElement('J', Casings.ForceFieldGlass.asElement())
-        .build();
+    private static final IStructureDefinition<MTChemicalTwister> STRUCTURE_DEFINITION = createStructureDefinition(
+        structure_string,
+        structure_tier2);
+
+    static IStructureDefinition<MTChemicalTwister> createStructureDefinition(String[][] tier1, String[][] tier2) {
+        return StructureDefinition.<MTChemicalTwister>builder()
+            .addShape(STRUCTURE_PIECE_MAIN, transpose(tier1))
+            .addElement(
+                'D',
+                HatchElementBuilder.<MTChemicalTwister>builder()
+                    .atLeast(
+                        HatchElement.InputBus,
+                        HatchElement.OutputBus,
+                        HatchElement.InputHatch,
+                        HatchElement.OutputHatch,
+                        HatchElement.Energy.or(HatchElement.ExoticEnergy))
+                    .casingIndex(Casings.ChemicallyInertMachineCasing.textureId)
+                    .hint(1)
+                    .buildAndChain(
+                        ofBlock(
+                            Casings.ChemicallyInertMachineCasing.getBlock(),
+                            Casings.ChemicallyInertMachineCasing.getBlockMeta())))
+            .addElement('A', Casings.ContainmentFieldMachineCasing.asElement())
+            .addElement('B', ofBlock(compactFusionCoil, 3))
+            .addElement(
+                'C',
+                GTStructureChannels.HEATING_COIL
+                    .use(activeCoils(ofCoil(MTChemicalTwister::setCoilLevel, MTChemicalTwister::getCoilLevel))))
+            // Each definition has one element map for both tiers. F-J are exclusive to tier 2.
+            .addShape(STRUCTURE_PIECE_TIER2, transpose(tier2))
+            .addElement('F', Casings.BulkProductionFrame.asElement())
+            .addElement('G', Casings.QuantumForceTransformerCoilCasing.asElement())
+            .addElement(
+                'H',
+                HatchElementBuilder.<MTChemicalTwister>builder()
+                    .atLeast(
+                        HatchElement.InputBus,
+                        HatchElement.OutputBus,
+                        HatchElement.InputHatch,
+                        HatchElement.OutputHatch,
+                        HatchElement.Energy.or(HatchElement.ExoticEnergy))
+                    // The ripper has no GT casing texture page (Casings#textureId is -1) and
+                    // HatchElementBuilder#casingIndex rejects <= 0 - that crashed the game during class init. GT++'s
+                    // own
+                    // QFT uses TAE.getIndexFromPage(0, 10) for this casing's hatches, so we match it.
+                    .casingIndex(TAE.getIndexFromPage(0, 10))
+                    .hint(1)
+                    .buildAndChain(
+                        ofBlock(
+                            Casings.SpaceTimeContinuumRipper.getBlock(),
+                            Casings.SpaceTimeContinuumRipper.getBlockMeta())))
+            .addElement('I', Casings.SpaceTimeBendingCore.asElement())
+            .addElement('J', Casings.ForceFieldGlass.asElement())
+            .build();
+    }
     // endregion
 
     // region Coil / heat
@@ -670,11 +664,13 @@ public class MTChemicalTwister extends MTMultiMachineBase<MTChemicalTwister>
         return new MTChemicalTwister(mName);
     }
 
+    protected MultiblockTooltipBuilder createTooltipHeader() {
+        return new MultiblockTooltipBuilder().addMachineType(translateToLocal("machine.chemicaltwister.machinetype"));
+    }
+
     @Override
     protected MultiblockTooltipBuilder createTooltip() {
-        MultiblockTooltipBuilder tt = new MultiblockTooltipBuilder();
-        tt.addMachineType(translateToLocal("machine.chemicaltwister.machinetype"))
-            .addInfo(translateToLocal("machine.chemicaltwister.tooltip.desc"))
+        return createTooltipHeader().addInfo(translateToLocal("machine.chemicaltwister.tooltip.desc"))
             .addInfo(translateToLocal("machine.chemicaltwister.tooltip.flavour"))
             .addSeparator()
             .addInfo(translateToLocal("machine.chemicaltwister.tooltip.modes.header"))
@@ -689,7 +685,6 @@ public class MTChemicalTwister extends MTMultiMachineBase<MTChemicalTwister>
             .addSubChannel(GTStructureChannels.HEATING_COIL)
             .addStructureInfo(translateToLocal("machine.chemicaltwister.structureinfo.1"))
             .toolTipFinisher();
-        return tt;
     }
 
     @Override

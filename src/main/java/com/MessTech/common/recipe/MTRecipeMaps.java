@@ -32,6 +32,7 @@ import gregtech.api.enums.ItemList;
 import gregtech.api.enums.Materials;
 import gregtech.api.enums.NaniteTier;
 import gregtech.api.enums.OrePrefixes;
+import gregtech.api.enums.TierEU;
 import gregtech.api.gui.modularui.GTUITextures;
 import gregtech.api.items.CircuitComponentFakeItem;
 import gregtech.api.modularui2.GTGuiTextures;
@@ -1114,16 +1115,15 @@ public final class MTRecipeMaps {
             if (input != null && GTUtility.areStacksEqual(input, output)) return null;
         }
 
-        int duration = Math.toIntExact(Math.max(1, ctx.duration));
-        int eut = Math.toIntExact(Math.max(1, ctx.maxEUt));
+        OneStepPower power = new OneStepPower(ctx.duration, ctx.maxEUt, TierEU.RECIPE_MAX);
 
         GTRecipeBuilder builder = GTRecipeBuilder.builder()
             .itemInputs(itemInputs)
             .circuit(circuitLevel)
             .itemOutputs(new ItemStack[] { output })
             .fluidInputs(fluidInputs)
-            .duration(duration)
-            .eut(eut)
+            .duration(power.ticks)
+            .eut(power.eut)
             .metadata(ONE_STEP_CIRCUIT_LEVEL, circuitLevel);
         return builder.build()
             .orElse(null);

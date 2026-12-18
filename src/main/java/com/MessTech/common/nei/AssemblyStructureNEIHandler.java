@@ -82,12 +82,16 @@ public final class AssemblyStructureNEIHandler extends TemplateRecipeHandler {
         }
 
         private int groupFor(ItemStack stack) {
-            if (configuration != null) {
+            if (stack != null && configuration != null) {
                 for (int i = 0; i < configuration.selectedItems()
                     .size(); i++) {
                     ItemStack selected = configuration.selectedItems()
                         .get(i);
-                    if (selected.isItemEqual(stack) && ItemStack.areItemStackTagsEqual(selected, stack)) return i;
+                    if (selected.isItemEqual(stack) && ItemStack.areItemStackTagsEqual(selected, stack))
+                        return Math.min(
+                            i,
+                            configuration.selection()
+                                .size() - 1);
                 }
             }
             return -1;
@@ -118,7 +122,7 @@ public final class AssemblyStructureNEIHandler extends TemplateRecipeHandler {
             List<PositionedStack> items = new ArrayList<>();
             items.add(
                 new PositionedStack(
-                    new ItemStack(debug ? MTItems.debugProcessingModule : MTItems.processingModule),
+                    (debug ? MTItems.debugProcessingModule : MTItems.processingModule).blankStack(),
                     4,
                     19));
             if (configuration == null) return items;
@@ -152,7 +156,7 @@ public final class AssemblyStructureNEIHandler extends TemplateRecipeHandler {
 
     private void all() {
         for (IMetaTileEntity machine : GregTechAPI.METATILEENTITIES) {
-            if (!(machine instanceof RecipeMapWorkable) || machine instanceof MTEAICModuleBase) continue;
+            if (!AssemblyMachineCatalog.supportedController(machine) || machine instanceof MTEAICModuleBase) continue;
             add(machine.getStackForm(1), 1, false);
         }
     }
@@ -184,10 +188,10 @@ public final class AssemblyStructureNEIHandler extends TemplateRecipeHandler {
         ItemStack controller = ItemStack.loadItemStackFromNBT(tag.getCompoundTag("controller"));
         if (controller == null) return;
         StructureRecipe recipe = new StructureRecipe(controller, tag.getInteger("profile"), module.isDebugVariant());
-        if (!module.isDebugVariant() && tag.hasKey("choices")) {
+        if (!module.isDebugVariant() && MTItemProcessingModule.isPacked(result)) {
             try {
-                recipe.configuration = AssemblyMachineCatalog
-                    .configuration(controller, recipe.profile, tag.getIntArray("choices"));
+                recipe.configuration = AssemblyMachineCatalog.resolve(result);
+                if (recipe.configuration == null) recipe.error = tr("module.repack");
             } catch (RuntimeException outdated) {
                 recipe.error = tr("module.repack");
             }
@@ -202,11 +206,11 @@ public final class AssemblyStructureNEIHandler extends TemplateRecipeHandler {
             || ItemStack.areItemStacksEqual(ingredient, MTItemList.MTAICAssemblyModule.get(1))) {
             loadCraftingRecipes(
                 ingredient.getItem() instanceof MTItemProcessingModule ? ingredient
-                    : new ItemStack(MTItems.processingModule));
+                    : MTItems.processingModule.blankStack());
             return;
         }
         IMetaTileEntity machine = gregtech.common.blocks.ItemMachines.getMetaTileEntity(ingredient);
-        if (machine instanceof RecipeMapWorkable) add(ingredient, 1, true);
+        if (AssemblyMachineCatalog.supportedController(machine)) add(ingredient, 1, true);
     }
 
     @Override
@@ -279,6 +283,8 @@ public final class AssemblyStructureNEIHandler extends TemplateRecipeHandler {
 
     @Override
     public List<String> handleItemTooltip(GuiRecipe<?> gui, ItemStack stack, List<String> tooltip, int index) {
+        // NEI also calls this when the cursor is over empty space.
+        if (stack == null || stack.getItem() == null) return tooltip;
         StructureRecipe recipe = (StructureRecipe) arecipes.get(index);
         if (recipe.configuration == null) return tooltip;
         int group = recipe.groupFor(stack);

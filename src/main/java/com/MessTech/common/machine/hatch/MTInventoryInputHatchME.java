@@ -9,6 +9,7 @@ import net.minecraftforge.common.util.ForgeDirection;
 import net.minecraftforge.fluids.FluidStack;
 import net.minecraftforge.fluids.FluidTankInfo;
 
+import com.MessTech.common.machine.AIC.assembly.AssemblyMETransaction;
 import com.cleanroommc.modularui.factory.PosGuiData;
 import com.cleanroommc.modularui.screen.ModularPanel;
 import com.cleanroommc.modularui.screen.UISettings;
@@ -191,6 +192,8 @@ public class MTInventoryInputHatchME extends MTEHatchInputME {
             request.setStackSize(toExtract);
 
             IAEFluidStack result = Platform.poweredExtraction(energy, sg, request, getRequestSource());
+            // This override bypasses the mixin on GT's stocking hatch. Record partial withdrawals too.
+            AssemblyMETransaction.record(sg, result, getRequestSource());
 
             if (result == null || result.getStackSize() != toExtract) {
                 controller.stopMachine(ShutDownReasonRegistry.CRITICAL_NONE);

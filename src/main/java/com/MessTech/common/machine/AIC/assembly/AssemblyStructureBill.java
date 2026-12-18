@@ -12,11 +12,13 @@ import appeng.api.storage.data.IAEItemStack;
 import appeng.util.item.AEItemStack;
 import bartworks.common.tileentities.multis.MTEBioVat;
 import goodgenerator.blocks.tileEntity.MTENeutronActivator;
+import goodgenerator.blocks.tileEntity.MTEPreciseAssembler;
 import goodgenerator.blocks.tileEntity.base.MTELargeFusionComputer;
 import goodgenerator.loader.Loaders;
 import gregtech.api.GregTechAPI;
 import gregtech.api.casing.Casings;
 import gregtech.api.enums.GTValues;
+import gregtech.api.enums.HeatingCoilLevel;
 import gregtech.api.enums.ItemList;
 import gregtech.api.enums.Materials;
 import gregtech.api.enums.MetaTileEntityIDs;
@@ -25,6 +27,7 @@ import gregtech.api.enums.VoltageIndex;
 import gregtech.api.interfaces.metatileentity.IMetaTileEntity;
 import gregtech.api.items.MetaGeneratedTool;
 import gregtech.api.util.GTModHandler;
+import gregtech.common.blocks.BlockCasings5;
 import gregtech.common.blocks.ItemMachines;
 import gregtech.common.items.IDMetaTool01;
 import gregtech.common.items.MetaGeneratedTool01;
@@ -133,7 +136,38 @@ final class AssemblyStructureBill {
         group(choices, 1);
     }
 
+    void plant() {
+        add(new ItemStack(GregTechAPI.sBlockCasings9, 1, 3), 56);
+        add(new ItemStack(GregTechAPI.sBlockCasings9, 1, 4), 74);
+        add(new ItemStack(GregTechAPI.sBlockCasings9, 1, 5), 77);
+        add(
+            gregtech.api.util.GTOreDictUnificator.get(gregtech.api.enums.OrePrefixes.frameGt, Materials.Tungsten, 1),
+            30);
+        List<ItemStack> glass = new ArrayList<>();
+        for (int color = 0; color < 16; color++) glass.add(new ItemStack(GregTechAPI.sBlockTintedGlass, 1, color));
+        group(glass, 6);
+    }
+
+    void largeChemicalReactor(int profile) {
+        int maximumProfile = HeatingCoilLevel.getMaxTier() + 1;
+        if (profile < 1 || profile > maximumProfile) throw new IllegalArgumentException("LCR coil tier");
+        HeatingCoilLevel coil = HeatingCoilLevel.getFromTier((byte) (profile - 1));
+        add(new ItemStack(GregTechAPI.sBlockCasings8, 1, 0), 24);
+        add(new ItemStack(GregTechAPI.sBlockCasings8, 1, 1), 1);
+        add(new ItemStack(GregTechAPI.sBlockCasings5, 1, BlockCasings5.getMetaFromCoilHeat(coil)), 1);
+    }
+
     void finish(int profile) {
+        var adapter = AssemblyMachineAdapter.find(machine);
+        if (adapter != null) {
+            try {
+                adapter.charge(machine, profile, fixed);
+            } catch (LinkageError incompatible) {
+                throw new IllegalArgumentException("TST", incompatible);
+            }
+        }
+        if (machine instanceof tectech.thing.metaTileEntity.multi.godforge.MTEForgeOfGods)
+            AssemblyGodforge.chargeUpgrades(fixed, profile);
         if (machine instanceof MTEIndustrialCuttingMachine)
             options(ItemList.T1Sawblade, ItemList.T2Sawblade, ItemList.T3Sawblade, ItemList.T4Sawblade);
         if (machine instanceof MTEIndustrialElectromagneticSeparator) {
@@ -215,6 +249,12 @@ final class AssemblyStructureBill {
                     .get(selection.get(index++)),
                 group.getValue());
         }
+        if (machine instanceof tectech.thing.metaTileEntity.multi.godforge.MTEBaseModule) {
+            // Inward-facing modules share the attachment and winding blocks with their host.
+            var casings = tectech.thing.casing.TTCasingsContainer.GodforgeCasings;
+            result.add(AEItemStack.create(new ItemStack(casings, 1, 0)), -17);
+            result.add(AEItemStack.create(new ItemStack(casings, 1, 3)), -21);
+        }
         // Dedicated components take the place of the chosen casing, including tiered chemical plant shells.
         if (machine instanceof MTEFusionComputer fusion) replace(
             result,
@@ -284,6 +324,17 @@ final class AssemblyStructureBill {
     long voltage(AssemblyResources bill, int glass) {
         if (machine instanceof MTEFusionComputer fusion) return GTValues.V[fusion.tier()];
         if (machine instanceof MTELargeFusionComputer fusion) return GTValues.V[fusion.tier()];
+        if (machine instanceof MTEPreciseAssembler) {
+            // MTEPreciseAssembler.getMachineVoltageLimit uses the M positions in both modes.
+            // UHV removes the casing cap; the assembly controller still enforces the available voltage.
+            for (var entry : bill.stacks()) {
+                ItemStack stack = ((IAEItemStack) entry).getItemStack();
+                int tier = stack.getItemDamage();
+                if (Block.getBlockFromItem(stack.getItem()) == GregTechAPI.sBlockCasings1 && tier >= 0
+                    && tier <= VoltageIndex.UHV) return tier == VoltageIndex.UHV ? Long.MAX_VALUE : GTValues.V[tier];
+            }
+            throw new IllegalArgumentException("Precision assembler machine casing");
+        }
         if (machine instanceof MTEIndustrialCuttingMachine) {
             if (bill.amount(AEItemStack.create(ItemList.T1Sawblade.get(1))) > 0) return GTValues.V[VoltageIndex.LuV];
             if (bill.amount(AEItemStack.create(ItemList.T2Sawblade.get(1))) > 0) return GTValues.V[VoltageIndex.UV];

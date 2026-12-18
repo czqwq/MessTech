@@ -112,6 +112,7 @@ public final class MTSustenanceEffects {
         float compensated = Math.min(damage, availableFood + credit);
         int spentFood = Math.max(0, (int) Math.ceil(compensated - credit));
         // FoodStats#setFoodLevel is client-only in vanilla 1.7.10. AppleCore supplies the server-safe setter.
+        // Intentional easter egg: at full health Nourishment cancels this debit but compensation still applies.
         AppleCoreAPI.mutator.setHunger(player, availableFood - spentFood);
         data.setFloat(FOOD_CREDIT, credit + spentFood - compensated);
         return damage - compensated;

@@ -1250,7 +1250,15 @@ public final class MTAICAssemblyGui extends MTEMultiBlockBaseGui<MTAICAssemblyMo
             var compiled = workflow.compile();
             tag.setTag("input", resourceData(compiled.inputs()));
             tag.setTag("output", resourceData(compiled.outputs()));
-            tag.setString("energy", String.format("%,d", compiled.energy()));
+            try {
+                var run = multiblock.runPlan(compiled);
+                tag.setString("energy", String.format("%,d", run.energy));
+                String maintenance = run.upkeep.describe();
+                if (!run.roundItems.isEmpty()) maintenance += "\n" + fmt("gui.roundItems", run.roundItems.describe());
+                tag.setString("validation", tag.getString("validation") + maintenance);
+            } catch (RuntimeException unavailable) {
+                tag.setString("energy", "—");
+            }
             BigInteger ticks = BigInteger.ZERO;
             BigInteger total = BigInteger.ZERO;
             Map<AssemblyMachineCatalog.Configuration, ItemStack> requirements = new LinkedHashMap<>();
@@ -1263,7 +1271,10 @@ public final class MTAICAssemblyGui extends MTEMultiBlockBaseGui<MTAICAssemblyMo
                 ticks = ticks.add(
                     BigInteger.valueOf(recipe.mDuration)
                         .multiply(BigInteger.valueOf(count)));
-                requirements.putIfAbsent(AssemblyMachineCatalog.resolve(step.module()), step.module());
+                requirements.putIfAbsent(
+                    AssemblyMachineCatalog.resolve(step.module())
+                        .identity(),
+                    step.module());
             }
             tag.setString("duration", duration(ticks));
             tag.setString("operations", String.format("%,d", total));
@@ -1272,13 +1283,7 @@ public final class MTAICAssemblyGui extends MTEMultiBlockBaseGui<MTAICAssemblyMo
             for (var requirement : requirements.entrySet()) {
                 NBTTagCompound module = new NBTTagCompound();
                 module.setTag("machine", controller(requirement.getValue()));
-                module.setBoolean(
-                    "installed",
-                    multiblock.installedModules()
-                        .stream()
-                        .anyMatch(
-                            stack -> requirement.getKey()
-                                .equals(AssemblyMachineCatalog.resolve(stack))));
+                module.setBoolean("installed", multiblock.moduleQuantity(requirement.getValue()) > 0);
                 modules.appendTag(module);
             }
             tag.setTag("modules", modules);
@@ -1322,7 +1327,16 @@ public final class MTAICAssemblyGui extends MTEMultiBlockBaseGui<MTAICAssemblyMo
             } catch (IllegalArgumentException invalid) {
                 return tr("status.outputSelectors");
             }
-            if (!multiblock.hasModules(compiled)) return tr("gui.moduleMissing");
+            try {
+                multiblock.runPlan(compiled);
+            } catch (IllegalArgumentException unavailable) {
+                return switch (String.valueOf(unavailable.getMessage())) {
+                    case "godforge" -> tr("status.godforge");
+                    case "heavy" -> tr("status.rotors");
+                    case "modules" -> tr("gui.moduleMissing");
+                    default -> tr("invalidWorkflow");
+                };
+            }
             if (!multiblock.hasRecipeEnvironment(compiled)) return tr("status.environment");
             if (compiled.voltage() > multiblock.getProcessingVoltage()) return tr("gui.voltageLow");
             return tr(multiblock.workflow(selected).published ? "gui.published" : "gui.valid");
@@ -1727,6 +1741,7 @@ public final class MTAICAssemblyGui extends MTEMultiBlockBaseGui<MTAICAssemblyMo
                         .writeToNBT(new NBTTagCompound()));
             }
             AssemblyResources resources = new AssemblyResources();
+            if (!debug) configuration = multiblock.selectedParts(configuration, quantity, true);
             resources.addAll(configuration.materials(), quantity);
             tag.setTag("materials", resourceData(resources));
             tag.setString(

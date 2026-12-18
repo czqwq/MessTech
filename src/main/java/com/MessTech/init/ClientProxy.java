@@ -13,6 +13,7 @@ import net.minecraftforge.common.util.ForgeDirection;
 import net.minecraftforge.oredict.OreDictionary;
 
 import com.MessTech.client.command.MTTextEffectCommand;
+import com.MessTech.client.command.alias.MTClientCommandAliasRegistry;
 import com.MessTech.client.recipe.MTClientRecipePools;
 import com.MessTech.client.render.MTAngelWingsRenderer;
 import com.MessTech.client.text.EffectTextRenderer;
@@ -105,6 +106,9 @@ public class ClientProxy extends CommonProxy {
         ((IReloadableResourceManager) Minecraft.getMinecraft()
             .getResourceManager()).registerReloadListener(EffectTextRenderer.INSTANCE);
         ClientCommandHandler.instance.registerCommand(new MTTextEffectCommand());
+        // /addAliasClient and the player's local config/commandaliases-client.txt mappings. These roots are intercepted
+        // by Forge's client command handler; only the resolved command can be sent to the server.
+        MTClientCommandAliasRegistry.init();
         // The MessTech Thaumonomicon tab icon: a dynamic texture the client tick redraws; the tick handler registers
         // it under MTThaumcraftResearch.TAB_ICON before any research GUI can open.
         com.MessTech.client.thaumcraft.MTResearchTabIcon.init();

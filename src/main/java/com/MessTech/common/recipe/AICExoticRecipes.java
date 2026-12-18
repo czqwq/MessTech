@@ -1,8 +1,10 @@
 package com.MessTech.common.recipe;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 
 import net.minecraft.item.ItemStack;
@@ -41,6 +43,14 @@ public final class AICExoticRecipes {
         addUnique(magmatter, Materials.Time.getMolten(FLUID_PLASMA));
         addUnique(magmatter, Materials.Space.getMolten(FLUID_PLASMA));
 
+        // The native pools are HashMaps. NEI imports and saved workflows both identify fluid slots by position.
+        Comparator<FluidStack> order = Comparator.comparing(
+            (FluidStack stack) -> stack.getFluid()
+                .getName())
+            .thenComparingInt(stack -> stack.amount);
+        magmatter.sort(order);
+        quark.sort(order);
+
         if (!magmatter.isEmpty()) {
             GTValues.RA.stdBuilder()
                 .itemInputs(GTUtility.getIntegratedCircuit(1))
@@ -70,14 +80,14 @@ public final class AICExoticRecipes {
                 if (!ore.startsWith("dust")) continue;
                 final FluidStack plasma = FluidRegistry.getFluidStack(
                     "plasma." + ore.substring(4)
-                        .toLowerCase(),
+                        .toLowerCase(Locale.ROOT),
                     DUST_PLASMA);
-                if (plasma != null && seen.add(
+                if (plasma == null) continue;
+                if (seen.add(
                     plasma.getFluid()
-                        .getName())) {
+                        .getName()))
                     out.add(plasma);
-                    break;
-                }
+                break;
             }
         }
     }

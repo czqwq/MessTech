@@ -3,6 +3,7 @@ package com.MessTech.init;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
+import com.MessTech.common.ae2.MTBetterP2PCompat;
 import com.MessTech.common.items.MTItemOreDictGroups;
 import com.MessTech.common.potion.MTSustenanceEffects;
 import com.MessTech.common.recipe.ExtraRecipes;
@@ -69,6 +70,7 @@ public class MessTech {
     @Mod.EventHandler
     public void completeInit(FMLLoadCompleteEvent event) {
         MTSustenanceEffects.verifyRegistration();
+        MTBetterP2PCompat.register();
         // Every mod's items exist by now: one pack-wide scan registers the armor/sword/unstackable ore dictionary
         // filter groups (see MTItemOreDictGroups).
         if (Config.general.ITEM_OREDICT_GROUPS) {

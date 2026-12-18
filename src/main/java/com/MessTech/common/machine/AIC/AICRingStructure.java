@@ -1,5 +1,10 @@
 package com.MessTech.common.machine.AIC;
 
+import java.nio.FloatBuffer;
+
+import com.gtnewhorizon.structurelib.alignment.enumerable.ExtendedFacing;
+import com.gtnewhorizon.structurelib.util.Vec3Impl;
+
 /**
  * AIC 三道静态绕组环的结构数据（像 Tectech 神锻那样，环是独立的结构 piece，不再是纯渲染几何）。
  * <p>
@@ -50,6 +55,26 @@ public final class AICRingStructure {
     }
 
     private AICRingStructure() {}
+
+    /** OpenGL stores basis vectors as columns. The model uses Y up and raw Z, opposite the structure's B/C axes. */
+    static void writeTransform(ExtendedFacing facing, FloatBuffer matrix) {
+        matrix.clear();
+        putAxis(matrix, facing.getWorldOffset(new Vec3Impl(1, 0, 0)));
+        putAxis(matrix, facing.getWorldOffset(new Vec3Impl(0, -1, 0)));
+        putAxis(matrix, facing.getWorldOffset(new Vec3Impl(0, 0, -1)));
+        matrix.put(0)
+            .put(0)
+            .put(0)
+            .put(1);
+        matrix.flip();
+    }
+
+    private static void putAxis(FloatBuffer matrix, Vec3Impl axis) {
+        matrix.put(axis.get0())
+            .put(axis.get1())
+            .put(axis.get2())
+            .put(0);
+    }
 
     private static String[][] buildRing(int tier, boolean air) {
         final int radius = RADIUS[tier];

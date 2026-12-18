@@ -19,6 +19,16 @@ import cpw.mods.fml.relauncher.Side;
 public enum Mixins {
 
     MACHINE_PATTERN_RECIPE_MAP(
+        new MixinClass("MixinInterfaceTracker_PatternCore").setClass("MixinInterfaceTracker_PatternCore")
+            .setPhase(Phase.LATE)
+            .addTargetMod(TargetMod.APPLIED_ENERGISTICS2),
+        new MixinClass("MixinInterfaceTerminal_PatternCore").setClass("MixinInterfaceTerminal_PatternCore")
+            .setPhase(Phase.LATE)
+            .addTargetMod(TargetMod.APPLIED_ENERGISTICS2),
+        new MixinClass("MixinInterfaceTerminalEntry_PatternCore").setClass("MixinInterfaceTerminalEntry_PatternCore")
+            .setPhase(Phase.LATE)
+            .addTargetMod(TargetMod.APPLIED_ENERGISTICS2)
+            .addCondition(Side.CLIENT.equals(FMLLaunchHandler.side())),
         new MixinClass("MixinPatternOptimizer_CoreMapping").setClass("MixinPatternOptimizer_CoreMapping")
             .setPhase(Phase.LATE)
             .addTargetMod(TargetMod.APPLIED_ENERGISTICS2),

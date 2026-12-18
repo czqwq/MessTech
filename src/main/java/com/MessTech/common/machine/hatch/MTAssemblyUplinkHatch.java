@@ -21,7 +21,9 @@ import com.MessTech.common.items.MTItemAssemblyPattern;
 import com.MessTech.common.machine.AIC.MTAICAssemblyModule;
 import com.MessTech.common.machine.AIC.assembly.AssemblyCraftingMedium;
 import com.MessTech.common.machine.AIC.assembly.AssemblyResources;
+import com.MessTech.common.machine.AIC.assembly.AssemblyRun;
 import com.MessTech.common.machine.AIC.assembly.AssemblyStoredMaterials;
+import com.MessTech.common.machine.AIC.assembly.AssemblyUpkeep;
 import com.MessTech.common.machine.AIC.assembly.AssemblyWorkflow;
 import com.MessTech.common.pattern.MachinePatternMedium;
 import com.cleanroommc.modularui.api.drawable.IKey;
@@ -87,8 +89,25 @@ public final class MTAssemblyUplinkHatch extends MTEHatchInputBus
     private AssemblyResources pending = new AssemblyResources();
     private AssemblyResources running = new AssemblyResources();
     private int remainingTicks;
+    private AssemblyUpkeep.Demand upkeep = new AssemblyUpkeep.Demand();
+    private AssemblyRun.Completion completion = new AssemblyRun.Completion();
+
+    public AssemblyUpkeep.Demand upkeep() {
+        return upkeep;
+    }
+
+    public boolean advancing() {
+        return remainingTicks > 1 || remainingTicks == 1 && pending.isEmpty() && controller.canFinish(completion);
+    }
+
     private int totalTicks;
     private String runningName = "";
+    private String paidEnergy = "0";
+
+    public String paidEnergy() {
+        return paidEnergy;
+    }
+
     private long runningCount;
     private String runningJobId = "legacy";
     private int runningSlot = -1;
@@ -182,10 +201,14 @@ public final class MTAssemblyUplinkHatch extends MTEHatchInputBus
         public AssemblyWorkflow.Compiled resolve() {
             try {
                 var compiled = workflow.compile();
-                return inputs.same(compiled.inputs()) && outputs.same(compiled.outputs()) ? compiled : null;
+                return sameResources(compiled) ? compiled : null;
             } catch (RuntimeException changedRecipe) {
                 return null;
             }
+        }
+
+        private boolean sameResources(AssemblyWorkflow.Compiled compiled) {
+            return inputs.same(compiled.inputs()) && outputs.same(compiled.outputs());
         }
     }
 
@@ -464,7 +487,8 @@ public final class MTAssemblyUplinkHatch extends MTEHatchInputBus
         if (offer.queued == null) {
             // Reattach to saved work once after a publication refresh; subsequent pushes only update a counter.
             for (Job job : jobs) {
-                if (!job.snapshot.equals(offer.snapshot)) continue;
+                // Accounting can change while the native recipe fingerprint stays the same. Keep old refunds intact.
+                if (!job.snapshot.equals(offer.snapshot) || !job.sameResources(offer.compiled)) continue;
                 offer.queued = job;
                 break;
             }
@@ -550,7 +574,11 @@ public final class MTAssemblyUplinkHatch extends MTEHatchInputBus
         return remainingTicks == 0 && pending.isEmpty() && running.isEmpty();
     }
 
-    public void start(Job job, long count, int ticks) {
+    public void start(Job job, long count, int ticks, String energy, AssemblyUpkeep.Demand demand,
+        AssemblyRun.Completion wear) {
+        paidEnergy = energy;
+        upkeep = demand;
+        completion = wear;
         running = new AssemblyResources();
         running.addAll(job.outputs, count);
         remainingTicks = ticks;
@@ -572,7 +600,7 @@ public final class MTAssemblyUplinkHatch extends MTEHatchInputBus
     /** Advance only while the bound AIC module is formed, connected and enabled. */
     public void advance() {
         if (remainingTicks <= 0) return;
-        if (remainingTicks == 1 && !pending.isEmpty()) return;
+        if (remainingTicks == 1 && (!pending.isEmpty() || !controller.finishWear(completion))) return;
         remainingTicks--;
         if (remainingTicks == 0) {
             pending = running;
@@ -641,6 +669,9 @@ public final class MTAssemblyUplinkHatch extends MTEHatchInputBus
         tag.setString("assemblyIdentity", identity.toString());
         tag.setTag("assemblyPending", pending.write());
         tag.setTag("assemblyRunning", running.write());
+        tag.setString("assemblyPaidEnergy", paidEnergy);
+        tag.setTag("assemblyUpkeep", upkeep.write());
+        tag.setTag("assemblyWear", completion.write());
         tag.setInteger("assemblyTicks", remainingTicks);
         tag.setInteger("assemblyTotalTicks", totalTicks);
         tag.setString("assemblyRunningName", runningName);
@@ -684,6 +715,9 @@ public final class MTAssemblyUplinkHatch extends MTEHatchInputBus
         if (tag.hasKey("assemblyIdentity")) identity = UUID.fromString(tag.getString("assemblyIdentity"));
         pending = AssemblyResources.read(tag.getTagList("assemblyPending", 10));
         running = AssemblyResources.read(tag.getTagList("assemblyRunning", 10));
+        paidEnergy = tag.hasKey("assemblyPaidEnergy") ? tag.getString("assemblyPaidEnergy") : "0";
+        upkeep = AssemblyUpkeep.Demand.read(tag.getTagList("assemblyUpkeep", 10));
+        completion = AssemblyRun.Completion.read(tag.getTagList("assemblyWear", 10));
         remainingTicks = Math.max(0, tag.getInteger("assemblyTicks"));
         totalTicks = Math.max(remainingTicks, tag.getInteger("assemblyTotalTicks"));
         runningName = tag.getString("assemblyRunningName");

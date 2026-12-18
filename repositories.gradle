@@ -1,6 +1,13 @@
 // Add any additional repositories for your dependencies here.
 
 repositories { handler ->
+    mavenCentral()
+    maven {
+        url 'https://jitpack.io'
+        content {
+            includeGroup 'com.github.Nxer'
+        }
+    }
     exclusiveContent {
         forRepository {
             handler.maven {

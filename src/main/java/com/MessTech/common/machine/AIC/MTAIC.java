@@ -23,7 +23,6 @@ import net.minecraft.util.EnumChatFormatting;
 import net.minecraft.util.StatCollector;
 import net.minecraftforge.common.util.ForgeDirection;
 
-import com.MessTech.common.block.MTBlocks;
 import com.MessTech.common.gui.MTAICGui;
 import com.MessTech.common.machine.Base.MTWirelessMultiMachineBase;
 import com.MessTech.common.util.MTStructureBlocks;
@@ -122,6 +121,8 @@ public class MTAIC extends MTWirelessMultiMachineBase<MTAIC> implements ISurviva
 
     /** 通过模块 hatch 连接的模块机器（神锻 moduleHatches 的对应物）。 */
     private final List<MTEAICModuleBase> moduleHatches = new ArrayList<>();
+    /** Keep the previous grants alive while StructureLib repopulates the candidate list. */
+    private final List<MTEAICModuleBase> connectedModules = new ArrayList<>();
 
     /** 已解锁的环等级（1..3）；0 表示尚未成型。 */
     private int ringTier;
@@ -226,8 +227,8 @@ public class MTAIC extends MTWirelessMultiMachineBase<MTAIC> implements ISurviva
             .addElement('9', ofBlock(TTCasingsContainer.GodforgeCasings, 3))
             // '-': 环 AIR 校验 piece 的"必须为空气"格。
             .addElement('-', isAir())
-            // 8: 协议核心渲染锚点（隐形方块，TESR 在它上面画核心球与旋转环）。
-            .addElement('8', ofBlock(MTBlocks.aicCore, 0))
+            // 8: 预留空气，成型后由主机放置并持有渲染锚点。
+            .addElement('8', new AICCoreSlot())
             // ---- 仓室占位（0..6，后续换成真正的 hatch / 模块元素）----
             // '0'：16 个模块槽（4 道肋环 × 4 方向），只接受 AIC 模块机器（神锻 moduleElement 的对应物）。
             .addElement(
@@ -353,7 +354,6 @@ public class MTAIC extends MTWirelessMultiMachineBase<MTAIC> implements ISurviva
 
     @Override
     public void checkMachine(IGregTechTileEntity aBaseMetaTileEntity, ItemStack aStack, List<StructureError> errors) {
-        disconnectAllModules();
         moduleHatches.clear();
         if (!areStructureChunksLoaded()) {
             waitingForChunks = true;
@@ -411,9 +411,20 @@ public class MTAIC extends MTWirelessMultiMachineBase<MTAIC> implements ISurviva
                 }
                 ringTier = next + 1;
                 markDirty();
-                updateRendererTile();
             } else break;
         }
+        if (!updateRendererTile()) {
+            deactivateRenderer();
+            errors.add(StructureErrors.of("machine.aic.structure.ring_obstructed"));
+        }
+    }
+
+    @Override
+    protected void onStructureCheckFinished(IGregTechTileEntity base) {
+        super.onStructureCheckFinished(base);
+        // The socket probe has one stable priority order, independent of StructureLib's traversal order.
+        if (mMachine) probeModuleSockets();
+        updateModuleConnections();
     }
 
     /** @return 当前已连接的模块机器列表（结构扫描时由模块 hatch 填充）。 */
@@ -497,22 +508,22 @@ public class MTAIC extends MTWirelessMultiMachineBase<MTAIC> implements ISurviva
             && mMachine
             && getBaseMetaTileEntity() != null
             && getBaseMetaTileEntity().isActive();
-        int remaining = controllerRunning ? getModuleLimit() : 0;
-        for (MTEAICModuleBase module : moduleHatches) {
-            if (module == null) continue;
-            if (remaining > 0) {
-                module.connect();
-                remaining--;
-            } else {
-                module.disconnect();
-            }
+        if (!controllerRunning) {
+            disconnectAllModules();
+            return;
         }
+        List<MTEAICModuleBase> next = moduleHatches.subList(0, Math.min(getModuleLimit(), moduleHatches.size()));
+        for (MTEAICModuleBase previous : connectedModules) {
+            if (!next.contains(previous)) previous.disconnect();
+        }
+        connectedModules.clear();
+        connectedModules.addAll(next);
+        for (MTEAICModuleBase module : connectedModules) module.connect();
     }
 
     private void disconnectAllModules() {
-        for (MTEAICModuleBase module : moduleHatches) {
-            if (module != null) module.disconnect();
-        }
+        for (MTEAICModuleBase module : connectedModules) module.disconnect();
+        connectedModules.clear();
     }
 
     private int machineUpdateCooldown;
@@ -543,6 +554,7 @@ public class MTAIC extends MTWirelessMultiMachineBase<MTAIC> implements ISurviva
             aBaseMetaTileEntity.setActive(false);
             return;
         }
+        final boolean wasRunning = aBaseMetaTileEntity.isActive();
         super.onPostTick(aBaseMetaTileEntity, aTick);
         if (!aBaseMetaTileEntity.isServerSide()) return;
         if (machineUpdateCooldown > 0) machineUpdateCooldown--;
@@ -558,9 +570,9 @@ public class MTAIC extends MTWirelessMultiMachineBase<MTAIC> implements ISurviva
         // 每 20 tick：先直接探 16 个模块槽（不触发全结构扫描），再同步连接状态。
         if (aTick % 20 == 0) {
             probeModuleSockets();
-            updateModuleConnections();
-            updateRendererTile();
+            if (mMachine && rendererActive && !updateRendererTile()) checkStructure(true, aBaseMetaTileEntity);
         }
+        if (aTick % 20 == 0 || wasRunning != aBaseMetaTileEntity.isActive()) updateModuleConnections();
     }
 
     /** 直接探测 16 个模块槽上的模块控制器，避免依赖 GT 机器方块洪泛（原版/Chisel 方块会断路）。 */
@@ -586,9 +598,6 @@ public class MTAIC extends MTWirelessMultiMachineBase<MTAIC> implements ISurviva
             if (mte instanceof MTEAICModuleBase module && !detected.contains(module)) {
                 detected.add(module);
             }
-        }
-        for (MTEAICModuleBase previous : moduleHatches) {
-            if (previous != null && !detected.contains(previous)) previous.disconnect();
         }
         moduleHatches.clear();
         moduleHatches.addAll(detected);
@@ -690,18 +699,22 @@ public class MTAIC extends MTWirelessMultiMachineBase<MTAIC> implements ISurviva
         }
         rendererActive = true;
         markDirty();
-        updateRendererTile();
-        return true;
+        if (updateRendererTile()) return true;
+        deactivateRenderer();
+        return false;
     }
 
     /** 失效 / 拆除：把实体环复原回世界，关闭 TESR。 */
     private void deactivateRenderer() {
         pendingRingBlocks.addAll(storedRingBlocks);
         storedRingBlocks.clear();
+        if (rendererActive) {
+            final IGregTechTileEntity base = getBaseMetaTileEntity();
+            AICCoreSlot.remove(base, rendererPosition(base));
+        }
         rendererActive = false;
         markDirty();
         disconnectAllModules();
-        updateRendererTile();
         restorePendingRingBlocks();
     }
 
@@ -730,47 +743,33 @@ public class MTAIC extends MTWirelessMultiMachineBase<MTAIC> implements ISurviva
         if (pendingRingBlocks.isEmpty() && !rendererActive) ringFacing = null;
     }
 
-    /** 把 active / 环等级 / 舰轴旋转同步给核心渲染方块。 */
-    private void updateRendererTile() {
+    private ExtendedFacing rendererFacing() {
+        return ringFacing == null ? getExtendedFacing() : ringFacing;
+    }
+
+    private Vec3Impl rendererPosition(IGregTechTileEntity base) {
+        // Mid-ring centre relative to the controller, after reversing the depth slices.
+        Vec3Impl offset = rendererFacing().getWorldOffset(new Vec3Impl(105, -11, 18));
+        return new Vec3Impl(
+            base.getXCoord() + offset.get0(),
+            base.getYCoord() + offset.get1(),
+            base.getZCoord() + offset.get2());
+    }
+
+    private boolean updateRendererTile() {
         final IGregTechTileEntity base = getBaseMetaTileEntity();
-        if (base == null || base.getWorld() == null) return;
-        // 核心块在结构里的 (h,v,d) 相对控制器为 (105,-11,-18)（核心位于环 II 轴心 x=113）。
-        final ExtendedFacing facing = ringFacing == null ? getExtendedFacing() : ringFacing;
-        final Vec3Impl offset = facing.getWorldOffset(new Vec3Impl(105, -11, 18));
-        if (!base.getWorld()
-            .blockExists(
-                base.getXCoord() + offset.get0(),
-                base.getYCoord() + offset.get1(),
-                base.getZCoord() + offset.get2()))
-            return;
-        final TileEntity tile = base.getWorld()
-            .getTileEntity(
-                base.getXCoord() + offset.get0(),
-                base.getYCoord() + offset.get1(),
-                base.getZCoord() + offset.get2());
-        if (tile instanceof TileEntityAICCore core) {
-            core.setController(base.getXCoord(), base.getYCoord(), base.getZCoord());
-            core.setRendererState(rendererActive, ringTier, axisRotation(), ringRotationEnabled);
-        }
+        if (!rendererActive || base == null || !base.isServerSide() || base.getWorld() == null) return false;
+        TileEntityAICCore core = AICCoreSlot.claim(base, rendererPosition(base));
+        if (core == null) return false;
+        core.setRendererState(ringTier, rendererFacing(), ringRotationEnabled);
+        return true;
     }
 
     boolean ownsRenderer(int x, int y, int z) {
-        if (!rendererActive) return false;
         final IGregTechTileEntity base = getBaseMetaTileEntity();
-        final ExtendedFacing facing = ringFacing == null ? getExtendedFacing() : ringFacing;
-        final Vec3Impl offset = facing.getWorldOffset(new Vec3Impl(105, -11, 18));
-        return base != null && base.getXCoord() + offset.get0() == x
-            && base.getYCoord() + offset.get1() == y
-            && base.getZCoord() + offset.get2() == z;
-    }
-
-    /** 舰轴（本地 +X）在世界里的朝向 -> 0/90/180/270（绕 Y 旋转）。 */
-    private int axisRotation() {
-        final Vec3Impl dir = getExtendedFacing().getWorldOffset(new Vec3Impl(1, 0, 0));
-        if (dir.get0() == 1) return 0;
-        if (dir.get2() == -1) return 1;
-        if (dir.get0() == -1) return 2;
-        return 3;
+        if (!rendererActive || base == null) return false;
+        Vec3Impl position = rendererPosition(base);
+        return position.get0() == x && position.get1() == y && position.get2() == z;
     }
 
     @Override
@@ -845,7 +844,6 @@ public class MTAIC extends MTWirelessMultiMachineBase<MTAIC> implements ISurviva
                 for (int tier = 0; tier < ringTier; tier++) storedRingBlocks.addAll(ringBlocks(tier));
                 markDirty();
             }
-            updateRendererTile();
         }
         // 无线电网供电：机器没有能源仓，默认开启无线模式。
         setEnableWirelessFunc(true);

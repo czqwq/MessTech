@@ -1,0 +1,390 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>帝江号 · OMV Dijiang · AIC 集成工业系统</title>
+<style>
+*{box-sizing:border-box} :root{color-scheme:dark;--ink:#e7edf5;--dim:#a6b7c9;--ice:#9ce6f7;--hair:#adceec33}
+main::after{content:"";position:absolute;inset:0;pointer-events:none;z-index:-1;background:linear-gradient(#09121fe6,transparent 17%,transparent 78%,#09121fe6);opacity:0}main.close::after{opacity:1}
+body{margin:0;background:#0b1320;color:var(--ink);font:14px/1.5 "Segoe UI","Microsoft YaHei",sans-serif;overflow:hidden;user-select:none}
+main{height:100dvh;position:relative;isolation:isolate;background:radial-gradient(ellipse at 46% 42%,#26394e,#111e30 56%,#09101d 95%)}
+canvas{display:block;width:100%;height:100%;position:absolute;touch-action:none;cursor:grab;z-index:-1}canvas:active{cursor:grabbing}
+header,footer,.bar,.tabs,nav,.tools,.identity{display:flex;align-items:center}header,footer,.bar{position:absolute;left:3.2%;right:3.2%;justify-content:space-between;pointer-events:none}
+header{top:3.6%}.identity{gap:15px}.mark{width:45px;color:var(--ice)}h1{font-size:21px;font-weight:600;letter-spacing:1px;margin:0}small{display:block;font-size:12px;color:var(--dim);letter-spacing:.8px}
+button{color:var(--dim);background:none;border:none;padding:9px 17px;font:inherit;cursor:pointer;white-space:nowrap;border-radius:6px;pointer-events:auto}button:hover{color:white;background:#cce9ff17}button:focus-visible{outline:2px solid var(--ice)}
+button[aria-pressed=true]{background:#344d65;color:#f0faff;box-shadow:inset 0 0 0 1px #abdbfe30} .tabs,nav,.tools{padding:4px;background:#0d1828d9;border:1px solid var(--hair);border-radius:10px;pointer-events:auto}
+.tabs button[aria-pressed=true]{background:#b3e4ef;color:#112637;font-weight:600}.tabs button{padding:8px 18px}
+.bar{bottom:9.2%;gap:8px}.tools button{padding:8px 12px;display:flex;align-items:center;justify-content:center}.tools svg{width:19px;height:19px}svg{fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+#measure{font-size:14px;color:var(--ink);font-variant-numeric:tabular-nums}#measure span{font-size:17px;letter-spacing:.4px;font-weight:600} #measure small{margin-top:3px}footer{bottom:2.6%;font-size:12px;color:var(--dim)}
+#hint{position:absolute;top:14%;left:3.2%;font-size:13px;pointer-events:none;color:var(--ice);background:#0d1828eb;border-radius:5px;padding:6px 11px}#hint:empty{display:none}
+@media(min-width:1050px){nav{position:absolute;left:50%;transform:translateX(-50%)}}
+@media(max-width:850px){.bar{flex-wrap:wrap;bottom:7.5%}nav{width:100%;order:3;justify-content:space-around}nav button{padding:8px 6px;flex:1}footer{bottom:2%}footer span+span{display:none}#measure small{font-size:11px}.identity{gap:9px}h1{font-size:17px}.mark{width:32px}.tabs button{padding:7px 11px}}
+@media(max-width:540px){.mark{display:none}small{font-size:10px;letter-spacing:0}h1{font-size:15px}.tabs button{padding:6px 9px}button{font-size:12px}.tools button{padding:7px 9px}#measure span{font-size:15px}#measure{font-size:12px}footer{font-size:11px}nav button{padding:8px 3px}.bar{bottom:7%}}
+@media(max-height:560px){header{top:3%}.bar{bottom:3%;flex-wrap:nowrap}nav{width:auto;order:0}footer,header small,#measure small,.mark{display:none}button,.tabs button,nav button{padding:5px 8px;font-size:12px}.tools button{padding:5px}#measure span,#measure{font-size:12px}}
+</style>
+</head>
+<body>
+<main>
+<canvas aria-label="AIC 三维方块模型，拖动旋转，滚轮缩放，右键拖动平移"></canvas>
+<header>
+  <div class="identity"><svg class="mark" viewBox="0 0 48 48" aria-hidden="true"><g transform="rotate(30 24 24)"><ellipse cx="14" cy="24" rx="8" ry="16"/><ellipse cx="24" cy="24" rx="9" ry="20"/><ellipse cx="34" cy="24" rx="8" ry="16"/><path d="M1 24H47"/></g></svg>
+  <div><h1>AIC · 集成工业系统</h1><small>帝江号　/　OMV Dijiang</small></div></div>
+  <div class="tabs" aria-label="设计方案"><button id="new" aria-pressed="true">帝江号</button><button id="old" aria-pressed="false">原结构</button></div>
+</header>
+<div id="hint" role="status">正在装配模型…</div>
+<div class="bar">
+  <div id="measure" aria-live="polite"></div>
+  <nav aria-label="预设视角"><button data-view="hull">主机舱</button><button data-view="all">整机</button><button data-view="side">侧视</button><button data-view="top">俯视</button><button data-view="tail">尾部</button><button data-view="panel">接口</button></nav>
+  <div class="tools">
+    <button id="out" aria-label="缩小" title="缩小"><svg viewBox="0 0 24 24"><path d="M5 12H19"/></svg></button>
+    <button id="in" aria-label="放大" title="放大"><svg viewBox="0 0 24 24"><path d="M5 12H19 M12 5V19"/></svg></button>
+    <button id="reset" aria-label="复位" title="视角复位"><svg viewBox="0 0 24 24"><path d="M3 4V10H9M3 10A9 9 0 1 1 5 18"/></svg></button>
+  </div>
+</div>
+<footer><span>拖动旋转　·　滚轮或双指缩放　·　右键平移　·　双击复位</span><span>方块配色示意　/　整机 145 × 43 × 41</span></footer>
+</main>
+<script>
+'use strict';
+// Snapshot of AICStructureString.shape() at 11dc052, zlib-compressed ASCII, top layer first.
+const scan = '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';
+const key = (x,y,z) => (x * 64 + y) * 64 + z;
+const unpack = k => [k >> 12, k >> 6 & 63, k & 63];
+const original = new Map(), proposal = new Map(), rings = new Map();
+const sides = [-1,1];
+function buildHull() {
+  // Coordinates match the existing model. All X >= 45, including the anchor, are immutable.
+  for (const [k,m] of original) if ((k >> 12) >= 45) proposal.set(k,m);
+  function put(x,y,z,m) {
+    if(x<0 || x>44 || y<6 || y>48 || z<0 || z>40) throw Error(`越界 ${x},${y},${z}`);
+    proposal.set(key(x,y,z),m);
+  }
+  function box(x0,x1,y0,y1,z0,z1,m) {
+    for(let x=x0;x<=x1;x++)for(let y=y0;y<=y1;y++)for(let z=z0;z<=z1;z++)put(x,y,z,m);
+  }
+  // Chamfered pressure hull, deck plates and transverse ribs inside the hollow shell.
+  for(let x=4;x<=44;x++) {
+    const taper = Math.max(0,Math.floor((x-27)/2));
+    const w=14-taper, h=11-Math.floor(taper*.75);
+    for(let v=-h;v<=h;v++)for(let u=-w;u<=w;u++) {
+      const inset=Math.min(h-Math.abs(v), w-Math.abs(u), h+w-6-Math.abs(v)-Math.abs(u));
+      if(inset<0)continue;
+      let m;
+      if(inset===0 || x===4 || x===44) m=v < -5 ? 'B':'9';
+      else if(v===0 || (Math.abs(v)===5 && Math.abs(u)>=6)) m='C';
+      else if(inset===1 && (x%6===0 || Math.abs(v)+Math.abs(u)===h+w-7))m='7';
+      if(m)put(x,25+v,20+u,m);
+    }
+  }
+  // Recessed dorsal conduit and alternating heat sinks between the two pauldrons.
+  for(let x=3;x<38;x++) {
+    const h=36-Math.max(0,Math.floor((x-27)/3));
+    for(let u=-4;u<=4;u++){
+      put(x,h,20+u,Math.abs(u)===3?'D':'B');
+      if(Math.abs(u)<3)put(x,h+1,20+u,x%4===0?'7':Math.abs(u)===1?'C':'B');
+    }
+    if(x%4===2)put(x,h+1,20,'E');
+  }
+  for (const s of sides) {
+    const set=(x,y,u,m)=>put(x,y,20+s*u,m);
+    // Split swept shoulder shells with a stepped prow and a long recessed observation band.
+    for(let x=3;x<=43;x++) {
+      const tip=Math.max(0,x-27), rise=Math.max(0,10-x);
+      const outer=17-Math.floor(tip*.55)-Math.floor(rise*.36);
+      const roof=39-Math.floor(tip*.62)-Math.floor(rise*.54);
+      const inner=4-Math.floor(tip*.18);
+      for(let u=inner;u<=outer;u++) {
+        const bevel=Math.max(0,u-outer+6);
+        const y=roof-bevel;
+        const joint = [13,25,35].includes(x+Math.floor((u-inner)/2));
+        for(let j=0;j<=1;j++)set(x,y-j,u,j===1?'B':joint?'9':u===inner?'7':u===inner+1?'D':'A');
+        if(u===inner || x===3 || x===43)for(let j=y-3;j>=y-6;j--)set(x,j,u,'9');
+        if(x>=15 && x<=24 && u>=inner+3 && u<=inner+6) {
+          set(x,y,u,x%2?'B':'C'); set(x,y-1,u,'B');
+        }
+      }
+      const edge=roof-6;
+      for(let y=edge-6;y<edge-2;y++)for(let u=outer-2;u<outer;u++){
+        set(x,y,u,y===edge-3 && x>7 && x<36 && x%7!==0?'F':'B');
+      }
+      // Belt below the windows, interrupted by the exposed lateral heat exchangers.
+      for(let u=outer-2;u<=outer;u++){
+        set(x,edge-7,u,'9'); set(x,edge-6,u,x<29?'A':'7');
+        if(x<28)set(x,edge-5,u,x<12?'9':'A');
+      }
+      if(x>5 && x<23)for(let y=21;y<=25;y++){
+        set(x,y,16,'B');set(x,y,17,'B');
+        if(x%3===1){set(x,y,18,'C');set(x,y,19,'7')}
+        else if(y===23)set(x,y,18,'D');
+      }
+    }
+    // Low aft armour and the swept lower fork, leaving a dark separation at the waterline.
+    for(let x=3;x<=41;x++) {
+      const d=Math.max(0,x-26), w=17-Math.floor(d*.59), floor=12+Math.floor(d*.44);
+      for(let u=1;u<=w;u++){
+        const y=floor+Math.max(0,u-w+5);
+        for(let j=0;j<=1;j++)set(x,y+j,u,u===w-3?'7':u>w-3?'A':'B');
+        if(x%6===0)set(x,y+2,u,'C');
+      }
+      if(x>23)for(let u=w-2;u<=w+1;u++) {
+        const y=18+Math.floor(d*.18);
+        for(let j=0;j<5;j++)set(x,y+j,u,j===4?'B':j===3?'D':x===30?'9':'A');
+      }
+    }
+    // Paired swept stabilizers. Keep the tips block-built even at the maximum Y.
+    for(let x=4;x<=22;x++){
+      const top=Math.min(48, 48-Math.max(0,5-x)*2, 48-Math.max(0,x-8));
+      for(let y=34;y<=top;y++){
+        const u=9+Math.floor((y-34)/3);
+        const border=y>=top-1;
+        set(x,y,u,border?'B':y===top-2?'D':x<7?'9':'A');
+        if(y>=40 && y<top-2 && x===7)set(x,y,u,'B');
+        set(x,y,u-1,border?'9':'A');
+        if(y<39)set(x,y,u+1,'9');
+      }
+    }
+    // Nested exhaust nozzles, two on each side of the keel.
+    for(const cy of [19,31])for(let x=0;x<=6;x++){
+      const radius= x===1 || x===4 ? 6.15 : 5.65;
+      for(let dy=-6;dy<=6;dy++)for(let dz=-6;dz<=6;dz++){
+        const r=Math.hypot(dy,dz);
+        if(r>radius)continue;
+        if(r>=4 || x>=3){
+          let m=['7','9','A','B','7','B','9'][x];
+          if(r<4)m=r>2.2?'F':r>1.1?'B':'E';
+          if(x===0 && Math.min(Math.abs(dy),Math.abs(dz))===0)m='D';
+          set(x,cy+dy,9+dz,m);
+        }
+        if(x===2 && r>3 && r<4)set(x,cy+dy,9+dz,'D');
+      }
+    }
+  }
+  // Recessed luminous diamond on the aft bulkhead, between the four engines.
+  for(let y=14;y<=36;y++)for(let u=-4;u<=4;u++){
+    const d=Math.abs(y-25)+Math.abs(u);
+    if(d<=5){
+      put(3,y,20+u,d<=1?'E':d===2?'F':'B');
+      if(d>=4)put(2,y,20+u,d===4?'D':'7');
+    }else if(Math.abs(u)<3){
+      put(3,y,20+u,u===0?'B':'7');
+      if(u===0 && y%3===1)put(2,y,20,'D');
+    }
+  }
+  // Docking collar and four split struts meeting the existing longitudinal beams at X45.
+  for(let x=37;x<=44;x++)for(let v=-12;v<=12;v++)for(let u=-12;u<=12;u++){
+    const r=Math.hypot(v,u);
+    if(r<=11 && r>=7 && (r>=10 || r<8 || x===37 || x===44))put(x,26+v,20+u,x===44?(r<8.5?'D':'7'):x===42?'B':'9');
+  }
+  for(const s of sides)for(let j=0;j<2;j++)for(let r=9;r<=18;r++){
+    const end=44-Math.floor((18-r)*.55);
+    for(let x=end-2;x<=end;x++)for(let u=-2;u<=2;u++){
+      const m=Math.abs(u)===2?'7':x===end && u===0?'D':'A';
+      put(x,26+(j?s*r:u),20+(j?u:s*r),m);
+    }
+  }
+  box(40,44,24,26,18,22,'9');box(40,44,25,25,16,24,'7');
+  // Service bay. Preserve the original front panel exactly, including all four hatch cells.
+  for(let x=5;x<=25;x++)for(let y=11;y<=20;y++){
+    if((x<7 || x>23) && (y<=12 || y>=19))continue;
+    const z=x<10?38:39;
+    for(let a=33;a<=z;a++)if(a===z || x%6===0 || y===11 || y===20)put(x,y,a,y===11 || y===20?'7':'9');
+    if(x<10)put(x,y,z,y===18 || y===12 || x===5?'A':'B');
+  }
+  box(7,9,14,16,38,38,'D');box(6,24,10,10,32,40,'B');box(7,23,10,10,40,40,'7');
+  for(let x=10;x<=24;x++)for(let y=11;y<=19;y++)put(x,y,39,original.get(key(x,y,39)));
+  put(8,15,38,'~');
+  for(const x of [7,12,18,23]) put(x,20,39,'E');
+}
+// AICRingStructure.buildRing: three separate pieces, shown at rest.
+function buildRings() {
+  for(const [cx,r,m] of [[100,14,'X'],[113,16,'Y'],[126,14,'Z']]){
+    function band(y,z,c){for(let i=-1;i<=1;i++)rings.set(key(cx+i,26+y,20+z),c)}
+    const n=Math.ceil(2*Math.PI*r*1.8);
+    for(let i=0;i<n;i++){
+      const a=2*Math.PI*i/n;
+      band(Math.round(r*Math.sin(a)),Math.round(r*Math.cos(a)),m);
+    }
+    for(let q=0;q<4;q++){
+      const y=Math.round((r+2)*Math.sin(q*Math.PI/2)),z=Math.round((r+2)*Math.cos(q*Math.PI/2));
+      for(const [dy,dz] of [[0,0],[-1,0],[1,0],[0,-1],[0,1]])band(y+dy,z+dz,'D');
+      rings.set(key(cx,26+y,20+z),'E');
+    }
+  }
+}
+// AIC material keys. Tints are illustrative, including the dark frames and the glazed areas.
+const palette={A:'e4ebf4',B:'263448',C:'465a6e',D:'f4b44f',E:'fff2ae',F:'60e3fa',G:'e4ebf4',H:'263448',I:'f7a34f',J:'263448',N:'f4b44f',O:'ff6883',V:'ff9474',W:'ac8661',
+  '0':'80dced','1':'ffaf48','7':'9baec6','9':'53657c','~':'52f0fe',X:'c094ec',Y:'b6cae1',Z:'e18079'};
+const rgb=m=>[0,2,4].map(i=>parseInt(palette[m].slice(i,i+2),16));
+const directions=[[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]];
+const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+const cornerUV=[[0,0],[1,0],[1,1],[0,1]];
+function mesh(model,whole){
+  const cells=new Map();
+  for(const [k,m] of model)if(m!=='8' && (whole || (k>>12)<45))cells.set(k,m);
+  if(whole)for(const [k,m] of rings)cells.set(k,m);
+  const faces=[];
+  for(const [k,m] of cells){
+    const center=unpack(k), color=rgb(m);
+    const light=({F:.63,E:1,'0':.5,'1':.85,'~':1,O:.65,V:.6})[m]||0;
+    const grain=.97+((Math.imul(k,2654435761)>>>24)/255)*.06;
+    for(let i=0;i<6;i++){
+      const n=directions[i], a=(i>>1),u=(a+1)%3,v=(a+2)%3;
+      const q=k+key(...n);
+      if(cells.has(q))continue;
+      const brightness=[.75,.86,1.05,.42,.95,.65][i];
+      const shade=color.map(c=>c*grain*(brightness*(1-light)+light*1.1));
+      const vertices=cornerUV.map(([p,t])=>{
+        const pos=center.slice();pos[a]+=n[a]*.5;pos[u]+=p-.5;pos[v]+=t-.5;
+        const du=[4096,64,1][u]*(2*p-1),dv=[4096,64,1][v]*(2*t-1);
+        const side1=+cells.has(q+du),side2=+cells.has(q+dv);
+        const ao=side1&&side2?3:side1+side2+Number(cells.has(q+du+dv));
+        return [...pos,...shade.map(c=>Math.min(255,c*(1-ao*.165*(1-light)))/255),p,t];
+      });
+      faces.push({vertices,i,center});
+    }
+  }
+  return faces;
+}
+const $=s=>document.querySelector(s), canvas=$('canvas'), hint=$('#hint');
+const gl=canvas.getContext('webgl',{alpha:true,antialias:true,premultipliedAlpha:true});
+const ctx=gl?null:canvas.getContext('2d');
+let program, buffer, count, faces, current=proposal, view='hull', target, yaw, pitch, zoom, panX, panY;
+const views={
+  hull:[[21,26,20],-.74,.38,62,54], all:[[71,26,20],-.47,.34,151,73],
+  side:[[22,28,20],0,0,54,45], top:[[22,26,20],0,Math.PI/2,52,47],
+  tail:[[20,28,20],-Math.PI/2,0,49,46], panel:[[15,16.5,38],0,0,31,18]
+};
+function initGL(){
+  program=gl.createProgram();
+  function shader(type,code){
+    const shader=gl.createShader(type);gl.shaderSource(shader,code);gl.compileShader(shader);
+    if(!gl.getShaderParameter(shader,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(shader));
+    gl.attachShader(program,shader);
+  }
+  shader(gl.VERTEX_SHADER,`
+    attribute vec3 position, color; attribute vec2 uv;
+    uniform vec3 center, right, up, front; uniform vec2 shift;
+    varying vec3 tint; varying vec2 st;
+    void main(){
+      vec3 p=position-center;
+      gl_Position=vec4(vec2(dot(p,right),dot(p,up))+shift,-dot(p,front)*.006,1.);
+      tint=color;st=uv;
+    }`);
+  shader(gl.FRAGMENT_SHADER,`
+    precision mediump float;
+    varying vec3 tint; varying vec2 st;
+    void main(){
+      vec2 edge=min(st,1.-st);
+      float gap=min(edge.x,edge.y);
+      float bevel=smoothstep(.0,.048,gap);
+      float line=smoothstep(.0,.08,gap);
+      vec3 col=tint*(.84+.16*bevel)+.032*(1.-line);
+      gl_FragColor=vec4(col,1.);
+    }`);
+  gl.linkProgram(program);
+  if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));
+  gl.useProgram(program);gl.enable(gl.DEPTH_TEST);
+  buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
+  for(const [name,size,offset] of [['position',3,0],['color',3,12],['uv',2,24]]){
+    const loc=gl.getAttribLocation(program,name);gl.enableVertexAttribArray(loc);
+    gl.vertexAttribPointer(loc,size,gl.FLOAT,false,32,offset);
+  }
+}
+function refresh(){
+  const whole=view==='all';
+  faces=mesh(current,whole);
+  if(gl){
+    count=faces.length*6;
+    const array=new Float32Array(count*8);
+    let offset=0;
+    for(const f of faces)for(const j of [0,1,2,0,2,3]){array.set(f.vertices[j],offset);offset+=8}
+    gl.bufferData(gl.ARRAY_BUFFER,array,gl.STATIC_DRAW);
+    faces=null;
+  }
+  const total=whole?current.size+rings.size:[...current.keys()].filter(k=>(k>>12)<45).length;
+  $('#measure').innerHTML=`<span>${total.toLocaleString('en-US')}</span> 格 · ${whole?'整机含三环':'主机舱'}<small>${whole?'16 个模块槽　/　3 道绕组环':'1 个控制器　/　4 个仓室位'}</small>`;
+  $('#new').setAttribute('aria-pressed',current===proposal);
+  $('#old').setAttribute('aria-pressed',current===original);
+}
+function render(){
+  $('main').classList.toggle('close',view==='panel' || zoom>1.1);
+  const dpr=Math.min(devicePixelRatio,2),w=canvas.clientWidth,h=canvas.clientHeight;
+  if(canvas.width!==Math.round(w*dpr)||canvas.height!==Math.round(h*dpr)){
+    canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);
+  }
+  const [, , ,width,height]=views[view];
+  const compact=w<=850 && h>560;
+  const scale=zoom*Math.min(w*.94/width,h*(compact ? .64 : .73)/height);
+  const cx=w/2+panX,cy=h*(compact ? .45 : .476)+panY;
+  const c=Math.cos(yaw),s=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch);
+  const right=[c,0,-s], up=[-s*sp,cp,-c*sp],front=[s*cp,sp,c*cp];
+  if(gl){
+    gl.viewport(0,0,canvas.width,canvas.height);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+    const loc=name=>gl.getUniformLocation(program,name);
+    gl.uniform3fv(loc('center'),target);gl.uniform3fv(loc('front'),front);
+    gl.uniform3fv(loc('right'),right.map(a=>a*scale*2/w));gl.uniform3fv(loc('up'),up.map(a=>a*scale*2/h));
+    gl.uniform2f(loc('shift'),2*cx/w-1,1-2*cy/h);gl.drawArrays(gl.TRIANGLES,0,count);
+  }else{
+    // Orthographic painter fallback on hosts without WebGL.
+    ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,w,h);
+    const visible=faces.filter(f=>dot(directions[f.i],front)>1e-6);
+    visible.sort((a,b)=>dot(a.center,front)-dot(b.center,front));
+    const x=cx-scale*dot(target,right),y=cy+scale*dot(target,up);
+    for(const f of visible){
+      ctx.beginPath();
+      for(const v of f.vertices)ctx.lineTo(x+scale*dot(v,right),y-scale*dot(v,up));
+      ctx.closePath();
+      const color=[3,4,5].map(i=>Math.round(f.vertices.reduce((a,v)=>a+v[i],0)*63.75));
+      ctx.fillStyle=ctx.strokeStyle=`rgb(${color})`;ctx.lineWidth=.65;ctx.stroke();ctx.fill();
+    }
+  }
+}
+let queued=false;
+function draw(){if(!queued){queued=true;requestAnimationFrame(()=>{queued=false;render()})}}
+function setView(next){
+  const changed=(next==='all')!==(view==='all');
+  view=next;[target,yaw,pitch]=views[view];zoom=1;panX=panY=0;
+  for(const b of document.querySelectorAll('nav button'))b.setAttribute('aria-pressed',b.dataset.view===next);
+  if(changed || !count && !faces)refresh();
+  hint.textContent=view==='panel'?'青色为控制器，橙色为仓室位':'';
+  draw();
+}
+function magnify(factor){zoom=Math.min(10,Math.max(.3,zoom*factor));draw()}
+function controls(){
+  for(const b of document.querySelectorAll('nav button')) b.onclick=()=>setView(b.dataset.view);
+  for(const [id,m] of [['#old',original],['#new',proposal]])$(id).onclick=()=>{if(current!==m){current=m;refresh();draw()}};
+  $('#in').onclick=()=>magnify(1.2);$('#out').onclick=()=>magnify(1/1.2);
+  $('#reset').onclick=canvas.ondblclick=()=>setView(view);
+  canvas.oncontextmenu=e=>e.preventDefault();
+  canvas.addEventListener('wheel',e=>{e.preventDefault();magnify(Math.exp(-e.deltaY*.0012))},{passive:false});
+  const pointers=new Map();
+  function distance(){const [a,b]=pointers.values();return Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY)}
+  canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);pointers.set(e.pointerId,e)};
+  canvas.onlostpointercapture=canvas.onpointercancel=canvas.onpointerup=e=>pointers.delete(e.pointerId);
+  canvas.onpointermove=e=>{
+    const last=pointers.get(e.pointerId);if(!last)return;
+    const before=pointers.size===2?distance():0;pointers.set(e.pointerId,e);
+    const dx=e.clientX-last.clientX,dy=e.clientY-last.clientY;
+    if(before>0){magnify(distance()/before);panX+=dx/2;panY+=dy/2}
+    else if(e.buttons===2||e.shiftKey){panX+=dx;panY+=dy}
+    else {yaw-=dx*.008;pitch=Math.min(Math.PI/2,Math.max(-Math.PI/2,pitch+dy*.008))}
+    draw();
+  };
+  window.addEventListener('resize',draw);
+}
+async function start(){
+  const bytes=Uint8Array.from(atob(scan),c=>c.charCodeAt(0));
+  const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate'));
+  const rows=await new Response(stream).text();
+  if(rows.length!==145*43*41)throw Error('结构快照尺寸不符');
+  for(let i=0;i<rows.length;i++)if(rows[i]!==' '){
+    original.set(key(i%145,48-Math.floor(i/(145*41)),Math.floor(i/145)%41),rows[i]);
+  }
+  buildHull();buildRings();
+  if(gl)initGL();
+  setView('hull');controls();
+}
+start().catch(e=>{hint.textContent=`预览加载失败 · ${e.message}`;console.error(e)});
+</script>
+</body>
+</html>

@@ -309,11 +309,22 @@ public class MTLargeEssentiaGenerator extends MTGeneratorMultiBase<MTLargeEssent
 
     // region Generation
     @Override
+    protected boolean shouldCheckRecipeThisTick(long tick) {
+        // The TC and ME essentia inputs are separate tiles, outside GT's smart input notification system.
+        return super.shouldCheckRecipeThisTick(tick) || tick % 20 == 0;
+    }
+
+    @Override
     public @NotNull CheckRecipeResult checkProcessing() {
+        convertEssentia(getVoltageLimit(), getAmpLimit());
+        if (lEUt <= 0) {
+            mMaxProgresstime = mProgresstime = 0;
+            mEfficiency = 0;
+            return CheckRecipeResultRegistry.NO_RECIPE;
+        }
         mEfficiency = 10000;
         mMaxProgresstime = 1;
-        convertEssentia(getVoltageLimit(), getAmpLimit());
-        return lEUt > 0 ? CheckRecipeResultRegistry.GENERATING : CheckRecipeResultRegistry.NO_RECIPE;
+        return CheckRecipeResultRegistry.GENERATING;
     }
 
     /**
@@ -485,6 +496,10 @@ public class MTLargeEssentiaGenerator extends MTGeneratorMultiBase<MTLargeEssent
      * tick. Voltage is the hatch voltage, amperage fills up to the hatch amperage.
      */
     public void convertEssentia(long voltageLimit, long ampLimit) {
+        if (voltageLimit <= 0 || ampLimit <= 0) {
+            lEUt = 0;
+            return;
+        }
         long eu = mLeftEnergy;
         long capacity = saturatedMultiply(voltageLimit, ampLimit);
 
@@ -494,7 +509,7 @@ public class MTLargeEssentiaGenerator extends MTGeneratorMultiBase<MTLargeEssent
                 if (!isValidEssentia(aspect)) continue;
                 int available = aspects.getAmount(aspect);
                 int consumed = 0;
-                while (eu <= capacity && consumed < available) {
+                while (eu < capacity && consumed < available) {
                     long added = saturatedMultiply(getPerAspectEnergy(aspect), mStableValue) / 25;
                     if (added <= 0) break;
                     eu = saturatedAdd(eu, added);
@@ -512,10 +527,7 @@ public class MTLargeEssentiaGenerator extends MTGeneratorMultiBase<MTLargeEssent
             mLeftEnergy = 0;
         } else {
             euVoltage = voltageLimit;
-            euAmp = 1;
-            while (euAmp + 1 <= ampLimit && saturatedMultiply(euVoltage, euAmp + 1) <= eu) {
-                euAmp++;
-            }
+            euAmp = Math.min(ampLimit, eu / euVoltage);
             mLeftEnergy = eu - saturatedMultiply(euVoltage, euAmp);
         }
         lEUt = saturatedMultiply(euVoltage, euAmp);

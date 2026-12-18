@@ -8,6 +8,7 @@ import java.util.Collections;
 import java.util.List;
 
 import com.MessTech.common.machine.hatch.MTHatchRack;
+import com.MessTech.common.machine.hatch.MTResearchHolder;
 
 import gregtech.api.interfaces.IHatchElement;
 import gregtech.api.interfaces.metatileentity.IMetaTileEntity;
@@ -24,7 +25,6 @@ import gregtech.api.structure.error.StructureErrors;
 import gregtech.api.util.IGTHatchAdder;
 import tectech.thing.metaTileEntity.hatch.MTEHatchDataInput;
 import tectech.thing.metaTileEntity.hatch.MTEHatchDataOutput;
-import tectech.thing.metaTileEntity.hatch.MTEHatchObjectHolder;
 import tectech.thing.metaTileEntity.hatch.MTEHatchUncertainty;
 import tectech.thing.metaTileEntity.hatch.MTEHatchWirelessComputationOutput;
 
@@ -47,7 +47,7 @@ public abstract class CalculateMultiMachineBase<T extends CalculateMultiMachineB
     protected ArrayList<MTEHatchDataInput> eInputData = new ArrayList<>();
     protected ArrayList<MTEHatchDataOutput> eOutputData = new ArrayList<>();
     protected ArrayList<MTHatchRack> eRacks = new ArrayList<>();
-    protected ArrayList<MTEHatchObjectHolder> eHolders = new ArrayList<>();
+    protected ArrayList<MTResearchHolder> eHolders = new ArrayList<>();
     protected ArrayList<MTEHatchWirelessComputationOutput> eWirelessComputationOutputs = new ArrayList<>();
     // endregion
 
@@ -111,7 +111,7 @@ public abstract class CalculateMultiMachineBase<T extends CalculateMultiMachineB
     public boolean addHolderToMachineList(IGregTechTileEntity aTileEntity, int aBaseCasingIndex) {
         if (aTileEntity == null) return false;
         IMetaTileEntity aMetaTileEntity = aTileEntity.getMetaTileEntity();
-        if (aMetaTileEntity instanceof MTEHatchObjectHolder holder) {
+        if (aMetaTileEntity instanceof MTResearchHolder holder) {
             addIfSmartInput(holder);
             holder.updateTexture(aBaseCasingIndex);
             holder.updateCraftingIcon(this.getMachineCraftingIcon(), getBaseMetaTileEntity());
@@ -159,7 +159,7 @@ public abstract class CalculateMultiMachineBase<T extends CalculateMultiMachineB
 
     protected final void checkHasHolder(List<StructureError> errors) {
         if (eHolders.isEmpty()) {
-            errors.add(StructureErrors.of("GT5U.gui.text.structure_error.missing_holder"));
+            errors.add(StructureErrors.of("machine.researchholder.missing"));
         }
     }
     // endregion
@@ -264,8 +264,8 @@ public abstract class CalculateMultiMachineBase<T extends CalculateMultiMachineB
                 return t.eRacks.size();
             }
         },
-        Holder(translateToLocal("GT5U.MBTT.Holder"), (t, te, i) -> t.addHolderToMachineList(te, i),
-            MTEHatchObjectHolder.class) {
+        Holder(translateToLocal("machine.researchholder.name"), (t, te, i) -> t.addHolderToMachineList(te, i),
+            MTResearchHolder.class) {
 
             @Override
             public long count(CalculateMultiMachineBase<?> t) {

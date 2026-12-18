@@ -164,24 +164,27 @@ public class MTBabyAssembler extends MTModuleMultiMachineBase<MTBabyAssembler> i
         return 0.85F;
     }
 
-    private long getRecipeVoltage() {
+    private static final int RECIPE_TIER_BONUS = 2;
+
+    private long getHatchVoltage() {
         return GTValues.V[(int) getEnergyHatchTier()];
     }
 
     @Override
     protected void setProcessingLogicPower(ProcessingLogic logic) {
-        long voltage = getRecipeVoltage();
+        long voltage = getHatchVoltage();
         // Mixed hatch tiers supply only as many full amps at this voltage as their total EU/t can cover.
         logic.setAvailableVoltage(voltage);
         boolean singleStandardHatch = mEnergyHatches.size() == 1 && mExoticEnergyHatches.isEmpty();
         logic.setAvailableAmperage(singleStandardHatch ? 1 : getMaxInputEu() / voltage);
-        logic.setMaxTierSkips(0);
+        logic.setMaxTierSkips(RECIPE_TIER_BONUS);
         logic.setAmperageOC(true);
     }
 
     @Override
     protected CheckRecipeResult validateProcessingRecipe(GTRecipe recipe) {
-        return recipe.mEUt > getRecipeVoltage() ? CheckRecipeResultRegistry.insufficientPower(recipe.mEUt)
+        int limit = Math.min(GTValues.V.length - 1, (int) getEnergyHatchTier() + RECIPE_TIER_BONUS);
+        return recipe.mEUt > GTValues.V[limit] ? CheckRecipeResultRegistry.insufficientVoltage(recipe.mEUt)
             : CheckRecipeResultRegistry.SUCCESSFUL;
     }
 

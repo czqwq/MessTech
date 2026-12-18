@@ -8,6 +8,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import net.minecraft.block.Block;
 import net.minecraft.init.Blocks;
@@ -41,11 +42,130 @@ import gregtech.common.tileentities.machines.multi.MTEIndustrialLaserEngraver;
 import gregtech.common.tileentities.machines.multi.MTEIndustrialMacerator;
 import gregtech.common.tileentities.machines.multi.MTELargeChemicalReactor;
 import gregtech.common.tileentities.machines.multi.MTESpinmatron;
+import gregtech.common.tileentities.machines.multi.purification.MTEPurificationPlant;
 import gtPlusPlus.xmod.gregtech.api.enums.GregtechItemList;
 import kubatech.tileentity.gregtech.multiblock.MTEIndustrialArcFurnace;
+import tectech.thing.metaTileEntity.multi.godforge.MTEBaseModule;
+import tectech.thing.metaTileEntity.multi.godforge.MTEExoticModule;
+import tectech.thing.metaTileEntity.multi.godforge.MTEForgeOfGods;
 
 /** Native StructureLib material extraction, following TST's isolated material world approach. */
 public final class AssemblyMachineCatalog {
+
+    private static final Set<String> MULTIBLOCK_WHITELIST = Set.of(
+        "bartworks.common.tileentities.multis.MTEBioVat",
+        "com.Nxer.TwistSpaceTechnology.common.machine.GTCM_CrystallineInfinitier",
+        "com.Nxer.TwistSpaceTechnology.common.machine.GT_TileEntity_HolySeparator",
+        "com.Nxer.TwistSpaceTechnology.common.machine.GT_TileEntity_IntensifyChemicalDistorter",
+        "com.Nxer.TwistSpaceTechnology.common.machine.GT_TileEntity_MagneticDomainConstructor",
+        "com.Nxer.TwistSpaceTechnology.common.machine.GT_TileEntity_MagneticDrivePressureFormer",
+        "com.Nxer.TwistSpaceTechnology.common.machine.GT_TileEntity_MagneticMixer",
+        "com.Nxer.TwistSpaceTechnology.common.machine.GT_TileEntity_MoleculeDeconstructor",
+        "com.Nxer.TwistSpaceTechnology.common.machine.GT_TileEntity_PhysicalFormSwitcher",
+        "com.Nxer.TwistSpaceTechnology.common.machine.GT_TileEntity_PreciseHighEnergyPhotonicQuantumMaster",
+        "com.Nxer.TwistSpaceTechnology.common.machine.GT_TileEntity_SpaceScaler",
+        "com.Nxer.TwistSpaceTechnology.common.machine.TST_AdvancedMegaOilCracker",
+        "com.Nxer.TwistSpaceTechnology.common.machine.TST_BallLightning",
+        "com.Nxer.TwistSpaceTechnology.common.machine.TST_BiosphereIII",
+        "com.Nxer.TwistSpaceTechnology.common.machine.TST_CoreDeviceOfHumanPowerGenerationFacility",
+        "com.Nxer.TwistSpaceTechnology.common.machine.TST_GiantVacuumDryingFurnace",
+        "com.Nxer.TwistSpaceTechnology.common.machine.TST_HephaestusAtelier",
+        "com.Nxer.TwistSpaceTechnology.common.machine.TST_IndistinctTentacle",
+        "com.Nxer.TwistSpaceTechnology.common.machine.TST_IndustrialMagnetarSeparator",
+        "com.Nxer.TwistSpaceTechnology.common.machine.TST_ManufacturingCenter",
+        "com.Nxer.TwistSpaceTechnology.common.machine.TST_MiracleDoor",
+        "com.Nxer.TwistSpaceTechnology.common.machine.TST_HyperThermalConvector",
+        "com.Nxer.TwistSpaceTechnology.common.machine.TST_MegaDigester",
+        "com.Nxer.TwistSpaceTechnology.common.machine.TST_MegaMacerator",
+        "com.Nxer.TwistSpaceTechnology.common.machine.TST_Scavenger",
+        "com.Nxer.TwistSpaceTechnology.common.machine.TST_SwelegfyrBlastFurnace",
+        "com.Nxer.TwistSpaceTechnology.common.machine.TST_ThermalEnergyDevourer",
+        "com.Nxer.TwistSpaceTechnology.common.machine.TST_VacuumFilterExtractor",
+        "com.Nxer.TwistSpaceTechnology.common.modularizedMachine.MM_IndistinctTentaclePrototypeMK2",
+        "com.Nxer.TwistSpaceTechnology.common.modularizedMachine.MM_DimensionallyTranscendentMatterPlasmaForgePrototypeMK2",
+        "com.Nxer.TwistSpaceTechnology.common.modularizedMachine.MM_LargeNeutronOscillator",
+        "goodgenerator.blocks.tileEntity.MTENeutronActivator",
+        "goodgenerator.blocks.tileEntity.MTEPreciseAssembler",
+        "gregtech.common.tileentities.machines.multi.MTEPlasmaForge",
+        "gregtech.common.tileentities.machines.multi.MTECryogenicFreezer",
+        "gregtech.common.tileentities.machines.multi.MTEFusionComputer1",
+        "gregtech.common.tileentities.machines.multi.MTEFusionComputer2",
+        "gregtech.common.tileentities.machines.multi.MTEFusionComputer3",
+        "gtPlusPlus.xmod.gregtech.common.tileentities.machines.multi.processing.advanced.MTEAdvFusionMk4",
+        "gtPlusPlus.xmod.gregtech.common.tileentities.machines.multi.processing.advanced.MTEAdvFusionMk5",
+        "goodgenerator.blocks.tileEntity.MTELargeFusionComputer1",
+        "goodgenerator.blocks.tileEntity.MTELargeFusionComputer2",
+        "goodgenerator.blocks.tileEntity.MTELargeFusionComputer3",
+        "goodgenerator.blocks.tileEntity.MTELargeFusionComputer4",
+        "goodgenerator.blocks.tileEntity.MTELargeFusionComputer5",
+        "gregtech.common.tileentities.machines.multi.MTEDistillationTower",
+        "gregtech.common.tileentities.machines.multi.MTEElectricBlastFurnace",
+        "gregtech.common.tileentities.machines.multi.MTEEndothermicFridge",
+        "gregtech.common.tileentities.machines.multi.MTEExothermicHearth",
+        "gregtech.common.tileentities.machines.multi.MTEFrothFlotationCell",
+        "gregtech.common.tileentities.machines.multi.MTEIndustrialBendingMachine",
+        "gregtech.common.tileentities.machines.multi.MTEIndustrialBrewery",
+        "gregtech.common.tileentities.machines.multi.MTEIndustrialCentrifuge",
+        "gregtech.common.tileentities.machines.multi.MTEIndustrialChemicalBath",
+        "gregtech.common.tileentities.machines.multi.MTEIndustrialCokeOven",
+        "gregtech.common.tileentities.machines.multi.MTEIndustrialCuttingMachine",
+        "gregtech.common.tileentities.machines.multi.MTEIndustrialElectrolyzer",
+        "gregtech.common.tileentities.machines.multi.MTEIndustrialElectromagneticSeparator",
+        "gregtech.common.tileentities.machines.multi.MTEIndustrialExtractor",
+        "gregtech.common.tileentities.machines.multi.MTEIndustrialForgeHammer",
+        "gregtech.common.tileentities.machines.multi.MTEIndustrialLaserEngraver",
+        "gregtech.common.tileentities.machines.multi.MTEIndustrialMacerator",
+        "gregtech.common.tileentities.machines.multi.MTEIndustrialMixer",
+        "gregtech.common.tileentities.machines.multi.MTEIndustrialSifter",
+        "gregtech.common.tileentities.machines.multi.MTEIndustrialThermalCentrifuge",
+        "gregtech.common.tileentities.machines.multi.MTELargeChemicalReactor",
+        "gregtech.common.tileentities.machines.multi.MTELargeFluidExtractor",
+        "gregtech.common.tileentities.machines.multi.MTEMassSolidifier",
+        "gregtech.common.tileentities.machines.multi.MTEMegaChemicalReactor",
+        "gregtech.common.tileentities.machines.multi.MTEMegaDistillationTower",
+        "gregtech.common.tileentities.machines.multi.MTEMegaOilCracker",
+        "gregtech.common.tileentities.machines.multi.MTEMultiAutoclave",
+        "gregtech.common.tileentities.machines.multi.MTEMultiFurnace",
+        "gregtech.common.tileentities.machines.multi.MTEOilCracker",
+        "gregtech.common.tileentities.machines.multi.MTENaquadahFuelRefinery",
+        "gregtech.common.tileentities.machines.multi.MTESpinmatron",
+        "gregtech.common.tileentities.machines.multi.MTEVacuumFreezer",
+        "gregtech.common.tileentities.machines.multi.foundry.MTEExoFoundry",
+        "tectech.thing.metaTileEntity.multi.godforge.MTEForgeOfGods",
+        "tectech.thing.metaTileEntity.multi.godforge.MTESmeltingModule",
+        "tectech.thing.metaTileEntity.multi.godforge.MTEMoltenModule",
+        "tectech.thing.metaTileEntity.multi.godforge.MTEPlasmaModule",
+        "tectech.thing.metaTileEntity.multi.godforge.MTEExoticModule",
+        "gregtech.common.tileentities.machines.multi.purification.MTEPurificationUnitBaryonicPerfection",
+        "gregtech.common.tileentities.machines.multi.purification.MTEPurificationUnitClarifier",
+        "gregtech.common.tileentities.machines.multi.purification.MTEPurificationUnitDegasser",
+        "gregtech.common.tileentities.machines.multi.purification.MTEPurificationUnitFlocculation",
+        "gregtech.common.tileentities.machines.multi.purification.MTEPurificationUnitOzonation",
+        "gregtech.common.tileentities.machines.multi.purification.MTEPurificationUnitPhAdjustment",
+        "gregtech.common.tileentities.machines.multi.purification.MTEPurificationUnitPlasmaHeater",
+        "gregtech.common.tileentities.machines.multi.purification.MTEPurificationUnitUVTreatment",
+        "gtPlusPlus.xmod.gregtech.common.tileentities.machines.multi.processing.MTEIndustrialDehydrator",
+        "gtPlusPlus.xmod.gregtech.common.tileentities.machines.multi.processing.MTEIndustrialFluidHeater",
+        "gtPlusPlus.xmod.gregtech.common.tileentities.machines.multi.processing.MTEIsaMill",
+        "gtPlusPlus.xmod.gregtech.common.tileentities.machines.multi.processing.advanced.MTEAdvDistillationTower",
+        "gtPlusPlus.xmod.gregtech.common.tileentities.machines.multi.processing.advanced.MTEAdvEBF",
+        "gtPlusPlus.xmod.gregtech.common.tileentities.machines.multi.production.MTEAlloyBlastSmelter",
+        "gtPlusPlus.xmod.gregtech.common.tileentities.machines.multi.production.MTEAutoCrafter",
+        "gtPlusPlus.xmod.gregtech.common.tileentities.machines.multi.production.MTEQuantumForceTransformer",
+        "gtPlusPlus.xmod.gregtech.common.tileentities.machines.multi.production.chemplant.MTEChemicalPlant",
+        "gtPlusPlus.xmod.gregtech.common.tileentities.machines.multi.production.mega.MTEMegaAlloyBlastSmelter",
+        "gtnhlanth.common.tileentity.MTEDigester",
+        "gtnhlanth.common.tileentity.MTEDissolutionTank",
+        "kubatech.tileentity.gregtech.multiblock.MTEIndustrialArcFurnace",
+        "kubatech.tileentity.gregtech.multiblock.MTEDEFusionCrafter",
+        "gregtech.common.tileentities.machines.multi.purification.MTEPurificationPlant",
+        "gregtech.common.tileentities.machines.multi.MTEElectricImplosionCompressor",
+        "gregtech.common.tileentities.machines.multi.compressor.MTEHIPCompressor",
+        "gregtech.common.tileentities.machines.multi.compressor.MTEBlackHoleCompressor",
+        "gregtech.common.tileentities.machines.multi.compressor.MTENeutroniumCompressor",
+        "gtPlusPlus.xmod.gregtech.common.tileentities.machines.multi.processing.MTEIndustrialCentrifugeLegacy",
+        "gtPlusPlus.xmod.gregtech.common.tileentities.machines.multi.processing.MTEIndustrialElectrolyzerLegacy",
+        "bartworks.common.tileentities.multis.MTEElectricImplosionCompressorLegacy");
 
     private static final Map<ConfigurationKey, Configuration> CACHE = new HashMap<>();
     private static final Map<ConfigurationKey, AssemblyStructureBill> SHAPES = new HashMap<>();
@@ -55,6 +175,31 @@ public final class AssemblyMachineCatalog {
     public record Configuration(ItemStack controller, int profile, AssemblyResources materials, List<String> pools,
         long voltage, long heat, int glassTier, IMetaTileEntity machine, List<Integer> selection,
         List<Integer> groupSizes, List<ItemStack> selectedItems) {
+
+        // A workflow selects an electrode type. Wear belongs to the installed asset.
+        public Configuration identity() {
+            return machine instanceof MTEIndustrialArcFurnace && !selection.isEmpty()
+                ? configuration(controller, profile, choices())
+                : this;
+        }
+
+        @Override
+        public boolean equals(Object other) {
+            return this == other || other instanceof Configuration c && machine == c.machine
+                && profile == c.profile
+                && voltage == c.voltage
+                && selection.equals(c.selection)
+                && materials.same(c.materials);
+        }
+
+        @Override
+        public int hashCode() {
+            return java.util.Objects.hash(machine, profile, voltage, selection);
+        }
+
+        public int godforgeSlots() {
+            return machine instanceof MTEForgeOfGods ? 4 + 4 * AssemblyGodforge.rings(profile) : 0;
+        }
 
         public int[] choices() {
             return selection.stream()
@@ -86,7 +231,13 @@ public final class AssemblyMachineCatalog {
         if (controller == null) throw new IllegalArgumentException("controller");
         if (profile < 1 || profile > 256) throw new IllegalArgumentException("profile");
         IMetaTileEntity registered = ItemMachines.getMetaTileEntity(controller);
-        if (!(registered instanceof RecipeMapWorkable workable)) throw new IllegalArgumentException("controller");
+        if (!supportedController(registered)) throw new IllegalArgumentException("controller");
+        if (registered instanceof MTELargeChemicalReactor
+            && profile > gregtech.api.enums.HeatingCoilLevel.getMaxTier() + 1)
+            throw new IllegalArgumentException("profile");
+        if (registered instanceof MTESpinmatron && profile > 4 || registered instanceof MTEForgeOfGods && profile > 7
+            || (registered instanceof MTEBaseModule || registered instanceof MTEPurificationPlant) && profile != 1)
+            throw new IllegalArgumentException("profile");
         ConfigurationKey shape = new ConfigurationKey(controller.getItemDamage(), profile, false, List.of());
         List<Integer> selection = Arrays.stream(choices)
             .boxed()
@@ -95,8 +246,9 @@ public final class AssemblyMachineCatalog {
             : new ConfigurationKey(controller.getItemDamage(), profile, false, selection);
         Configuration cached = CACHE.get(key);
         if (cached != null) return cached;
-        Collection<RecipeMap<?>> maps = availableMaps(registered, workable);
-        if (maps.isEmpty()) throw new IllegalArgumentException("controller");
+        boolean host = registered instanceof MTEPurificationPlant || registered instanceof MTEForgeOfGods;
+        Collection<RecipeMap<?>> maps = host ? List.of() : availableMaps(registered, (RecipeMapWorkable) registered);
+        if (!host && maps.isEmpty()) throw new IllegalArgumentException("controller");
         List<String> pools = maps.stream()
             .map(map -> map == RecipeMaps.cutterFakeRecipes ? RecipeMaps.cutterRecipes : map)
             .map(map -> map.unlocalizedName)
@@ -104,11 +256,16 @@ public final class AssemblyMachineCatalog {
             .toList();
         AssemblyStructureBill structure = SHAPES.computeIfAbsent(shape, ignored -> {
             AssemblyStructureBill captured = new AssemblyStructureBill(registered);
-            if (registered instanceof MTEBasicMachine basic) {
+            if (registered instanceof MTEPurificationPlant) captured.plant();
+            else if (registered instanceof MTELargeChemicalReactor) captured.largeChemicalReactor(profile);
+            else if (registered instanceof MTEBasicMachine basic) {
                 if (!basic.isElectric() || basic.isSteampowered())
                     throw new IllegalArgumentException("Non-electric machine");
             } else if (registered instanceof MTEEnhancedMultiBlockBase) {
-                readNativeStructure(registered, profile, captured);
+                readNativeStructure(
+                    registered,
+                    registered instanceof MTEForgeOfGods ? AssemblyGodforge.rings(profile) : profile,
+                    captured);
                 captured.finish(profile);
             } else throw new IllegalArgumentException("structure");
             return captured;
@@ -153,11 +310,26 @@ public final class AssemblyMachineCatalog {
         return result;
     }
 
+    public static boolean supportedController(IMetaTileEntity machine) {
+        if (machine == null) return false;
+        if (machine instanceof MTEBasicMachine basic) return basic.isElectric() && !basic.isSteampowered();
+        if (machine instanceof MTEPurificationPlant) return true;
+        return MULTIBLOCK_WHITELIST.contains(
+            machine.getClass()
+                .getName())
+            && (machine instanceof RecipeMapWorkable || machine instanceof MTEForgeOfGods);
+    }
+
     private static Collection<RecipeMap<?>> availableMaps(IMetaTileEntity machine, RecipeMapWorkable workable) {
+        if (machine instanceof MTEExoticModule)
+            return List.of(com.MessTech.common.recipe.MTRecipeMaps.aicExoticModuleRecipes);
         Collection<RecipeMap<?>> maps = workable.getAvailableRecipeMaps();
-        if (machine instanceof MTEIndustrialArcFurnace) return maps.stream()
-            .filter(map -> map == RecipeMaps.arcFurnaceRecipes)
-            .toList();
+        if (machine instanceof MTEIndustrialArcFurnace || machine.getClass()
+            .getSimpleName()
+            .equals("TST_BallLightning"))
+            return maps.stream()
+                .filter(map -> map == RecipeMaps.arcFurnaceRecipes)
+                .toList();
         return maps;
     }
 
@@ -165,7 +337,8 @@ public final class AssemblyMachineCatalog {
     public static synchronized Configuration debugConfiguration(ItemStack controller, int profile) {
         if (controller == null || profile < 1 || profile > 256) throw new IllegalArgumentException("profile");
         IMetaTileEntity registered = ItemMachines.getMetaTileEntity(controller);
-        if (!(registered instanceof RecipeMapWorkable workable)) throw new IllegalArgumentException("controller");
+        if (!supportedController(registered) || !(registered instanceof RecipeMapWorkable workable))
+            throw new IllegalArgumentException("controller");
         ConfigurationKey key = new ConfigurationKey(controller.getItemDamage(), profile, true, List.of());
         Configuration cached = CACHE.get(key);
         if (cached != null) return cached;
@@ -336,6 +509,14 @@ public final class AssemblyMachineCatalog {
                 }
                 continue;
             }
+            if (registered.getClass()
+                .getSimpleName()
+                .equals("TST_BallLightning")) {
+                choices.removeIf(
+                    stack -> Block.getBlockFromItem(stack.getItem()) instanceof IHeatingCoil coil
+                        && coil.getCoilHeat(stack.getItemDamage())
+                            .getTier() < gregtech.api.enums.HeatingCoilLevel.UMV.getTier());
+            }
             if (registered instanceof MTEIndustrialMacerator) {
                 var other = profile >= 2 ? gregtech.api.casing.Casings.StableTitaniumMachineCasing
                     : gregtech.api.casing.Casings.MacerationStackCasing;
@@ -447,6 +628,10 @@ public final class AssemblyMachineCatalog {
                 : configuration(controller, tag.getInteger("profile"), tag.getIntArray("choices"));
             AssemblyResources paid = AssemblyResources.read(tag.getTagList("materials", 10));
             if (configuration.materials.same(paid)) return configuration;
+            if (!MTItemProcessingModule.isDebug(module) && AssemblyParts.flexible(configuration)) {
+                Configuration actual = AssemblyParts.select(configuration, paid, 1);
+                return actual.materials.same(paid) ? actual : null;
+            }
             if (!tag.hasKey("version") && !tag.hasKey("choices") && !MTItemProcessingModule.isDebug(module)) {
                 // The legacy single-piece reader never charged hatches or controller upgrades. Do not grant them
                 // implicitly merely because the old bare shell still matches.
@@ -472,7 +657,7 @@ public final class AssemblyMachineCatalog {
     public static boolean permits(ItemStack module, String pool, GTRecipe recipe) {
         Configuration configuration = resolve(module);
         if (MTItemProcessingModule.isDebug(module)) return configuration != null && configuration.pools.contains(pool)
-            && AssemblyRecipeConditions.permitsDebug(recipe);
+            && AssemblyRecipeConditions.permitsDebug(pool, recipe);
         return configuration != null && configuration.pools.contains(pool)
             && AssemblyRecipeConditions.permits(configuration, pool, recipe);
     }

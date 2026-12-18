@@ -1,12 +1,14 @@
 package com.MessTech.common.machine.hatch;
 
 import java.util.ArrayList;
+import java.util.BitSet;
 import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.WeakHashMap;
 
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.EntityPlayerMP;
@@ -18,6 +20,7 @@ import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagList;
 import net.minecraft.nbt.NBTTagString;
 import net.minecraft.tileentity.TileEntity;
+import net.minecraft.util.ChatComponentTranslation;
 import net.minecraft.util.StatCollector;
 import net.minecraft.world.World;
 import net.minecraftforge.common.util.ForgeDirection;
@@ -42,6 +45,8 @@ import appeng.api.storage.data.IAEStackType;
 import appeng.api.util.AECableType;
 import appeng.api.util.DimensionalCoord;
 import appeng.api.util.IInterfaceViewable;
+import appeng.container.implementations.ContainerInterfaceTerminal;
+import appeng.helpers.DualityInterface;
 import appeng.me.GridAccessException;
 import appeng.me.helpers.AENetworkProxy;
 import appeng.me.helpers.IGridProxyable;
@@ -81,6 +86,18 @@ public class MTPatternIntegrationCore extends MTEHatchInputBus
     public static final int PAGE_SIZE = 120;
     public static final int PAGES = 8;
     public static final int SLOTS = PAGE_SIZE * PAGES;
+    public static final String NAME_KEY = "machine.pattern.core.name";
+    private static final int TERMINAL_WIDTH = DualityInterface.NUMBER_OF_PATTERN_SLOTS;
+    private static final int MIN_TERMINAL_ROWS = 4;
+    private static final int MAX_TERMINAL_ROWS = (SLOTS + TERMINAL_WIDTH - 1) / TERMINAL_WIDTH;
+    private final Map<ContainerInterfaceTerminal, TerminalView> terminals = new WeakHashMap<>();
+
+    private static final class TerminalView {
+
+        private int slots;
+        private final BitSet changes = new BitSet();
+    }
+
     private UUID identity = UUID.randomUUID();
     private final List<PatternLink> bindings = new ArrayList<>();
     private final Map<ICraftingPatternDetails, String> patterns = new LinkedHashMap<>();
@@ -114,7 +131,7 @@ public class MTPatternIntegrationCore extends MTEHatchInputBus
 
     @Override
     public String getLocalName() {
-        return StatCollector.translateToLocal("machine.pattern.core.name");
+        return StatCollector.translateToLocal(NAME_KEY);
     }
 
     public UUID identity() {
@@ -138,6 +155,16 @@ public class MTPatternIntegrationCore extends MTEHatchInputBus
         super.onContentsChanged(slot);
         inventoryDirty = true;
         networkDirty = true;
+        if (slot < 0 || slot >= SLOTS || terminals.isEmpty()) return;
+        terminals.entrySet()
+            .removeIf(entry -> {
+                ContainerInterfaceTerminal terminal = entry.getKey();
+                if (terminal == null || terminal.getPlayerInv().player.openContainer != terminal) return true;
+                BitSet changes = entry.getValue().changes;
+                if (changes.isEmpty()) terminal.scheduleUpdate();
+                changes.set(slot);
+                return false;
+            });
     }
 
     private void readPatterns() {
@@ -175,10 +202,25 @@ public class MTPatternIntegrationCore extends MTEHatchInputBus
             : MachinePatternMapping.limit(mInventory[slot], getBaseMetaTileEntity().getWorld());
         int bounded = Math.max(1, Math.min(value, limit));
         if (bounded == multipliers[slot]) return;
+        applyMultiplier(slot, bounded);
+    }
+
+    private void applyMultiplier(int slot, int bounded) {
         multipliers[slot] = bounded;
         inventoryDirty = true;
         patternsChanged();
         markDirty();
+    }
+
+    public void scaleFromTerminal(EntityPlayer player, int slot, boolean divide) {
+        if (slot < 0 || slot >= SLOTS || mInventory[slot] == null) return;
+        int limit = MachinePatternMapping.limit(mInventory[slot], getBaseMetaTileEntity().getWorld());
+        int current = Math.min(multiplier(slot), limit);
+        int next = current;
+        if (divide && current % 2 == 0) next = current / 2;
+        if (!divide && current <= limit / 2) next = current * 2;
+        if (next != multiplier(slot)) applyMultiplier(slot, next);
+        player.addChatMessage(new ChatComponentTranslation("machine.pattern.mapping.current", next));
     }
 
     public void mapAll(int value, boolean multiply) {
@@ -475,14 +517,43 @@ public class MTPatternIntegrationCore extends MTEHatchInputBus
         networkDirty = true;
     }
 
+    /** AE already sends all contents on first open and on resize. Other changes need per-viewer deltas. */
+    public int[] collectTerminalChanges(ContainerInterfaceTerminal terminal, int slots) {
+        TerminalView view = terminals.computeIfAbsent(terminal, ignored -> new TerminalView());
+        if (view.slots != slots) {
+            view.slots = slots;
+            view.changes.clear();
+        }
+        if (view.changes.isEmpty()) return null;
+        int[] indices = view.changes.stream()
+            .filter(index -> index < slots)
+            .toArray();
+        view.changes.clear();
+        return indices.length == 0 ? null : indices;
+    }
+
+    public boolean hasPendingTerminalChange(ContainerInterfaceTerminal terminal, int slot, boolean bulk) {
+        TerminalView view = terminals.get(terminal);
+        return view == null || (bulk ? !view.changes.isEmpty() : view.changes.get(slot));
+    }
+
     @Override
     public int rows() {
-        return 64;
+        // A pattern placed on a later page of the core must remain reachable even across empty rows.
+        for (int slot = SLOTS - 1; slot >= (MIN_TERMINAL_ROWS - 1) * TERMINAL_WIDTH; slot--) {
+            if (mInventory[slot] != null) return Math.min(MAX_TERMINAL_ROWS, slot / TERMINAL_WIDTH + 2);
+        }
+        return MIN_TERMINAL_ROWS;
     }
 
     @Override
     public int rowSize() {
-        return 15;
+        return TERMINAL_WIDTH;
+    }
+
+    @Override
+    public int numSlots() {
+        return Math.min(SLOTS, rows() * TERMINAL_WIDTH);
     }
 
     @Override
@@ -493,6 +564,11 @@ public class MTPatternIntegrationCore extends MTEHatchInputBus
     @Override
     public String getName() {
         return getLocalName();
+    }
+
+    @Override
+    public String getRawName() {
+        return NAME_KEY;
     }
 
     @Override
