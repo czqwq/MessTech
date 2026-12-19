@@ -190,6 +190,27 @@ td:first-child,th:first-child{text-align:left;color:#b6c7d4}
 #spec .hatchTable td:last-child{white-space:nowrap}
 #trialStatus span{color:#bfd0dc;display:block}
 .mobile{display:none}
+#family{margin:0 calc(var(--pad) - 5px) 10px;background:var(--base);flex:none}
+#family button{flex:1;padding:4px;font-size:12px}
+#boilerLevel,#network select,#network input{font:inherit;background:#0f1923;color:var(--fg);border-radius:6px;border:1px solid #394957;padding:7px 9px;min-width:0}
+#boilerLevel{color:var(--accent);min-width:108px}
+.tabs{gap:10px}
+.tabs button{font-size:14px;gap:5px}
+.tabs svg{width:16px}
+#spec #supply button{font-size:12px;white-space:normal;line-height:1.4}
+#throttle{width:100%;accent-color:var(--accent);cursor:pointer;display:block;height:21px}
+#network{font-size:13px;line-height:1.7;color:#b9cbd7;overflow-wrap:anywhere}
+#network h3{color:var(--fg);margin:19px 0 6px;display:flex;gap:8px;align-items:center}
+#network img{width:26px;image-rendering:pixelated}
+#network label{display:grid;gap:4px;margin:8px 0}
+#network output{display:block;padding:10px 0;color:var(--accent);font-size:16px;font-weight:600}
+#network button{padding:3px 8px;color:var(--accent);border:1px solid #415364;font-size:12px}
+#network .amount{display:flex;gap:5px}
+#network input{flex:1;font-variant-numeric:tabular-nums}
+#network code{display:block;color:#c5e4fa;margin:5px 0;font-size:12px}
+#network p{margin:7px 0 10px}
+@media(max-width:1210px){aside .tabs{gap:7px}.tabs svg{display:none}}
+@media(max-width:420px){#boilerLevel{font-size:13px;padding:6px 4px}}
 @media(max-width:1210px){
   :root{--pad:15px;--nav:208px;--aside:258px}
   .views button{padding:7px 10px}.views svg{display:none}
@@ -303,6 +324,7 @@ td:first-child,th:first-child{text-align:left;color:#b6c7d4}
     <button data-tier="0"><i class="ingot"></i>青铜</button>
     <button data-tier="1"><i class="ingot steel"></i>高压钢</button>
   </div>
+  <select id="boilerLevel" aria-label="锅炉材料等级" hidden></select>
   <div class="export">
     <button id="export" aria-expanded="false" aria-controls="downloads" aria-label="导出图纸">
       <svg><use href="#save"/></svg><span>导出图纸</span><svg class="tiny"><use href="#down"/></svg>
@@ -321,6 +343,9 @@ td:first-child,th:first-child{text-align:left;color:#b6c7d4}
       <button class="tool mobile" id="closeNav" aria-label="关闭目录"><svg><use href="#cross"/></svg></button>
     </div>
     <label class="find"><svg><use href="#search"/></svg><input id="query" type="search" aria-label="搜索机器" placeholder="搜索机器" autocomplete="off"></label>
+    <div id="family" class="switch" role="group" aria-label="筛选机型">
+      <button data-kind="all">全部</button><button data-kind="process">加工机</button><button data-kind="boiler">锅炉</button>
+    </div>
     <div id="catalog"></div><p id="none" hidden>未找到匹配的机器</p>
   </nav>
   <section id="workspace" aria-label="结构视图">
@@ -360,6 +385,7 @@ td:first-child,th:first-child{text-align:left;color:#b6c7d4}
     <div class="tabs">
       <button data-tab="parts"><svg><use href="#cube"/></svg>结构用料</button>
       <button data-tab="spec"><svg><use href="#gauge"/></svg>运行参数</button>
+      <button data-tab="network">蒸汽网络</button>
     </div>
     <div class="scroll">
       <div id="metrics"></div>
@@ -379,14 +405,32 @@ td:first-child,th:first-child{text-align:left;color:#b6c7d4}
         <p id="pickHint">点击材料可在结构中定位</p>
       </section>
       <section id="spec" hidden>
-        <div class="sectionTitle"><span id="supplyTitle">供汽仓</span><b id="machineLimit"></b></div>
-        <div class="switch" id="supply" role="group" aria-label="选择试算用供汽仓"></div>
-        <p class="hint" id="supplyHint"></p>
+        <div id="processorFeed">
+          <div class="sectionTitle"><span id="supplyTitle">供汽仓</span><b id="machineLimit"></b></div>
+          <div class="switch" id="supply" role="group" aria-label="选择试算用供汽仓"></div>
+          <p class="hint" id="supplyHint"></p>
+        </div>
+        <div id="boilerFeed" hidden>
+          <div class="sectionTitle"><span>蒸汽去向</span><b id="outSummary"></b></div>
+          <div class="switch" role="group" aria-label="锅炉输出模式">
+            <button data-out="hatch">实体仓室</button><button data-out="wireless">无线网络</button>
+          </div>
+          <label class="sectionTitle" for="throttle"><span>节流档位</span><b id="throttleValue"></b></label>
+          <input type="range" id="throttle" min="0" max="25" value="0">
+        </div>
         <div class="sectionTitle"><span>超频档位</span><b id="ocSummary"></b></div>
         <div class="switch" id="overclock" role="group" aria-label="选择试算超频档位"></div>
         <output id="estimate" class="estimate" aria-live="polite"></output>
         <p id="capacityWarning" class="warning" hidden></p>
         <table id="compare"></table>
+        <div id="boilerInfo" hidden>
+          <p class="hint" id="throttleHint"></p>
+          <h3>燃料与供水</h3>
+          <p>每升水或蒸馏水可产 160 L 普通蒸汽。未节流时基础产汽速率按 GT5U 普通蒸汽等价值的 3 倍计算，同一份燃料总产汽量为 5 倍。开启任一档超频后，每份燃料的总产汽量减半。</p>
+          <p id="fuelHint"></p>
+          <p>实体模式可接蒸汽输出仓或蒸汽上行仓。上行仓将收到的蒸汽存入仓室所有者的网络。无线模式由控制器直接上传，无需输出仓。</p>
+        </div>
+        <div id="processorInfo">
         <p class="hint">示例按当前电压上限、满并行和长配方计算。超频会提高加工速度和耗汽量，配方电压上限保持不变。耗时低于 1 tick 时，剩余速度折算为额外并行。</p>
         <h3>供汽与配方</h3>
         <table class="hatchTable">
@@ -395,7 +439,34 @@ td:first-child,th:first-child{text-align:left;color:#b6c7d4}
         </table>
         <p>多个供汽仓合并供汽，配方电压取最高供汽仓等级与机型上限中的较低值。压模机和组装机最高 MV，其余机型包括电路组装机最高 HV。</p>
         <p>动力蒸汽与配方流体分开存放。至少安装一个供汽仓、一个输入和一个输出。物品可用蒸汽总线或普通总线，流体用输入仓和输出仓。</p>
+        <p>蒸汽下行仓按 HV 供汽，只补充普通蒸汽。打开「蒸汽网络」查看传输周期和换算规则。</p>
         <div id="recipeInfo"></div>
+        </div>
+      </section>
+      <section id="network" hidden>
+        <h3>无线蒸汽网络</h3>
+        <p>上行仓可装在 GT 多方块的流体输出位，也可独立接管。下行仓可作流体输入仓，或给 GT5U 蒸汽多方块供汽。</p>
+        <h3 id="uplink">上行仓换算</h3>
+        <label>输入流体<select id="steamType">
+          <option value="1">普通蒸汽 × 1</option><option value="100">过热蒸汽 × 100</option>
+          <option value="1000">致密超临界蒸汽 × 1,000</option>
+        </select></label>
+        <label for="steamAmount">上传量（L）</label>
+        <div class="amount"><input id="steamAmount" type="number" min="0" max="2147483647" value="1000" step="1">
+          <button id="fillTank">满仓</button>
+        </div>
+        <output id="credit" aria-live="polite"></output>
+        <p>上行仓最多接收 2,147,483,647 L。普通超临界蒸汽不参与换算。</p>
+        <h3 id="downlink">蒸汽下行仓 · HV</h3>
+        <p>可直接装在加工机的通用仓位，由大型蒸汽输入仓制作。首次加载和每 20 tick 从网络补到 1,000,000 L。余额不足时按实际提取量扣款。下行只提供普通蒸汽，1 L 对应 1 L。</p>
+        <p id="networkRate" class="activeCol"></p>
+        <h3>网络指令</h3>
+        <code>/mt_steam_network display</code>
+        <p>查询当前网络储量。管理员还可用以下子命令管理成员与储量。</p>
+        <code>join [玩家] &lt;网络所有者&gt;</code>
+        <code>add &lt;玩家&gt; &lt;增减量&gt;</code>
+        <code>set &lt;玩家&gt; &lt;储量&gt;</code>
+        <p>使用 <code>/mt_steam_network join &lt;自己名字&gt;</code> 可回到个人网络。此页仅作离线试算。</p>
       </section>
       <section class="desc"><h3>结构说明</h3><p id="description"></p><div id="offset"></div></section>
     </div>
@@ -414,18 +485,21 @@ td:first-child,th:first-child{text-align:left;color:#b6c7d4}
 // Facing the controller, x goes right, y goes up from the base, z goes away from the viewer.
 // A recipe map's maxIO is [items in, items out, fluids in, fluids out]. Four slots per steam bus.
 const blocks = {
-  C:['镀铜砖块','脱氧钢机械方块'],
+  C:['镀铜砖块','脱氧钢机械方块','洁净不锈钢机械方块','加强钛机械方块','强化钨钢机械方块'],
   F:['青铜框架','钢框架'],
-  P:['青铜管道方块','钢管道方块'],
+  P:['青铜管道方块','钢管道方块','钢管道方块','钛管道方块','钨钢管道方块'],
   G:['青铜齿轮箱机械方块','钢齿轮箱机械方块'],
   M:['铁块','钢块'],
-  H:['青铜燃烧室','钢燃烧室'],
+  H:['青铜燃烧室','钢燃烧室','钢燃烧室','钛燃烧室','钨钢燃烧室'],
   V:['任意等级玻璃'],
   W:['水源'],
   '~':['控制器'],
   S:['蒸汽仓'],
   A:['大型蒸汽输入仓'],
   B:['巨型蒸汽输入仓'],
+  D:['蒸汽下行仓'],
+  U:['蒸汽上行仓'],
+  T:['蒸汽输出仓'],
   I:['输入总线（蒸汽）'],
   O:['输出总线（蒸汽）'],
   J:['输入总线'],
@@ -433,12 +507,14 @@ const blocks = {
   L:['输入仓'],
   R:['输出仓']
 };
-const ports='SABIOJKLR';
+const ports='SABDIOJKLRU',boilerPorts='IJLTU';
+const portsFor=a=>a.boiler?boilerPorts:ports;
 // GregtechCustomHatches.run1(), MTLargeSteamInputHatch and MTHugeSteamInputHatch.
 const supply={
   S:{name:'普通',tier:1,capacity:64000},
   A:{name:'大型',tier:2,capacity:1000000},
-  B:{name:'巨型',tier:3,capacity:2147483647}
+  B:{name:'巨型',tier:3,capacity:2147483647},
+  D:{name:'下行',tier:3,capacity:1000000,refillTicks:20}
 };
 const voltage=['无供汽','LV','MV','HV'],eu=[0,32,128,512];
 const maxTier=a=>['extruder','assembler'].includes(a.id)?2:3;
@@ -877,16 +953,47 @@ design('oreWasher','洗矿厂',17,9,[1,3,1,0],'bulk','双级水槽与架空冲�
     }
     Z('M',8,4,2,6);
   },'Washer');
+// MTSteamBoilerTier.SHAPE. Keep explicit air and skipped exterior blocks distinct above the firebox.
+const boilerShape=[
+  ["       ","       ","       ","  PPP  ","CCCCCCC","CCCCCCC","CCC~CCC","HHHHHHH"],
+  [" C   C "," C   C "," C   C ","CCCCCCC","CPP-PPC","CPP-PPC","CCCCCCC","HHHHHHH"],
+  ["CCC CCC","CPC CPC","CPPPPPC","CPPPPPC","C--P--C","C--P--C","CPPPPPC","HHHHHHH"],
+  [" C   C "," C   C "," C   C ","CCCCCCC","CPP-PPC","CPP-PPC","CCCCCCC","HHHHHHH"],
+  ["       ","       ","       ","  PPP  ","CCCCCCC","CCCCCCC","CCCCCCC","HHHHHHH"]
+];
+const boilerOC=overclocks.map(({level})=>({level,rate:1+level/2,fuel:level?level+2:1}));
+const boilers=[
+  ['boilerBronze','青铜',2880],['boilerSteel','钢',7200],['boilerStainlessSteel','不锈钢',14400],
+  ['boilerTitanium','钛',28800],['boilerTungstenSteel','钨钢',115200]
+].map(([id,metal,rate],grade)=>{
+  const cells=[],counts={},h=boilerShape[0].length;
+  boilerShape.forEach((slice,z)=>slice.forEach((row,i)=>[...row].forEach((k,x)=>{
+    if(k===' '||k==='-')return;
+    cells.push({x,y:h-1-i,z,k});
+    counts[k]=(counts[k]||0)+1;
+  })));
+  const example=new Map([[key(1,1,0),'I'],[key(2,1,0),'L'],[key(4,1,0),'T']]);
+  return {id,metal,rate,grade,boiler:true,name:metal+'锅炉',w:7,d:5,h,m:3,cells,counts,example,layout:new Map(example),
+    step:grade>=3?450:150,feature:'双塔联箱 · '+format(rate)+' L/t',
+    notes:'底部 35 个燃烧室共用两座升汽塔，管道在上方横向连通。'+(grade===2?'不锈钢外壳搭配钢管道方块和钢燃烧室。':'')+'无需维护仓。'};
+});
+const allMachines=[...machines,...boilers];
+const gradeFor=(a,t)=>a.boiler?a.grade:t;
+const boilerRate=(a,throttle,oc)=>Math.max(150,a.rate-a.step*throttle)*boilerOC[oc].rate;
 // Hand-drawn 32px material tiles. Rotated pipes use the same local axis in all projections.
 const cache=new Map();
 const tileSize=32;
 function tile(k,t,mode='face',light=1,occlusion=0) {
+  if(t===2&&(k==='P'||k==='H'))t=1;
   const id=[k,t,mode,light,occlusion].join('/');
   if(cache.has(id)) return cache.get(id);
   const c=document.createElement('canvas'),g=c.getContext('2d');
   c.width=c.height=tileSize;
   const dark='#172028',edge='#292d31',gold='#e19843',teal='#63ded7';
-  const base=t?'#8496a7':'#bd7136',pale=t?'#dce9ec':'#ffce87',deep=t?'#3c5062':'#69391f';
+  const [base,pale,deep]=[
+    ['#bd7136','#ffce87','#69391f'],['#8496a7','#dce9ec','#3c5062'],['#becbd1','#f6ffff','#677885'],
+    ['#b68abc','#ffdaff','#643f73'],['#41465e','#9bafd1','#252839']
+  ][t];
   const rect=(x,y,w,h,color)=>{g.fillStyle=color;g.fillRect(x,y,w,h)};
   const box=(x,y,n,fill,hi,lo,w=1)=>{
     rect(x,y,n,n,lo);rect(x,y,n-w,n-w,hi);rect(x+w,y+w,n-2*w,n-2*w,fill);
@@ -908,7 +1015,7 @@ function tile(k,t,mode='face',light=1,occlusion=0) {
     rect(3,3,2,26,'#ffffff17');rect(26,3,3,26,'#20182322');
   }
   function screws(){for(const x of [3,26]) for(const y of [3,26]) bolt(x,y)}
-  const stripes=t?['#293e52','#476378','#88a3b9','#d5edff','#a6c1d5','#7693a9','#5a778b','#2d4359']:
+  const stripes=t>2?[deep,base,base,pale,pale,base,base,deep]:t?['#293e52','#476378','#88a3b9','#d5edff','#a6c1d5','#7693a9','#5a778b','#2d4359']:
     ['#602f17','#99532b','#e39048','#ffd18a','#ffb764','#d77d37','#a95628','#6d351c'];
   if(k==='F') {
     for(let i=3;i<29;i++) {
@@ -962,7 +1069,7 @@ function tile(k,t,mode='face',light=1,occlusion=0) {
     disc(15,16,10,'#7c3d1a');disc(15,15,9,'#ffcb71');disc(15,16,8,'#da842f');
     disc(15,15,6,dark);disc(15,15,4,'#aab5b5');disc(15,15,2,'#3b434b');screws();
   } else if(k==='H') {
-    panel('#613c32','#be7135',dark);
+    panel(t?base:'#613c32',t?pale:'#be7135',dark);
     box(3,3,26,'#262327','#232022','#df8840',2);
     for(const x of [6,12,18,24]){
       rect(x-1,6,4,19,'#9b331d');rect(x-1,10,4,13,'#ff6726');
@@ -994,6 +1101,16 @@ function tile(k,t,mode='face',light=1,occlusion=0) {
       for(let j=0;j<=5;j++) rect(15+j,13-j,2,2,'#c84123');
       disc(15,14,2,'#3a3732');
       rect(6,22,6,4,'#5bf5bd');rect(14,22,4,4,gold);rect(20,22,5,4,'#080e16');
+    } else if(k==='D'||k==='U') {
+      for(let i=0;i<24;i++)rect(4+i,4,1,24,'hsl('+i*15+' 78% 59%)');
+      disc(15,15,10,dark);
+      if(k==='U'){g.translate(32,32);g.rotate(Math.PI)}
+      rect(14,8,4,10,'#fff');
+      for(let i=0;i<7;i++)rect(9+i,16+i,14-i*2,1,'#fff');
+    } else if(k==='T') {
+      for(const x of [8,15,22]){
+        rect(x-1,9,3,14,'#fff1c6');rect(x+1,6,2,4,gold);rect(x-2,22,4,3,gold);
+      }
     } else if(supply[k]) {
       const rim=k==='S'?gold:k==='A'?'#7fe1ff':'#c4a0ff';
       disc(15,15,11,rim);disc(15,15,8,dark);
@@ -1036,9 +1153,10 @@ function tile(k,t,mode='face',light=1,occlusion=0) {
 const $=q=>document.querySelector(q), $$=q=>[...document.querySelectorAll(q)];
 const scene=$('#scene');
 const defaults={yaw:.604,pitch:.5,zoom:1,dx:0,dy:0};
-const state={...defaults,index:0,t:0,view:'iso',layer:1,solo:false,rulers:true,focus:'',tab:'parts',trial:false,feed:'S',oc:0};
-const current=()=>machines[state.index];
-const isSlot=k=>k==='C'||ports.includes(k);
+const state={...defaults,index:0,t:0,view:'iso',layer:1,solo:false,rulers:true,focus:'',tab:'parts',trial:false,feed:'S',oc:0,boilerOc:0,throttle:0,output:'hatch',kind:'all'};
+const current=()=>allMachines[state.index];
+const grade=()=>gradeFor(current(),state.t);
+const isSlot=k=>k==='C'||portsFor(current()).includes(k);
 function withPorts(a,trial) {
   if(!trial)return a.cells;
   return a.cells.map(b=>{
@@ -1164,7 +1282,7 @@ function measure(g,a,cam,lo,hi,width,height) {
   }
 }
 // Find the pipe direction once per design. Continuous runs read as pipes across several blocks.
-for(const a of machines) {
+for(const a of allMachines) {
   const map=new Map(a.cells.map(b=>[key(b.x,b.y,b.z),b.k]));
   for(const b of a.cells) if(b.k==='P') {
     const i=key(b.x,b.y,b.z);
@@ -1173,6 +1291,7 @@ for(const a of machines) {
   }
 }
 function drawModel(canvas,a,t,opt,mini=false) {
+  t=gradeFor(a,t);
   const width=mini?canvas.width:canvas.clientWidth,height=mini?canvas.height:canvas.clientHeight;
   if(!width||!height)return;
   const ratio=mini?1:clamp(devicePixelRatio,1.5,2.5);
@@ -1239,10 +1358,17 @@ function render() {
 function pressed(el,on){el.setAttribute('aria-pressed',String(on))}
 function catalog() {
   const box=$('#catalog');
-  box.innerHTML=machines.map((a,i)=>'<button class="card" data-index="'+i+'"><canvas width="174" height="150" aria-hidden="true"></canvas>'+
-    '<span>'+a.name+'<small>'+a.w+' × '+a.d+'</small></span><svg><use href="#next"/></svg></button>').join('');
+  box.innerHTML=allMachines.map((a,i)=>'<button class="card" data-index="'+i+'"><canvas width="174" height="150" aria-hidden="true"></canvas>'+
+    '<span>'+a.name+'<small>'+(a.boiler?format(a.rate)+' L/t':a.w+' × '+a.d)+'</small></span><svg><use href="#next"/></svg></button>').join('');
   for(const item of $$('.card')) item.onclick=()=>{choose(+item.dataset.index);drawer(false)};
-  $('#query').oninput=filterList;
+  $('#query').oninput=()=>{state.kind='all';filterList()};
+  for(const button of $$('[data-kind]')) button.onclick=()=>{
+    state.kind=button.dataset.kind;$('#query').value='';filterList();box.scrollTop=0;
+  };
+  for(const a of boilers)$('#boilerLevel').add(new Option(a.name,a.grade));
+  $('#boilerLevel').onchange=e=>{
+    $('#query').value='';state.kind='boiler';filterList();choose(machines.length+Number(e.target.value));
+  };
 }
 function atlas() {
   const grid=$('#atlasGrid'),same=$('#sameScale').getAttribute('aria-pressed')==='true';
@@ -1250,15 +1376,15 @@ function atlas() {
   // Use one projection and the largest bounding box to compare absolute sizes.
   const common={...defaults,dx:0,dy:0};
   const fit=a=>camera(a,{...common,lo:0,hi:a.h},520,336,true).scale;
-  const min=Math.min(...machines.map(fit));
-  machines.forEach((a,i)=>{
+  const min=Math.min(...allMachines.map(fit));
+  allMachines.forEach((a,i)=>{
     const btn=document.createElement('button');
     btn.setAttribute('aria-current',String(i===state.index));
     btn.innerHTML='<canvas width="520" height="336" aria-hidden="true"></canvas><b>'+a.name+
       '</b><small>'+[a.w,a.d,a.h].join(' × ')+'　'+a.counts.C+' 个通用仓位</small>';
     drawModel(btn.querySelector('canvas'),a,state.t,{...common,layer:a.h,zoom:same?min/fit(a):1},true);
     btn.onclick=()=>{
-      $('#atlas').close();$('#query').value='';filterList();choose(i);
+      $('#atlas').close();$('#query').value='';state.kind='all';filterList();choose(i);
       $('.card[aria-current=true]').scrollIntoView({block:'nearest'});
     };
     grid.append(btn);
@@ -1269,15 +1395,17 @@ $('#sameScale').onclick=e=>{pressed(e.currentTarget,e.currentTarget.getAttribute
 $('#dismiss').onclick=()=>$('#atlas').close();
 $('#atlas').onclick=e=>{if(e.target===$('#atlas'))$('#atlas').close()};
 function filterList() {
-  const q=$('#query').value.trim().toLowerCase().replace(/蒸汽|高压|青铜|\s/g,'');
+  const q=$('#query').value.trim().toLowerCase().replace(/蒸汽|高压|进阶|\s/g,'');
+  for(const button of $$('[data-kind]'))pressed(button,button.dataset.kind===state.kind);
   let n=0;
   for(const item of $$('.card')) {
-    const a=machines[+item.dataset.index];
-    const visible=(a.name+' '+a.feature+' '+a.id).toLowerCase().includes(q);
+    const a=allMachines[+item.dataset.index];
+    const matches=state.kind==='all'||state.kind===(a.boiler?'boiler':'process');
+    const visible=matches&&(a.name+' '+a.feature+' '+a.id).toLowerCase().includes(a.boiler?q:q.replace(/青铜/g,''));
     item.hidden=!visible;
     if(visible)n++;
   }
-  $('#results').textContent=(n===machines.length?n:n+' / '+machines.length)+' 台';
+  $('#results').textContent=(n===allMachines.length?n:n+' / '+allMachines.length)+' 台';
   $('#none').hidden=!!n;
 }
 function drawer(open){
@@ -1292,18 +1420,23 @@ $('#query').onkeydown=e=>{
 };
 function setTier(t) {
   state.t=t;
-  document.body.classList.toggle('steelMode',!!t);
+  document.body.classList.toggle('steelMode',!!grade());
   for(const el of $$('[data-tier]'))pressed(el,+el.dataset.tier===t);
   for(const item of $$('.card')) {
-    const a=machines[+item.dataset.index];
+    const a=allMachines[+item.dataset.index];
     drawModel(item.querySelector('canvas'),a,t,{...defaults,layer:a.h},true);
   }
   refreshPanel();
 }
 function choose(index) {
-  const a=machines[index];
+  const a=allMachines[index];
   state.index=index;state.layer=a.h;state.solo=false;state.focus='';
-  $('#title').textContent='蒸汽'+a.name;
+  document.body.classList.toggle('steelMode',!!grade());
+  $('.tiers').hidden=!!a.boiler;
+  $('#boilerLevel').hidden=!a.boiler;
+  if(a.boiler)$('#boilerLevel').value=a.grade;
+  $('#title').textContent=a.boiler?'进阶'+a.name:'蒸汽'+a.name;
+  $('.scroll').scrollTop=0;
   $('#feature').textContent=a.feature;
   $('#layer').max=a.h;
   for(const card of $$('.card'))card.setAttribute('aria-current',String(+card.dataset.index===index));
@@ -1316,7 +1449,8 @@ function refreshPanel() {
   for(const b of displayed)amounts[b.k]=(amounts[b.k]||0)+1;
   $('#sockets').textContent='通用仓位 · '+a.counts.C;
   pressed($('#trial'),state.trial);
-  $('#zoneText').textContent='任意'+label('C',state.t)+'均可换成供汽仓、物品总线或流体仓。输入和输出共用全部仓位。'+
+  $('#zoneText').textContent='任意'+label('C',grade())+'均可换成'+
+    (a.boiler?'输入总线、输入仓、蒸汽输出仓或蒸汽上行仓。':'供汽仓、物品总线或流体仓。输入和输出共用全部仓位。')+
     (state.trial?'点击模型即可更换仓室。':'');
   $('#trialTools').hidden=$('#tryFlag').hidden=!state.trial;
   $('#workspace').classList.toggle('trialOn',state.trial);
@@ -1327,28 +1461,44 @@ function refreshPanel() {
   $('#offset').innerHTML='<span title="按 StructureLib 的水平、垂直、进深顺序">控制器偏移</span><b>('+[a.m,a.h-2,0].join(', ')+')</b>';
   const list=$('#inventory');
   list.innerHTML='';
-  for(const [title,keys] of [[state.trial?'试摆后的用料':'方块','~CFPGMHVW'],['已放仓室',ports]]) {
+  for(const [title,keys] of [[state.trial?'试摆后的用料':'方块','~CFPGMHVW'],['已放仓室',portsFor(a)]]) {
     if(![...keys].some(k=>amounts[k]))continue;
     const box=document.createElement('section');
     box.innerHTML='<div class="sectionTitle"><span>'+title+'</span><span class="quantityLabel"></span></div>';
     for(const k of keys)if(amounts[k]){
       const row=document.createElement('button');
       row.className='row';row.dataset.k=k;
-      row.innerHTML='<img alt="" src="'+tile(k,state.t).toDataURL()+'"><span>'+label(k,state.t)+'</span><span class="qty"></span>';
-      row.title='定位'+label(k,state.t);row.onclick=()=>focusMaterial(k);
+      row.innerHTML='<img alt="" src="'+tile(k,grade()).toDataURL()+'"><span>'+label(k,grade())+'</span><span class="qty"></span>';
+      row.title='定位'+label(k,grade());row.onclick=()=>focusMaterial(k);
       box.append(row);
     }
     list.append(box);
   }
-  $('#recipeInfo').innerHTML='<h3>配方池</h3><code>'+a.recipes+'</code><p>配方槽上限为物品 '+a.io[0]+' 入、'+a.io[1]+' 出，流体 '+a.io[2]+' 入、'+a.io[3]+' 出。示例按蒸汽总线每条 4 格计算，实际可按配方调整。</p>'+
+  if(!a.boiler)$('#recipeInfo').innerHTML='<h3>配方池</h3><code>'+a.recipes+'</code><p>配方槽上限为物品 '+a.io[0]+' 入、'+a.io[1]+' 出，流体 '+a.io[2]+' 入、'+a.io[3]+' 出。示例按蒸汽总线每条 4 格计算，实际可按配方调整。</p>'+
     '<h3>等级与对照</h3><p>两档占地和控制器位置相同。全部分级材料使用同一等级，玻璃、仓室和水源不参与判级。</p>'+
     '<p>'+(a.base?'参考 GT5U 的 <code>MTESteam'+a.base+'</code>。':'本机沿用 GT5U 蒸汽多方块的分级方式。')+
     '常规蒸汽粉碎机为 8 并行，青铜和高压钢耗时倍率分别为 1.6 和 0.8。</p>';
   refreshSpecs();
   updateLayer();
-  try{history.replaceState(null,'','#'+a.id+(state.t?'-steel':''))}catch{}
+  try{history.replaceState(null,'','#'+a.id+(!a.boiler&&state.t?'-steel':''))}catch{}
 }
 function setupSpecs() {
+  for(const id of ['uplink','downlink']){
+    const icon=document.createElement('img');icon.alt='';
+    icon.src=tile(id==='uplink'?'U':'D',1).toDataURL();
+    $('#'+id).prepend(icon);
+  }
+  const amount=$('#steamAmount'),kind=$('#steamType');
+  function convert(){
+    const n=amount.valueAsNumber;
+    $('#credit').textContent=Number.isInteger(n)&&n>=0&&n<=2147483647?
+      '入网 '+format(n*Number(kind.value))+' L':'请输入 0 至 2,147,483,647 的整数';
+  }
+  $('#fillTank').onclick=()=>{amount.value=amount.max;convert()};
+  amount.oninput=kind.onchange=convert;
+  convert();
+  $('#throttle').oninput=e=>{state.throttle=Number(e.target.value);refreshSpecs()};
+  for(const button of $$('[data-out]'))button.onclick=()=>{state.output=button.dataset.out;refreshSpecs()};
   for(const [k,h] of Object.entries(supply)) {
     const button=document.createElement('button');
     button.dataset.feed=k;
@@ -1363,7 +1513,7 @@ function setupSpecs() {
     button.dataset.oc=level;
     button.textContent=level?level+' 档':'关闭';
     button.title='速度 ×'+speed+' · 耗汽 ×'+steam;
-    button.onclick=()=>{state.oc=level;refreshSpecs()};
+    button.onclick=()=>{state[current().boiler?'boilerOc':'oc']=level;refreshSpecs()};
     $('#overclock').append(button);
   }
 }
@@ -1376,7 +1526,7 @@ function installed(a) {
       count++;
     }
     if('IJL'.includes(k))input=true;
-    if('OKR'.includes(k))output=true;
+    if('OKRU'.includes(k))output=true;
   }
   const missing=[];
   if(!tier)missing.push('供汽仓');
@@ -1384,7 +1534,43 @@ function installed(a) {
   if(!output)missing.push('输出');
   return {tier,capacity,count,missing,recipeTier:Math.min(maxTier(a),tier)};
 }
+function refreshBoiler(a){
+  const wire=state.output==='wireless',oc=boilerOC[state.boilerOc];
+  const rate=boilerRate(a,state.throttle,oc.level),stock=boilerRate(a,state.throttle,0);
+  const placed=[...a.layout.values()],physical=placed.filter(k=>k==='T').length,uploads=placed.filter(k=>k==='U').length;
+  const outputs=physical+uploads,capacity=physical*1000000+uploads*2147483647;
+  const status=$('#trialStatus');
+  status.hidden=!state.trial;
+  status.innerHTML=(!placed.includes('L')?'缺少供水输入仓':
+      !wire&&!outputs?'可成型，实体输出需装蒸汽输出仓或上行仓':'仓位就绪 · '+(wire?'直接上网':'实体输出'))+
+    (outputs?'<span>蒸汽输出仓 ×'+physical+' · 上行仓 ×'+uploads+' · 共 '+format(capacity)+' L</span>':'');
+  for(const btn of $$('[data-out]'))pressed(btn,state.output===btn.dataset.out);
+  $('#outSummary').textContent=wire?'直接上网':state.trial?format(capacity)+' L':'输出仓 / 上行仓';
+  $('#throttleValue').textContent=state.throttle+' / 25';
+  $('#throttleHint').textContent='每档节流减少 '+a.step+' L/t，最低保留 150 L/t，再乘超频倍率。控制器内 1–25 号电路优先于手动节流。';
+  $('#fuelHint').textContent='输入仓供水。固体燃料用输入总线，单件熔炉燃烧时间至少 '+format(a.rate/6)+
+    ' tick。液体燃料用输入仓，每次至少供应 1,000 L。'+(a.grade>=3?'本档仅接受 GT5U 高级锅炉白名单内的燃料。':'');
+  $('#ocSummary').textContent='产汽 ×'+oc.rate+' · 耗料 ×'+oc.fuel;
+  $('#estimate').innerHTML='<span>普通蒸汽 · '+(wire?'直连网络':'实体输出')+'目标产量</span><b>'+format(rate)+
+    ' L/t</b><small>节流后 '+format(stock)+' L/t × '+oc.rate+'</small>';
+  $('#capacityWarning').hidden=true;
+  $('#compare').innerHTML=[['基础产汽',format(a.rate)+' L/t'],['平均耗水',format(rate/160)+' L/t'],
+    ['每秒产汽',format(rate*20)+' L/s'],['每份燃料总产汽量','原锅炉 ×'+(oc.level?2.5:5)]]
+    .map(([k,v])=>'<tr><td>'+k+'</td><td class="activeCol">'+v+'</td></tr>').join('');
+  $('#networkRate').textContent=a.name+(wire?'已选择无线输出。':'目前使用实体输出。切换到无线网络后，')+
+    '按目标速率每秒可存入 '+format(rate*20)+' L 普通蒸汽。';
+}
 function refreshSpecs() {
+  const boiler=!!current().boiler;
+  $('#processorFeed').hidden=$('#processorInfo').hidden=boiler;
+  $('#boilerFeed').hidden=$('#boilerInfo').hidden=!boiler;
+  for(const button of $$('[data-oc]')){
+    const i=Number(button.dataset.oc);
+    pressed(button,i===(boiler?state.boilerOc:state.oc));
+    button.title=boiler?'产汽 ×'+boilerOC[i].rate+' · 耗料 ×'+boilerOC[i].fuel:
+      '速度 ×'+overclocks[i].speed+' · 耗汽 ×'+overclocks[i].steam;
+  }
+  if(boiler)return refreshBoiler(current());
   const a=current(),trial=installed(a),oc=overclocks[state.oc],cap=maxTier(a);
   const source=state.trial?trial:supply[state.feed],effective=Math.min(source.tier,cap);
   const parallels=speeds[a.group],rate=tiers.map((t,i)=>eu[effective]*parallels[i]*t.steam*oc.steam);
@@ -1399,14 +1585,21 @@ function refreshSpecs() {
   $('#supplyHint').textContent=(state.trial?(source.tier?'最高供汽等级 '+voltage[source.tier]:'当前没有供汽仓'):label(state.feed,state.t)+' · '+format(source.capacity)+' L')+
     (source.tier>cap?'，本机最高支持 '+voltage[cap]+' 配方。':'');
   $('#ocSummary').textContent='速度 ×'+oc.speed+' · 耗汽 ×'+oc.steam;
-  for(const button of $$('[data-oc]'))pressed(button,+button.dataset.oc===state.oc);
+  const down=state.trial?[...a.layout.values()].filter(k=>k==='D').length:state.feed==='D'?1:0;
+  const single=supply.D.capacity/supply.D.refillTicks,refill=down*single;
+  const demand=eu[cap]*parallels[state.t]*tiers[state.t].steam*oc.steam;
+  $('#networkRate').textContent='单个下行仓平均最多补给 '+format(single)+' L/t。'+tiers[state.t].name+a.name+
+    '在当前超频档位按 '+voltage[cap]+' 满载计算，耗汽 '+format(demand)+' L/t，至少需 '+Math.ceil(demand/single)+' 个下行仓。';
+  if(down)$('#supplyHint').textContent+=' 下行仓平均补给上限 '+format(refill)+' L/t。';
   $('#estimate').innerHTML=effective?
     '<span>'+tiers[state.t].name+' · '+voltage[effective]+' 满载耗汽示例</span><b>'+format(rate[state.t])+' L/t</b>'+
     '<small>'+eu[effective]+' EU/t × '+parallels[state.t]+' 并行 × '+tiers[state.t].steam+' × '+oc.steam+'</small>':
-    '<span>尚未安装供汽仓</span><small>在模型上点击任意通用仓位，选择蒸汽仓、大型或巨型蒸汽输入仓。</small>';
+    '<span>尚未安装供汽仓</span><small>点击任意通用仓位，选择蒸汽仓、大型蒸汽输入仓、巨型蒸汽输入仓或蒸汽下行仓。</small>';
   const warning=$('#capacityWarning');
-  warning.hidden=rate[state.t]<=source.capacity;
-  warning.textContent='示例每刻耗汽超过供汽仓总容量。可增加供汽仓或降低超频档位。';
+  const wirelessOnly=down>0&&(!state.trial||trial.count===down);
+  warning.hidden=rate[state.t]<=source.capacity&&(!wirelessOnly||rate[state.t]<=refill);
+  warning.textContent=wirelessOnly?'当前下行仓补汽速率不足以持续满载。可增加下行仓或降低超频档位。':
+    '示例每刻耗汽超过供汽仓总容量。可增加供汽仓或降低超频档位。';
   const rows=[
     ['结构等级',...tiers.map(t=>t.name)],['基础并行',...parallels],
     ['配方上限',...tiers.map(()=>effective?voltage[effective]+' · '+eu[effective]+' EU/t':'—')],
@@ -1421,6 +1614,8 @@ function refreshSpecs() {
 function showTab(tab) {
   state.tab=tab;
   for(const item of $$('[data-tab]'))pressed(item,item.dataset.tab===tab);
+  $('#network').hidden=tab!=='network';
+  for(const el of $$('#zone,#metrics,.desc'))el.hidden=tab==='network';
   $('#spec').hidden=tab!=='spec';$('#parts').hidden=tab!=='parts';
   $('.scroll').scrollTop=0;
 }
@@ -1442,7 +1637,7 @@ function updateLayer() {
   const h=$('#highlight');h.hidden=!state.focus;
   const zones=state.focus==='C'&&!state.trial;
   pressed($('#sockets'),zones);
-  if(state.focus) h.querySelector('span').textContent=(zones?'通用仓位':label(state.focus,state.t))+' × '+layerCount(state.focus);
+  if(state.focus) h.querySelector('span').textContent=(zones?'通用仓位':label(state.focus,grade()))+' × '+layerCount(state.focus);
   $('#pickHint').textContent=state.focus?'再次点击材料或按 Esc 取消定位':'点击材料可在结构中定位';
   render();
 }
@@ -1495,11 +1690,13 @@ function portMenu(b,x,y) {
   menu.innerHTML='<div class="sectionTitle"><span>第 '+(b.y+1)+' 层　X '+b.x+'　Z '+b.z+'</span>'+
     '<button aria-label="关闭"><svg><use href="#cross"/></svg></button></div>';
   menu.querySelector('button').onclick=()=>{menu.hidden=true};
-  for(const k of 'C'+ports){
+  for(const k of 'C'+portsFor(a)){
     const btn=document.createElement('button');
-    btn.innerHTML='<img alt="" src="'+tile(k,state.t).toDataURL()+'">'+
-      (k==='C'?'恢复外壳':label(k,state.t))+(supply[k]?'<small>'+voltage[supply[k].tier]+'</small>':'');
+    btn.innerHTML='<img alt="" src="'+tile(k,grade()).toDataURL()+'">'+
+      (k==='C'?'恢复外壳':label(k,grade()))+(supply[k]?'<small>'+voltage[supply[k].tier]+'</small>':'');
     if(supply[k])btn.title=format(supply[k].capacity)+' L';
+    if(k==='T')btn.title='1,000,000 L';
+    if(k==='U')btn.title='2,147,483,647 L · 仅接收可折算的蒸汽';
     btn.dataset.material=k;pressed(btn,k===b.k);
     btn.onclick=()=>{
       if(k==='C') a.layout.delete(id);else a.layout.set(id,k);
@@ -1523,7 +1720,7 @@ function probe(e) {
   const x=e.clientX-rect.left,y=e.clientY-rect.top,b=pick(x,y);
   panel.hidden=!b;
   if(!b)return;
-  panel.innerHTML=label(b.k,state.t)+(isSlot(b.k)?(state.trial?' · 点击更换':' · 通用仓位'):'')+
+  panel.innerHTML=label(b.k,grade())+(isSlot(b.k)?(state.trial?' · 点击更换':' · 通用仓位'):'')+
     (supply[b.k]?'<small>'+voltage[supply[b.k].tier]+' · '+format(supply[b.k].capacity)+' L</small>':'')+
     '<small>第 '+(b.y+1)+' 层　X '+b.x+'　Z '+b.z+'</small>';
   panel.style.left=clamp(x+14,6,rect.width-panel.offsetWidth-6)+'px';
@@ -1569,21 +1766,25 @@ scene.onkeydown=e=>{
 };
 // Export depth-first StructureLib arrays directly, without transpose(). Empty exterior columns are ignored.
 function blueprint(a,t,trial=false) {
+  t=gradeFor(a,t);
   const map=new Map(a.cells.map(b=>[key(b.x,b.y,b.z),b.k]));
   const pillars=new Set(a.cells.map(b=>key(b.x,0,b.z)));
-  const shape=Array.from({length:a.d},(_,z)=>Array.from({length:a.h},(_,i)=>
+  const shape=a.boiler?boilerShape:Array.from({length:a.d},(_,z)=>Array.from({length:a.h},(_,i)=>
     Array.from({length:a.w},(_,x)=>map.get(key(x,a.h-1-i,z))||(pillars.has(key(x,0,z))?'-':' ')).join('')));
   const materials={};
   for(const [k,count] of Object.entries(a.counts))materials[k]={name:label(k,t),count};
   return {
     id:a.id,machine:a.name,feature:a.feature,notes:a.notes,
     dimensions:{width:a.w,depth:a.d,height:a.h},
+    ...(a.boiler?{proposal:{material:a.metal,baseSteamLt:a.rate,throttleStepLt:a.step,minThrottledLt:150,
+      steamPerWater:160,outputCapacityL:1000000,uplinkCapacityL:2147483647,minFurnaceTicks:a.rate/6,highTierFuelWhitelist:a.grade>=3,
+      overclocks:boilerOC,outputs:['蒸汽输出仓','蒸汽上行仓','无线蒸汽网络']}}:{
     proposal:{...tiers[t],parallel:speeds[a.group][t],recipeMap:a.recipes,maxEUt:eu[maxTier(a)],maxTier:voltage[maxTier(a)],overclocks},
-    steamInputs:Object.entries(supply).map(([k,h])=>({name:label(k,t),tier:voltage[h.tier],capacityL:h.capacity})),
+    steamInputs:Object.entries(supply).map(([k,h])=>({name:label(k,t),tier:voltage[h.tier],capacityL:h.capacity,...(h.refillTicks?{refillTicks:h.refillTicks}:{})}))}),
     offset:[a.m,a.h-2,0],materials,
-    interchangeable:{symbol:'C',count:a.counts.C,accepts:[...ports].map(k=>label(k,t)),
-      rule:'全部 C 共用一套仓室选项。每放置一个仓室，少用一个外壳。至少安装一个供汽仓、一个输入和一个输出。多个供汽仓合并供汽，配方等级受机型上限约束。'},
-    ...(trial?{optionalLayout:withPorts(a,true).filter(b=>ports.includes(b.k))
+    interchangeable:{symbol:'C',count:a.counts.C,accepts:[...portsFor(a)].map(k=>label(k,t)),
+      rule:a.boiler?'全部 C 共用仓位，至少安装一个供水输入仓。实体输出需蒸汽输出仓或上行仓，无线模式可直接上网。':'全部 C 共用一套仓室选项。每放置一个仓室，少用一个外壳。至少安装一个供汽仓、一个输入和一个输出。多个供汽仓合并供汽，配方等级受机型上限约束。'},
+    ...(trial?{optionalLayout:withPorts(a,true).filter(b=>portsFor(a).includes(b.k))
       .map(({x,y,z,k})=>({x,y,z,name:label(k,t)})),layoutOrigin:'仅供试摆，坐标原点为正面左下角，Y 向上。'}:{}),
     orientation:'shape[z][row] 从前到后，行从上到下，字符从左到右。直接 addShape，无需 transpose。~ 控制器，- 空气，空格不检查。水源 W 单列。',
     shape
@@ -1598,7 +1799,7 @@ function save(blob,filename) {
 }
 function download(type) {
   downloads(false);
-  const a=current(),stem='MessTech-'+a.id+(state.t?'-steel':'-bronze');
+  const a=current(),stem='MessTech-'+a.id+(a.boiler?'':state.t?'-steel':'-bronze');
   if(type==='png') {
     drawModel(scene,a,state.t,state);
     const c=document.createElement('canvas'),g=c.getContext('2d');
@@ -1607,13 +1808,13 @@ function download(type) {
     const ratio=c.width/scene.clientWidth;
     g.scale(ratio,ratio);
     g.fillStyle='#f0f7ff';g.font='600 19px "Microsoft YaHei UI",sans-serif';
-    g.fillText('蒸汽'+a.name+' · '+tiers[state.t].name,18,31);
+    g.fillText(a.boiler?'进阶'+a.name:'蒸汽'+a.name+' · '+tiers[state.t].name,18,31);
     g.font='13px "Microsoft YaHei UI",sans-serif';g.fillStyle='#b9ccdb';
     g.fillText('占地 '+a.w+' × '+a.d+'　高 '+a.h+'　'+(state.solo?'仅第 ':'显示至第 ')+state.layer+' 层'+
-      (state.focus?'　'+label(state.focus,state.t):''),18,54);
+      (state.focus?'　'+label(state.focus,grade()):''),18,54);
     c.toBlob(b=>save(b,stem+'.png'));
   }else{
-    const out=type==='all'?machines.flatMap(a=>[0,1].map(t=>blueprint(a,t))):blueprint(a,state.t,state.trial);
+    const out=type==='all'?allMachines.flatMap(a=>(a.boiler?[a.grade]:[0,1]).map(t=>blueprint(a,t))):blueprint(a,state.t,state.trial);
     save(new Blob([JSON.stringify(out,null,2)],{type:'application/json'}),type==='all'?'MessTech-steam.json':stem+'.json');
   }
 }
@@ -1628,7 +1829,7 @@ matchMedia('(max-width:940px)').addEventListener('change',()=>drawer(false));
 const start=location.hash.slice(1).split('-');
 setupSpecs();catalog();filterList();showTab('parts');
 state.t=Number(start[1]==='steel');
-choose(Math.max(0,machines.findIndex(a=>a.id===start[0])));
+choose(Math.max(0,allMachines.findIndex(a=>a.id===start[0])));
 setTier(state.t);
 if(state.index) $('.card[aria-current=true]').scrollIntoView({block:'nearest'});
 </script>

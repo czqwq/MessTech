@@ -9,6 +9,7 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.util.ResourceLocation;
 
 import com.MessTech.common.items.MTItemList;
+import com.MessTech.common.items.MTItems;
 import com.MessTech.init.MessTech;
 import com.dreammaster.item.NHItemList;
 
@@ -33,7 +34,7 @@ import thaumcraft.common.config.ConfigItems;
 
 /**
  * The "混乱科技 / MessTech" Thaumonomicon tab: the ported LEG research tree (the generator, the diffusion cells and the
- * nine upgrade categories) with the original infusion / arcane recipes, registered through the Thaumcraft API directly
+ * nine upgrade categories) with MessTech's infusion / arcane recipes, registered through the Thaumcraft API directly
  * so the tab and its texts are ours.
  *
  * <p>
@@ -230,12 +231,12 @@ public final class MTThaumcraftResearch {
     }
 
     private static void registerUpgrades() {
-        // The empty upgrade: arcane crafting, the ingredient of all nine category upgrades.
-        ItemStack broad = new ItemStack(ConfigBlocks.blockCosmeticSolid, 1, 6);
+        // The original 3x3 grid is full. Bind the balanced shard to the slate first, sharing the original Ordo cost.
+        ItemStack slate = new ItemStack(ConfigBlocks.blockCosmeticSolid, 1, 6);
         if (Mods.NewHorizonsCoreMod.isModLoaded()) {
             // The Arcane Slate (神秘石板) is registered as "ArcaneSlate" through NHItemList.registerAll(), so ask the
             // enum for it instead of a "item.ArcaneSlate" string that no New Horizons version ever registered.
-            broad = NHItemList.ArcaneSlate.get(1);
+            slate = NHItemList.ArcaneSlate.get(1);
         }
         new ResearchItem(
             UPGRADE_BLANK,
@@ -253,10 +254,21 @@ public final class MTThaumcraftResearch {
                     new ResearchPage(
                         ThaumcraftApi.addArcaneCraftingRecipe(
                             UPGRADE_BLANK,
+                            new ItemStack(MTItems.essentiaUpgradeBase),
+                            new AspectList().add(Aspect.ORDER, 10),
+                            "S",
+                            "Z",
+                            'S',
+                            new ItemStack(ConfigItems.itemShard, 1, 6),
+                            'Z',
+                            slate)),
+                    new ResearchPage(
+                        ThaumcraftApi.addArcaneCraftingRecipe(
+                            UPGRADE_BLANK,
                             MTEssentiaUpgradeItem.getStack(0),
                             new AspectList().add(Aspect.AIR, 80)
                                 .add(Aspect.ENTROPY, 50)
-                                .add(Aspect.ORDER, 50)
+                                .add(Aspect.ORDER, 40)
                                 .add(Aspect.WATER, 80),
                             "AMB",
                             "CZD",
@@ -276,7 +288,7 @@ public final class MTThaumcraftResearch {
                             'M',
                             new ItemStack(ConfigItems.itemResource, 1, 10),
                             'Z',
-                            broad,
+                            new ItemStack(MTItems.essentiaUpgradeBase),
                             'I',
                             GTOreDictUnificator.get(OrePrefixes.plateDense, Materials.PulsatingIron, 1))))
                 .setParents(LEG)
@@ -298,7 +310,8 @@ public final class MTThaumcraftResearch {
                 GTOreDictUnificator.get(OrePrefixes.cell, Materials.Hydrogen, 1),
                 GTOreDictUnificator.get(OrePrefixes.cell, Materials.Helium, 1),
                 GTOreDictUnificator.get(OrePrefixes.cell, Materials.Argon, 1),
-                WerkstoffLoader.Neon.get(OrePrefixes.cell, 1), WerkstoffLoader.Krypton.get(OrePrefixes.cell, 1) },
+                WerkstoffLoader.Neon.get(OrePrefixes.cell, 1), WerkstoffLoader.Krypton.get(OrePrefixes.cell, 1),
+                GTOreDictUnificator.get(OrePrefixes.cell, Materials.Oxygen, 1) },
             2);
         registerUpgrade(
             UPGRADE_THERMAL,
@@ -311,7 +324,7 @@ public final class MTThaumcraftResearch {
             new ItemStack[] { GTOreDictUnificator.get(OrePrefixes.lens, Materials.Firestone, 1),
                 GTOreDictUnificator.get(OrePrefixes.dust, Materials.Netherrack, 1), Ic2Items.reactorPlatingHeat,
                 ItemList.Casing_Coil_Nichrome.get(1), new ItemStack(ConfigItems.itemResource, 1, 1),
-                new ItemStack(ConfigItems.itemResource, 1, 0) },
+                new ItemStack(ConfigItems.itemResource, 1, 0), new ItemStack(Items.blaze_rod) },
             3);
         registerUpgrade(
             UPGRADE_UNSTABLE,
@@ -328,7 +341,7 @@ public final class MTThaumcraftResearch {
                 GTOreDictUnificator.get(OrePrefixes.dust, Materials.Unstable, 1),
                 GTOreDictUnificator.get(OrePrefixes.gearGt, Materials.Void, 1),
                 GTOreDictUnificator.get(OrePrefixes.gem, Materials.InfusedEntropy, 1), Ic2Items.industrialTnt,
-                extraUtilitiesTrashcan() },
+                extraUtilitiesTrashcan(), new ItemStack(Items.gunpowder) },
             3);
         registerUpgrade(
             UPGRADE_VICTUS,
@@ -344,7 +357,8 @@ public final class MTThaumcraftResearch {
             5,
             new ItemStack[] { meatDust(), ItemList.Food_Dough_Sugar.get(1),
                 GTOreDictUnificator.get(OrePrefixes.plate, Materials.Calcium, 1), new ItemStack(Items.rotten_flesh),
-                new ItemStack(ConfigItems.itemResource, 1, 4), new ItemStack(ConfigBlocks.blockMetalDevice, 1, 8) },
+                new ItemStack(ConfigItems.itemResource, 1, 4), new ItemStack(ConfigBlocks.blockMetalDevice, 1, 8),
+                new ItemStack(Items.golden_apple) },
             3);
         registerUpgrade(
             UPGRADE_TAINTED,
@@ -360,7 +374,8 @@ public final class MTThaumcraftResearch {
             new ItemStack[] { new ItemStack(ConfigBlocks.blockTaintFibres, 1, 0),
                 new ItemStack(ConfigBlocks.blockTaintFibres, 1, 2), new ItemStack(ConfigItems.itemResource, 1, 11),
                 GTOreDictUnificator.get(OrePrefixes.spring, Materials.NaquadahEnriched, 1),
-                GTOreDictUnificator.get(OrePrefixes.gearGt, Materials.EndSteel, 1), new ItemStack(Blocks.beacon) },
+                GTOreDictUnificator.get(OrePrefixes.gearGt, Materials.EndSteel, 1), new ItemStack(Blocks.beacon),
+                new ItemStack(Blocks.soul_sand) },
             4);
         registerUpgrade(
             UPGRADE_MECHANICS,
@@ -375,7 +390,8 @@ public final class MTThaumcraftResearch {
             new ItemStack[] { new ItemStack(ConfigBlocks.blockTube, 1, 4), new ItemStack(ConfigBlocks.blockTube, 1, 2),
                 GTOreDictUnificator.get(OrePrefixes.rotor, Materials.VividAlloy, 1),
                 GTOreDictUnificator.get(OrePrefixes.pipeMedium, Materials.Polybenzimidazole, 1),
-                ItemList.Electric_Motor_IV.get(1), ItemList.Electric_Pump_IV.get(1) },
+                ItemList.Electric_Motor_IV.get(1), ItemList.Electric_Pump_IV.get(1),
+                ItemList.Electric_Piston_IV.get(1) },
             3);
         registerUpgrade(
             UPGRADE_SPRITE,
@@ -393,7 +409,8 @@ public final class MTThaumcraftResearch {
                 GTOreDictUnificator.get(OrePrefixes.food, Materials.Cheese, 1),
                 GTOreDictUnificator.get(OrePrefixes.rotor, Materials.Shadow, 1),
                 GTOreDictUnificator.get(OrePrefixes.spring, Materials.FierySteel, 1),
-                GTOreDictUnificator.get(OrePrefixes.cell, Materials.Milk, 1), ItemList.Machine_EV_Scanner.get(1) },
+                GTOreDictUnificator.get(OrePrefixes.cell, Materials.Milk, 1), ItemList.Machine_EV_Scanner.get(1),
+                new ItemStack(Items.ghast_tear) },
             3);
         registerUpgrade(
             UPGRADE_RADIATION,
@@ -405,7 +422,7 @@ public final class MTThaumcraftResearch {
             8,
             new ItemStack[] { ItemRefer.High_Density_Plutonium.get(1), ItemRefer.High_Density_Uranium.get(1),
                 ItemRefer.High_Density_Thorium.get(1), Ic2Items.UranFuel, Ic2Items.MOXFuel,
-                WerkstoffLoader.Tiberium.get(OrePrefixes.gem, 1) },
+                WerkstoffLoader.Tiberium.get(OrePrefixes.gem, 1), ItemList.RodThorium.get(1) },
             3);
         registerUpgrade(
             UPGRADE_ELECTRIC,
@@ -420,7 +437,8 @@ public final class MTThaumcraftResearch {
                 GTOreDictUnificator.get(OrePrefixes.wireGt01, Materials.SuperconductorEV, 1),
                 GTOreDictUnificator.get(OrePrefixes.wireGt01, Materials.SuperconductorIV, 1),
                 GTOreDictUnificator.get(OrePrefixes.wireGt01, Materials.SuperconductorLuV, 1),
-                GTOreDictUnificator.get(OrePrefixes.wireGt01, Materials.SuperconductorZPM, 1) },
+                GTOreDictUnificator.get(OrePrefixes.wireGt01, Materials.SuperconductorZPM, 1),
+                ItemList.ZPM_Coil.get(1) },
             2,
             UPGRADE_AIR,
             UPGRADE_THERMAL,

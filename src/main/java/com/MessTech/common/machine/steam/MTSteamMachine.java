@@ -51,6 +51,7 @@ import gregtech.api.interfaces.metatileentity.IMetaTileEntity;
 import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
 import gregtech.api.logic.ProcessingLogic;
 import gregtech.api.metatileentity.implementations.MTEBasicMachine;
+import gregtech.api.metatileentity.implementations.MTEHatch;
 import gregtech.api.objects.overclockdescriber.OverclockDescriber;
 import gregtech.api.recipe.RecipeMap;
 import gregtech.api.recipe.check.CheckRecipeResult;
@@ -65,7 +66,6 @@ import gregtech.api.util.OverclockCalculator;
 import gregtech.api.util.ParallelHelper;
 import gregtech.common.gui.modularui.multiblock.base.MTEMultiBlockBaseGui;
 import gregtech.nei.RecipeDisplayInfo;
-import gtPlusPlus.xmod.gregtech.api.metatileentity.implementations.base.MTEHatchCustomFluidBase;
 
 /** A single controller per recipe map. Its physical components determine the pressure tier. */
 @IMetaTileEntity.SkipGenerateDescription
@@ -258,9 +258,13 @@ public final class MTSteamMachine extends MTSteamMultiBlockBase<MTSteamMachine> 
                 'C',
                 ofChain(
                     buildHatchAdder(MTSteamMachine.class).adder(MTSteamMachine::addSteamInputFluidHatch)
-                        .hatchIds(31040, MTSteamRegistration.LARGE_INPUT_ID, MTSteamRegistration.HUGE_INPUT_ID)
+                        .hatchIds(
+                            31040,
+                            MTSteamRegistration.LARGE_INPUT_ID,
+                            MTSteamRegistration.HUGE_INPUT_ID,
+                            MTSteamRegistration.DOWNLOAD_ID)
                         // Only the automatic builder stops at one. Manual checks accept every installed steam hatch.
-                        .shouldReject(machine -> !machine.mSteamInputFluids.isEmpty())
+                        .shouldReject(MTSteamMachine::hasSteamSupply)
                         .casingIndex(bronzeCasing.textureId)
                         .hint(1)
                         .build(),
@@ -322,17 +326,18 @@ public final class MTSteamMachine extends MTSteamMultiBlockBase<MTSteamMachine> 
             return;
         }
         updateHatchTexture();
-        checkHasSteamInput(errors);
+        if (!hasSteamSupply()) checkHasSteamInput(errors);
         if (mSteamInputs.isEmpty() && mInputBusses.isEmpty()
-            && mInputHatches.isEmpty()
+            && mInputHatches.stream()
+                .allMatch(MTSteamWirelessDownloadHatch.class::isInstance)
             && mDualInputHatches.isEmpty()) {
             errors.add(StructureErrors.of("messtech.steam.structure.missingInput"));
         }
         if (mSteamOutputs.isEmpty() && mOutputBusses.isEmpty() && mOutputHatches.isEmpty()) {
             errors.add(StructureErrors.of("messtech.steam.structure.missingOutput"));
         }
-        for (MTEHatchCustomFluidBase hatch : mSteamInputFluids) {
-            if (hatch instanceof MTHugeSteamInputHatch) recipeTier = 3;
+        for (MTEHatch hatch : steamSupplies()) {
+            if (hatch instanceof MTHugeSteamInputHatch || hatch instanceof MTSteamWirelessDownloadHatch) recipeTier = 3;
             else if (hatch instanceof MTLargeSteamInputHatch) recipeTier = Math.max(recipeTier, 2);
         }
         recipeTier = Math.min(type.maxTier, recipeTier);

@@ -206,7 +206,7 @@ MTMultiMachineBase<T>
 
 ### 工业蒸汽多方块
 
-20 款双等级加工机、两种供汽仓、四档超频及配方见 [设计说明](steam/design.md) 和 [离线预览](steam/preview.html)。五档锅炉、无线蒸汽网络、上下行仓与护目镜见 [后续需求](steam/TODO.md)。
+20 款双等级加工机、供汽仓、四档超频及配方见 [设计说明](steam/design.md) 和 [离线预览](steam/preview.html)。五档锅炉、输出仓、上下行仓、命令和蒸汽能源护目镜见[进阶锅炉与无线蒸汽网络](steam/boilers-and-network.md)。原有需求与验收步骤见[蒸汽系列实现清单](steam/TODO.md)。
 
 ### MTDTPF
 - Extends `MTWirelessMultiMachineBase`; wireless needs an AAF in the controller slot + tier >= 5 (`detecttier()`),
@@ -510,9 +510,11 @@ MTMultiMachineBase<T>
 
 ### Thaumcraft research tab (混乱科技 / MessTech)
 - `MTThaumcraftResearch` registers its own `messtech` category (`ResearchCategories.registerCategory`, run from
-  `CommonProxy#postInit` after Thaumcraft's own postInit thanks to the hard dependency) and eleven research entries with
-  the original LEG recipes: infusion for the essentia hatch, cell T1, cell T2/T3/T4 and the nine upgrades; arcane crafting
-  for the magic casing and the empty upgrade. Keys are `messtech.*`, lang keys `tc.research_name.<key>` /
+  `CommonProxy#postInit` after Thaumcraft's own postInit thanks to the hard dependency) and research entries with
+  the LEG recipes. The blank upgrade uses two arcane crafts to fit ten inputs. A balanced shard over the slate makes
+  the MessTech upgrade base (10 Ordo), then the base fills the center of the original grid (40 Ordo remaining).
+  Each of the nine upgrade infusions adds one themed pedestal item to distinguish it from the original recipe.
+  Keys are `messtech.*`, lang keys `tc.research_name.<key>` /
   `tc.research_text.<key>[/.<n>]` (the page texts are the ones GT5U removed in PR 4387, both languages).
 - GT5U's Large Essentia Smeltery research still owns the cells and the magic casing recipes, so they are duplicated here
   on purpose: the LEG tab has to be craftable on its own.

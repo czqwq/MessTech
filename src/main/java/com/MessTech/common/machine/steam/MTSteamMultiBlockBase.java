@@ -13,9 +13,12 @@ import net.minecraft.nbt.NBTTagCompound;
 import net.minecraftforge.fluids.Fluid;
 import net.minecraftforge.fluids.FluidStack;
 
+import com.google.common.collect.Iterables;
+
 import gregtech.api.enums.Materials;
 import gregtech.api.interfaces.IOutputBus;
 import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
+import gregtech.api.metatileentity.implementations.MTEHatch;
 import gregtech.api.metatileentity.implementations.MTEHatchInput;
 import gregtech.api.metatileentity.implementations.MTEHatchInputBus;
 import gregtech.api.metatileentity.implementations.MTEHatchInputDebug;
@@ -77,9 +80,23 @@ public abstract class MTSteamMultiBlockBase<T extends MTSteamMultiBlockBase<T>> 
 
     @Override
     public boolean addSteamInputFluidHatch(IGregTechTileEntity tile, int casingIndex) {
+        if (tile != null && tile.getMetaTileEntity() instanceof MTSteamWirelessDownloadHatch) {
+            return addInputHatchToMachineList(tile, casingIndex);
+        }
         if (tile == null || !(tile.getMetaTileEntity() instanceof MTEHatchCustomFluidBase hatch)
             || hatch.mLockedFluid != Materials.Steam.mGas) return false;
         return addToMachineListInternal(mSteamInputFluids, hatch, casingIndex);
+    }
+
+    /** GT's dedicated steam list only accepts custom locked tanks. Downlinks stay in the regular input list. */
+    protected final Iterable<MTEHatch> steamSupplies() {
+        return Iterables.concat(
+            validMTEList(mSteamInputFluids),
+            Iterables.filter(validMTEList(mInputHatches), MTSteamWirelessDownloadHatch.class));
+    }
+
+    protected final boolean hasSteamSupply() {
+        return !mSteamInputFluids.isEmpty() || MTSteamWirelessDownloadHatch.findIn(mInputHatches) != null;
     }
 
     private static boolean isPowerSteam(FluidStack fluid) {
@@ -89,7 +106,7 @@ public abstract class MTSteamMultiBlockBase<T extends MTSteamMultiBlockBase<T>> 
     @Override
     public ArrayList<FluidStack> getAllSteamStacks() {
         ArrayList<FluidStack> stacks = new ArrayList<>();
-        for (MTEHatchCustomFluidBase hatch : validMTEList(mSteamInputFluids)) {
+        for (MTEHatch hatch : steamSupplies()) {
             FluidStack fluid = hatch.getFluid();
             if (isPowerSteam(fluid)) stacks.add(fluid);
         }
@@ -98,7 +115,7 @@ public abstract class MTSteamMultiBlockBase<T extends MTSteamMultiBlockBase<T>> 
 
     public long getSteamStoredLitres() {
         long stored = 0;
-        for (MTEHatchCustomFluidBase hatch : validMTEList(mSteamInputFluids)) {
+        for (MTEHatch hatch : steamSupplies()) {
             FluidStack fluid = hatch.getFluid();
             if (isPowerSteam(fluid)) stored += fluid.amount;
         }
@@ -107,7 +124,7 @@ public abstract class MTSteamMultiBlockBase<T extends MTSteamMultiBlockBase<T>> 
 
     public long getSteamCapacityLitres() {
         long capacity = 0;
-        for (MTEHatchCustomFluidBase hatch : validMTEList(mSteamInputFluids)) {
+        for (MTEHatch hatch : steamSupplies()) {
             capacity += hatch.getRealCapacity();
         }
         return capacity;
@@ -132,7 +149,7 @@ public abstract class MTSteamMultiBlockBase<T extends MTSteamMultiBlockBase<T>> 
     /** A tick's demand can span multiple hatches. Do not partially drain if their combined supply is short. */
     private boolean consumeSteam(long amount) {
         if (amount < 0 || amount > getSteamStoredLitres()) return false;
-        for (MTEHatchCustomFluidBase hatch : validMTEList(mSteamInputFluids)) {
+        for (MTEHatch hatch : steamSupplies()) {
             if (amount == 0) break;
             FluidStack stored = hatch.getFluid();
             if (!isPowerSteam(stored)) continue;
@@ -165,6 +182,8 @@ public abstract class MTSteamMultiBlockBase<T extends MTSteamMultiBlockBase<T>> 
         ArrayList<FluidStack> fluids = new ArrayList<>();
         Map<Fluid, FluidStack> fromME = new HashMap<>();
         for (MTEHatchInput hatch : validMTEList(mInputHatches)) {
+            // A steam machine must not also spend its downlink's power buffer on a recipe ingredient.
+            if (hatch instanceof MTSteamWirelessDownloadHatch) continue;
             if (color.isPresent() && hatch.getColor() != -1 && hatch.getColor() != color.get()) continue;
             setHatchRecipeMap(hatch);
             if (hatch instanceof MTEHatchSolidifier) continue;

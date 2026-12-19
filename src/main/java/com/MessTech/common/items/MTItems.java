@@ -1,10 +1,12 @@
 package com.MessTech.common.items;
 
+import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 
 import com.MessTech.common.ae2.MTItemSuperconductorP2P;
 
 import cpw.mods.fml.common.registry.GameRegistry;
+import gregtech.api.GregTechAPI;
 
 public final class MTItems {
 
@@ -125,6 +127,9 @@ public final class MTItems {
 
     /** LEG upgrade items (源质发电机升级): metadata 0 empty, 1..9 the essentia categories. */
     public static final com.MessTech.common.thaumcraft.MTEssentiaUpgradeItem essentiaUpgrade = new com.MessTech.common.thaumcraft.MTEssentiaUpgradeItem();
+    public static final Item essentiaUpgradeBase = new Item().setUnlocalizedName("messtech.essentiaUpgradeBase")
+        .setTextureName("messtech:upgradeEssentia/base")
+        .setCreativeTab(GregTechAPI.TAB_GREGTECH);
 
     /**
      * The comb processing module (蜂窝处理模块) of the Chemical Twister's mode 2: the recipes of the comb processing
@@ -154,6 +159,7 @@ public final class MTItems {
         GameRegistry.registerItem(superconductorP2P, "SuperconductorP2P");
         GameRegistry.registerItem(gameConsole, "GameConsole");
         GameRegistry.registerItem(essentiaUpgrade, "MTEssentiaUpgrade");
+        GameRegistry.registerItem(essentiaUpgradeBase, "MTEssentiaUpgradeBase");
         GameRegistry.registerItem(combProcessingModule, "CombProcessingModule");
         GameRegistry.registerItem(processingModule, "ProcessingModule");
         GameRegistry.registerItem(debugProcessingModule, "DebugProcessingModule");

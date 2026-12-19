@@ -159,7 +159,15 @@ public enum MTItemList {
     MTSteamFurnace,
     MTSteamOreWasher,
     MTLargeSteamInputHatch,
-    MTHugeSteamInputHatch;
+    MTHugeSteamInputHatch,
+    MTSteamBoilerBronze,
+    MTSteamBoilerSteel,
+    MTSteamBoilerStainlessSteel,
+    MTSteamBoilerTitanium,
+    MTSteamBoilerTungstenSteel,
+    MTSteamOutputHatch,
+    MTSteamWirelessUploadHatch,
+    MTSteamWirelessDownloadHatch;
 
     /** Reactor access hatches ordered EV..UIV (index {@code tier - MTReactorAccessHatch.MIN_TIER}). */
     public static final MTItemList[] REACTOR_ACCESS_HATCHES = { MTReactorAccessHatch_EV, MTReactorAccessHatch_IV,

@@ -1,5 +1,6 @@
 package com.MessTech.common.network;
 
+import com.MessTech.common.machine.steam.MTSteamGogglesPacket;
 import com.MessTech.common.network.base.PayloadHandler;
 import com.MessTech.common.network.base.ServerboundPacket;
 
@@ -33,6 +34,11 @@ public final class MTNetwork {
         NETWORK.registerMessage(
             AngelWingsFlightPacket.Handler.class,
             AngelWingsFlightPacket.class,
+            nextPacketId++,
+            Side.CLIENT);
+        NETWORK.registerMessage(
+            MTSteamGogglesPacket.Handler.class,
+            MTSteamGogglesPacket.class,
             nextPacketId++,
             Side.CLIENT);
     }

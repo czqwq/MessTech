@@ -18,6 +18,10 @@ import cpw.mods.fml.relauncher.Side;
 @SuppressWarnings("unused")
 public enum Mixins {
 
+    STEAM_DOWNLINK(new MixinClass("MixinSteamMultiBlock_Downlink").setClass("MixinSteamMultiBlock_Downlink")
+        .setPhase(Phase.LATE)
+        .addTargetMod(TargetMod.GREGTECH)),
+
     MACHINE_PATTERN_RECIPE_MAP(
         new MixinClass("MixinInterfaceTracker_PatternCore").setClass("MixinInterfaceTracker_PatternCore")
             .setPhase(Phase.LATE)

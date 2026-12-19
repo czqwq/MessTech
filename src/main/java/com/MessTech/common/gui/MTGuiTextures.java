@@ -15,6 +15,12 @@ public class MTGuiTextures {
         .name("messtech:mt_logo")
         .build();
 
+    public static final UITexture PICTURE_MT_LOGO_STEAM = UITexture.builder()
+        .location(ASSET_PREFIX, "gui/picture/mt_logo_steam")
+        .fullImage()
+        .name("messtech:mt_logo_steam")
+        .build();
+
     public static final UITexture PICTURE_MT_SPACE = UITexture.builder()
         .location(ASSET_PREFIX, "gui/picture/mt_space")
         .fullImage()

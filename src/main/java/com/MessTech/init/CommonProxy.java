@@ -23,6 +23,9 @@ import com.MessTech.common.items.MTAngelWingsFlight;
 import com.MessTech.common.items.MTItems;
 import com.MessTech.common.machine.MTMiningPlantRegistry;
 import com.MessTech.common.machine.loaders.MTMachineLoader;
+import com.MessTech.common.machine.steam.MTSteamCommand;
+import com.MessTech.common.machine.steam.MTSteamGoggles;
+import com.MessTech.common.machine.steam.MTSteamGogglesSync;
 import com.MessTech.common.network.MTNetwork;
 import com.MessTech.common.parts.PartUltimatePatternTerminal;
 import com.MessTech.common.potion.MTSustenanceEffects;
@@ -95,6 +98,8 @@ public class CommonProxy implements IGuiHandler {
         MTNetwork.register();
         NetworkRegistry.INSTANCE.registerGuiHandler(MessTech.instance, this);
         MTItems.registerItems();
+        MTSteamGoggles.register();
+        MTSteamGogglesSync.register();
         MTAngelWingsFlight.init();
         com.MessTech.common.conduit.MTEssentiaConduits.preInit();
 
@@ -169,6 +174,7 @@ public class CommonProxy implements IGuiHandler {
         MT_LOG.debug("Hello the mess world!");
         // /messtech - see MTCommand. Commands belong to this event, not to preInit.
         event.registerServerCommand(new MTCommand());
+        event.registerServerCommand(new MTSteamCommand());
         // /pfc - the online-mode session cache ported from ProfileCached. The cache only exists on the dedicated
         // server (the session service is replaced there by MixinMinecraftServer_ProfileCached), so the command is not
         // registered on a client's integrated server.

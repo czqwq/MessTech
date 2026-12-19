@@ -29,6 +29,7 @@ import com.MessTech.common.items.MTItems;
 import com.MessTech.common.items.MTNACComponentItemRenderer;
 import com.MessTech.common.machine.AIC.RenderAICCore;
 import com.MessTech.common.machine.AIC.TileEntityAICCore;
+import com.MessTech.common.machine.steam.MTSteamGogglesHud;
 import com.MessTech.common.parts.PartUltimatePatternTerminal;
 import com.MessTech.common.render.MTDEBlastRenderer;
 import com.MessTech.common.render.MTMagicCircleRenderer;
@@ -54,6 +55,7 @@ public class ClientProxy extends CommonProxy {
     @Override
     public void preInit(FMLPreInitializationEvent event) {
         super.preInit(event);
+        MTSteamGogglesHud.register();
         com.MessTech.common.conduit.MTEssentiaConduitClient.init();
         // Chaos Matter's look: a client-side material renderer, attached like GT's own Materials.initClient attaches
         // the

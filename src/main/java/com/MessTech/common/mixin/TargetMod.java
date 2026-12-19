@@ -6,6 +6,7 @@ package com.MessTech.common.mixin;
 @SuppressWarnings("unused")
 public enum TargetMod {
 
+    GREGTECH("GregTech", "gregtech"),
     PROGRAMMABLE_HATCHES("Programmable Hatches", "programmablehatches"),
     NOT_ENOUGH_ENERGISTICS("Not Enough Energistics", "neenergistics"),
     ANGELICA("Angelica", "angelica"),
