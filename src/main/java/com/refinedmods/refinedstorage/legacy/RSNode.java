@@ -212,7 +212,10 @@ public class RSNode extends TileEntity implements ISidedInventory {
 
     public void sync() {
         markDirty();
-        if (worldObj != null && !worldObj.isRemote && yCoord >= 0 && !isInvalid() && !detached
+        if (worldObj != null && !worldObj.isRemote
+            && yCoord >= 0
+            && !isInvalid()
+            && !detached
             && worldObj.blockExists(xCoord, yCoord, zCoord)) {
             worldObj.markBlockForUpdate(xCoord, yCoord, zCoord);
         }
@@ -316,12 +319,14 @@ public class RSNode extends TileEntity implements ISidedInventory {
 
     @Override
     public boolean hasCustomInventoryName() {
-        return !config.getString("name").isEmpty();
+        return !config.getString("name")
+            .isEmpty();
     }
 
     @Override
     public boolean isUseableByPlayer(EntityPlayer player) {
-        return player != null && player.worldObj == worldObj && at(worldObj, xCoord, yCoord, zCoord) == this
+        return player != null && player.worldObj == worldObj
+            && at(worldObj, xCoord, yCoord, zCoord) == this
             && player.getDistanceSq(xCoord + .5, yCoord + .5, zCoord + .5) <= 64
             && allows(player, RSAccess.Permission.OPEN);
     }
@@ -360,8 +365,14 @@ public class RSNode extends TileEntity implements ISidedInventory {
     }
 
     public void drop(ItemStack stack) {
-        if (stack == null || stack.stackSize <= 0 || worldObj == null || worldObj.isRemote || yCoord < 0
-            || worldObj.restoringBlockSnapshots || !worldObj.getGameRules().getGameRuleBooleanValue("doTileDrops")) return;
+        if (stack == null || stack.stackSize <= 0
+            || worldObj == null
+            || worldObj.isRemote
+            || yCoord < 0
+            || worldObj.restoringBlockSnapshots
+            || !worldObj.getGameRules()
+                .getGameRuleBooleanValue("doTileDrops"))
+            return;
         EntityItem item = new EntityItem(worldObj, xCoord + .5, yCoord + .5, zCoord + .5, stack);
         item.delayBeforeCanPickup = 10;
         worldObj.spawnEntityInWorld(item);

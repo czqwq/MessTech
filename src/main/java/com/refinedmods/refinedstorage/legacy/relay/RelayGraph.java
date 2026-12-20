@@ -23,8 +23,10 @@ final class RelayGraph<N> {
     private final Map<N, N> component = new HashMap<>();
 
     void connect(N from, N to) {
-        outgoing.computeIfAbsent(from, ignored -> new ArrayList<>()).add(to);
-        incoming.computeIfAbsent(to, ignored -> new ArrayList<>()).add(from);
+        outgoing.computeIfAbsent(from, ignored -> new ArrayList<>())
+            .add(to);
+        incoming.computeIfAbsent(to, ignored -> new ArrayList<>())
+            .add(from);
     }
 
     /** Kosaraju's first pass also gives a source-before-destination order after the cycle edges are removed. */
@@ -39,7 +41,9 @@ final class RelayGraph<N> {
         for (N root : order) {
             if (!visited.add(root)) continue;
             stack.push(root);
-            iterators.push(outgoing.getOrDefault(root, Collections.emptyList()).iterator());
+            iterators.push(
+                outgoing.getOrDefault(root, Collections.emptyList())
+                    .iterator());
             while (!stack.isEmpty()) {
                 Iterator<N> current = iterators.peek();
                 if (!current.hasNext()) {
@@ -50,7 +54,9 @@ final class RelayGraph<N> {
                 N next = current.next();
                 if (visited.add(next)) {
                     stack.push(next);
-                    iterators.push(outgoing.getOrDefault(next, Collections.emptyList()).iterator());
+                    iterators.push(
+                        outgoing.getOrDefault(next, Collections.emptyList())
+                            .iterator());
                 }
             }
         }
@@ -72,6 +78,7 @@ final class RelayGraph<N> {
     }
 
     boolean cyclic(N from, N to) {
-        return component.getOrDefault(from, from).equals(component.getOrDefault(to, to));
+        return component.getOrDefault(from, from)
+            .equals(component.getOrDefault(to, to));
     }
 }

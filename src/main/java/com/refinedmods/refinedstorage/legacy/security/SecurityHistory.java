@@ -49,10 +49,15 @@ final class SecurityHistory {
     static void update(RSNetwork network, boolean includeRelays) {
         HISTORIES.remove(network);
         PENDING.remove(network);
-        if (network.nodes().isEmpty()) return;
-        World world = network.nodes().iterator().next().getWorldObj();
+        if (network.nodes()
+            .isEmpty()) return;
+        World world = network.nodes()
+            .iterator()
+            .next()
+            .getWorldObj();
         if (world == null || world.isRemote) return;
-        if (!includeRelays && network.securityManagers().isEmpty()) {
+        if (!includeRelays && network.securityManagers()
+            .isEmpty()) {
             boolean guarded = false;
             for (RSNode node : network.nodes()) {
                 if (node.data.hasKey(GUARDS)) {
@@ -83,9 +88,7 @@ final class SecurityHistory {
     }
 
     static void commit() {
-        PENDING.forEach((network, history) -> {
-            for (RSNode node : network.nodes()) history.remember(node, true);
-        });
+        PENDING.forEach((network, history) -> { for (RSNode node : network.nodes()) history.remember(node, true); });
         PENDING.clear();
     }
 
@@ -153,7 +156,8 @@ final class SecurityHistory {
         SecurityHistory history = HISTORIES.get(network);
         Set<Reference> released = new HashSet<>();
         for (Reference ref : history.detached) {
-            if (player.getUniqueID().equals(ref.owner())) released.add(ref);
+            if (player.getUniqueID()
+                .equals(ref.owner())) released.add(ref);
         }
         if (released.isEmpty()) return false;
         for (RSNode node : network.nodes()) {

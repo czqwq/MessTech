@@ -1,5 +1,11 @@
 package com.refinedmods.refinedstorage.api.storage.root;
 
+import java.util.Collection;
+import java.util.HashSet;
+import java.util.Optional;
+import java.util.Set;
+import java.util.function.Predicate;
+
 import com.refinedmods.refinedstorage.api.core.Action;
 import com.refinedmods.refinedstorage.api.resource.ResourceAmount;
 import com.refinedmods.refinedstorage.api.resource.ResourceKey;
@@ -11,13 +17,8 @@ import com.refinedmods.refinedstorage.api.storage.Storage;
 import com.refinedmods.refinedstorage.api.storage.composite.CompositeStorageImpl;
 import com.refinedmods.refinedstorage.api.storage.tracked.TrackedResource;
 
-import java.util.Collection;
-import java.util.HashSet;
-import java.util.Optional;
-import java.util.Set;
-import java.util.function.Predicate;
-
 public class RootStorageImpl implements RootStorage {
+
     protected final CompositeStorageImpl storage;
     private final ListenableResourceList list;
     private final Set<RootStorageListener> listeners;
@@ -53,7 +54,9 @@ public class RootStorageImpl implements RootStorage {
 
     @Override
     public boolean hasSource(final Predicate<Storage> matcher) {
-        return storage.getSources().stream().anyMatch(matcher);
+        return storage.getSources()
+            .stream()
+            .anyMatch(matcher);
     }
 
     @Override
@@ -92,8 +95,7 @@ public class RootStorageImpl implements RootStorage {
                 final long intercepted = listener.beforeInsert(resource, available);
                 if (intercepted > available || intercepted < 0) {
                     throw new IllegalStateException(
-                        String.format("Intercepted %d while %d was available", intercepted, available)
-                    );
+                        String.format("Intercepted %d while %d was available", intercepted, available));
                 }
                 totalIntercepted += intercepted;
                 if (totalIntercepted == amount) {
@@ -113,7 +115,8 @@ public class RootStorageImpl implements RootStorage {
         for (final RootStorageListener listener : listeners) {
             final long reserved = listener.afterInsert(resource, available);
             if (reserved > available || reserved < 0) {
-                throw new IllegalStateException(String.format("Reserved %d while %d was available", reserved, available));
+                throw new IllegalStateException(
+                    String.format("Reserved %d while %d was available", reserved, available));
             }
             available -= reserved;
             if (available == 0) {
@@ -134,7 +137,7 @@ public class RootStorageImpl implements RootStorage {
 
     @Override
     public Optional<TrackedResource> findTrackedResourceByActorType(final ResourceKey resource,
-                                                                    final Class<? extends Actor> actorType) {
+        final Class<? extends Actor> actorType) {
         return storage.findTrackedResourceByActorType(resource, actorType);
     }
 }

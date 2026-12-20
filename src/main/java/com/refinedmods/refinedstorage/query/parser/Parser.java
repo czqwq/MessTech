@@ -1,5 +1,10 @@
 package com.refinedmods.refinedstorage.query.parser;
 
+import java.util.ArrayList;
+import java.util.List;
+
+import org.jetbrains.annotations.Nullable;
+
 import com.refinedmods.refinedstorage.query.lexer.Token;
 import com.refinedmods.refinedstorage.query.lexer.TokenType;
 import com.refinedmods.refinedstorage.query.parser.node.BinOpNode;
@@ -8,12 +13,8 @@ import com.refinedmods.refinedstorage.query.parser.node.Node;
 import com.refinedmods.refinedstorage.query.parser.node.ParenNode;
 import com.refinedmods.refinedstorage.query.parser.node.UnaryOpNode;
 
-import java.util.ArrayList;
-import java.util.List;
-
-import org.jetbrains.annotations.Nullable;
-
 public class Parser {
+
     private final List<Token> tokens;
     private final List<Node> nodes = new ArrayList<>();
     private final ParserOperatorMappings operatorMappings;
@@ -36,12 +37,11 @@ public class Parser {
         Node lhs = parseAtom();
 
         Token cur = currentOrNull();
-        while (cur != null
-            && cur.type() == TokenType.BIN_OP
-            && operatorMappings.getOperator(cur).level() >= minPrecedence) {
+        while (cur != null && cur.type() == TokenType.BIN_OP
+            && operatorMappings.getOperator(cur)
+                .level() >= minPrecedence) {
             final Operator currentOp = operatorMappings.getOperator(cur);
-            final int nextMinPrecedence = currentOp.associativity() == Associativity.LEFT
-                ? (currentOp.level() + 1)
+            final int nextMinPrecedence = currentOp.associativity() == Associativity.LEFT ? (currentOp.level() + 1)
                 : currentOp.level();
 
             next();
@@ -112,8 +112,7 @@ public class Parser {
     private Node parseLiteral() {
         final Token current = current();
 
-        if (current.type() == TokenType.IDENTIFIER
-            || current.type() == TokenType.FLOATING_NUMBER
+        if (current.type() == TokenType.IDENTIFIER || current.type() == TokenType.FLOATING_NUMBER
             || current.type() == TokenType.INTEGER_NUMBER) {
             next();
             return new LiteralNode(current);

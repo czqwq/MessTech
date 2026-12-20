@@ -1,14 +1,15 @@
 package com.refinedmods.refinedstorage.api.network.impl.storage;
 
+import java.util.Set;
+import java.util.function.UnaryOperator;
+
 import com.refinedmods.refinedstorage.api.resource.ResourceKey;
 import com.refinedmods.refinedstorage.api.resource.filter.FilterMode;
 import com.refinedmods.refinedstorage.api.storage.AccessMode;
 import com.refinedmods.refinedstorage.api.storage.composite.PriorityProvider;
 
-import java.util.Set;
-import java.util.function.UnaryOperator;
-
 public interface StorageConfiguration extends PriorityProvider {
+
     AccessMode getAccessMode();
 
     boolean isVoidExcess();

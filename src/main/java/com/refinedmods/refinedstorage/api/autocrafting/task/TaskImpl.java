@@ -1,5 +1,16 @@
 package com.refinedmods.refinedstorage.api.autocrafting.task;
 
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
+
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
+
 import com.refinedmods.refinedstorage.api.autocrafting.Pattern;
 import com.refinedmods.refinedstorage.api.autocrafting.status.TaskStatus;
 import com.refinedmods.refinedstorage.api.autocrafting.status.TaskStatusBuilder;
@@ -10,18 +21,8 @@ import com.refinedmods.refinedstorage.api.resource.list.MutableResourceListImpl;
 import com.refinedmods.refinedstorage.api.storage.Actor;
 import com.refinedmods.refinedstorage.api.storage.root.RootStorage;
 
-import java.util.ArrayList;
-import java.util.HashSet;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
-import java.util.stream.Collectors;
-
-import org.apache.logging.log4j.Logger;
-import org.apache.logging.log4j.LogManager;
-
 public class TaskImpl implements Task {
+
     private static final Logger LOGGER = LogManager.getLogger(TaskImpl.class);
 
     private final TaskId id;
@@ -44,13 +45,18 @@ public class TaskImpl implements Task {
         this.actor = snapshot.actor();
         this.notify = snapshot.notifyActor();
         this.startTime = snapshot.startTime();
-        this.patterns = snapshot.patterns().entrySet().stream().collect(Collectors.toMap(
-            Map.Entry::getKey,
-            e -> e.getValue().toTaskPattern(),
-            (a, b) -> a,
-            LinkedHashMap::new
-        ));
-        snapshot.completedPatterns().forEach(patternSnapshot -> completedPatterns.add(patternSnapshot.toTaskPattern()));
+        this.patterns = snapshot.patterns()
+            .entrySet()
+            .stream()
+            .collect(
+                Collectors.toMap(
+                    Map.Entry::getKey,
+                    e -> e.getValue()
+                        .toTaskPattern(),
+                    (a, b) -> a,
+                    LinkedHashMap::new));
+        snapshot.completedPatterns()
+            .forEach(patternSnapshot -> completedPatterns.add(patternSnapshot.toTaskPattern()));
         this.initialRequirements = snapshot.copyInitialRequirements();
         this.internalStorage = snapshot.copyInternalStorage();
         this.state = snapshot.state();
@@ -69,19 +75,24 @@ public class TaskImpl implements Task {
         this.actor = actor;
         this.notify = notify;
         this.startTime = System.currentTimeMillis();
-        this.patterns = plan.patterns().entrySet().stream().collect(Collectors.toMap(
-            Map.Entry::getKey,
-            e -> createTaskPattern(e.getKey(), e.getValue()),
-            (a, b) -> a,
-            LinkedHashMap::new
-        ));
+        this.patterns = plan.patterns()
+            .entrySet()
+            .stream()
+            .collect(
+                Collectors.toMap(
+                    Map.Entry::getKey,
+                    e -> createTaskPattern(e.getKey(), e.getValue()),
+                    (a, b) -> a,
+                    LinkedHashMap::new));
         this.initialRequirements = MutableResourceListImpl.create();
-        plan.initialRequirements().forEach(initialRequirements::add);
+        plan.initialRequirements()
+            .forEach(initialRequirements::add);
     }
 
     private static AbstractTaskPattern createTaskPattern(final Pattern pattern,
-                                                         final TaskPlan.PatternPlan patternPlan) {
-        return switch (pattern.layout().type()) {
+        final TaskPlan.PatternPlan patternPlan) {
+        return switch (pattern.layout()
+            .type()) {
             case INTERNAL -> new InternalTaskPattern(pattern, patternPlan);
             case EXTERNAL -> new ExternalTaskPattern(pattern, patternPlan);
         };
@@ -123,10 +134,8 @@ public class TaskImpl implements Task {
     }
 
     @Override
-    public boolean step(final RootStorage rootStorage,
-                        final ExternalPatternSinkProvider sinkProvider,
-                        final StepBehavior stepBehavior,
-                        final TaskListener listener) {
+    public boolean step(final RootStorage rootStorage, final ExternalPatternSinkProvider sinkProvider,
+        final StepBehavior stepBehavior, final TaskListener listener) {
         return switch (state) {
             case READY -> startTask(rootStorage);
             case EXTRACTING_INITIAL_RESOURCES -> extractInitialResourcesAndTryStartRunningTask(rootStorage);
@@ -145,9 +154,9 @@ public class TaskImpl implements Task {
     @Override
     public TaskStatus getStatus() {
         final TaskStatusBuilder builder = new TaskStatusBuilder(id, state, resource, amount, startTime);
-        initialRequirements.getAll().forEach(
-            requiredResource -> builder.extracting(requiredResource, initialRequirements.get(requiredResource))
-        );
+        initialRequirements.getAll()
+            .forEach(
+                requiredResource -> builder.extracting(requiredResource, initialRequirements.get(requiredResource)));
         double totalWeightedCompleted = 0;
         double totalWeight = 0;
         for (final AbstractTaskPattern pattern : patterns.values()) {
@@ -159,9 +168,8 @@ public class TaskImpl implements Task {
             totalWeightedCompleted += pattern.getWeight();
             totalWeight += pattern.getWeight();
         }
-        internalStorage.getAll().forEach(
-            internalResource -> builder.stored(internalResource, internalStorage.get(internalResource))
-        );
+        internalStorage.getAll()
+            .forEach(internalResource -> builder.stored(internalResource, internalStorage.get(internalResource)));
         return builder.build(totalWeight == 0 ? 0 : totalWeightedCompleted / totalWeight);
     }
 
@@ -173,18 +181,22 @@ public class TaskImpl implements Task {
             actor,
             notify,
             startTime,
-            patterns.entrySet().stream().collect(Collectors.toMap(
-                Map.Entry::getKey,
-                e -> e.getValue().createSnapshot(),
-                (a, b) -> a,
-                LinkedHashMap::new
-            )),
-            completedPatterns.stream().map(AbstractTaskPattern::createSnapshot).toList(),
+            patterns.entrySet()
+                .stream()
+                .collect(
+                    Collectors.toMap(
+                        Map.Entry::getKey,
+                        e -> e.getValue()
+                            .createSnapshot(),
+                        (a, b) -> a,
+                        LinkedHashMap::new)),
+            completedPatterns.stream()
+                .map(AbstractTaskPattern::createSnapshot)
+                .toList(),
             initialRequirements.copy(),
             internalStorage.copy(),
             state,
-            cancelled
-        );
+            cancelled);
     }
 
     private boolean startTask(final RootStorage rootStorage) {
@@ -217,11 +229,10 @@ public class TaskImpl implements Task {
         return extractedAny;
     }
 
-    private boolean stepPatterns(final RootStorage rootStorage,
-                                 final ExternalPatternSinkProvider sinkProvider,
-                                 final StepBehavior stepBehavior,
-                                 final TaskListener listener) {
-        final var it = patterns.entrySet().iterator();
+    private boolean stepPatterns(final RootStorage rootStorage, final ExternalPatternSinkProvider sinkProvider,
+        final StepBehavior stepBehavior, final TaskListener listener) {
+        final var it = patterns.entrySet()
+            .iterator();
         boolean changed = false;
         while (it.hasNext()) {
             final var pattern = it.next();
@@ -241,23 +252,17 @@ public class TaskImpl implements Task {
         return changed;
     }
 
-    private PatternStepResult stepPattern(final RootStorage rootStorage,
-                                          final ExternalPatternSinkProvider sinkProvider,
-                                          final StepBehavior stepBehavior,
-                                          final TaskListener listener,
-                                          final Map.Entry<Pattern, AbstractTaskPattern> pattern) {
+    private PatternStepResult stepPattern(final RootStorage rootStorage, final ExternalPatternSinkProvider sinkProvider,
+        final StepBehavior stepBehavior, final TaskListener listener,
+        final Map.Entry<Pattern, AbstractTaskPattern> pattern) {
         PatternStepResult result = PatternStepResult.IDLE;
         if (!stepBehavior.canStep(pattern.getKey())) {
             return result;
         }
         final int steps = stepBehavior.getSteps(pattern.getKey());
         for (int i = 0; i < steps; ++i) {
-            final PatternStepResult stepResult = pattern.getValue().step(
-                internalStorage,
-                rootStorage,
-                sinkProvider,
-                listener
-            );
+            final PatternStepResult stepResult = pattern.getValue()
+                .step(internalStorage, rootStorage, sinkProvider, listener);
             if (stepResult == PatternStepResult.COMPLETED) {
                 LOGGER.debug("{} completed", pattern.getKey());
                 completedPatterns.add(pattern.getValue());

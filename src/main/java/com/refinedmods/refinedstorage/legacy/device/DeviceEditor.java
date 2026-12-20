@@ -78,7 +78,9 @@ final class DeviceEditor extends Gui {
 
     private Long parsed() {
         try {
-            return Long.parseLong(input.getText().trim());
+            return Long.parseLong(
+                input.getText()
+                    .trim());
         } catch (NumberFormatException ignored) {
             return null;
         }
@@ -98,7 +100,8 @@ final class DeviceEditor extends Gui {
         GL11.glDisable(GL11.GL_LIGHTING);
         GL11.glDisable(GL11.GL_DEPTH_TEST);
         drawRect(0, 0, width, height, 0x98000000);
-        mc.getTextureManager().bindTexture(DeviceScreen.CONTROLS);
+        mc.getTextureManager()
+            .bindTexture(DeviceScreen.CONTROLS);
         GL11.glColor4f(1, 1, 1, 1);
         drawTexturedModalRect(x, y, 0, 145, 172, 92);
         font.drawString(title, x + 10, y + 9, 0x303030);
@@ -155,7 +158,10 @@ final class DeviceEditor extends Gui {
             menu.send("amount", payload);
         } else {
             payload.setInteger("index", index);
-            if (option == DeviceOption.NAME) payload.setString("name", input.getText().trim());
+            if (option == DeviceOption.NAME) payload.setString(
+                "name",
+                input.getText()
+                    .trim());
             else if (option == DeviceOption.VOID) payload.setBoolean("confirm", true);
             else payload.setInteger("priority", parsed().intValue());
             menu.send("option", payload);

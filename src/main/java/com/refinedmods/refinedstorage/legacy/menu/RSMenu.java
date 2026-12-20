@@ -56,7 +56,9 @@ public final class RSMenu implements IGuiHandler {
         for (RSBlock block : RSContent.blocks()) BLOCK_IDS.add(block.id);
         RSMenu handler = new RSMenu();
         NetworkRegistry.INSTANCE.registerGuiHandler(RefinedStorage.INSTANCE, handler);
-        FMLCommonHandler.instance().bus().register(handler);
+        FMLCommonHandler.instance()
+            .bus()
+            .register(handler);
         channel = NetworkRegistry.INSTANCE.newSimpleChannel(RefinedStorage.MODID);
         channel.registerMessage(MenuPackets.RequestHandler.class, MenuPackets.Request.class, 0, Side.SERVER);
         channel.registerMessage(MenuPackets.UpdateHandler.class, MenuPackets.Update.class, 1, Side.CLIENT);
@@ -87,7 +89,8 @@ public final class RSMenu implements IGuiHandler {
     }
 
     private static boolean openBlock(EntityPlayer player, RSNode node, int type) {
-        if (player == null || node.getWorldObj() != player.worldObj || player.worldObj.isRemote
+        if (player == null || node.getWorldObj() != player.worldObj
+            || player.worldObj.isRemote
             || RSNode.at(player.worldObj, node.xCoord, node.yCoord, node.zCoord) != node) return false;
         return launch(player, type, node.xCoord, node.yCoord, node.zCoord);
     }
@@ -116,7 +119,8 @@ public final class RSMenu implements IGuiHandler {
     }
 
     public static boolean openRegulator(EntityPlayer player, ItemStack stack) {
-        return "regulator_upgrade".equals(RSContent.id(stack)) && handheld(player, stack, player.inventory.currentItem, HELD);
+        return "regulator_upgrade".equals(RSContent.id(stack))
+            && handheld(player, stack, player.inventory.currentItem, HELD);
     }
 
     private static boolean inventorySlot(int slot) {
@@ -124,7 +128,9 @@ public final class RSMenu implements IGuiHandler {
     }
 
     private static boolean handheld(EntityPlayer player, ItemStack stack, int slot, int type) {
-        if (player.worldObj.isRemote || !inventorySlot(slot) || stack == null || stack.stackSize != 1
+        if (player.worldObj.isRemote || !inventorySlot(slot)
+            || stack == null
+            || stack.stackSize != 1
             || player.inventory.getStackInSlot(slot) != stack) return false;
         String id = RSContent.id(stack);
         for (int i = 0; i < HANDHELD_IDS.length; i++) {
@@ -134,7 +140,8 @@ public final class RSMenu implements IGuiHandler {
     }
 
     private static boolean launch(EntityPlayer player, int type, int x, int y, int z) {
-        if (!(player instanceof EntityPlayerMP) || player instanceof FakePlayer || !player.isEntityAlive()
+        if (!(player instanceof EntityPlayerMP) || player instanceof FakePlayer
+            || !player.isEntityAlive()
             || player.openContainer != player.inventoryContainer) return false;
         // FML sends the full int verbatim in OpenGui. The vanilla window id alone wraps every 100 opens.
         generation = generation >= 0x7FFFFF ? 1 : generation + 1;
@@ -177,7 +184,9 @@ public final class RSMenu implements IGuiHandler {
                 node.setWorldObj(world);
                 if (RSContent.isPortable(id)) {
                     readPortable(node, stack);
-                    if (!world.isRemote && stack.hasTagCompound() && stack.getTagCompound().hasKey(DISK)
+                    if (!world.isRemote && stack.hasTagCompound()
+                        && stack.getTagCompound()
+                            .hasKey(DISK)
                         && node.getStackInSlot(0) == null) return null;
                 }
             }
@@ -202,8 +211,10 @@ public final class RSMenu implements IGuiHandler {
         }
         if (!context.valid()) return null;
         RSContainer container = switch (context.id) {
-            case "grid", "crafting_grid", "pattern_grid", "portable_grid", "wireless_grid" -> new GridContainer(context);
-            case "autocrafting_monitor", "wireless_autocrafting_monitor", "autocrafter_manager" -> new MonitorContainer(context);
+            case "grid", "crafting_grid", "pattern_grid", "portable_grid", "wireless_grid" -> new GridContainer(
+                context);
+            case "autocrafting_monitor", "wireless_autocrafting_monitor", "autocrafter_manager" -> new MonitorContainer(
+                context);
             case "regulator_upgrade" -> new RegulatorContainer(context);
             default -> new DeviceContainer(context);
         };
@@ -211,11 +222,17 @@ public final class RSMenu implements IGuiHandler {
         return container;
     }
 
-    /** As in PortableGridBlockItem, only the registered disk and its small repository reference travel with the item. */
+    /**
+     * As in PortableGridBlockItem, only the registered disk and its small repository reference travel with the item.
+     */
     public static ItemStack disk(ItemStack stack) {
         if (!RSContent.isPortable(RSContent.id(stack)) || !stack.hasTagCompound()
-            || !stack.getTagCompound().hasKey(DISK, NBT.TAG_COMPOUND)) return null;
-        RSKey key = RSKey.read(stack.getTagCompound().getCompoundTag(DISK));
+            || !stack.getTagCompound()
+                .hasKey(DISK, NBT.TAG_COMPOUND))
+            return null;
+        RSKey key = RSKey.read(
+            stack.getTagCompound()
+                .getCompoundTag(DISK));
         ItemStack disk = key == null ? null : key.item(1);
         return RSContent.isDisk(RSContent.id(disk)) ? disk : null;
     }
@@ -233,10 +250,13 @@ public final class RSMenu implements IGuiHandler {
             RSKey key = RSKey.of(disk);
             if (key == null || !RSContent.isDisk(RSContent.id(disk))) return;
             if (!stack.hasTagCompound()) stack.setTagCompound(new NBTTagCompound());
-            stack.getTagCompound().setTag(DISK, key.write());
+            stack.getTagCompound()
+                .setTag(DISK, key.write());
         } else if (stack.hasTagCompound()) {
-            stack.getTagCompound().removeTag(DISK);
-            if (stack.getTagCompound().hasNoTags()) stack.setTagCompound(null);
+            stack.getTagCompound()
+                .removeTag(DISK);
+            if (stack.getTagCompound()
+                .hasNoTags()) stack.setTagCompound(null);
         }
     }
 }

@@ -101,9 +101,18 @@ public final class MenuPackets {
             total = in.readInt();
             offset = in.readInt();
             int length = in.readUnsignedByte();
-            if (window == 0 || session <= 0 || sequence <= 0 || expected < 4 || expected > limit || total <= 0
-                || total > expected || offset < 0 || offset >= total || offset % PART != 0 || length == 0
-                || length > MAX_ACTION || in.readableBytes() != length + Math.min(PART, total - offset)) return;
+            if (window == 0 || session <= 0
+                || sequence <= 0
+                || expected < 4
+                || expected > limit
+                || total <= 0
+                || total > expected
+                || offset < 0
+                || offset >= total
+                || offset % PART != 0
+                || length == 0
+                || length > MAX_ACTION
+                || in.readableBytes() != length + Math.min(PART, total - offset)) return;
             action = in.toString(in.readerIndex(), length, StandardCharsets.US_ASCII);
             if (!validAction(action)) return;
             in.skipBytes(length);
@@ -134,7 +143,8 @@ public final class MenuPackets {
             EntityPlayerMP player = context.getServerHandler().playerEntity;
             try {
                 ServerThreadUtil.addScheduledTask(() -> {
-                    if (player.playerNetServerHandler != context.netHandler || !player.playerNetServerHandler.netManager.isChannelOpen()
+                    if (player.playerNetServerHandler != context.netHandler
+                        || !player.playerNetServerHandler.netManager.isChannelOpen()
                         || context.getServerHandler().playerEntity != player) return;
                     if (player.openContainer instanceof RSContainer container) container.accept(frame, player);
                 });
@@ -166,7 +176,8 @@ public final class MenuPackets {
         private int rawBytes;
 
         NBTTagCompound accept(Frame frame, EntityPlayer player) {
-            if (frame.bytes == null || frame.limit != (player.worldObj.isRemote ? MenuNbt.UPDATE_LIMIT : MenuNbt.REQUEST_LIMIT)) {
+            if (frame.bytes == null
+                || frame.limit != (player.worldObj.isRemote ? MenuNbt.UPDATE_LIMIT : MenuNbt.REQUEST_LIMIT)) {
                 return null;
             }
             if (frame.offset == 0) {
@@ -185,8 +196,11 @@ public final class MenuPackets {
                 pending = new byte[frame.total];
                 next = 0;
             }
-            if (pending == null || next != frame.offset || sequence != frame.sequence || expected != frame.expected
-                || pending.length != frame.total || !action.equals(frame.action)) return null;
+            if (pending == null || next != frame.offset
+                || sequence != frame.sequence
+                || expected != frame.expected
+                || pending.length != frame.total
+                || !action.equals(frame.action)) return null;
             System.arraycopy(frame.bytes, 0, pending, next, frame.bytes.length);
             next += frame.bytes.length;
             if (next != pending.length) return null;

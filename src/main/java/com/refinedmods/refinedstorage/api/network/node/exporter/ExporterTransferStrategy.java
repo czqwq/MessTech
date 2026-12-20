@@ -9,6 +9,7 @@ import com.refinedmods.refinedstorage.api.storage.Actor;
  */
 @FunctionalInterface
 public interface ExporterTransferStrategy {
+
     Result transfer(ResourceKey resource, Actor actor, Network network);
 
     enum Result {

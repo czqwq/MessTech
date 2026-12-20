@@ -6,6 +6,7 @@ import com.refinedmods.refinedstorage.api.resource.ResourceKey;
  * Constructs a {@link ResourceRepository}, based on an initial set of resources.
  */
 public interface ResourceRepositoryBuilder<T> {
+
     /**
      * Adds a resource in the backing and view list.
      *

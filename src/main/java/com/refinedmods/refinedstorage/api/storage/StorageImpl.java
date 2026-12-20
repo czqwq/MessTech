@@ -1,5 +1,7 @@
 package com.refinedmods.refinedstorage.api.storage;
 
+import java.util.Collection;
+
 import com.refinedmods.refinedstorage.api.core.Action;
 import com.refinedmods.refinedstorage.api.resource.ResourceAmount;
 import com.refinedmods.refinedstorage.api.resource.ResourceCount;
@@ -7,18 +9,18 @@ import com.refinedmods.refinedstorage.api.resource.ResourceKey;
 import com.refinedmods.refinedstorage.api.resource.list.MutableResourceList;
 import com.refinedmods.refinedstorage.api.resource.list.MutableResourceListImpl;
 
-import java.util.Collection;
-
 /**
  * An implementation of a {@link Storage} which has a resource list as a backing list.
  */
 public class StorageImpl implements Storage {
+
     private final MutableResourceList list;
     private final ResourceCount stored = new ResourceCount();
 
     public StorageImpl(final MutableResourceList list) {
         this.list = list;
-        list.getAll().forEach(key -> stored.add(list.get(key)));
+        list.getAll()
+            .forEach(key -> stored.add(list.get(key)));
     }
 
     public StorageImpl() {

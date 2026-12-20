@@ -1,14 +1,15 @@
 package com.refinedmods.refinedstorage.api.network.impl.node.security;
 
+import org.jetbrains.annotations.Nullable;
+
 import com.refinedmods.refinedstorage.api.network.impl.node.AbstractNetworkNode;
 import com.refinedmods.refinedstorage.api.network.security.Permission;
 import com.refinedmods.refinedstorage.api.network.security.SecurityActor;
 import com.refinedmods.refinedstorage.api.network.security.SecurityDecision;
 import com.refinedmods.refinedstorage.api.network.security.SecurityDecisionProvider;
 
-import org.jetbrains.annotations.Nullable;
-
 public class SecurityDecisionProviderProxyNetworkNode extends AbstractNetworkNode implements SecurityDecisionProvider {
+
     private long energyUsage;
     @Nullable
     private SecurityDecisionProvider delegate;
@@ -57,8 +58,7 @@ public class SecurityDecisionProviderProxyNetworkNode extends AbstractNetworkNod
     }
 
     public static SecurityDecisionProviderProxyNetworkNode activeSecurityDecisionProvider(
-        final SecurityDecisionProvider provider
-    ) {
+        final SecurityDecisionProvider provider) {
         final SecurityDecisionProviderProxyNetworkNode node = new SecurityDecisionProviderProxyNetworkNode(0, provider);
         node.setActive(true);
         return node;

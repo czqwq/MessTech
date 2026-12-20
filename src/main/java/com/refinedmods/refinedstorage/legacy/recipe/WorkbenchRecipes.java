@@ -23,20 +23,37 @@ final class WorkbenchRecipes {
     static void media(String base) {
         // Only loose parts and unassembled enclosures are ingredients. No disk or storage block is ever consumed.
         GameRegistry.addShapelessRecipe(stack(base + "disk", 1), stack("storage_housing", 1), stack(base + "part", 1));
-        GameRegistry.addRecipe(stack(base + "block", 1), "EPE", "EME", "ERE", 'E', stack("quartz_enriched_iron", 1),
-            'P', stack(base + "part", 1), 'M', stack("machine_casing", 1), 'R', Items.redstone);
+        GameRegistry.addRecipe(
+            stack(base + "block", 1),
+            "EPE",
+            "EME",
+            "ERE",
+            'E',
+            stack("quartz_enriched_iron", 1),
+            'P',
+            stack(base + "part", 1),
+            'M',
+            stack("machine_casing", 1),
+            'R',
+            Items.redstone);
     }
 
     static void register() {
-        RecipeSorter.register("refinedstorage:blank", BlankRecipe.class, RecipeSorter.Category.SHAPELESS,
+        RecipeSorter.register(
+            "refinedstorage:blank",
+            BlankRecipe.class,
+            RecipeSorter.Category.SHAPELESS,
             "after:forge:shapelessore");
-        RecipeSorter.register("refinedstorage:enchanted_upgrade", EnchantedUpgrade.class, RecipeSorter.Category.SHAPED,
+        RecipeSorter.register(
+            "refinedstorage:enchanted_upgrade",
+            EnchantedUpgrade.class,
+            RecipeSorter.Category.SHAPED,
             "after:forge:shapedore before:minecraft:shapeless");
 
-        GameRegistry.addRecipe(new BlankRecipe("crafting_grid", stack("grid", 1), stack("advanced_processor", 1),
-            Blocks.crafting_table));
-        GameRegistry.addRecipe(new BlankRecipe("pattern_grid", stack("grid", 1), stack("advanced_processor", 1),
-            stack("pattern", 1)));
+        GameRegistry.addRecipe(
+            new BlankRecipe("crafting_grid", stack("grid", 1), stack("advanced_processor", 1), Blocks.crafting_table));
+        GameRegistry.addRecipe(
+            new BlankRecipe("pattern_grid", stack("grid", 1), stack("advanced_processor", 1), stack("pattern", 1)));
         GameRegistry.addRecipe(new BlankRecipe("fallback_security_card", stack("security_card", 1), Items.paper));
 
         for (int level = 1; level <= 3; level++) {
@@ -57,7 +74,10 @@ final class WorkbenchRecipes {
             if (!super.matches(matrix, world)) return false;
             for (int slot = 0; slot < matrix.getSizeInventory(); slot++) {
                 ItemStack input = matrix.getStackInSlot(slot);
-                if (input != null && input.hasTagCompound() && !input.getTagCompound().hasNoTags()) return false;
+                if (input != null && input.hasTagCompound()
+                    && !input.getTagCompound()
+                        .hasNoTags())
+                    return false;
             }
             return true;
         }
@@ -75,9 +95,19 @@ final class WorkbenchRecipes {
         private final int level;
 
         private EnchantedUpgrade(String result, Enchantment enchantment, int level) {
-            super(stack(result, 1), "EBE", "SUS", "EEE", 'E', stack("quartz_enriched_iron", 1),
-                'B', Items.enchanted_book.getEnchantedItemStack(new EnchantmentData(enchantment, level)),
-                'S', Blocks.bookshelf, 'U', stack("upgrade", 1));
+            super(
+                stack(result, 1),
+                "EBE",
+                "SUS",
+                "EEE",
+                'E',
+                stack("quartz_enriched_iron", 1),
+                'B',
+                Items.enchanted_book.getEnchantedItemStack(new EnchantmentData(enchantment, level)),
+                'S',
+                Blocks.bookshelf,
+                'U',
+                stack("upgrade", 1));
             this.enchantment = enchantment;
             this.level = level;
         }
@@ -89,7 +119,8 @@ final class WorkbenchRecipes {
             var enchantments = EnchantmentHelper.getEnchantments(book);
             if (enchantments.containsKey(Enchantment.fortune.effectId)
                 && enchantments.containsKey(Enchantment.silkTouch.effectId)) return false;
-            return Integer.valueOf(level).equals(enchantments.get(enchantment.effectId));
+            return Integer.valueOf(level)
+                .equals(enchantments.get(enchantment.effectId));
         }
 
         @Override

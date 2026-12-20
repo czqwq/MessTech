@@ -1,5 +1,10 @@
 package com.refinedmods.refinedstorage.api.network.impl.node.iface;
 
+import java.util.Collection;
+import java.util.function.ToLongFunction;
+
+import org.jetbrains.annotations.Nullable;
+
 import com.refinedmods.refinedstorage.api.core.Action;
 import com.refinedmods.refinedstorage.api.network.Network;
 import com.refinedmods.refinedstorage.api.network.autocrafting.AutocraftingNetworkComponent;
@@ -14,12 +19,8 @@ import com.refinedmods.refinedstorage.api.storage.Actor;
 import com.refinedmods.refinedstorage.api.storage.Storage;
 import com.refinedmods.refinedstorage.api.storage.root.RootStorage;
 
-import java.util.Collection;
-import java.util.function.ToLongFunction;
-
-import org.jetbrains.annotations.Nullable;
-
 public class InterfaceNetworkNode extends AbstractNetworkNode {
+
     private long energyUsage;
     private final Actor actor = new NetworkNodeActor(this);
     @Nullable
@@ -45,9 +46,8 @@ public class InterfaceNetworkNode extends AbstractNetworkNode {
         if (network == null) {
             return false;
         }
-        return network.getComponent(StorageNetworkComponent.class).hasSource(
-            this::isStorageAnExternalStorageProviderThatReferencesMe
-        );
+        return network.getComponent(StorageNetworkComponent.class)
+            .hasSource(this::isStorageAnExternalStorageProviderThatReferencesMe);
     }
 
     private boolean isStorageAnExternalStorageProviderThatReferencesMe(final Storage storage) {
@@ -67,9 +67,7 @@ public class InterfaceNetworkNode extends AbstractNetworkNode {
 
     public void setExportState(@Nullable final InterfaceExportState exportState) {
         this.exportState = exportState;
-        this.lastResults = exportState != null
-            ? new InterfaceTransferResult[exportState.getSlots()]
-            : null;
+        this.lastResults = exportState != null ? new InterfaceTransferResult[exportState.getSlots()] : null;
     }
 
     @Override
@@ -103,10 +101,8 @@ public class InterfaceNetworkNode extends AbstractNetworkNode {
         }
     }
 
-    private void updateSlot(final InterfaceExportState state,
-                            final int slot,
-                            final ResourceKey got,
-                            final RootStorage storage) {
+    private void updateSlot(final InterfaceExportState state, final int slot, final ResourceKey got,
+        final RootStorage storage) {
         final long wantedAmount = state.getRequestedAmount(slot);
         final long currentAmount = state.getExportedAmount(slot);
         final long difference = wantedAmount - currentAmount;
@@ -117,17 +113,11 @@ public class InterfaceNetworkNode extends AbstractNetworkNode {
         }
     }
 
-    private void clearSlot(final InterfaceExportState state,
-                           final int slot,
-                           final ResourceKey got,
-                           final RootStorage storage) {
+    private void clearSlot(final InterfaceExportState state, final int slot, final ResourceKey got,
+        final RootStorage storage) {
         final long currentAmount = state.getExportedAmount(slot);
-        final long inserted = storage.insert(
-            got,
-            Math.min(currentAmount, transferQuotaProvider.applyAsLong(got)),
-            Action.EXECUTE,
-            actor
-        );
+        final long inserted = storage
+            .insert(got, Math.min(currentAmount, transferQuotaProvider.applyAsLong(got)), Action.EXECUTE, actor);
         if (inserted == 0) {
             updateResult(slot, InterfaceTransferResult.STORAGE_DOES_NOT_ACCEPT_RESOURCE);
             return;
@@ -138,10 +128,8 @@ public class InterfaceNetworkNode extends AbstractNetworkNode {
         updateResult(slot, empty && !stillWantSomething ? null : InterfaceTransferResult.EXPORTED);
     }
 
-    private void updateEmptySlot(final InterfaceExportState state,
-                                 final int slot,
-                                 final ResourceKey resource,
-                                 final RootStorage storage) {
+    private void updateEmptySlot(final InterfaceExportState state, final int slot, final ResourceKey resource,
+        final RootStorage storage) {
         final long wantedAmount = state.getRequestedAmount(slot);
         final long correctedAmount = Math.min(transferQuotaProvider.applyAsLong(resource), wantedAmount);
         final Collection<ResourceKey> candidates = state.expandExportCandidates(storage, resource);
@@ -156,24 +144,21 @@ public class InterfaceNetworkNode extends AbstractNetworkNode {
         if (network == null) {
             return;
         }
-        final InterfaceTransferResult result = onMissingResources.onMissingResources(resource, correctedAmount, actor,
-            network);
+        final InterfaceTransferResult result = onMissingResources
+            .onMissingResources(resource, correctedAmount, actor, network);
         updateResult(slot, result);
     }
 
-    private void extractMoreFromStorage(final InterfaceExportState state,
-                                        final int slot,
-                                        final ResourceKey resource,
-                                        final long amount,
-                                        final RootStorage storage) {
+    private void extractMoreFromStorage(final InterfaceExportState state, final int slot, final ResourceKey resource,
+        final long amount, final RootStorage storage) {
         final long correctedAmount = Math.min(transferQuotaProvider.applyAsLong(resource), amount);
         final long extracted = storage.extract(resource, correctedAmount, Action.EXECUTE, actor);
         if (extracted == 0) {
             if (network == null) {
                 return;
             }
-            final InterfaceTransferResult result =
-                onMissingResources.onMissingResources(resource, correctedAmount, actor, network);
+            final InterfaceTransferResult result = onMissingResources
+                .onMissingResources(resource, correctedAmount, actor, network);
             updateResult(slot, result);
             return;
         }
@@ -181,11 +166,8 @@ public class InterfaceNetworkNode extends AbstractNetworkNode {
         updateResult(slot, InterfaceTransferResult.EXPORTED);
     }
 
-    private void insertOverflowToStorage(final InterfaceExportState state,
-                                         final int slot,
-                                         final ResourceKey resource,
-                                         final long amount,
-                                         final RootStorage storage) {
+    private void insertOverflowToStorage(final InterfaceExportState state, final int slot, final ResourceKey resource,
+        final long amount, final RootStorage storage) {
         final long correctedAmount = Math.min(transferQuotaProvider.applyAsLong(resource), Math.abs(amount));
         final long inserted = storage.insert(resource, correctedAmount, Action.EXECUTE, actor);
         if (inserted == 0) {
@@ -218,26 +200,25 @@ public class InterfaceNetworkNode extends AbstractNetworkNode {
 
     @FunctionalInterface
     public interface OnMissingResources {
-        OnMissingResources EMPTY = (resource, amount, a, network)
-            -> InterfaceTransferResult.RESOURCE_MISSING;
+
+        OnMissingResources EMPTY = (resource, amount, a, network) -> InterfaceTransferResult.RESOURCE_MISSING;
 
         InterfaceTransferResult onMissingResources(ResourceKey resource, long amount, Actor actor, Network network);
     }
 
     public static class AutocraftOnMissingResources implements OnMissingResources {
+
         @Override
-        public InterfaceTransferResult onMissingResources(final ResourceKey resource,
-                                                          final long amount,
-                                                          final Actor actor,
-                                                          final Network network) {
+        public InterfaceTransferResult onMissingResources(final ResourceKey resource, final long amount,
+            final Actor actor, final Network network) {
             final AutocraftingNetworkComponent autocrafting = network.getComponent(AutocraftingNetworkComponent.class);
-            if (!autocrafting.getPatternsByOutput(resource).isEmpty()) {
-                final var ensureResult = autocrafting.ensureTask(resource, amount, actor,
-                    new TimeoutableCancellationToken());
+            if (!autocrafting.getPatternsByOutput(resource)
+                .isEmpty()) {
+                final var ensureResult = autocrafting
+                    .ensureTask(resource, amount, actor, new TimeoutableCancellationToken());
                 final boolean success = ensureResult == AutocraftingNetworkComponent.EnsureResult.TASK_CREATED
                     || ensureResult == AutocraftingNetworkComponent.EnsureResult.TASK_ALREADY_RUNNING;
-                return success
-                    ? InterfaceTransferResult.AUTOCRAFTING_STARTED
+                return success ? InterfaceTransferResult.AUTOCRAFTING_STARTED
                     : InterfaceTransferResult.AUTOCRAFTING_MISSING_RESOURCES;
             }
             return InterfaceTransferResult.RESOURCE_MISSING;

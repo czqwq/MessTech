@@ -1,5 +1,7 @@
 package com.refinedmods.refinedstorage.api.autocrafting.preview;
 
+import java.util.Collections;
+
 import com.refinedmods.refinedstorage.api.autocrafting.Pattern;
 import com.refinedmods.refinedstorage.api.autocrafting.calculation.Amount;
 import com.refinedmods.refinedstorage.api.autocrafting.calculation.CancellationException;
@@ -10,27 +12,28 @@ import com.refinedmods.refinedstorage.api.autocrafting.calculation.NumberOverflo
 import com.refinedmods.refinedstorage.api.autocrafting.calculation.PatternCycleDetectedException;
 import com.refinedmods.refinedstorage.api.resource.ResourceKey;
 
-import java.util.Collections;
-
 public class PreviewCraftingCalculatorListener implements CraftingCalculatorListener<PreviewBuilder> {
+
     private PreviewBuilder builder;
 
     private PreviewCraftingCalculatorListener(final PreviewBuilder builder) {
         this.builder = builder;
     }
 
-    public static Preview calculatePreview(final CraftingCalculator calculator,
-                                           final ResourceKey resource,
-                                           final long amount,
-                                           final CancellationToken cancellationToken) {
+    public static Preview calculatePreview(final CraftingCalculator calculator, final ResourceKey resource,
+        final long amount, final CancellationToken cancellationToken) {
         final PreviewCraftingCalculatorListener listener = new PreviewCraftingCalculatorListener(
-            PreviewBuilder.create()
-        );
+            PreviewBuilder.create());
         try {
             calculator.calculate(resource, amount, listener, cancellationToken);
             return listener.buildPreview();
         } catch (final PatternCycleDetectedException e) {
-            return new Preview(PreviewType.CYCLE_DETECTED, Collections.emptyList(), e.getPattern().layout().outputs());
+            return new Preview(
+                PreviewType.CYCLE_DETECTED,
+                Collections.emptyList(),
+                e.getPattern()
+                    .layout()
+                    .outputs());
         } catch (final NumberOverflowDuringCalculationException | ArithmeticException e) {
             return new Preview(PreviewType.OVERFLOW, Collections.emptyList(), Collections.emptyList());
         } catch (final CancellationException e) {
@@ -40,8 +43,7 @@ public class PreviewCraftingCalculatorListener implements CraftingCalculatorList
 
     @Override
     public CraftingCalculatorListener<PreviewBuilder> childCalculationStarted(final Pattern childPattern,
-                                                                              final ResourceKey resource,
-                                                                              final Amount amount) {
+        final ResourceKey resource, final Amount amount) {
         final PreviewBuilder copy = builder.copy();
         copy.addToCraft(resource, amount.getTotal());
         return new PreviewCraftingCalculatorListener(copy);

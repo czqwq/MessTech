@@ -44,12 +44,15 @@ final class WorldDestructor {
         Block block = at.world.getBlock(at.x, at.y, at.z);
         int meta = at.world.getBlockMetadata(at.x, at.y, at.z);
         if (WorldFluids.matches(block)) WorldFluids.drain(at, block, meta);
-        else if (!block.isAir(at.world, at.x, at.y, at.z) && !block.getMaterial().isLiquid()) mine(at, block, meta);
+        else if (!block.isAir(at.world, at.x, at.y, at.z) && !block.getMaterial()
+            .isLiquid()) mine(at, block, meta);
     }
 
     private static void mine(RSWorld at, Block block, int meta) {
         if (block instanceof BlockCommandBlock || block.getBlockHardness(at.world, at.x, at.y, at.z) < 0
-            || !at.world.getGameRules().getGameRuleBooleanValue("doTileDrops")) return;
+            || !at.world.getGameRules()
+                .getGameRuleBooleanValue("doTileDrops"))
+            return;
         if (at.world.getTileEntity(at.x, at.y, at.z) instanceof RSNode target && target.is("security_manager")) return;
         RSKey target = blockKey(at, block);
         if (target == null || !at.node.matches(target)) return;
@@ -58,7 +61,8 @@ final class WorldDestructor {
         if (!at.allowed(PlayerInteractEvent.Action.LEFT_CLICK_BLOCK) || !at.sameBlock(block, meta)
             || !block.canHarvestBlock(at.player, meta)
             || !(block.getPlayerRelativeBlockHardness(at.player, at.world, at.x, at.y, at.z) > 0)
-            || !hasRoom(at, block, meta, target) || !at.sameBlock(block, meta)) return;
+            || !hasRoom(at, block, meta, target)
+            || !at.sameBlock(block, meta)) return;
 
         // Use the real Forge break/harvest path. removedByPlayer can veto or defer removal, and harvestBlock
         // can replace the predicted drops, especially for GT machines. Only collect newly spawned entities.
@@ -121,7 +125,8 @@ final class WorldDestructor {
         Item item = Item.getItemFromBlock(block);
         // For crops, doors and wires with no registered block item, the base state drops the planting/building item.
         String id = Block.blockRegistry.getNameForObject(block);
-        if (item == null && id != null && id.startsWith("minecraft:")
+        if (item == null && id != null
+            && id.startsWith("minecraft:")
             && !block.hasTileEntity(at.world.getBlockMetadata(at.x, at.y, at.z))) {
             return block.getItemDropped(0, at.world.rand, 0);
         }
@@ -153,7 +158,8 @@ final class WorldDestructor {
         if (!available(at, item, bounds, loose)) return;
         ItemStack stack = item.getEntityItem();
         RSKey key = RSKey.of(stack);
-        if (key == null || stack.stackSize <= 0 || (loose && !at.node.matches(key))
+        if (key == null || stack.stackSize <= 0
+            || (loose && !at.node.matches(key))
             || at.storage.insert(key, stack.stackSize, Action.SIMULATE, at.actor) <= 0) return;
 
         EntityItemPickupEvent event = new EntityItemPickupEvent(at.player, item);
@@ -171,8 +177,12 @@ final class WorldDestructor {
 
     private static boolean available(RSWorld at, EntityItem item, AxisAlignedBB bounds, boolean loose) {
         // getEntityItem() fabricates a stone stack when the data watcher is empty.
-        return at.loaded() && !item.isDead && item.worldObj == at.world && item.func_145798_i() == null
-            && (!loose || item.delayBeforeCanPickup <= 0) && item.boundingBox.intersectsWith(bounds)
-            && item.getDataWatcher().getWatchableObjectItemStack(10) != null;
+        return at.loaded() && !item.isDead
+            && item.worldObj == at.world
+            && item.func_145798_i() == null
+            && (!loose || item.delayBeforeCanPickup <= 0)
+            && item.boundingBox.intersectsWith(bounds)
+            && item.getDataWatcher()
+                .getWatchableObjectItemStack(10) != null;
     }
 }

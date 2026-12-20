@@ -1,12 +1,11 @@
 package com.refinedmods.refinedstorage.legacy.device;
 
-import static net.minecraft.client.gui.Gui.drawRect;
-
 import static com.refinedmods.refinedstorage.legacy.device.DeviceLayout.LEFT;
 import static com.refinedmods.refinedstorage.legacy.device.DeviceScreen.hit;
 import static com.refinedmods.refinedstorage.legacy.device.DeviceText.compact;
 import static com.refinedmods.refinedstorage.legacy.device.DeviceText.number;
 import static com.refinedmods.refinedstorage.legacy.device.DeviceText.tr;
+import static net.minecraft.client.gui.Gui.drawRect;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.item.ItemStack;
@@ -207,7 +206,8 @@ final class DevicePanel {
         if (node.is("detector")) {
             String threshold = DeviceText.compare(node.config.getInteger("mode")) + " " + compact(node.amounts[0]);
             screen.text(threshold, 103, 24, 65, info.getBoolean("signal") ? ERROR : TEXT);
-            if (screen.over(LEFT + 102, 19, 66, 18)) screen.tip(tr(info.getBoolean("signal") ? "signal.on" : "signal.off"));
+            if (screen.over(LEFT + 102, 19, 66, 18))
+                screen.tip(tr(info.getBoolean("signal") ? "signal.on" : "signal.off"));
         }
     }
 
@@ -219,8 +219,10 @@ final class DevicePanel {
 
     private boolean manualUnlock() {
         int lock = node.config.getInteger("lock");
-        return menu.editable && menu.details.getBoolean("head") && menu.details.getBoolean("online")
-            && (lock == 1 || lock == 3) && menu.details.getBoolean("locked");
+        return menu.editable && menu.details.getBoolean("head")
+            && menu.details.getBoolean("online")
+            && (lock == 1 || lock == 3)
+            && menu.details.getBoolean("locked");
     }
 
     private static String limit(long maximum) {

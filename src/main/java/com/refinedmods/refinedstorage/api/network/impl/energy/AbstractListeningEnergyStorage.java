@@ -4,6 +4,7 @@ import com.refinedmods.refinedstorage.api.core.Action;
 import com.refinedmods.refinedstorage.api.network.energy.EnergyStorage;
 
 public abstract class AbstractListeningEnergyStorage extends AbstractProxyEnergyStorage {
+
     protected AbstractListeningEnergyStorage(final EnergyStorage delegate) {
         super(delegate);
     }

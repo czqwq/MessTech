@@ -1,5 +1,9 @@
 package com.refinedmods.refinedstorage.api.network.impl.node.importer;
 
+import java.util.Iterator;
+import java.util.Objects;
+import java.util.function.ToLongFunction;
+
 import com.refinedmods.refinedstorage.api.network.Network;
 import com.refinedmods.refinedstorage.api.network.node.importer.ImporterTransferStrategy;
 import com.refinedmods.refinedstorage.api.network.storage.StorageNetworkComponent;
@@ -9,16 +13,13 @@ import com.refinedmods.refinedstorage.api.storage.Actor;
 import com.refinedmods.refinedstorage.api.storage.TransferHelper;
 import com.refinedmods.refinedstorage.api.storage.root.RootStorage;
 
-import java.util.Iterator;
-import java.util.Objects;
-import java.util.function.ToLongFunction;
-
 public class ImporterTransferStrategyImpl implements ImporterTransferStrategy {
+
     private final ImporterSource source;
     private final ToLongFunction<ResourceKey> transferQuotaProvider;
 
     public ImporterTransferStrategyImpl(final ImporterSource source,
-                                        final ToLongFunction<ResourceKey> transferQuotaProvider) {
+        final ToLongFunction<ResourceKey> transferQuotaProvider) {
         this.source = source;
         this.transferQuotaProvider = transferQuotaProvider;
     }
@@ -52,29 +53,14 @@ public class ImporterTransferStrategyImpl implements ImporterTransferStrategy {
         return total > 0;
     }
 
-    private long transfer(final RootStorage rootStorage,
-                          final Actor actor,
-                          final long transferQuota,
-                          final long total,
-                          final ResourceKey workingResource,
-                          final ResourceKey resource) {
-        return Objects.equals(workingResource, resource)
-            ? transfer(rootStorage, actor, transferQuota, total, resource)
+    private long transfer(final RootStorage rootStorage, final Actor actor, final long transferQuota, final long total,
+        final ResourceKey workingResource, final ResourceKey resource) {
+        return Objects.equals(workingResource, resource) ? transfer(rootStorage, actor, transferQuota, total, resource)
             : 0L;
     }
 
-    private long transfer(final RootStorage rootStorage,
-                          final Actor actor,
-                          final long transferQuota,
-                          final long total,
-                          final ResourceKey resource) {
-        return TransferHelper.transfer(
-            resource,
-            transferQuota - total,
-            actor,
-            source,
-            rootStorage,
-            source
-        );
+    private long transfer(final RootStorage rootStorage, final Actor actor, final long transferQuota, final long total,
+        final ResourceKey resource) {
+        return TransferHelper.transfer(resource, transferQuota - total, actor, source, rootStorage, source);
     }
 }

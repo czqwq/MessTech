@@ -19,7 +19,10 @@ final class ExtraProcessingTransfers {
             try {
                 register(processor);
             } catch (RuntimeException | LinkageError incompatibleProcessor) {
-                RefinedStorage.LOG.warn("Could not register the NEI recipe processor {}", processor.getClass().getName(),
+                RefinedStorage.LOG.warn(
+                    "Could not register the NEI recipe processor {}",
+                    processor.getClass()
+                        .getName(),
                     incompatibleProcessor);
             }
         }
@@ -28,7 +31,9 @@ final class ExtraProcessingTransfers {
     private static void register(IRecipeProcessor processor) {
         for (String id : processor.getAllOverlayIdentifier()) {
             // A null identifier is shared by unrelated handlers. Do not claim arbitrary recipe pages.
-            if (id == null || id.isEmpty() || id.equals("null") || id.equals("fuel")
+            if (id == null || id.isEmpty()
+                || id.equals("null")
+                || id.equals("fuel")
                 || RecipeInfo.hasOverlayHandler(GridScreen.Pattern.class, id)) continue;
             ProcessingTransfer transfer = new ProcessingTransfer(
                 (handler, index) -> processor.getRecipeInput(handler, index, id),

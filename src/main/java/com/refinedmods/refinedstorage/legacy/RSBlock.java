@@ -78,19 +78,28 @@ public final class RSBlock extends BlockContainer {
         int side = world.getBlockMetadata(x, y, z);
         int turn = placer == null ? 0 : MathHelper.floor_double(placer.rotationYaw * 4 / 360 + .5) & 3;
         node.roll = turn;
-        if (RSContent.isCableLike(id) || node.is("wireless_transmitter") || node.is("detector") || node.is("autocrafter")) {
-            node.facing = ForgeDirection.getOrientation(side).getOpposite().ordinal();
-        } else if (node.is("relay") || (placer != null && Math.abs(placer.rotationPitch) > 60 && !node.is("security_manager"))) {
-            node.facing = side;
-        } else {
-            node.facing = new int[] { 2, 5, 3, 4 }[turn];
-        }
+        if (RSContent.isCableLike(id) || node.is("wireless_transmitter")
+            || node.is("detector")
+            || node.is("autocrafter")) {
+            node.facing = ForgeDirection.getOrientation(side)
+                .getOpposite()
+                .ordinal();
+        } else if (node.is("relay")
+            || (placer != null && Math.abs(placer.rotationPitch) > 60 && !node.is("security_manager"))) {
+                node.facing = side;
+            } else {
+                node.facing = new int[] { 2, 5, 3, 4 }[turn];
+            }
         if (placer instanceof EntityPlayer player) {
             node.owner = player.getUniqueID();
             node.ownerName = player.getCommandSenderName();
         }
-        if (stack != null && stack.hasTagCompound() && RSContent.colorable(id) && stack.getTagCompound().hasKey("Color")) {
-            node.color = stack.getTagCompound().getByte("Color") & 15;
+        if (stack != null && stack.hasTagCompound()
+            && RSContent.colorable(id)
+            && stack.getTagCompound()
+                .hasKey("Color")) {
+            node.color = stack.getTagCompound()
+                .getByte("Color") & 15;
         }
         if (world.isRemote) return;
         if (stack != null) {
@@ -101,7 +110,11 @@ public final class RSBlock extends BlockContainer {
             if (node.is("constructor") || node.is("destructor")) RSWorld.readDrop(node, stack);
             if (stack.hasTagCompound()) {
                 RSCrafting.readDrop(node, stack);
-                if (stack.getTagCompound().hasKey("Settings", 10)) node.readConfig(stack.getTagCompound().getCompoundTag("Settings"));
+                if (stack.getTagCompound()
+                    .hasKey("Settings", 10))
+                    node.readConfig(
+                        stack.getTagCompound()
+                            .getCompoundTag("Settings"));
             }
             if (stack.hasDisplayName()) node.config.setString("name", stack.getDisplayName());
         }
@@ -109,7 +122,8 @@ public final class RSBlock extends BlockContainer {
     }
 
     @Override
-    public boolean onBlockActivated(World world, int x, int y, int z, EntityPlayer player, int side, float hx, float hy, float hz) {
+    public boolean onBlockActivated(World world, int x, int y, int z, EntityPlayer player, int side, float hx, float hy,
+        float hz) {
         RSNode node = RSNode.at(world, x, y, z);
         if (node == null) return false;
         ItemStack held = player.getHeldItem();
@@ -187,8 +201,10 @@ public final class RSBlock extends BlockContainer {
 
     @Override
     public void breakBlock(World world, int x, int y, int z, Block old, int meta) {
-        if (!world.isRemote && hasTileEntity(meta) && !world.restoringBlockSnapshots
-            && world.getTileEntity(x, y, z) instanceof RSNode node && node.is(id)) {
+        if (!world.isRemote && hasTileEntity(meta)
+            && !world.restoringBlockSnapshots
+            && world.getTileEntity(x, y, z) instanceof RSNode node
+            && node.is(id)) {
             if (node.is("security_manager")) RSAccess.broken(node);
             if (RSCrafting.host(node)) RSCrafting.broken(node);
             ItemStack stack = visualStack(node);
@@ -220,8 +236,10 @@ public final class RSBlock extends BlockContainer {
     @Override
     public boolean isOpaqueCube() {
         // Block's constructor calls this method before id has been assigned.
-        return id != null && !RSContent.isCableLike(id) && !RSContent.isPortable(id)
-            && !id.equals("wireless_transmitter") && !id.equals("detector");
+        return id != null && !RSContent.isCableLike(id)
+            && !RSContent.isPortable(id)
+            && !id.equals("wireless_transmitter")
+            && !id.equals("detector");
     }
 
     @Override
@@ -263,7 +281,8 @@ public final class RSBlock extends BlockContainer {
                 if (!RSContent.isCableLike(id)) continue;
                 int nx = x + side.offsetX, ny = y + side.offsetY, nz = z + side.offsetZ;
                 if (access instanceof World world && !world.blockExists(nx, ny, nz)) continue;
-                if (!(access.getTileEntity(nx, ny, nz) instanceof RSNode other) || !RSNetworks.connects(node, side, other)) continue;
+                if (!(access.getTileEntity(nx, ny, nz) instanceof RSNode other)
+                    || !RSNetworks.connects(node, side, other)) continue;
             }
             bounds[end(side)] = positive(side) ? 1 : 0;
         }

@@ -51,7 +51,8 @@ public class ManagerPoliciesTest {
     public void explicitDenyWinsWhenTwoManagersDisagree() {
         ManagerPolicies policies = new ManagerPolicies();
         policies.add(OWNER, Collections.singletonMap(PLAYER, SecurityPolicy.of(Permission.EXTRACT)), null);
-        policies.add(OWNER, Collections.singletonMap(PLAYER, SecurityPolicy.of()), SecurityPolicy.of(Permission.EXTRACT));
+        policies
+            .add(OWNER, Collections.singletonMap(PLAYER, SecurityPolicy.of()), SecurityPolicy.of(Permission.EXTRACT));
         assertFalse(policies.allows(PLAYER, Permission.EXTRACT));
         assertTrue(policies.allows(OTHER, Permission.EXTRACT));
     }
@@ -79,8 +80,12 @@ public class ManagerPoliciesTest {
         SecurityCards.set(card, Permission.SECURITY, false);
         SecurityCards.set(card, Permission.OPEN, true);
         ItemStack copy = card.copy();
-        assertFalse(SecurityCards.policy(copy).isAllowed(Permission.SECURITY));
-        assertTrue(SecurityCards.policy(copy).isAllowed(Permission.OPEN));
+        assertFalse(
+            SecurityCards.policy(copy)
+                .isAllowed(Permission.SECURITY));
+        assertTrue(
+            SecurityCards.policy(copy)
+                .isAllowed(Permission.OPEN));
         assertTrue(SecurityCards.modified(copy, Permission.OPEN));
         SecurityCards.set(copy, Permission.OPEN, null);
         assertTrue(SecurityCards.allowed(copy, Permission.OPEN));
@@ -89,6 +94,9 @@ public class ManagerPoliciesTest {
         assertTrue(SecurityCards.modified(card, Permission.OPEN));
         SecurityCards.clear(copy);
         assertTrue(SecurityCards.allowed(copy, Permission.SECURITY));
-        assertEquals("preserved", copy.getTagCompound().getString("Custom"));
+        assertEquals(
+            "preserved",
+            copy.getTagCompound()
+                .getString("Custom"));
     }
 }

@@ -7,6 +7,7 @@ import com.refinedmods.refinedstorage.api.storage.Storage;
  * Represents the parent storage that a {@link CompositeAwareChild} can use to propagate changes to.
  */
 public interface ParentComposite {
+
     /**
      * Called by the {@link CompositeAwareChild} to notify to this parent composite storage
      * that a source has been added.

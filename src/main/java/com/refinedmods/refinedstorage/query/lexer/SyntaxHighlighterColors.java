@@ -4,6 +4,7 @@ import java.util.EnumMap;
 import java.util.Map;
 
 public class SyntaxHighlighterColors {
+
     public static final SyntaxHighlighterColors DEFAULT_COLORS = new SyntaxHighlighterColors("WHITE")
         .setColor(TokenType.IDENTIFIER, "WHITE")
         .setColor(TokenType.UNARY_OP, "AQUA")

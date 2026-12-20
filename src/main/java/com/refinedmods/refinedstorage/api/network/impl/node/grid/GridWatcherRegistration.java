@@ -1,14 +1,15 @@
 package com.refinedmods.refinedstorage.api.network.impl.node.grid;
 
+import org.jetbrains.annotations.Nullable;
+
 import com.refinedmods.refinedstorage.api.autocrafting.status.TaskStatusProvider;
 import com.refinedmods.refinedstorage.api.network.node.grid.GridWatcher;
 import com.refinedmods.refinedstorage.api.storage.Actor;
 import com.refinedmods.refinedstorage.api.storage.root.RootStorage;
 import com.refinedmods.refinedstorage.api.storage.root.RootStorageListener;
 
-import org.jetbrains.annotations.Nullable;
-
 class GridWatcherRegistration {
+
     private final GridWatcher watcher;
     private final Class<? extends Actor> actorType;
     @Nullable
@@ -23,21 +24,21 @@ class GridWatcherRegistration {
         this.listener = new GridWatcherRootStorageListener(watcher, rootStorage, actorType);
         rootStorage.addListener(listener);
         if (replay) {
-            rootStorage.getAll().forEach(resourceAmount -> watcher.onChanged(
-                resourceAmount.resource(),
-                resourceAmount.amount(),
-                rootStorage.findTrackedResourceByActorType(
-                    resourceAmount.resource(),
-                    actorType
-                ).orElse(null)
-            ));
+            rootStorage.getAll()
+                .forEach(
+                    resourceAmount -> watcher.onChanged(
+                        resourceAmount.resource(),
+                        resourceAmount.amount(),
+                        rootStorage.findTrackedResourceByActorType(resourceAmount.resource(), actorType)
+                            .orElse(null)));
         }
     }
 
     void attach(final TaskStatusProvider taskStatusProvider, final boolean replay) {
         taskStatusProvider.addListener(watcher);
         if (replay) {
-            taskStatusProvider.getStatuses().forEach(watcher::taskAdded);
+            taskStatusProvider.getStatuses()
+                .forEach(watcher::taskAdded);
         }
     }
 

@@ -1,10 +1,11 @@
 package com.refinedmods.refinedstorage.api.network.impl.node.task;
 
-import com.refinedmods.refinedstorage.api.network.node.SchedulingMode;
-
 import java.util.List;
 
+import com.refinedmods.refinedstorage.api.network.node.SchedulingMode;
+
 public class RoundRobinSchedulingMode implements SchedulingMode {
+
     private final State state;
 
     public RoundRobinSchedulingMode(final State state) {
@@ -32,6 +33,7 @@ public class RoundRobinSchedulingMode implements SchedulingMode {
     }
 
     public static class State {
+
         private final Runnable callback;
         private int index;
 

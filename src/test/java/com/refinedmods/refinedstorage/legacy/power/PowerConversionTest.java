@@ -33,7 +33,11 @@ public class PowerConversionTest {
         PowerConversion.Transfer last = PowerConversion.packet(32, first.stored() + accepted, 10, 360);
         assertEquals(10, last.stored(), EPSILON);
         assertEquals(32 - 0.4 / 3.6, last.remainder(32), EPSILON);
-        assertEquals(0, PowerConversion.packet(32, last.stored(), 10, 360).accepted(), 0);
+        assertEquals(
+            0,
+            PowerConversion.packet(32, last.stored(), 10, 360)
+                .accepted(),
+            0);
     }
 
     @Test
@@ -47,8 +51,16 @@ public class PowerConversionTest {
         PowerConversion.Transfer gt = PowerConversion.chargeItem(32, 999, 1000, 360);
         assertEquals(1, gt.accepted(), 0);
         assertEquals(1000, gt.stored(), 0);
-        assertEquals(0, PowerConversion.chargeItem(32, gt.stored(), 1000, 360).accepted(), 0);
-        assertEquals(0, PowerConversion.discharge(fill.accepted(), fill.stored(), 360).stored(), EPSILON);
+        assertEquals(
+            0,
+            PowerConversion.chargeItem(32, gt.stored(), 1000, 360)
+                .accepted(),
+            0);
+        assertEquals(
+            0,
+            PowerConversion.discharge(fill.accepted(), fill.stored(), 360)
+                .stored(),
+            EPSILON);
     }
 
     @Test
@@ -58,7 +70,11 @@ public class PowerConversionTest {
             assertEquals(0, rejected.accepted(), 0);
             assertEquals(99.9, rejected.stored(), 0);
         }
-        assertEquals(0, PowerConversion.packet(32, 8, 10, 0).accepted(), 0);
+        assertEquals(
+            0,
+            PowerConversion.packet(32, 8, 10, 0)
+                .accepted(),
+            0);
         assertEquals(0, PowerConversion.receiveRF(Integer.MIN_VALUE, 0, 100));
         assertEquals(0, PowerConversion.receiveRF(1, 100, 100));
         assertEquals(Integer.MAX_VALUE, PowerConversion.receiveRF(Integer.MAX_VALUE, 0, Integer.MAX_VALUE));

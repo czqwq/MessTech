@@ -73,7 +73,8 @@ final class CrafterDirectory {
                 enqueue(entry);
             }
         }
-        Iterator<Entry> iterator = entries.values().iterator();
+        Iterator<Entry> iterator = entries.values()
+            .iterator();
         while (iterator.hasNext()) {
             Entry entry = iterator.next();
             if (entry.present) continue;
@@ -140,7 +141,8 @@ final class CrafterDirectory {
         row.setInteger("x", node.xCoord);
         row.setInteger("y", node.yCoord);
         row.setInteger("z", node.zCoord);
-        if (row.getString("name").isEmpty()) {
+        if (row.getString("name")
+            .isEmpty()) {
             RSNode head = RSCrafting.head(node);
             if (head != null) {
                 row.setString("inherited", head.config.getString("name"));
@@ -148,7 +150,8 @@ final class CrafterDirectory {
                 if (machine != null && !machine.isInvalid()) {
                     // The host block metadata on a GT machine is its casing. Its item damage is the MTE id.
                     Item host = Item.getItemFromBlock(machine.getBlockType());
-                    int meta = machine instanceof IGregTechTileEntity gt ? gt.getMetaTileID() : machine.getBlockMetadata();
+                    int meta = machine instanceof IGregTechTileEntity gt ? gt.getMetaTileID()
+                        : machine.getBlockMetadata();
                     if (host != null) {
                         RSKey key = RSKey.of(new ItemStack(host, 1, meta));
                         if (key != null) row.setTag("machine", key.write());
@@ -174,7 +177,8 @@ final class CrafterDirectory {
 
     void action(String action, NBTTagCompound payload) {
         Entry entry = handles.get(payload.getInteger("id"));
-        if (entry == null || !accessible(entry.node) || !payload.hasKey("revision", 4)
+        if (entry == null || !accessible(entry.node)
+            || !payload.hasKey("revision", 4)
             || entry.node.revision != payload.getLong("revision")) {
             menu.notifyUser("changed");
             return;
@@ -187,9 +191,12 @@ final class CrafterDirectory {
         switch (action) {
             case "edit" -> {
                 if (!payload.hasKey("priority", 3) || !payload.hasKey("name", 8)) return;
-                String name = payload.getString("name").trim();
+                String name = payload.getString("name")
+                    .trim();
                 if (name.length() > 32 || !name.equals(ChatAllowedCharacters.filerAllowedCharacters(name))
-                    || name.chars().anyMatch(Character::isISOControl)) return;
+                    || name.chars()
+                        .anyMatch(Character::isISOControl))
+                    return;
                 node.config.setString("name", name);
                 node.priority = payload.getInteger("priority");
                 node.changed();
@@ -199,7 +206,7 @@ final class CrafterDirectory {
                 node.changed();
             }
             case "pattern", "quick" -> move(node, payload, action.equals("quick"));
-            default -> { }
+            default -> {}
         }
     }
 
@@ -212,7 +219,9 @@ final class CrafterDirectory {
         Slot source = null;
         if (quick) {
             int playerSlot = payload.getInteger("from");
-            if (stored != null || carried != null || !payload.hasKey("from", 3) || playerSlot < 0
+            if (stored != null || carried != null
+                || !payload.hasKey("from", 3)
+                || playerSlot < 0
                 || playerSlot >= menu.inventorySlots.size()) return;
             source = menu.getSlot(playerSlot);
             if (source.inventory != inventory || !source.canTakeStack(context.player) || context.locked(source)) return;
@@ -233,8 +242,8 @@ final class CrafterDirectory {
             menu.notifyUser("denied");
             return;
         }
-        if (carried != null && (carried.stackSize != 1 || !RSPattern.encoded(carried)
-            || !node.isItemValidForSlot(index, carried))) {
+        if (carried != null
+            && (carried.stackSize != 1 || !RSPattern.encoded(carried) || !node.isItemValidForSlot(index, carried))) {
             menu.notifyUser("invalid");
             return;
         }
@@ -256,6 +265,7 @@ final class CrafterDirectory {
     }
 
     private static final class Entry {
+
         private final int id;
         private final RSNode node;
         private long revision = Long.MIN_VALUE;

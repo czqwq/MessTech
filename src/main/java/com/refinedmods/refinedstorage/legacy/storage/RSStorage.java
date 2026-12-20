@@ -46,8 +46,7 @@ public final class RSStorage {
             case "256b_fluid_storage_disk", "256b_fluid_storage_block", "256b_fluid_storage_part" -> 256000;
             case "1024b_fluid_storage_disk", "1024b_fluid_storage_block", "1024b_fluid_storage_part" -> 1024000;
             case "4096b_fluid_storage_disk", "4096b_fluid_storage_block", "4096b_fluid_storage_part" -> 4096000;
-            case "creative_storage_disk", "creative_storage_block", "creative_fluid_storage_disk",
-                "creative_fluid_storage_block" -> Long.MAX_VALUE;
+            case "creative_storage_disk", "creative_storage_block", "creative_fluid_storage_disk", "creative_fluid_storage_block" -> Long.MAX_VALUE;
             default -> 0;
         };
     }
@@ -58,7 +57,11 @@ public final class RSStorage {
 
     /** Client-safe display hint. The repository is authoritative even when a copied item has a stale count. */
     public static long stored(ItemStack stack) {
-        return stack != null && stack.hasTagCompound() ? Math.max(0, stack.getTagCompound().getLong(USED)) : 0;
+        return stack != null && stack.hasTagCompound() ? Math.max(
+            0,
+            stack.getTagCompound()
+                .getLong(USED))
+            : 0;
     }
 
     public static long stored(RSNode node) {
@@ -114,7 +117,8 @@ public final class RSStorage {
     }
 
     public static void writeDrop(RSNode node, ItemStack stack) {
-        if (RSContent.isStorageBlock(node.id) && stack != null && (node.data.hasKey(REFERENCE) || node.data.hasKey(USED))) {
+        if (RSContent.isStorageBlock(node.id) && stack != null
+            && (node.data.hasKey(REFERENCE) || node.data.hasKey(USED))) {
             copyReference(node.data, tag(stack));
         }
     }
@@ -148,7 +152,8 @@ public final class RSStorage {
         long limit = capacity(kind);
         if (limit == Long.MAX_VALUE) return StorageState.NORMAL.ordinal();
         if (limit <= 0) return StorageState.INACTIVE.ordinal();
-        return StateTrackedStorage.computeState(limit, amount).ordinal();
+        return StateTrackedStorage.computeState(limit, amount)
+            .ordinal();
     }
 
     /** Server-side LED state in upstream StorageState order. Only the small resulting ordinal is synchronized. */
@@ -223,7 +228,9 @@ public final class RSStorage {
         if (RSContent.isPortable(node.id)) detach(node);
     }
 
-    /** Drive removal belongs to the network's two-pass unmount/mount operation. Interfaces lock only during transfer. */
+    /**
+     * Drive removal belongs to the network's two-pass unmount/mount operation. Interfaces lock only during transfer.
+     */
     public static void disconnected(RSNode node) {
         closePortable(node);
     }

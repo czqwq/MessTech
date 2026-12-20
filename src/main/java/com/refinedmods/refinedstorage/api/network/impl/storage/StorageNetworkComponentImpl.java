@@ -1,5 +1,10 @@
 package com.refinedmods.refinedstorage.api.network.impl.storage;
 
+import java.util.List;
+
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
+
 import com.refinedmods.refinedstorage.api.network.node.container.NetworkNodeContainer;
 import com.refinedmods.refinedstorage.api.network.storage.StorageNetworkComponent;
 import com.refinedmods.refinedstorage.api.network.storage.StorageProvider;
@@ -9,12 +14,8 @@ import com.refinedmods.refinedstorage.api.storage.Storage;
 import com.refinedmods.refinedstorage.api.storage.TrackedResourceAmount;
 import com.refinedmods.refinedstorage.api.storage.root.RootStorageImpl;
 
-import java.util.List;
-
-import org.apache.logging.log4j.Logger;
-import org.apache.logging.log4j.LogManager;
-
 public class StorageNetworkComponentImpl extends RootStorageImpl implements StorageNetworkComponent {
+
     private static final Logger LOGGER = LogManager.getLogger(StorageNetworkComponentImpl.class);
 
     public StorageNetworkComponentImpl(final MutableResourceList list) {
@@ -41,10 +42,12 @@ public class StorageNetworkComponentImpl extends RootStorageImpl implements Stor
 
     @Override
     public List<TrackedResourceAmount> getResources(final Class<? extends Actor> actorType) {
-        return getAll().stream().map(resourceAmount -> new TrackedResourceAmount(
-            resourceAmount,
-            findTrackedResourceByActorType(resourceAmount.resource(), actorType).orElse(null)
-        )).toList();
+        return getAll().stream()
+            .map(
+                resourceAmount -> new TrackedResourceAmount(
+                    resourceAmount,
+                    findTrackedResourceByActorType(resourceAmount.resource(), actorType).orElse(null)))
+            .toList();
     }
 
     @Override

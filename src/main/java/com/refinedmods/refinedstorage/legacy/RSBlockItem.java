@@ -28,14 +28,18 @@ public class RSBlockItem extends ItemBlock {
 
     @Override
     public int getItemStackLimit(ItemStack stack) {
-        return stack != null && stack.hasTagCompound() && (stack.getTagCompound().hasKey("CraftRecovery")
-            || stack.getTagCompound().hasKey("RSAutomation") || stack.getTagCompound().hasKey("rsWorldReturn"))
-                ? 1 : super.getItemStackLimit(stack);
+        return stack != null && stack.hasTagCompound()
+            && (stack.getTagCompound()
+                .hasKey("CraftRecovery")
+                || stack.getTagCompound()
+                    .hasKey("RSAutomation")
+                || stack.getTagCompound()
+                    .hasKey("rsWorldReturn")) ? 1 : super.getItemStackLimit(stack);
     }
 
     @Override
-    public boolean onItemUse(ItemStack stack, EntityPlayer player, World world, int x, int y, int z, int side,
-        float hx, float hy, float hz) {
+    public boolean onItemUse(ItemStack stack, EntityPlayer player, World world, int x, int y, int z, int side, float hx,
+        float hy, float hz) {
         if (id.equals("security_manager") && (player == null || player instanceof FakePlayer)) return false;
         if (RSContent.isPortable(id) && !player.isSneaking()) {
             if (!world.isRemote) RSMenu.openPortable(player, stack);
@@ -54,8 +58,11 @@ public class RSBlockItem extends ItemBlock {
     @Override
     public String getItemStackDisplayName(ItemStack stack) {
         String name = super.getItemStackDisplayName(stack);
-        if (RSContent.colorable(id) && stack.hasTagCompound() && stack.getTagCompound().hasKey("Color")) {
-            int color = stack.getTagCompound().getByte("Color") & 15;
+        if (RSContent.colorable(id) && stack.hasTagCompound()
+            && stack.getTagCompound()
+                .hasKey("Color")) {
+            int color = stack.getTagCompound()
+                .getByte("Color") & 15;
             return StatCollector.translateToLocal("refinedstorage.color." + color) + " " + name;
         }
         return name;
@@ -74,7 +81,8 @@ public class RSBlockItem extends ItemBlock {
             lines.add(StatCollector.translateToLocal("refinedstorage.tool.portable"));
         }
         if (id.equals("constructor") || id.equals("destructor")) RSWorld.tooltip(stack, lines);
-        if (stack.hasTagCompound() && stack.getTagCompound().hasKey("CraftRecovery")) {
+        if (stack.hasTagCompound() && stack.getTagCompound()
+            .hasKey("CraftRecovery")) {
             lines.add(StatCollector.translateToLocal("refinedstorage.tool.recovery"));
         }
     }

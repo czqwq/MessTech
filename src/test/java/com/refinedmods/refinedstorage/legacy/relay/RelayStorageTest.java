@@ -30,8 +30,8 @@ public class RelayStorageTest {
         input.addSource(new StorageImpl());
         input.insert(Key.IRON, 10, Action.EXECUTE, Actor.EMPTY);
         input.insert(Key.WATER, 1000, Action.EXECUTE, Actor.EMPTY);
-        RelayStorage bridge = new RelayStorage(new RelayStorage.Route(input, output, 0, 0, AccessMode.INSERT_EXTRACT,
-            key -> key == Key.IRON));
+        RelayStorage bridge = new RelayStorage(
+            new RelayStorage.Route(input, output, 0, 0, AccessMode.INSERT_EXTRACT, key -> key == Key.IRON));
         assertEquals(10, output.get(Key.IRON));
         assertEquals(0, output.get(Key.WATER));
         assertEquals(0, output.insert(Key.WATER, 20, Action.EXECUTE, Actor.EMPTY));
@@ -49,7 +49,9 @@ public class RelayStorageTest {
         assertEquals(12, output.get(Key.IRON));
         bridge.detach();
         input.insert(Key.IRON, 2, Action.EXECUTE, Actor.EMPTY);
-        assertTrue(output.getAll().isEmpty());
+        assertTrue(
+            output.getAll()
+                .isEmpty());
         assertEquals(14, input.get(Key.IRON));
     }
 
@@ -58,17 +60,19 @@ public class RelayStorageTest {
         input.addSource(new LimitedStorageImpl(10));
         StorageImpl local = new StorageImpl();
         output.addSource(local);
-        RelayStorage insert = new RelayStorage(new RelayStorage.Route(input, output, 1, -1, AccessMode.INSERT,
-            key -> true));
+        RelayStorage insert = new RelayStorage(
+            new RelayStorage.Route(input, output, 1, -1, AccessMode.INSERT, key -> true));
         assertEquals(12, output.insert(Key.IRON, 12, Action.EXECUTE, Actor.EMPTY));
         assertEquals(10, input.get(Key.IRON));
         assertEquals(2, local.getStored());
         assertEquals(2, output.extract(Key.IRON, 12, Action.EXECUTE, Actor.EMPTY));
         assertEquals(10, output.get(Key.IRON));
         insert.detach();
-        assertTrue(output.getAll().isEmpty());
-        RelayStorage extract = new RelayStorage(new RelayStorage.Route(input, output, 1, 1, AccessMode.EXTRACT,
-            key -> true));
+        assertTrue(
+            output.getAll()
+                .isEmpty());
+        RelayStorage extract = new RelayStorage(
+            new RelayStorage.Route(input, output, 1, 1, AccessMode.EXTRACT, key -> true));
         assertEquals(5, output.extract(Key.IRON, 5, Action.EXECUTE, Actor.EMPTY));
         assertEquals(3, output.insert(Key.IRON, 3, Action.EXECUTE, Actor.EMPTY));
         assertEquals(5, input.get(Key.IRON));
@@ -87,10 +91,10 @@ public class RelayStorageTest {
         input.insert(Key.IRON, 70, Action.EXECUTE, Actor.EMPTY);
         output.addSource(new StorageImpl());
         output.insert(Key.IRON, 4, Action.EXECUTE, Actor.EMPTY);
-        RelayStorage first = new RelayStorage(new RelayStorage.Route(input, output, 1, 1,
-            AccessMode.INSERT_EXTRACT, key -> true));
-        RelayStorage second = new RelayStorage(new RelayStorage.Route(output, tail, 0, 0,
-            AccessMode.INSERT_EXTRACT, key -> true));
+        RelayStorage first = new RelayStorage(
+            new RelayStorage.Route(input, output, 1, 1, AccessMode.INSERT_EXTRACT, key -> true));
+        RelayStorage second = new RelayStorage(
+            new RelayStorage.Route(output, tail, 0, 0, AccessMode.INSERT_EXTRACT, key -> true));
         assertEquals(74, tail.get(Key.IRON));
         tail.extract(Key.IRON, 10, Action.EXECUTE, Actor.EMPTY);
         assertEquals(60, input.get(Key.IRON));
@@ -98,7 +102,9 @@ public class RelayStorageTest {
         first.detach();
         assertEquals(4, tail.get(Key.IRON));
         second.detach();
-        assertTrue(tail.getAll().isEmpty());
+        assertTrue(
+            tail.getAll()
+                .isEmpty());
         assertEquals(4, output.get(Key.IRON));
     }
 }

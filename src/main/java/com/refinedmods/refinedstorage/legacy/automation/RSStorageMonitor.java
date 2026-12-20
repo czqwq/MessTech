@@ -31,8 +31,10 @@ final class RSStorageMonitor {
     private static final Map<EntityPlayer, Interaction> INTERACTIONS = new WeakHashMap<>();
 
     private record Interaction(WeakReference<RSNode> monitor, RSKey item, long expires) {
+
         boolean matches(RSNode node) {
-            return monitor.get() == node && node.getWorldObj().getTotalWorldTime() <= expires;
+            return monitor.get() == node && node.getWorldObj()
+                .getTotalWorldTime() <= expires;
         }
     }
 
@@ -60,15 +62,21 @@ final class RSStorageMonitor {
             Interaction previous = INTERACTIONS.remove(player);
             if (previous == null || !previous.matches(node) || previous.item() == null) return;
             for (int i = 0; i < inventory.mainInventory.length && !RSAutomation.pending(node); i++) {
-                if (previous.item().sameItem(inventory.mainInventory[i])) moved |= insertSlot(node, player, i);
+                if (previous.item()
+                    .sameItem(inventory.mainInventory[i])) moved |= insertSlot(node, player, i);
             }
         }
         if (moved) changed(node, player);
     }
 
     private static void track(RSNode node, EntityPlayer player, RSKey item, int duration) {
-        INTERACTIONS.put(player, new Interaction(new WeakReference<>(node), item,
-            node.getWorldObj().getTotalWorldTime() + duration));
+        INTERACTIONS.put(
+            player,
+            new Interaction(
+                new WeakReference<>(node),
+                item,
+                node.getWorldObj()
+                    .getTotalWorldTime() + duration));
     }
 
     private static boolean insertSlot(RSNode node, EntityPlayer player, int slot) {
@@ -115,7 +123,9 @@ final class RSStorageMonitor {
         Interaction previous = INTERACTIONS.get(player);
         if (previous != null && previous.item() == null && previous.matches(node)) return;
         if (node.allows(player, Permission.OPEN) && node.allows(player, Permission.CRAFT)
-            && RSAutomation.count(node, filter) == 0 && RSCrafting.outputs(node.network).contains(filter)) {
+            && RSAutomation.count(node, filter) == 0
+            && RSCrafting.outputs(node.network)
+                .contains(filter)) {
             RSMenu.openCrafting(player, node);
         }
     }
@@ -128,13 +138,16 @@ final class RSStorageMonitor {
         double reach = player instanceof EntityPlayerMP mp ? mp.theItemInWorldManager.getBlockReachDistance() : 5;
         Vec3 end = start.addVector(look.xCoord * reach, look.yCoord * reach, look.zCoord * reach);
         MovingObjectPosition hit = player.worldObj.func_147447_a(start, end, false, true, false);
-        return hit != null && hit.blockX == node.xCoord && hit.blockY == node.yCoord && hit.blockZ == node.zCoord
+        return hit != null && hit.blockX == node.xCoord
+            && hit.blockY == node.yCoord
+            && hit.blockZ == node.zCoord
             && hit.sideHit == node.facing;
     }
 
     private static boolean extractItem(RSNode node, EntityPlayer player, RSKey key) {
         int wanted = player.isSneaking() ? 1 : Math.min(key.limit(), player.inventory.getInventoryStackLimit());
-        long extracted = node.network.storage().extract(key, wanted, Action.EXECUTE, RSPlayerActor.of(player));
+        long extracted = node.network.storage()
+            .extract(key, wanted, Action.EXECUTE, RSPlayerActor.of(player));
         if (extracted <= 0) return false;
         give(player, key.item((int) extracted));
         return true;
@@ -176,7 +189,8 @@ final class RSStorageMonitor {
         InventoryPlayer inventory = player.inventory;
         if (stack.isStackable()) {
             for (ItemStack existing : inventory.mainInventory) {
-                if (existing == null || !existing.isItemEqual(stack) || !ItemStack.areItemStackTagsEqual(existing, stack)) {
+                if (existing == null || !existing.isItemEqual(stack)
+                    || !ItemStack.areItemStackTagsEqual(existing, stack)) {
                     continue;
                 }
                 int capacity = Math.min(existing.getMaxStackSize(), inventory.getInventoryStackLimit());
@@ -195,7 +209,8 @@ final class RSStorageMonitor {
     private static void changed(RSNode node, EntityPlayer player) {
         player.inventory.markDirty();
         player.openContainer.detectAndSendChanges();
-        node.getWorldObj().playSoundEffect(node.xCoord + .5, node.yCoord + .5, node.zCoord + .5, "random.pop", .2f, 1.5f);
+        node.getWorldObj()
+            .playSoundEffect(node.xCoord + .5, node.yCoord + .5, node.zCoord + .5, "random.pop", .2f, 1.5f);
         refresh(node, true);
     }
 }

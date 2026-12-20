@@ -1,6 +1,26 @@
 package com.refinedmods.refinedstorage.api.network.impl.autocrafting;
 
-import com.refinedmods.refinedstorage.api.resource.ResourceCount;
+import static com.refinedmods.refinedstorage.api.autocrafting.craftability.IsCraftableCraftingCalculatorListener.binarySearchMaxAmount;
+import static com.refinedmods.refinedstorage.api.autocrafting.preview.TreePreviewCraftingCalculatorListener.calculateTree;
+import static com.refinedmods.refinedstorage.api.autocrafting.task.TaskPlanCraftingCalculatorListener.calculatePlan;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.function.Supplier;
+
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
+import org.jetbrains.annotations.Nullable;
+
 import com.refinedmods.refinedstorage.api.autocrafting.Pattern;
 import com.refinedmods.refinedstorage.api.autocrafting.PatternLayout;
 import com.refinedmods.refinedstorage.api.autocrafting.PatternRepositoryImpl;
@@ -26,32 +46,13 @@ import com.refinedmods.refinedstorage.api.network.autocrafting.PatternListener;
 import com.refinedmods.refinedstorage.api.network.autocrafting.PatternProvider;
 import com.refinedmods.refinedstorage.api.network.node.container.NetworkNodeContainer;
 import com.refinedmods.refinedstorage.api.resource.ResourceAmount;
+import com.refinedmods.refinedstorage.api.resource.ResourceCount;
 import com.refinedmods.refinedstorage.api.resource.ResourceKey;
 import com.refinedmods.refinedstorage.api.storage.Actor;
 import com.refinedmods.refinedstorage.api.storage.root.RootStorage;
 
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.HashMap;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Map;
-import java.util.Optional;
-import java.util.Set;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.RejectedExecutionException;
-import java.util.function.Supplier;
-
-import org.jetbrains.annotations.Nullable;
-import org.apache.logging.log4j.Logger;
-import org.apache.logging.log4j.LogManager;
-
-import static com.refinedmods.refinedstorage.api.autocrafting.craftability.IsCraftableCraftingCalculatorListener.binarySearchMaxAmount;
-import static com.refinedmods.refinedstorage.api.autocrafting.preview.TreePreviewCraftingCalculatorListener.calculateTree;
-import static com.refinedmods.refinedstorage.api.autocrafting.task.TaskPlanCraftingCalculatorListener.calculatePlan;
-
 public class AutocraftingNetworkComponentImpl implements AutocraftingNetworkComponent, ParentContainer {
+
     private static final Logger LOGGER = LogManager.getLogger(AutocraftingNetworkComponentImpl.class);
 
     private final Supplier<RootStorage> rootStorageProvider;
@@ -66,7 +67,7 @@ public class AutocraftingNetworkComponentImpl implements AutocraftingNetworkComp
     private final PatternRepositoryImpl patternRepository = new PatternRepositoryImpl();
 
     public AutocraftingNetworkComponentImpl(final Supplier<RootStorage> rootStorageProvider,
-                                            final ExecutorService executorService) {
+        final ExecutorService executorService) {
         this.rootStorageProvider = rootStorageProvider;
         this.executorService = executorService;
     }
@@ -76,8 +77,8 @@ public class AutocraftingNetworkComponentImpl implements AutocraftingNetworkComp
         if (container.getNode() instanceof PatternProvider provider) {
             provider.onAddedIntoContainer(this);
             providers.add(provider);
-            final ExternalPatternSinkId id = CoreValidations.validateNotNull(provider.getId(),
-                "Sink ID can not be null");
+            final ExternalPatternSinkId id = CoreValidations
+                .validateNotNull(provider.getId(), "Sink ID can not be null");
             providerById.put(id, provider);
         }
     }
@@ -87,8 +88,8 @@ public class AutocraftingNetworkComponentImpl implements AutocraftingNetworkComp
         if (container.getNode() instanceof PatternProvider provider) {
             provider.onRemovedFromContainer(this);
             providers.remove(provider);
-            final ExternalPatternSinkId id = CoreValidations.validateNotNull(provider.getId(),
-                "Sink ID can not be null");
+            final ExternalPatternSinkId id = CoreValidations
+                .validateNotNull(provider.getId(), "Sink ID can not be null");
             providerById.remove(id);
         }
     }
@@ -100,7 +101,8 @@ public class AutocraftingNetworkComponentImpl implements AutocraftingNetworkComp
 
     @Override
     public boolean contains(final AutocraftingNetworkComponent component) {
-        return providers.stream().anyMatch(provider -> provider.contains(component));
+        return providers.stream()
+            .anyMatch(provider -> provider.contains(component));
     }
 
     @Nullable
@@ -117,25 +119,25 @@ public class AutocraftingNetworkComponentImpl implements AutocraftingNetworkComp
 
     @Override
     public CompletableFuture<Optional<Preview>> getPreview(final ResourceKey resource, final long amount,
-                                                           final CancellationToken cancellationToken) {
+        final CancellationToken cancellationToken) {
         ResourceAmount.validate(resource, amount);
         try {
             return CompletableFuture.supplyAsync(() -> {
                 final RootStorage rootStorage = rootStorageProvider.get();
                 final CraftingCalculator calculator = new CraftingCalculatorImpl(patternRepository, rootStorage);
-                final Preview preview = PreviewCraftingCalculatorListener.calculatePreview(calculator, resource, amount,
-                    cancellationToken);
+                final Preview preview = PreviewCraftingCalculatorListener
+                    .calculatePreview(calculator, resource, amount, cancellationToken);
                 return Optional.of(preview);
             }, executorService);
         } catch (final RejectedExecutionException e) {
-            return CompletableFuture.completedFuture(Optional.of(new Preview(
-                PreviewType.NOT_AVAILABLE, Collections.emptyList(), Collections.emptyList())));
+            return CompletableFuture.completedFuture(
+                Optional.of(new Preview(PreviewType.NOT_AVAILABLE, Collections.emptyList(), Collections.emptyList())));
         }
     }
 
     @Override
     public CompletableFuture<Optional<TreePreview>> getTreePreview(final ResourceKey resource, final long amount,
-                                                                   final CancellationToken cancellationToken) {
+        final CancellationToken cancellationToken) {
         ResourceAmount.validate(resource, amount);
         try {
             return CompletableFuture.supplyAsync(() -> {
@@ -145,29 +147,23 @@ public class AutocraftingNetworkComponentImpl implements AutocraftingNetworkComp
                 return Optional.of(tree);
             }, executorService);
         } catch (final RejectedExecutionException e) {
-            return CompletableFuture.completedFuture(Optional.of(new TreePreview(
-                PreviewType.NOT_AVAILABLE, null, Collections.emptyList())));
+            return CompletableFuture.completedFuture(
+                Optional.of(new TreePreview(PreviewType.NOT_AVAILABLE, null, Collections.emptyList())));
         }
     }
 
     @Override
-    public CompletableFuture<Long> getMaxAmount(final ResourceKey resource,
-                                                final CancellationToken cancellationToken) {
+    public CompletableFuture<Long> getMaxAmount(final ResourceKey resource, final CancellationToken cancellationToken) {
         CoreValidations.validateNotNull(resource, "Resource cannot be null");
         final RootStorage rootStorage = rootStorageProvider.get();
         final CraftingCalculator calculator = new CraftingCalculatorImpl(patternRepository, rootStorage);
-        return CompletableFuture.supplyAsync(
-            () -> binarySearchMaxAmount(calculator, resource, cancellationToken),
-            executorService
-        );
+        return CompletableFuture
+            .supplyAsync(() -> binarySearchMaxAmount(calculator, resource, cancellationToken), executorService);
     }
 
     @Override
-    public Optional<TaskId> startTask(final ResourceKey resource,
-                                      final long amount,
-                                      final Actor actor,
-                                      final boolean notify,
-                                      final CancellationToken cancellationToken) {
+    public Optional<TaskId> startTask(final ResourceKey resource, final long amount, final Actor actor,
+        final boolean notify, final CancellationToken cancellationToken) {
         ResourceAmount.validate(resource, amount);
         final RootStorage rootStorage = rootStorageProvider.get();
         final CraftingCalculator calculator = new CraftingCalculatorImpl(patternRepository, rootStorage);
@@ -177,7 +173,7 @@ public class AutocraftingNetworkComponentImpl implements AutocraftingNetworkComp
 
     @Override
     public EnsureResult ensureTask(final ResourceKey resource, final long amount, final Actor actor,
-                                   final CancellationToken cancellationToken) {
+        final CancellationToken cancellationToken) {
         ResourceAmount.validate(resource, amount);
         final long currentlyCrafting = providers.stream()
             .mapToLong(provider -> provider.getAmount(resource))
@@ -191,17 +187,14 @@ public class AutocraftingNetworkComponentImpl implements AutocraftingNetworkComp
         return calculatePlan(calculator, resource, correctedAmount, cancellationToken)
             .map(plan -> addTask(resource, correctedAmount, actor, plan, false))
             .map(taskId -> EnsureResult.TASK_CREATED)
-            .orElseGet(() -> ensureTaskForCraftableAmount(resource, actor, correctedAmount, calculator,
-                cancellationToken));
+            .orElseGet(
+                () -> ensureTaskForCraftableAmount(resource, actor, correctedAmount, calculator, cancellationToken));
     }
 
-    private EnsureResult ensureTaskForCraftableAmount(final ResourceKey resource, final Actor actor,
-                                                      final long amount, final CraftingCalculator calculator,
-                                                      final CancellationToken cancellationToken) {
-        final long correctedAmount = Math.min(
-            binarySearchMaxAmount(calculator, resource, CancellationToken.NONE),
-            amount
-        );
+    private EnsureResult ensureTaskForCraftableAmount(final ResourceKey resource, final Actor actor, final long amount,
+        final CraftingCalculator calculator, final CancellationToken cancellationToken) {
+        final long correctedAmount = Math
+            .min(binarySearchMaxAmount(calculator, resource, CancellationToken.NONE), amount);
         if (correctedAmount <= 0) {
             return EnsureResult.MISSING_RESOURCES;
         }
@@ -211,17 +204,13 @@ public class AutocraftingNetworkComponentImpl implements AutocraftingNetworkComp
             .orElse(EnsureResult.MISSING_RESOURCES);
     }
 
-    private TaskId addTask(final ResourceKey resource,
-                           final long amount,
-                           final Actor actor,
-                           final TaskPlan plan,
-                           final boolean notify) {
+    private TaskId addTask(final ResourceKey resource, final long amount, final Actor actor, final TaskPlan plan,
+        final boolean notify) {
         final Task task = new TaskImpl(plan, actor, notify);
         LOGGER.debug("Created task {} for {}x {} for {}", task.getId(), amount, resource, actor);
         final PatternProvider provider = CoreValidations.validateNotNull(
             providerByPattern.get(plan.rootPattern()),
-            "No provider for pattern " + plan.rootPattern()
-        );
+            "No provider for pattern " + plan.rootPattern());
         provider.addTask(task);
         return task.getId();
     }
@@ -258,7 +247,10 @@ public class AutocraftingNetworkComponentImpl implements AutocraftingNetworkComp
 
     @Override
     public List<TaskStatus> getStatuses() {
-        return providers.stream().map(PatternProvider::getTaskStatuses).flatMap(List::stream).toList();
+        return providers.stream()
+            .map(PatternProvider::getTaskStatuses)
+            .flatMap(List::stream)
+            .toList();
     }
 
     @Override
@@ -283,10 +275,8 @@ public class AutocraftingNetworkComponentImpl implements AutocraftingNetworkComp
     public void add(final PatternProvider provider, final Pattern pattern, final int priority) {
         patternRepository.add(pattern, priority);
         providerByPattern.put(pattern, provider);
-        final List<ExternalPatternSink> sinks = sinksByPatternLayout.computeIfAbsent(
-            pattern.layout(),
-            layout -> new ArrayList<>()
-        );
+        final List<ExternalPatternSink> sinks = sinksByPatternLayout
+            .computeIfAbsent(pattern.layout(), layout -> new ArrayList<>());
         if (!sinks.contains(provider)) {
             sinks.add(provider);
         }

@@ -1,11 +1,12 @@
 package com.refinedmods.refinedstorage.api.network;
 
+import java.util.Set;
+
 import com.refinedmods.refinedstorage.api.core.component.ComponentAccessor;
 import com.refinedmods.refinedstorage.api.network.node.container.NetworkNodeContainer;
 
-import java.util.Set;
-
 public interface Network extends ComponentAccessor<NetworkComponent> {
+
     void addContainer(NetworkNodeContainer container);
 
     void removeContainer(NetworkNodeContainer container);

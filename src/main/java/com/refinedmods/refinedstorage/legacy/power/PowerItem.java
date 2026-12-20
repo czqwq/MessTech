@@ -11,8 +11,7 @@ import ic2.api.item.IElectricItemManager;
 import ic2.api.item.ISpecialElectricItem;
 
 /** Both handheld items and inventory forms of placed energy sinks implement these input-only ports. */
-@Optional.InterfaceList({
-    @Optional.Interface(iface = "ic2.api.item.ISpecialElectricItem", modid = "IC2"),
+@Optional.InterfaceList({ @Optional.Interface(iface = "ic2.api.item.ISpecialElectricItem", modid = "IC2"),
     @Optional.Interface(iface = "cofh.api.energy.IEnergyContainerItem", modid = "CoFHAPI|energy") })
 interface PowerItem extends IEnergyContainerItem, ISpecialElectricItem {
 

@@ -1,5 +1,17 @@
 package com.refinedmods.refinedstorage.api.autocrafting.task;
 
+import static java.util.Objects.requireNonNull;
+
+import java.util.ArrayDeque;
+import java.util.Deque;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
+import org.jetbrains.annotations.Nullable;
+
 import com.refinedmods.refinedstorage.api.autocrafting.Pattern;
 import com.refinedmods.refinedstorage.api.autocrafting.status.TaskStatusBuilder;
 import com.refinedmods.refinedstorage.api.core.Action;
@@ -10,19 +22,8 @@ import com.refinedmods.refinedstorage.api.resource.list.MutableResourceListImpl;
 import com.refinedmods.refinedstorage.api.resource.list.ResourceList;
 import com.refinedmods.refinedstorage.api.storage.root.RootStorage;
 
-import java.util.ArrayDeque;
-import java.util.Deque;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
-
-import org.jetbrains.annotations.Nullable;
-import org.apache.logging.log4j.Logger;
-import org.apache.logging.log4j.LogManager;
-
-import static java.util.Objects.requireNonNull;
-
 class ExternalTaskPattern extends AbstractTaskPattern {
+
     private static final Logger LOGGER = LogManager.getLogger(ExternalTaskPattern.class);
 
     private final MutableResourceList expectedOutputs;
@@ -43,15 +44,20 @@ class ExternalTaskPattern extends AbstractTaskPattern {
         this.originalIterationsToSendToSink = plan.iterations();
         this.outputsPerIteration = getOutputsPerIteration(pattern);
         this.expectedOutputs = MutableResourceListImpl.create();
-        outputsPerIteration.forEach((key, amount) -> expectedOutputs.add(key, Math.multiplyExact(amount, plan.iterations())));
+        outputsPerIteration
+            .forEach((key, amount) -> expectedOutputs.add(key, Math.multiplyExact(amount, plan.iterations())));
         this.iterationsToSendToSink = plan.iterations();
         this.simulatedIterationInputs = calculateIterationInputs(Action.SIMULATE);
         this.pendingSinkIds = new ArrayDeque<>();
     }
 
     ExternalTaskPattern(final TaskSnapshot.PatternSnapshot snapshot) {
-        super(snapshot.pattern(), new TaskPlan.PatternPlan(snapshot.root(),
-            requireNonNull(snapshot.externalPattern()).originalIterationsToSendToSink(), snapshot.ingredients()));
+        super(
+            snapshot.pattern(),
+            new TaskPlan.PatternPlan(
+                snapshot.root(),
+                requireNonNull(snapshot.externalPattern()).originalIterationsToSendToSink(),
+                snapshot.ingredients()));
         final TaskSnapshot.ExternalPatternSnapshot externalPattern = snapshot.externalPattern();
         this.outputsPerIteration = getOutputsPerIteration(pattern);
         this.expectedOutputs = externalPattern.copyExpectedOutputs();
@@ -67,17 +73,16 @@ class ExternalTaskPattern extends AbstractTaskPattern {
 
     private static Map<ResourceKey, Long> getOutputsPerIteration(final Pattern pattern) {
         final Map<ResourceKey, Long> amounts = new LinkedHashMap<>();
-        for (final ResourceAmount output : pattern.layout().outputs()) {
+        for (final ResourceAmount output : pattern.layout()
+            .outputs()) {
             amounts.merge(output.resource(), output.amount(), Math::addExact);
         }
         return amounts;
     }
 
     @Override
-    PatternStepResult step(final MutableResourceList internalStorage,
-                           final RootStorage rootStorage,
-                           final ExternalPatternSinkProvider sinkProvider,
-                           final TaskListener listener) {
+    PatternStepResult step(final MutableResourceList internalStorage, final RootStorage rootStorage,
+        final ExternalPatternSinkProvider sinkProvider, final TaskListener listener) {
         // Several complete iterations can arrive in one insertion or immediately before a world save.
         // Derive the number of lock releases from persisted counters rather than a transient edge flag.
         final long outstanding = originalIterationsToSendToSink - iterationsToSendToSink - iterationsReceived;
@@ -168,7 +173,8 @@ class ExternalTaskPattern extends AbstractTaskPattern {
 
     @Override
     void appendStatus(final TaskStatusBuilder builder) {
-        final List<ResourceAmount> outputs = pattern.layout().outputs();
+        final List<ResourceAmount> outputs = pattern.layout()
+            .outputs();
         if (iterationsToSendToSink > 0) {
             for (final ResourceAmount output : outputs) {
                 builder.scheduled(output.resource(), output.amount() * iterationsToSendToSink);
@@ -178,18 +184,20 @@ class ExternalTaskPattern extends AbstractTaskPattern {
         final long iterationsProcessing = iterationsSentToSink - iterationsReceived;
         if (iterationsProcessing > 0) {
             for (final ResourceKey input : simulatedIterationInputs.getAll()) {
-                builder.processing(
-                    input,
-                    simulatedIterationInputs.get(input) * iterationsProcessing,
-                    lastSinkDetails
-                );
+                builder.processing(input, simulatedIterationInputs.get(input) * iterationsProcessing, lastSinkDetails);
             }
         }
         if (lastSinkResult != null) {
             switch (lastSinkResult) {
-                case REJECTED -> outputs.stream().map(ResourceAmount::resource).forEach(builder::rejected);
-                case SKIPPED -> outputs.stream().map(ResourceAmount::resource).forEach(builder::noneFound);
-                case LOCKED -> outputs.stream().map(ResourceAmount::resource).forEach(builder::locked);
+                case REJECTED -> outputs.stream()
+                    .map(ResourceAmount::resource)
+                    .forEach(builder::rejected);
+                case SKIPPED -> outputs.stream()
+                    .map(ResourceAmount::resource)
+                    .forEach(builder::noneFound);
+                case LOCKED -> outputs.stream()
+                    .map(ResourceAmount::resource)
+                    .forEach(builder::locked);
                 case ACCEPTED -> {
                     // does not need to be reported
                 }
@@ -208,7 +216,7 @@ class ExternalTaskPattern extends AbstractTaskPattern {
     }
 
     private boolean acceptsIterationInputs(final MutableResourceList internalStorage,
-                                           final ExternalPatternSinkProvider sinkProvider) {
+        final ExternalPatternSinkProvider sinkProvider) {
         final ResourceList iterationInputsSimulated = calculateIterationInputs(Action.SIMULATE);
         if (!extractAll(iterationInputsSimulated, internalStorage, Action.SIMULATE)) {
             return false;
@@ -243,17 +251,14 @@ class ExternalTaskPattern extends AbstractTaskPattern {
 
     @Nullable
     private ExternalPatternSink getSinkThatIsAcceptingResources(final List<ExternalPatternSink> sinks,
-                                                                final ResourceList iterationInputsSimulated) {
+        final ResourceList iterationInputsSimulated) {
         if (currentSinkIndex >= sinks.size()) {
             currentSinkIndex = 0;
         }
         while (currentSinkIndex < sinks.size()) {
             final ExternalPatternSink sink = sinks.get(currentSinkIndex);
-            final ExternalPatternSink.Result simulatedResult = sink.insertAll(
-                pattern,
-                iterationInputsSimulated.copyState(),
-                Action.SIMULATE
-            );
+            final ExternalPatternSink.Result simulatedResult = sink
+                .insertAll(pattern, iterationInputsSimulated.copyState(), Action.SIMULATE);
             lastSinkResult = simulatedResult;
             lastSinkDetails = sink.getDetails();
             currentSinkIndex++;
@@ -281,8 +286,6 @@ class ExternalTaskPattern extends AbstractTaskPattern {
                 interceptedAnythingSinceLastStep,
                 lastSinkResult,
                 lastSinkDetails,
-                new ArrayDeque<>(pendingSinkIds)
-            )
-        );
+                new ArrayDeque<>(pendingSinkIds)));
     }
 }

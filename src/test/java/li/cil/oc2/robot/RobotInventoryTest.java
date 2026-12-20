@@ -47,10 +47,16 @@ public class RobotInventoryTest {
         cargo.setInventorySlotContents(0, new ItemStack(tool, 1, 3));
         cargo.setInventorySlotContents(1, new ItemStack(tool, 1, 6));
         assertFalse(RobotInventory.transfer(cargo, 0, 1, 1));
-        assertEquals(3, cargo.getStackInSlot(0).getItemDamage());
+        assertEquals(
+            3,
+            cargo.getStackInSlot(0)
+                .getItemDamage());
         assertTrue(RobotInventory.transfer(cargo, 0, 2, 1));
         assertNull(cargo.getStackInSlot(0));
-        assertEquals(3, cargo.getStackInSlot(2).getItemDamage());
+        assertEquals(
+            3,
+            cargo.getStackInSlot(2)
+                .getItemDamage());
     }
 
     @Test

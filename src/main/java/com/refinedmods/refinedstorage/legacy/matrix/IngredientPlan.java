@@ -27,10 +27,15 @@ record IngredientPlan(RSKey[] keys, int amount) {
             if (choices.isEmpty()) continue;
             order.add(i);
             for (RSKey key : choices) stock.computeIfAbsent(key, available::applyAsInt);
-            choices.sort(Comparator.<RSKey>comparingInt(stock::get).reversed());
+            choices.sort(
+                Comparator.<RSKey>comparingInt(stock::get)
+                    .reversed());
         }
         if (order.isEmpty()) return null;
-        order.sort(Comparator.comparingInt(index -> slots.get(index).size()));
+        order.sort(
+            Comparator.comparingInt(
+                index -> slots.get(index)
+                    .size()));
         int low = 1;
         int high = max ? 64 : 1;
         IngredientPlan result = null;
@@ -49,7 +54,8 @@ record IngredientPlan(RSKey[] keys, int amount) {
                     // Ghost patterns also accept missing ingredients. Real transfers only draw what exists.
                     if (keepMissing) {
                         for (int index : order) {
-                            if (assigned[index] == null) assigned[index] = slots.get(index).get(0);
+                            if (assigned[index] == null) assigned[index] = slots.get(index)
+                                .get(0);
                         }
                     }
                     return new IngredientPlan(assigned, 1);

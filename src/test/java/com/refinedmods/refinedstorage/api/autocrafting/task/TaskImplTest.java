@@ -40,12 +40,20 @@ import com.refinedmods.refinedstorage.api.storage.root.RootStorageImpl;
 public class TaskImplTest {
 
     private enum Key implements ResourceKey {
-        LOG, PLANKS, TABLE, ORE, INGOT
+        LOG,
+        PLANKS,
+        TABLE,
+        ORE,
+        INGOT
     }
 
     private static final ExternalPatternSinkProvider NO_SINKS = layout -> Collections.emptyList();
-    private static final Pattern PLANKS = pattern().ingredient(Key.LOG, 1).output(Key.PLANKS, 4).build();
-    private static final Pattern TABLE = pattern().ingredient(Key.PLANKS, 4).output(Key.TABLE, 1).build();
+    private static final Pattern PLANKS = pattern().ingredient(Key.LOG, 1)
+        .output(Key.PLANKS, 4)
+        .build();
+    private static final Pattern TABLE = pattern().ingredient(Key.PLANKS, 4)
+        .output(Key.TABLE, 1)
+        .build();
     private final RootStorage storage = new RootStorageImpl(MutableResourceListImpl.create(), new LinkedHashSet<>());
 
     public TaskImplTest() {
@@ -93,14 +101,19 @@ public class TaskImplTest {
         assertEquals(TaskState.COMPLETED, resumed.getState());
         assertEquals(2L, storage.get(Key.TABLE));
         assertEquals(2L, storage.getStored());
-        assertTrue(resumed.createSnapshot().internalStorage().isEmpty());
+        assertTrue(
+            resumed.createSnapshot()
+                .internalStorage()
+                .isEmpty());
     }
 
     @Test
     public void cancellationRefundsReservedInputsAfterSnapshot() {
         storage.insert(Key.LOG, 3, EXECUTE, Actor.EMPTY);
         TaskImpl task = start(calculator(PLANKS, TABLE), Key.TABLE, 3);
-        assertTrue(storage.getAll().isEmpty());
+        assertTrue(
+            storage.getAll()
+                .isEmpty());
         task.cancel();
         assertFalse(task.shouldNotify());
         assertEquals(TaskState.RETURNING_INTERNAL_STORAGE, task.getState());
@@ -110,13 +123,18 @@ public class TaskImplTest {
         assertTrue(resumed.step(storage, NO_SINKS, StepBehavior.DEFAULT, TaskListener.EMPTY));
         assertEquals(TaskState.COMPLETED, resumed.getState());
         assertEquals(3L, storage.get(Key.LOG));
-        assertTrue(resumed.createSnapshot().internalStorage().isEmpty());
+        assertTrue(
+            resumed.createSnapshot()
+                .internalStorage()
+                .isEmpty());
     }
 
     @Test
     public void onlyClaimsProcessingOutputsForIterationsAlreadyDispatched() {
         storage.insert(Key.ORE, 6, EXECUTE, Actor.EMPTY);
-        Pattern ingot = pattern(PatternType.EXTERNAL).ingredient(Key.ORE, 1).output(Key.INGOT, 1).build();
+        Pattern ingot = pattern(PatternType.EXTERNAL).ingredient(Key.ORE, 1)
+            .output(Key.INGOT, 1)
+            .build();
         CraftingCalculator calculator = calculator(ingot);
         Sink sink = new Sink();
         ExternalPatternSinkProvider sinks = layout -> Collections.singletonList(sink);
@@ -139,7 +157,10 @@ public class TaskImplTest {
     public void releasesAllCompletedProcessingLocksAfterBatchInsertionAndSave() {
         storage.insert(Key.ORE, 3, EXECUTE, Actor.EMPTY);
         Pattern ingot = pattern(PatternType.EXTERNAL).ingredient(Key.ORE, 1)
-            .output(Key.INGOT, 1).output(Key.INGOT, 1).output(Key.TABLE, 1).build();
+            .output(Key.INGOT, 1)
+            .output(Key.INGOT, 1)
+            .output(Key.TABLE, 1)
+            .build();
         Sink sink = new Sink();
         ExternalPatternSinkProvider sinks = layout -> Collections.singletonList(sink);
         TaskImpl task = start(calculator(ingot), Key.INGOT, 6);
@@ -149,7 +170,11 @@ public class TaskImplTest {
         assertEquals(3L, sink.accepted);
         storage.insert(Key.INGOT, 5, EXECUTE, Actor.EMPTY);
         storage.insert(Key.TABLE, 3, EXECUTE, Actor.EMPTY);
-        assertEquals(2.0 / 3.0, task.getStatus().percentageCompleted(), 1e-10);
+        assertEquals(
+            2.0 / 3.0,
+            task.getStatus()
+                .percentageCompleted(),
+            1e-10);
         TaskSnapshot snapshot = task.createSnapshot();
         storage.removeListener(task);
         TaskImpl resumed = new TaskImpl(snapshot);
@@ -158,20 +183,35 @@ public class TaskImplTest {
         TaskListener listener = (pattern, sinkId) -> releases.add(sinkId);
         resumed.step(storage, sinks, StepBehavior.DEFAULT, listener);
         assertEquals(Arrays.asList(sink.id, sink.id), releases);
-        assertEquals(3, snapshot.patterns().get(ingot).externalPattern().pendingSinkIds().size());
+        assertEquals(
+            3,
+            snapshot.patterns()
+                .get(ingot)
+                .externalPattern()
+                .pendingSinkIds()
+                .size());
         storage.insert(Key.INGOT, 1, EXECUTE, Actor.EMPTY);
         resumed.step(storage, sinks, StepBehavior.DEFAULT, listener);
         assertEquals(Arrays.asList(sink.id, sink.id, sink.id), releases);
         assertEquals(TaskState.COMPLETED, resumed.getState());
         TaskSnapshot completed = resumed.createSnapshot();
-        assertEquals(1, completed.completedPatterns().size());
-        assertEquals(1.0, new TaskImpl(completed).getStatus().percentageCompleted(), 0.0);
+        assertEquals(
+            1,
+            completed.completedPatterns()
+                .size());
+        assertEquals(
+            1.0,
+            new TaskImpl(completed).getStatus()
+                .percentageCompleted(),
+            0.0);
     }
 
     @Test
     public void cancelledTasksDoNotReserveResultsWhileRefundingInputs() {
         storage.insert(Key.ORE, 2, EXECUTE, Actor.EMPTY);
-        Pattern ingot = pattern(PatternType.EXTERNAL).ingredient(Key.ORE, 1).output(Key.INGOT, 1).build();
+        Pattern ingot = pattern(PatternType.EXTERNAL).ingredient(Key.ORE, 1)
+            .output(Key.INGOT, 1)
+            .build();
         CraftingCalculator calculator = calculator(ingot);
         Sink sink = new Sink();
         ExternalPatternSinkProvider sinks = layout -> Collections.singletonList(sink);
@@ -187,10 +227,19 @@ public class TaskImplTest {
 
     @Test
     public void prioritizesEveryFallbackAndKeepsTiesInRegistrationOrder() {
-        Pattern high = pattern().ingredient(Key.ORE, 1).output(Key.TABLE, 1).build();
-        Pattern low = pattern().ingredient(Key.INGOT, 1).output(Key.TABLE, 1).build();
-        Pattern middle = pattern().ingredient(Key.LOG, 1).output(Key.TABLE, 1).build();
-        Pattern tie = pattern().ingredient(Key.LOG, 2).output(Key.TABLE, 1).output(Key.TABLE, 2).build();
+        Pattern high = pattern().ingredient(Key.ORE, 1)
+            .output(Key.TABLE, 1)
+            .build();
+        Pattern low = pattern().ingredient(Key.INGOT, 1)
+            .output(Key.TABLE, 1)
+            .build();
+        Pattern middle = pattern().ingredient(Key.LOG, 1)
+            .output(Key.TABLE, 1)
+            .build();
+        Pattern tie = pattern().ingredient(Key.LOG, 2)
+            .output(Key.TABLE, 1)
+            .output(Key.TABLE, 2)
+            .build();
         PatternRepositoryImpl repository = new PatternRepositoryImpl();
         repository.add(high, 100);
         repository.add(low, 0);
@@ -206,7 +255,9 @@ public class TaskImplTest {
 
     @Test
     public void rejectsCyclesWithoutStartingTasks() {
-        Pattern back = pattern().ingredient(Key.PLANKS, 4).output(Key.LOG, 1).build();
+        Pattern back = pattern().ingredient(Key.PLANKS, 4)
+            .output(Key.LOG, 1)
+            .build();
         CraftingCalculator calculator = calculator(PLANKS, back);
         assertEquals(PreviewType.CYCLE_DETECTED, calculatePreview(calculator, Key.PLANKS, 1, NONE).type());
         assertFalse(calculatePlan(calculator, Key.PLANKS, 1, NONE).isPresent());
@@ -218,7 +269,11 @@ public class TaskImplTest {
         ResourceKey output = Key.TABLE;
         for (int i = 0; i < 256; i++) {
             ResourceKey input = new ResourceKey() {};
-            repository.add(pattern().ingredient(input, 1).output(output, 1).build(), 0);
+            repository.add(
+                pattern().ingredient(input, 1)
+                    .output(output, 1)
+                    .build(),
+                0);
             output = input;
         }
         CraftingCalculator calculator = new CraftingCalculatorImpl(repository, storage);
@@ -229,12 +284,28 @@ public class TaskImplTest {
     @Test
     public void rejectsOverflowEvenWhenTheWrappedProductIsPositiveOrZero() {
         assertOverflow(PLANKS, Long.MAX_VALUE);
-        assertOverflow(pattern().ingredient(Key.LOG, Long.MAX_VALUE).output(Key.PLANKS, 1).build(), 3L);
-        assertOverflow(pattern().ingredient(Key.LOG, 1L << 62).output(Key.PLANKS, 1).build(), 4L);
-        assertOverflow(pattern().ingredient(Key.LOG, 1).output(Key.PLANKS, 1).output(Key.PLANKS, Long.MAX_VALUE)
-            .build(), 1L);
-        assertOverflow(pattern().ingredient(Key.LOG, 1).output(Key.PLANKS, 1).byproduct(Key.TABLE, Long.MAX_VALUE)
-            .build(), 2L);
+        assertOverflow(
+            pattern().ingredient(Key.LOG, Long.MAX_VALUE)
+                .output(Key.PLANKS, 1)
+                .build(),
+            3L);
+        assertOverflow(
+            pattern().ingredient(Key.LOG, 1L << 62)
+                .output(Key.PLANKS, 1)
+                .build(),
+            4L);
+        assertOverflow(
+            pattern().ingredient(Key.LOG, 1)
+                .output(Key.PLANKS, 1)
+                .output(Key.PLANKS, Long.MAX_VALUE)
+                .build(),
+            1L);
+        assertOverflow(
+            pattern().ingredient(Key.LOG, 1)
+                .output(Key.PLANKS, 1)
+                .byproduct(Key.TABLE, Long.MAX_VALUE)
+                .build(),
+            2L);
     }
 
     private void assertOverflow(Pattern pattern, long amount) {
@@ -247,9 +318,13 @@ public class TaskImplTest {
     @Test
     public void rejectsOverflowsAcrossTwoOtherwiseValidProcessingBranches() {
         storage.insert(Key.ORE, 2, EXECUTE, Actor.EMPTY);
-        Pattern input = pattern(PatternType.EXTERNAL).ingredient(Key.ORE, 1).output(Key.INGOT, 1L << 62).build();
-        Pattern output = pattern().ingredient(Key.INGOT, 1L << 62).ingredient(Key.INGOT, 1L << 62)
-            .output(Key.TABLE, 1).build();
+        Pattern input = pattern(PatternType.EXTERNAL).ingredient(Key.ORE, 1)
+            .output(Key.INGOT, 1L << 62)
+            .build();
+        Pattern output = pattern().ingredient(Key.INGOT, 1L << 62)
+            .ingredient(Key.INGOT, 1L << 62)
+            .output(Key.TABLE, 1)
+            .build();
         CraftingCalculator calculator = calculator(input, output);
         assertEquals(PreviewType.OVERFLOW, calculatePreview(calculator, Key.TABLE, 1, NONE).type());
         assertEquals(PreviewType.OVERFLOW, calculateTree(calculator, Key.TABLE, 1, NONE).type());
@@ -260,10 +335,15 @@ public class TaskImplTest {
     @Test
     public void maximumCraftableCountCanReachLongLimit() {
         storage.insert(Key.LOG, Long.MAX_VALUE, EXECUTE, Actor.EMPTY);
-        CraftingCalculator calculator = calculator(pattern().ingredient(Key.LOG, 1).output(Key.PLANKS, 1).build());
+        CraftingCalculator calculator = calculator(
+            pattern().ingredient(Key.LOG, 1)
+                .output(Key.PLANKS, 1)
+                .build());
         assertEquals(Long.MAX_VALUE, binarySearchMaxAmount(calculator, Key.PLANKS, NONE));
         assertEquals(Long.MAX_VALUE - 3L, binarySearchMaxAmount(calculator(PLANKS), Key.PLANKS, NONE));
-        Pattern expensive = pattern().ingredient(Key.LOG, 2).output(Key.PLANKS, 1).build();
+        Pattern expensive = pattern().ingredient(Key.LOG, 2)
+            .output(Key.PLANKS, 1)
+            .build();
         assertEquals(Long.MAX_VALUE / 2L, binarySearchMaxAmount(calculator(expensive), Key.PLANKS, NONE));
         assertEquals(Long.MAX_VALUE, storage.get(Key.LOG));
     }

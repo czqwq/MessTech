@@ -20,8 +20,8 @@ import cpw.mods.fml.relauncher.SideOnly;
 final class RSMaterials {
 
     static final int OFF = 16, NEARLY_OFF = 17, NEARLY_ON = 18, ERROR = 19;
-    private static final String[] DYES = { "white", "orange", "magenta", "light_blue", "yellow", "lime", "pink",
-        "gray", "light_gray", "cyan", "purple", "blue", "brown", "green", "red", "black" };
+    private static final String[] DYES = { "white", "orange", "magenta", "light_blue", "yellow", "lime", "pink", "gray",
+        "light_gray", "cyan", "purple", "blue", "brown", "green", "red", "black" };
 
     final Face[] body;
     final Face[] cable;
@@ -131,8 +131,9 @@ final class RSMaterials {
                 case "security_manager" -> new Face[] { plain("bottom"), colored(id + "/top"), colored(id + "/front"),
                     colored(id + "/back"), colored(id + "/left"), colored(id + "/right") };
                 case "disk_drive", "storage_monitor" -> directional(id, plain(id + "/front"));
-                case "disk_interface", "grid", "crafting_grid", "pattern_grid", "autocrafter_manager",
-                    "autocrafting_monitor" -> directional(id, colored(id + "/front"));
+                case "disk_interface", "grid", "crafting_grid", "pattern_grid", "autocrafter_manager", "autocrafting_monitor" -> directional(
+                    id,
+                    colored(id + "/front"));
                 case "cable", "importer", "exporter", "external_storage" -> new Face[] { plain("cable/part_border") };
                 case "constructor", "destructor" -> {
                     Face front = toggle(id + "/front_base", id + "/front_inactive");
@@ -164,8 +165,8 @@ final class RSMaterials {
             Face left = plain(id + "/left");
             Face right = plain(id + "/right");
             boolean monitor = id.equals("storage_monitor");
-            return new Face[] { plain("bottom"), plain(id + "/top"), front, plain(id + "/back"),
-                monitor ? right : left, monitor ? left : right };
+            return new Face[] { plain("bottom"), plain(id + "/top"), front, plain(id + "/back"), monitor ? right : left,
+                monitor ? left : right };
         }
 
         private static Face[] column(Face bottom, Face top, Face side) {

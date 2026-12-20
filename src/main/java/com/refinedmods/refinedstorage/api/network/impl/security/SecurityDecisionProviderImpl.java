@@ -1,17 +1,18 @@
 package com.refinedmods.refinedstorage.api.network.impl.security;
 
+import java.util.HashMap;
+import java.util.Map;
+
+import org.jetbrains.annotations.Nullable;
+
 import com.refinedmods.refinedstorage.api.network.security.Permission;
 import com.refinedmods.refinedstorage.api.network.security.SecurityActor;
 import com.refinedmods.refinedstorage.api.network.security.SecurityDecision;
 import com.refinedmods.refinedstorage.api.network.security.SecurityDecisionProvider;
 import com.refinedmods.refinedstorage.api.network.security.SecurityPolicy;
 
-import java.util.HashMap;
-import java.util.Map;
-
-import org.jetbrains.annotations.Nullable;
-
 public class SecurityDecisionProviderImpl implements SecurityDecisionProvider {
+
     private final Map<SecurityActor, SecurityPolicy> policyByActor = new HashMap<>();
     @Nullable
     private SecurityPolicy defaultPolicy;

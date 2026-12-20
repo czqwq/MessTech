@@ -1,5 +1,11 @@
 package com.refinedmods.refinedstorage.api.network.impl.storage;
 
+import java.util.Collection;
+import java.util.Collections;
+import java.util.Objects;
+
+import org.jetbrains.annotations.Nullable;
+
 import com.refinedmods.refinedstorage.api.core.Action;
 import com.refinedmods.refinedstorage.api.core.CoreValidations;
 import com.refinedmods.refinedstorage.api.resource.ResourceAmount;
@@ -10,14 +16,9 @@ import com.refinedmods.refinedstorage.api.storage.Storage;
 import com.refinedmods.refinedstorage.api.storage.composite.CompositeAwareChild;
 import com.refinedmods.refinedstorage.api.storage.composite.PriorityProvider;
 
-import java.util.Collection;
-import java.util.Collections;
-import java.util.Objects;
-
-import org.jetbrains.annotations.Nullable;
-
 public abstract class AbstractConfiguredProxyStorage<S extends Storage>
     implements CompositeAwareChild, PriorityProvider {
+
     @Nullable
     private S delegate;
     private final StorageConfiguration config;
@@ -42,14 +43,10 @@ public abstract class AbstractConfiguredProxyStorage<S extends Storage>
     }
 
     @Override
-    public Amount compositeInsert(final ResourceKey resource,
-                                  final long amount,
-                                  final Action action,
-                                  final Actor actor) {
-        if (delegate == null
-            || config.getAccessMode().isExtractOnly()
-            || !config.isActive()
-            || !config.isAllowed(resource)) {
+    public Amount compositeInsert(final ResourceKey resource, final long amount, final Action action,
+        final Actor actor) {
+        if (delegate == null || config.getAccessMode()
+            .isExtractOnly() || !config.isActive() || !config.isAllowed(resource)) {
             return Amount.ZERO;
         }
         final long inserted = delegate.insert(resource, amount, action, actor);
@@ -60,11 +57,10 @@ public abstract class AbstractConfiguredProxyStorage<S extends Storage>
     }
 
     @Override
-    public Amount compositeExtract(final ResourceKey resource,
-                                   final long amount,
-                                   final Action action,
-                                   final Actor actor) {
-        if (delegate == null || config.getAccessMode().isInsertOnly() || !config.isActive()) {
+    public Amount compositeExtract(final ResourceKey resource, final long amount, final Action action,
+        final Actor actor) {
+        if (delegate == null || config.getAccessMode()
+            .isInsertOnly() || !config.isActive()) {
             return Amount.ZERO;
         }
         final long extracted = delegate.extract(resource, amount, action, actor);

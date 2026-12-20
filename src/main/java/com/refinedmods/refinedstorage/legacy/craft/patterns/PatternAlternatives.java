@@ -70,7 +70,8 @@ final class PatternAlternatives {
     private boolean verifyCombinations(int slot, RSKey candidate, int previous) {
         List<ResourceAmount[]> accepted = new ArrayList<>(previous);
         for (int i = 0; i < previous; ++i) {
-            ResourceAmount[] variant = combinations.get(i).clone();
+            ResourceAmount[] variant = combinations.get(i)
+                .clone();
             variant[slot] = new ResourceAmount(candidate, 1);
             checksLeft--;
             try {
@@ -92,8 +93,11 @@ final class PatternAlternatives {
         for (int id : OreDictionary.getOreIDs(source)) {
             names.add(OreDictionary.getOreName(id));
         }
-        names.sort(Comparator.comparingInt((String name) -> OreDictionary.getOres(name, false).size())
-            .thenComparing(Comparator.naturalOrder()));
+        names.sort(
+            Comparator.comparingInt(
+                (String name) -> OreDictionary.getOres(name, false)
+                    .size())
+                .thenComparing(Comparator.naturalOrder()));
         Set<RSKey> keys = new HashSet<>();
         int remaining = MAX_ORE_ENTRIES;
         for (String name : names) {
@@ -117,7 +121,8 @@ final class PatternAlternatives {
 
     private static boolean eligible(ItemStack stack) {
         return stack.getItemDamage() != OreDictionary.WILDCARD_VALUE && !stack.isItemStackDamageable()
-            && stack.getMaxStackSize() > 1 && !stack.hasTagCompound();
+            && stack.getMaxStackSize() > 1
+            && !stack.hasTagCompound();
     }
 
     // A processing machine does not expose a universal recipe matcher. Broad ore groups like
@@ -126,8 +131,11 @@ final class PatternAlternatives {
         if (GTOreDictUnificator.isBlacklisted(first) || GTOreDictUnificator.isBlacklisted(second)) return false;
         ItemData a = GTOreDictUnificator.getAssociation(first);
         ItemData b = GTOreDictUnificator.getAssociation(second);
-        return a != null && b != null && a.mPrefix == b.mPrefix && a.mPrefix.isMaterialBased()
-            && !a.mPrefix.skipActiveUnification() && a.mMaterial.mMaterial != Materials._NULL
+        return a != null && b != null
+            && a.mPrefix == b.mPrefix
+            && a.mPrefix.isMaterialBased()
+            && !a.mPrefix.skipActiveUnification()
+            && a.mMaterial.mMaterial != Materials._NULL
             && a.mMaterial.mMaterial == b.mMaterial.mMaterial
             && a.mMaterial.mAmount == b.mMaterial.mAmount;
     }

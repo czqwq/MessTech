@@ -5,6 +5,7 @@ package com.refinedmods.refinedstorage.api.storage;
  */
 @FunctionalInterface
 public interface Actor {
+
     /**
      * An unidentified {@link Actor}.
      */

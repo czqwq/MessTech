@@ -1,5 +1,10 @@
 package com.refinedmods.refinedstorage.api.network.autocrafting;
 
+import java.util.List;
+import java.util.Set;
+
+import org.jetbrains.annotations.Nullable;
+
 import com.refinedmods.refinedstorage.api.autocrafting.Pattern;
 import com.refinedmods.refinedstorage.api.autocrafting.calculation.CancellationToken;
 import com.refinedmods.refinedstorage.api.autocrafting.preview.PreviewProvider;
@@ -10,13 +15,9 @@ import com.refinedmods.refinedstorage.api.network.NetworkComponent;
 import com.refinedmods.refinedstorage.api.resource.ResourceKey;
 import com.refinedmods.refinedstorage.api.storage.Actor;
 
-import java.util.List;
-import java.util.Set;
-
-import org.jetbrains.annotations.Nullable;
-
 public interface AutocraftingNetworkComponent
     extends NetworkComponent, PreviewProvider, TaskStatusProvider, ExternalPatternSinkProvider {
+
     void addListener(PatternListener listener);
 
     void removeListener(PatternListener listener);

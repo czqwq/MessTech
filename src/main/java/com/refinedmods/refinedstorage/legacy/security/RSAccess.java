@@ -35,6 +35,7 @@ public final class RSAccess {
     private static final Map<RSNetwork, Snapshot> POLICIES = new WeakHashMap<>();
 
     public enum Permission implements com.refinedmods.refinedstorage.api.network.security.Permission {
+
         OPEN(1, "open"),
         INSERT(2, "insert"),
         EXTRACT(4, "extract"),
@@ -107,9 +108,11 @@ public final class RSAccess {
     public static boolean authorizes(RSNode node, UUID actor, Permission permission) {
         if (node == null || permission == null || node.isInvalid()) return false;
         boolean manager = node.is("security_manager");
-        if (manager && actor != null && actor.equals(node.owner)
+        if (manager && actor != null
+            && actor.equals(node.owner)
             && (permission == Permission.OPEN || permission == Permission.SECURITY
-                || permission == Permission.BUILD || permission == Permission.CONFIGURE)) {
+                || permission == Permission.BUILD
+                || permission == Permission.CONFIGURE)) {
             // A second manager must never make this manager inaccessible to its owner.
             return true;
         }
@@ -156,7 +159,8 @@ public final class RSAccess {
     }
 
     public static boolean protectedLocally(RSNetwork network) {
-        return !network.securityManagers().isEmpty() || SecurityHistory.guarded(network);
+        return !network.securityManagers()
+            .isEmpty() || SecurityHistory.guarded(network);
     }
 
     /** Called with the proposed facing and dye already applied, before committing a placement or reconfiguration. */
@@ -164,12 +168,15 @@ public final class RSAccess {
         if (node == null || player == null || node.isInvalid()) return false;
         if (player.worldObj.isRemote) return true;
         for (ForgeDirection side : ForgeDirection.VALID_DIRECTIONS) {
-            RSNode other = RSNode.at(node.getWorldObj(), node.xCoord + side.offsetX,
-                node.yCoord + side.offsetY, node.zCoord + side.offsetZ);
+            RSNode other = RSNode.at(
+                node.getWorldObj(),
+                node.xCoord + side.offsetX,
+                node.yCoord + side.offsetY,
+                node.zCoord + side.offsetZ);
             if (other == null || !RSNetworks.connects(node, side, other)) continue;
             if (!allowsNetwork(other.network, player.getUniqueID(), Permission.BUILD)) return false;
-            if (node.is("security_manager")
-                && !allowsNetwork(other.network, player.getUniqueID(), Permission.SECURITY)) return false;
+            if (node.is("security_manager") && !allowsNetwork(other.network, player.getUniqueID(), Permission.SECURITY))
+                return false;
         }
         return true;
     }
@@ -212,20 +219,23 @@ public final class RSAccess {
             lines.add(EnumChatFormatting.GRAY + StatCollector.translateToLocal("refinedstorage.security.release_hint"));
             return;
         } else {
-            lines.add(EnumChatFormatting.YELLOW + StatCollector.translateToLocalFormatted(
-                "refinedstorage.security.bound", SecurityCards.name(stack)));
+            lines.add(
+                EnumChatFormatting.YELLOW + StatCollector
+                    .translateToLocalFormatted("refinedstorage.security.bound", SecurityCards.name(stack)));
         }
         for (Permission permission : Permission.values()) {
-            String state = SecurityCards.allowed(stack, permission)
-                ? EnumChatFormatting.GREEN + "+ " : EnumChatFormatting.RED + "- ";
-            lines.add(state + StatCollector.translateToLocal(permission.key)
-                + (SecurityCards.modified(stack, permission) ? " *" : ""));
+            String state = SecurityCards.allowed(stack, permission) ? EnumChatFormatting.GREEN + "+ "
+                : EnumChatFormatting.RED + "- ";
+            lines.add(
+                state + StatCollector.translateToLocal(permission.key)
+                    + (SecurityCards.modified(stack, permission) ? " *" : ""));
         }
         lines.add(EnumChatFormatting.GRAY + StatCollector.translateToLocal("refinedstorage.security.edit"));
     }
 
     /** Keep only UUIDs, grants and weak references. A cached policy must not retain an unloaded world. */
     private static final class Snapshot {
+
         private final ManagerPolicies policies = new ManagerPolicies();
         private final List<Version> versions = new ArrayList<>();
 
@@ -244,7 +254,8 @@ public final class RSAccess {
             int index = 0;
             for (RSNode manager : managers) {
                 Version version = versions.get(index++);
-                if (version.manager().get() != manager || version.revision() != manager.revision
+                if (version.manager()
+                    .get() != manager || version.revision() != manager.revision
                     || !Objects.equals(version.owner(), manager.owner)) return false;
             }
             return true;

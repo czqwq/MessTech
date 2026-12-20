@@ -3,6 +3,7 @@
 package com.refinedmods.refinedstorage.legacy.power;
 
 public final class DefaultEnergyUsage {
+
     public static final long CABLE = 0;
     public static final long IMPORTER = 2;
     public static final long EXPORTER = 2;
@@ -75,6 +76,5 @@ public final class DefaultEnergyUsage {
     public static final long WIRELESS_AUTOCRAFTING_MONITOR_CANCEL = 5;
     public static final long WIRELESS_AUTOCRAFTING_MONITOR_CANCEL_ALL = 5;
 
-    private DefaultEnergyUsage() {
-    }
+    private DefaultEnergyUsage() {}
 }

@@ -4,26 +4,19 @@ import com.refinedmods.refinedstorage.api.autocrafting.Pattern;
 import com.refinedmods.refinedstorage.api.resource.ResourceKey;
 
 public interface CraftingCalculatorListener<T> {
-    default void rootCalculationStarted(final ResourceKey resource, final long amount) {
-    }
+
+    default void rootCalculationStarted(final ResourceKey resource, final long amount) {}
 
     CraftingCalculatorListener<T> childCalculationStarted(Pattern childPattern, ResourceKey resource, Amount amount);
 
-    default void childCalculationCompleted(final CraftingCalculatorListener<T> childListener) {
-    }
+    default void childCalculationCompleted(final CraftingCalculatorListener<T> childListener) {}
 
-    default void ingredientsExhausted(final ResourceKey resource, final long amount) {
-    }
+    default void ingredientsExhausted(final ResourceKey resource, final long amount) {}
 
-    default void ingredientUsed(final Pattern ingredientPattern,
-                                final int ingredientIndex,
-                                final ResourceKey resource,
-                                final long amount) {
-    }
+    default void ingredientUsed(final Pattern ingredientPattern, final int ingredientIndex, final ResourceKey resource,
+        final long amount) {}
 
-    default void ingredientExtractedFromStorage(final ResourceKey resource,
-                                                final long amount) {
-    }
+    default void ingredientExtractedFromStorage(final ResourceKey resource, final long amount) {}
 
     T getData();
 

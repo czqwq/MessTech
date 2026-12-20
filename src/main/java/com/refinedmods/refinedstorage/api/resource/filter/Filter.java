@@ -1,13 +1,14 @@
 package com.refinedmods.refinedstorage.api.resource.filter;
 
-import com.refinedmods.refinedstorage.api.resource.ResourceKey;
-
 import java.util.HashSet;
 import java.util.Set;
 import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
 
+import com.refinedmods.refinedstorage.api.resource.ResourceKey;
+
 public class Filter {
+
     private final Set<ResourceKey> filters = new HashSet<>();
     private FilterMode mode = FilterMode.BLOCK;
     private UnaryOperator<ResourceKey> normalizer = value -> value;
@@ -34,6 +35,9 @@ public class Filter {
 
     public void setFilters(final Set<ResourceKey> filters) {
         this.filters.clear();
-        this.filters.addAll(filters.stream().map(normalizer).collect(Collectors.toSet()));
+        this.filters.addAll(
+            filters.stream()
+                .map(normalizer)
+                .collect(Collectors.toSet()));
     }
 }

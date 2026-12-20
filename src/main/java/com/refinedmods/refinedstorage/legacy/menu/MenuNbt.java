@@ -121,7 +121,10 @@ final class MenuNbt {
             case 9 -> {
                 int element = data.get();
                 int count = data.getInt();
-                if (count < 0 || count > data.remaining() || element < 0 || element > 11 || (element == 0 && count > 0)) {
+                if (count < 0 || count > data.remaining()
+                    || element < 0
+                    || element > 11
+                    || (element == 0 && count > 0)) {
                     throw new IOException("Invalid menu list");
                 }
                 for (int i = 0; i < count; i++) check(data, element, depth + 1);

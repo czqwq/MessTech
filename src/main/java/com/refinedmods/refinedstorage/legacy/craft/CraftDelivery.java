@@ -67,7 +67,8 @@ final class CraftDelivery {
     boolean send(Storage target) {
         if (target == null) return false;
         boolean changed = false;
-        var iterator = remaining.entrySet().iterator();
+        var iterator = remaining.entrySet()
+            .iterator();
         while (iterator.hasNext()) {
             var entry = iterator.next();
             long amount = entry.getValue();
@@ -82,8 +83,14 @@ final class CraftDelivery {
 
     NBTTagCompound write() {
         NBTTagCompound result = new NBTTagCompound();
-        result.setString("Sink", sink.id().toString());
-        result.setString("Pattern", pattern.id().toString());
+        result.setString(
+            "Sink",
+            sink.id()
+                .toString());
+        result.setString(
+            "Pattern",
+            pattern.id()
+                .toString());
         result.setInteger("Face", facing);
         NBTTagList resources = new NBTTagList();
         remaining.forEach((key, amount) -> {
@@ -97,9 +104,18 @@ final class CraftDelivery {
 
     static CraftDelivery read(NBTTagCompound tag, TaskSnapshot snapshot) {
         UUID id = UUID.fromString(tag.getString("Pattern"));
-        Pattern pattern = snapshot.patterns().keySet().stream().filter(p -> id.equals(p.id())).findFirst()
-            .orElseGet(() -> snapshot.completedPatterns().stream().map(TaskSnapshot.PatternSnapshot::pattern)
-                .filter(p -> id.equals(p.id())).findFirst().orElseThrow(() -> new IllegalArgumentException("Pattern")));
+        Pattern pattern = snapshot.patterns()
+            .keySet()
+            .stream()
+            .filter(p -> id.equals(p.id()))
+            .findFirst()
+            .orElseGet(
+                () -> snapshot.completedPatterns()
+                    .stream()
+                    .map(TaskSnapshot.PatternSnapshot::pattern)
+                    .filter(p -> id.equals(p.id()))
+                    .findFirst()
+                    .orElseThrow(() -> new IllegalArgumentException("Pattern")));
         ExternalPatternSinkId sink = new ExternalPatternSinkId(UUID.fromString(tag.getString("Sink")));
         CraftDelivery delivery = new CraftDelivery(sink, pattern, tag.getInteger("Face"));
         NBTTagList entries = tag.getTagList("Inputs", NBT.TAG_COMPOUND);

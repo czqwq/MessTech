@@ -1,5 +1,12 @@
 package com.refinedmods.refinedstorage.api.network.impl.node.relay;
 
+import java.util.Collection;
+import java.util.List;
+import java.util.Set;
+import java.util.function.UnaryOperator;
+
+import org.jetbrains.annotations.Nullable;
+
 import com.refinedmods.refinedstorage.api.autocrafting.Pattern;
 import com.refinedmods.refinedstorage.api.autocrafting.status.TaskStatus;
 import com.refinedmods.refinedstorage.api.autocrafting.task.ExternalPatternSinkDetails;
@@ -28,15 +35,9 @@ import com.refinedmods.refinedstorage.api.resource.filter.FilterMode;
 import com.refinedmods.refinedstorage.api.storage.AccessMode;
 import com.refinedmods.refinedstorage.api.storage.Storage;
 
-import java.util.Collection;
-import java.util.List;
-import java.util.Set;
-import java.util.function.UnaryOperator;
-
-import org.jetbrains.annotations.Nullable;
-
 public class RelayOutputNetworkNode extends AbstractNetworkNode
     implements EnergyProvider, SecurityDecisionProvider, StorageProvider, PatternProvider {
+
     private final long energyUsage;
     private final RelayOutputStorage storage = new RelayOutputStorage();
     private final RelayOutputPatternProvider patternProvider = new RelayOutputPatternProvider(this);
@@ -74,14 +75,16 @@ public class RelayOutputNetworkNode extends AbstractNetworkNode
     void setInsertPriority(final int insertPriority) {
         this.storage.setInsertPriority(insertPriority);
         if (network != null) {
-            network.getComponent(StorageNetworkComponent.class).sortSources();
+            network.getComponent(StorageNetworkComponent.class)
+                .sortSources();
         }
     }
 
     void setExtractPriority(final int extractPriority) {
         this.storage.setExtractPriority(extractPriority);
         if (network != null) {
-            network.getComponent(StorageNetworkComponent.class).sortSources();
+            network.getComponent(StorageNetworkComponent.class)
+                .sortSources();
         }
     }
 
@@ -102,8 +105,7 @@ public class RelayOutputNetworkNode extends AbstractNetworkNode
 
     @Override
     public long getEnergyUsage() {
-        if (energyDelegate != null
-            || securityDelegate != null
+        if (energyDelegate != null || securityDelegate != null
             || storage.hasDelegate()
             || patternProvider.hasDelegate()) {
             return energyUsage;
@@ -138,8 +140,7 @@ public class RelayOutputNetworkNode extends AbstractNetworkNode
 
     @Override
     public boolean contains(final EnergyProvider energyProvider) {
-        return energyProvider == energyDelegate
-            || (energyDelegate != null && energyDelegate.contains(energyProvider));
+        return energyProvider == energyDelegate || (energyDelegate != null && energyDelegate.contains(energyProvider));
     }
 
     @Override

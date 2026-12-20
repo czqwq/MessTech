@@ -102,7 +102,8 @@ final class FluidAccess {
             try {
                 int restored = handler.fill(side, new FluidStack(drained, surplus), true);
                 if (restored != surplus) {
-                    RefinedStorage.LOG.warn("Unexpected drain from {}. Returned {} of {} mB", handler.getClass(), restored, surplus);
+                    RefinedStorage.LOG
+                        .warn("Unexpected drain from {}. Returned {} of {} mB", handler.getClass(), restored, surplus);
                 }
             } catch (RuntimeException ex) {
                 RefinedStorage.LOG.warn("Error returning {} excess mB to {}", surplus, handler.getClass(), ex);

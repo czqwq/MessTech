@@ -35,7 +35,9 @@ final class RelayRoutes {
             List<RelayRoutes> additions = new ArrayList<>();
             Set<RelayRoutes> obsolete = new HashSet<>(groups.values());
             for (List<Route> group : partition(wanted)) {
-                RelayRoutes previous = groups.get(group.get(0).input());
+                RelayRoutes previous = groups.get(
+                    group.get(0)
+                        .input());
                 if (previous != null && previous.ordered.equals(group)) obsolete.remove(previous);
                 else additions.add(new RelayRoutes(group));
             }
@@ -53,8 +55,10 @@ final class RelayRoutes {
         private static List<List<Route>> partition(List<Route> routes) {
             Map<RootStorage, List<RootStorage>> neighbors = new HashMap<>();
             for (Route route : routes) {
-                neighbors.computeIfAbsent(route.input(), ignored -> new ArrayList<>()).add(route.output());
-                neighbors.computeIfAbsent(route.output(), ignored -> new ArrayList<>()).add(route.input());
+                neighbors.computeIfAbsent(route.input(), ignored -> new ArrayList<>())
+                    .add(route.output());
+                neighbors.computeIfAbsent(route.output(), ignored -> new ArrayList<>())
+                    .add(route.input());
             }
             Map<RootStorage, List<Route>> components = new HashMap<>();
             List<List<Route>> result = new ArrayList<>();
@@ -96,13 +100,17 @@ final class RelayRoutes {
     }
 
     private enum Operation {
+
         INSERT,
         EXTRACT;
 
         boolean accepts(Route route, ResourceKey key) {
-            if (this == INSERT && route.access().isExtractOnly()) return false;
-            if (this == EXTRACT && route.access().isInsertOnly()) return false;
-            return route.visible().test(key);
+            if (this == INSERT && route.access()
+                .isExtractOnly()) return false;
+            if (this == EXTRACT && route.access()
+                .isInsertOnly()) return false;
+            return route.visible()
+                .test(key);
         }
     }
 
@@ -122,11 +130,21 @@ final class RelayRoutes {
     RelayRoutes(List<Route> ordered) {
         this.ordered = ordered;
         for (Route route : ordered) {
-            insert.computeIfAbsent(route.output(), ignored -> new ArrayList<>()).add(route);
-            extract.computeIfAbsent(route.output(), ignored -> new ArrayList<>()).add(route);
+            insert.computeIfAbsent(route.output(), ignored -> new ArrayList<>())
+                .add(route);
+            extract.computeIfAbsent(route.output(), ignored -> new ArrayList<>())
+                .add(route);
         }
-        insert.values().forEach(list -> list.sort(Comparator.comparingInt(Route::insertPriority).reversed()));
-        extract.values().forEach(list -> list.sort(Comparator.comparingInt(Route::extractPriority).reversed()));
+        insert.values()
+            .forEach(
+                list -> list.sort(
+                    Comparator.comparingInt(Route::insertPriority)
+                        .reversed()));
+        extract.values()
+            .forEach(
+                list -> list.sort(
+                    Comparator.comparingInt(Route::extractPriority)
+                        .reversed()));
     }
 
     private void attach() {
@@ -135,7 +153,11 @@ final class RelayRoutes {
         int end = ordered.size();
         while (end > 0) {
             int start = end - 1;
-            while (start > 0 && ordered.get(start - 1).output() == ordered.get(start).output()) start--;
+            while (start > 0 && ordered.get(start - 1)
+                .output()
+                == ordered.get(start)
+                    .output())
+                start--;
             for (int i = start; i < end; i++) mounts.add(new RelayStorage(ordered.get(i), this));
             end = start;
         }
@@ -143,16 +165,19 @@ final class RelayRoutes {
 
     private void detach() {
         // Undo the operation in the opposite order while all downstream listeners are still installed.
-        for (int i = mounts.size() - 1; i >= 0; i--) mounts.get(i).detach();
+        for (int i = mounts.size() - 1; i >= 0; i--) mounts.get(i)
+            .detach();
         mounts.clear();
     }
 
     boolean multiple(Route route) {
-        return insert.get(route.output()).size() > 1;
+        return insert.get(route.output())
+            .size() > 1;
     }
 
     void activate(RelayStorage bridge) {
-        active.computeIfAbsent(bridge.route.output(), ignored -> new ArrayList<>()).add(bridge);
+        active.computeIfAbsent(bridge.route.output(), ignored -> new ArrayList<>())
+            .add(bridge);
     }
 
     void deactivate(RelayStorage bridge) {
@@ -190,7 +215,8 @@ final class RelayRoutes {
         Operation op = inserting ? Operation.INSERT : Operation.EXTRACT;
         Transfer previous = current;
         Set<RootStorage> skip = earlier(route, key, op);
-        if (previous != null && previous.target == route.output() && previous.operation == op
+        if (previous != null && previous.target == route.output()
+            && previous.operation == op
             && previous.key.equals(key)) {
             if (skip.isEmpty()) skip = previous.skip;
             else skip.addAll(previous.skip);
@@ -240,7 +266,8 @@ final class RelayRoutes {
         Set<RootStorage> seen = new HashSet<>();
         Deque<RootStorage> pending = new ArrayDeque<>();
         for (RelayStorage sibling : siblings) {
-            if (sibling.route.visible().test(key)) pending.add(sibling.route.input());
+            if (sibling.route.visible()
+                .test(key)) pending.add(sibling.route.input());
         }
         long total = 0;
         while (!pending.isEmpty()) {
@@ -249,7 +276,8 @@ final class RelayRoutes {
             long local = next.get(key);
             if (local == Long.MAX_VALUE) return Long.MAX_VALUE;
             for (RelayStorage upstream : active.getOrDefault(next, Collections.emptyList())) {
-                if (upstream.route.visible().test(key)) pending.add(upstream.route.input());
+                if (upstream.route.visible()
+                    .test(key)) pending.add(upstream.route.input());
                 local -= Math.min(local, upstream.contributed(key));
             }
             total = ResourceCount.saturatedSum(total, local);

@@ -22,6 +22,7 @@ public class FluidAccessTest {
     }
 
     private static boolean reserve(Integer[] tanks, Long... needs) {
-        return FluidAccess.reserveEmptyTanks(new ArrayList<>(Arrays.asList(tanks)), new ArrayList<>(Arrays.asList(needs)));
+        return FluidAccess
+            .reserveEmptyTanks(new ArrayList<>(Arrays.asList(tanks)), new ArrayList<>(Arrays.asList(needs)));
     }
 }

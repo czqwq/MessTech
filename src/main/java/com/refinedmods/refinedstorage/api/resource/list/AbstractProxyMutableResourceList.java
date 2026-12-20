@@ -1,17 +1,18 @@
 package com.refinedmods.refinedstorage.api.resource.list;
 
-import com.refinedmods.refinedstorage.api.resource.ResourceAmount;
-import com.refinedmods.refinedstorage.api.resource.ResourceKey;
-
 import java.util.Collection;
 import java.util.Set;
 
 import org.jetbrains.annotations.Nullable;
 
+import com.refinedmods.refinedstorage.api.resource.ResourceAmount;
+import com.refinedmods.refinedstorage.api.resource.ResourceKey;
+
 /**
  * This is a utility class to easily decorate a {@link MutableResourceListImpl}.
  */
 public abstract class AbstractProxyMutableResourceList implements MutableResourceList {
+
     private final MutableResourceList delegate;
 
     protected AbstractProxyMutableResourceList(final MutableResourceList delegate) {

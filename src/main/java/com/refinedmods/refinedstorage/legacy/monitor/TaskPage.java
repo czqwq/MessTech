@@ -23,6 +23,7 @@ import cpw.mods.fml.relauncher.SideOnly;
 /** Task selector, progress and the original six-by-three resource status panel. */
 @SideOnly(Side.CLIENT)
 final class TaskPage {
+
     private static final String[] COUNTERS = { "extracting", "stored", "processing", "scheduled", "crafting" };
     private static final String[] UNITS = { "", "k", "M", "G", "T", "P", "E" };
     private final MonitorScreen ui;
@@ -51,7 +52,9 @@ final class TaskPage {
         NBTTagCompound next = menu.state;
         NBTTagCompound current = next.getCompoundTag("selected");
         if (view == null || view.getLong("generation") != next.getLong("generation")
-            || selected == null || !selected.id().equals(current.getString("id"))) {
+            || selected == null
+            || !selected.id()
+                .equals(current.getString("id"))) {
             confirmTicks = 0;
         }
         view = next;
@@ -86,12 +89,17 @@ final class TaskPage {
     void draw() {
         refresh();
         boolean active = view.getBoolean("active");
-        String title = I18n.format(menu.context.wireless ? "item.refinedstorage.wireless_autocrafting_monitor.name"
-            : "tile.refinedstorage.autocrafting_monitor.name");
+        String title = I18n.format(
+            menu.context.wireless ? "item.refinedstorage.wireless_autocrafting_monitor.name"
+                : "tile.refinedstorage.autocrafting_monitor.name");
         String counter = t("count", view.getInteger("total"));
-        int right = panel + 246 - ui.font().getStringWidth(counter);
-        ui.font().drawString(ui.fit(title, right - panel - 14), panel + 8, 6, TEXT);
-        ui.font().drawString(counter, right, 6, TEXT);
+        int right = panel + 246
+            - ui.font()
+                .getStringWidth(counter);
+        ui.font()
+            .drawString(ui.fit(title, right - panel - 14), panel + 8, 6, TEXT);
+        ui.font()
+            .drawString(counter, right, 6, TEXT);
         if (selected == null) {
             if (!active) drawRect(panel + 8, 20, panel + 229, 199, 0xFF5B5B5B);
             ui.centered(t(active ? "idle" : "offline"), panel + 118, 105, active ? TEXT : 0xEEEEEE);
@@ -107,7 +115,8 @@ final class TaskPage {
         if (!enabled && selected != null && ui.hit(panel + 7, 205, 131, 18)) ui.tip.add(t("denied"));
         if (selected != null) {
             String status = selected.state() + " " + selected.percent();
-            ui.font().drawString(ui.fit(status, 83), panel + 143, 210, TEXT);
+            ui.font()
+                .drawString(ui.fit(status, 83), panel + 143, 210, TEXT);
             if (ui.hit(panel + 143, 205, 83, 18)) selected.taskTip(ui.tip, menu.serverOffset);
         }
         ui.redstone(panel + 229, 205);
@@ -119,7 +128,8 @@ final class TaskPage {
             Cell task = tasks.get(i);
             int y = 8 + i * 24;
             boolean hover = ui.hit(8, y, width, 24);
-            boolean current = selected.id().equals(task.id());
+            boolean current = selected.id()
+                .equals(task.id());
             int color = current ? 0xFF375366 : (hover ? 0xFF738A9A : 0xFF596875);
             drawRect(8, y, 8 + width, y + 24, 0xFF343E45);
             drawRect(9, y + 1, 7 + width, y + 23, color);
@@ -130,10 +140,16 @@ final class TaskPage {
             ui.icon(task.key, 11, y + 4);
             int textWidth = width - 24;
             if (textWidth >= 25) {
-                ui.font().drawString(ui.fit(task.name(), textWidth), 29, y + 3, 0xFFFFFF);
-                ui.font().drawString(ui.fit(task.percent(), textWidth), 29, y + 12, 0xBFF4F4);
+                ui.font()
+                    .drawString(ui.fit(task.name(), textWidth), 29, y + 3, 0xFFFFFF);
+                ui.font()
+                    .drawString(ui.fit(task.percent(), textWidth), 29, y + 12, 0xBFF4F4);
             } else {
-                ui.centered(Integer.toString(task.tag.getInteger("progress") / 10), 29 + textWidth / 2, y + 8, 0xBFF4F4);
+                ui.centered(
+                    Integer.toString(task.tag.getInteger("progress") / 10),
+                    29 + textWidth / 2,
+                    y + 8,
+                    0xBFF4F4);
             }
             if (hover) task.taskTip(ui.tip, menu.serverOffset);
         }
@@ -149,7 +165,8 @@ final class TaskPage {
             drawRect(x, y, x + 73, y + 29, item.color());
             if (hover) drawRect(x, y, x + 73, y + 29, 0x1C000000);
             ui.icon(item.key, x + 2, y + 7);
-            boolean error = !item.tag.getString("type").equals("NORMAL");
+            boolean error = !item.tag.getString("type")
+                .equals("NORMAL");
             if (error) ui.sprite(x + 59, y + 15, 180, 32, 12, 12);
             int line = 0;
             if (hover) ui.tip.add(item.name());
@@ -160,14 +177,20 @@ final class TaskPage {
                 if (line < 2) {
                     int w = error && line == 1 ? 36 : 50;
                     String number = compact(amount);
-                    int available = w - ui.font().getStringWidth(number) - 2;
+                    int available = w - ui.font()
+                        .getStringWidth(number) - 2;
                     String prefix = available >= 13 ? ui.fit(t("short." + counter), available) + " " : "";
-                    ui.font().drawString(prefix + number, x + 21, y + 5 + line * 10, TEXT);
+                    ui.font()
+                        .drawString(prefix + number, x + 21, y + 5 + line * 10, TEXT);
                 }
                 ++line;
             }
-            if (line == 0) ui.font().drawString(ui.fit(item.name(), 49), x + 21, y + 6, TEXT);
-            if (hover && error) ui.tip.add(t("error." + item.tag.getString("type").toLowerCase(Locale.ROOT)));
+            if (line == 0) ui.font()
+                .drawString(ui.fit(item.name(), 49), x + 21, y + 6, TEXT);
+            if (hover && error) ui.tip.add(
+                t(
+                    "error." + item.tag.getString("type")
+                        .toLowerCase(Locale.ROOT)));
             if (hover && item.abridged()) ui.tip.add(t("abridged"));
         }
         if (items.isEmpty()) {
@@ -198,7 +221,10 @@ final class TaskPage {
             drag();
         } else if (ui.hit(8, 8, panel - 23, tasks.size() * 24)) {
             NBTTagCompound payload = new NBTTagCompound();
-            payload.setString("id", tasks.get((ui.my - 8) / 24).id());
+            payload.setString(
+                "id",
+                tasks.get((ui.my - 8) / 24)
+                    .id());
             confirmTicks = 0;
             menu.send("select", payload);
         } else if (selected != null && view.getBoolean("cancel")) {
@@ -245,6 +271,7 @@ final class TaskPage {
     }
 
     private record Cell(NBTTagCompound tag, RSKey key) {
+
         private Cell(NBTTagCompound tag) {
             this(tag, RSKey.read(tag.getCompoundTag("icon")));
         }
@@ -258,11 +285,14 @@ final class TaskPage {
         }
 
         private boolean abridged() {
-            return tag.getCompoundTag("icon").getBoolean("abridged");
+            return tag.getCompoundTag("icon")
+                .getBoolean("abridged");
         }
 
         private String state() {
-            return t("state." + tag.getString("state").toLowerCase(Locale.ROOT));
+            return t(
+                "state." + tag.getString("state")
+                    .toLowerCase(Locale.ROOT));
         }
 
         private String percent() {
@@ -284,7 +314,8 @@ final class TaskPage {
             lines.add(t("requested", name(), amount(tag.getLong("amount"))));
             lines.add(state() + " " + percent());
             long seconds = Math.max(0, (System.currentTimeMillis() + serverOffset - tag.getLong("start")) / 1000);
-            String duration = String.format(Locale.ROOT, "%02d:%02d:%02d", seconds / 3600, seconds / 60 % 60, seconds % 60);
+            String duration = String
+                .format(Locale.ROOT, "%02d:%02d:%02d", seconds / 3600, seconds / 60 % 60, seconds % 60);
             lines.add(t("elapsed", duration));
             String actor = tag.getString("actor");
             if (!actor.isEmpty()) lines.add(t("actor", actor));

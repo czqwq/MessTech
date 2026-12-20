@@ -95,8 +95,8 @@ final class WorldConstructor {
                 success = WorldFluids.place(at, key);
             } else if (drop) success = eject(at, held);
             else if (held.getItem() == Items.fireworks) {
-                success = at.world.spawnEntityInWorld(
-                    new EntityFireworkRocket(at.world, at.x + 0.5, at.y + 0.5, at.z + 0.5, held));
+                success = at.world
+                    .spawnEntityInWorld(new EntityFireworkRocket(at.world, at.x + 0.5, at.y + 0.5, at.z + 0.5, held));
             } else success = place(at, held);
             // A non-placeable first filter (e.g. a torch without support) must not starve the others.
             return success || at.player.getHeldItem() != held || (!key.isFluid() && held.stackSize != taken);
@@ -112,7 +112,8 @@ final class WorldConstructor {
         if (at.storage.extract(filter, minimum, Action.SIMULATE, at.actor) == minimum) return filter;
         if (at.node.config.getBoolean("fuzzy")) {
             for (ResourceAmount entry : at.storage.getAll()) {
-                if (entry.amount() >= minimum && entry.resource() instanceof RSKey actual && filter.matches(actual, true)
+                if (entry.amount() >= minimum && entry.resource() instanceof RSKey actual
+                    && filter.matches(actual, true)
                     && (!actual.isFluid() || WorldFluids.canPlace(at, actual))
                     && at.storage.extract(actual, minimum, Action.SIMULATE, at.actor) == minimum) return actual;
             }
@@ -122,8 +123,10 @@ final class WorldConstructor {
 
     private static boolean canPlace(RSWorld at, ItemStack stack) {
         // A fake player must never become the owner of the network's security manager.
-        return stack.getItem() instanceof ItemBlock && !(Block.getBlockFromItem(stack.getItem()) instanceof BlockCommandBlock)
-            && !"security_manager".equals(RSContent.id(stack)) && at.mayChangeBlock()
+        return stack.getItem() instanceof ItemBlock
+            && !(Block.getBlockFromItem(stack.getItem()) instanceof BlockCommandBlock)
+            && !"security_manager".equals(RSContent.id(stack))
+            && at.mayChangeBlock()
             && at.world.getBlock(at.x, at.y, at.z) == Blocks.air;
     }
 
@@ -134,8 +137,15 @@ final class WorldConstructor {
         try {
             // Forge posts PlaceEvent/MultiPlaceEvent and restores snapshots + the hand on cancellation.
             boolean used = stack.tryPlaceItemIntoWorld(
-                at.player, world, at.x, at.y, at.z, face.ordinal(),
-                (face.offsetX + 1) * 0.5f, (face.offsetY + 1) * 0.5f, (face.offsetZ + 1) * 0.5f);
+                at.player,
+                world,
+                at.x,
+                at.y,
+                at.z,
+                face.ordinal(),
+                (face.offsetX + 1) * 0.5f,
+                (face.offsetY + 1) * 0.5f,
+                (face.offsetZ + 1) * 0.5f);
             // Vanilla ItemBlock can return true even if placeBlockAt failed.
             return used && (stack.stackSize == 0 || !world.isAirBlock(at.x, at.y, at.z));
         } finally {
@@ -154,8 +164,10 @@ final class WorldConstructor {
         item.motionZ = at.direction.offsetZ * velocity + world.rand.nextGaussian() * 0.045;
         // ForgeInternalHandler cancels the vanilla spawn when it replaces an item. Spawn the replacement
         // directly so this intentional cancellation cannot refund a second copy into storage.
-        if (stack.getItem().hasCustomEntity(stack)) {
-            Entity replacement = stack.getItem().createEntity(world, item, stack);
+        if (stack.getItem()
+            .hasCustomEntity(stack)) {
+            Entity replacement = stack.getItem()
+                .createEntity(world, item, stack);
             if (replacement != null) return world.spawnEntityInWorld(replacement);
         }
         return world.spawnEntityInWorld(item);

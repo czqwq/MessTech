@@ -6,7 +6,9 @@ import net.minecraft.item.ItemStack;
 import ic2.api.item.ElectricItem;
 import ic2.api.item.IElectricItemManager;
 
-/** The IC2 default manager maintains a separate "charge" tag and rewrites item metadata. Keep one RF balance instead. */
+/**
+ * The IC2 default manager maintains a separate "charge" tag and rewrites item metadata. Keep one RF balance instead.
+ */
 final class IndustrialCharge implements IElectricItemManager {
 
     static final IndustrialCharge INSTANCE = new IndustrialCharge();
@@ -36,7 +38,10 @@ final class IndustrialCharge implements IElectricItemManager {
     public double charge(ItemStack stack, double amount, int tier, boolean ignoreTransferLimit, boolean simulate) {
         double offer = bounded(stack, amount, tier, ignoreTransferLimit);
         if (!(offer > 0)) return 0;
-        return apply(stack, PowerConversion.chargeItem(offer, stored(stack), PowerItem.capacity(stack), RSEnergy.euRatio()), simulate);
+        return apply(
+            stack,
+            PowerConversion.chargeItem(offer, stored(stack), PowerItem.capacity(stack), RSEnergy.euRatio()),
+            simulate);
     }
 
     @Override
@@ -55,7 +60,9 @@ final class IndustrialCharge implements IElectricItemManager {
 
     @Override
     public boolean canUse(ItemStack stack, double amount) {
-        return amount >= 0 && Double.isFinite(amount) && stack != null && stack.stackSize == 1
+        return amount >= 0 && Double.isFinite(amount)
+            && stack != null
+            && stack.stackSize == 1
             && (!RSEnergy.required() || PowerItem.capacity(stack) == Long.MAX_VALUE || amount <= getCharge(stack));
     }
 

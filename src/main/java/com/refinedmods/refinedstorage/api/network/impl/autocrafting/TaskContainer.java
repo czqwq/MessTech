@@ -1,6 +1,14 @@
 package com.refinedmods.refinedstorage.api.network.impl.autocrafting;
 
-import com.refinedmods.refinedstorage.api.resource.ResourceCount;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.concurrent.CopyOnWriteArrayList;
+
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
+
 import com.refinedmods.refinedstorage.api.autocrafting.status.TaskStatus;
 import com.refinedmods.refinedstorage.api.autocrafting.task.ExternalPatternSinkProvider;
 import com.refinedmods.refinedstorage.api.autocrafting.task.StepBehavior;
@@ -13,18 +21,11 @@ import com.refinedmods.refinedstorage.api.network.autocrafting.AutocraftingNetwo
 import com.refinedmods.refinedstorage.api.network.autocrafting.ParentContainer;
 import com.refinedmods.refinedstorage.api.network.autocrafting.PatternProvider;
 import com.refinedmods.refinedstorage.api.network.storage.StorageNetworkComponent;
+import com.refinedmods.refinedstorage.api.resource.ResourceCount;
 import com.refinedmods.refinedstorage.api.resource.ResourceKey;
 
-import java.util.Collections;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Set;
-import java.util.concurrent.CopyOnWriteArrayList;
-
-import org.apache.logging.log4j.Logger;
-import org.apache.logging.log4j.LogManager;
-
 public class TaskContainer {
+
     private static final Logger LOGGER = LogManager.getLogger(TaskContainer.class);
 
     private final PatternProvider patternProvider;
@@ -41,7 +42,9 @@ public class TaskContainer {
     }
 
     public List<TaskStatus> getStatuses() {
-        return tasks.stream().map(Task::getStatus).toList();
+        return tasks.stream()
+            .map(Task::getStatus)
+            .toList();
     }
 
     public void onRemovedFromContainer(final ParentContainer parent) {
@@ -61,7 +64,8 @@ public class TaskContainer {
 
     public void cancel(final TaskId id) {
         for (final Task task : tasks) {
-            if (task.getId().equals(id)) {
+            if (task.getId()
+                .equals(id)) {
                 task.cancel();
                 return;
             }
@@ -91,11 +95,8 @@ public class TaskContainer {
         tasks.removeIf(task -> step(task, storage, sinkProvider, stepBehavior, listener));
     }
 
-    private boolean step(final Task task,
-                         final StorageNetworkComponent storage,
-                         final ExternalPatternSinkProvider sinkProvider,
-                         final StepBehavior stepBehavior,
-                         final TaskListener listener) {
+    private boolean step(final Task task, final StorageNetworkComponent storage,
+        final ExternalPatternSinkProvider sinkProvider, final StepBehavior stepBehavior, final TaskListener listener) {
         boolean changed;
         boolean completed;
         try {
@@ -117,7 +118,9 @@ public class TaskContainer {
 
     public long getAmount(final ResourceKey resource) {
         return tasks.stream()
-            .filter(task -> task.getResource().equals(resource))
+            .filter(
+                task -> task.getResource()
+                    .equals(resource))
             .mapToLong(Task::getAmount)
             .reduce(0L, ResourceCount::saturatedSum);
     }

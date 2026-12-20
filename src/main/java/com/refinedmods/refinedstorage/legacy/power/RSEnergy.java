@@ -43,16 +43,21 @@ public final class RSEnergy {
     }
 
     public static void configure(Configuration config) {
-        required = config.getBoolean("requireEnergy", CATEGORY, true, "Require energy for networks and portable devices.");
+        required = config
+            .getBoolean("requireEnergy", CATEGORY, true, "Require energy for networks and portable devices.");
         controllerCapacity = capacitySetting(config, "controllerCapacity", CONTROLLER_CAPACITY);
         portableCapacity = capacitySetting(config, "portableGridCapacity", PORTABLE_GRID_CAPACITY);
         wirelessCapacity = capacitySetting(config, "wirelessGridCapacity", WIRELESS_GRID_CAPACITY);
-        monitorCapacity = capacitySetting(config, "wirelessAutocraftingMonitorCapacity", WIRELESS_AUTOCRAFTING_MONITOR_CAPACITY);
+        monitorCapacity = capacitySetting(
+            config,
+            "wirelessAutocraftingMonitorCapacity",
+            WIRELESS_AUTOCRAFTING_MONITOR_CAPACITY);
         portableOpen = portableCost(config, "openEnergyUsage", PORTABLE_GRID_OPEN);
         portableInsert = portableCost(config, "insertEnergyUsage", PORTABLE_GRID_INSERT);
         portableExtract = portableCost(config, "extractEnergyUsage", PORTABLE_GRID_EXTRACT);
-        costs = new PowerCosts((category, key, fallback) ->
-            config.getInt(key, category, (int) fallback, 0, Integer.MAX_VALUE, "Network energy usage in RF/t."));
+        costs = new PowerCosts(
+            (category, key, fallback) -> config
+                .getInt(key, category, (int) fallback, 0, Integer.MAX_VALUE, "Network energy usage in RF/t."));
     }
 
     private static long capacitySetting(Configuration config, String key, long defaultValue) {
@@ -60,7 +65,8 @@ public final class RSEnergy {
     }
 
     private static int portableCost(Configuration config, String key, long defaultValue) {
-        return config.getInt(key, "portablegrid", (int) defaultValue, 0, Integer.MAX_VALUE, "RF per portable grid operation.");
+        return config
+            .getInt(key, "portablegrid", (int) defaultValue, 0, Integer.MAX_VALUE, "RF per portable grid operation.");
     }
 
     public static int portableOpen() {
@@ -174,13 +180,19 @@ public final class RSEnergy {
 
     /** Block-item transfer intentionally copies only energy, leaving the disk/colour metadata untouched. */
     public static void readDrop(RSNode node, ItemStack stack) {
-        if (capacity(node) <= 0 || stack == null || !RSContent.id(stack).equals(node.id)) return;
+        if (capacity(node) <= 0 || stack == null
+            || !RSContent.id(stack)
+                .equals(node.id))
+            return;
         node.energy = energy(stack);
         setRemainder(node.data, node.energy < capacity(node) ? remainder(stack.getTagCompound()) : 0);
     }
 
     public static void writeDrop(RSNode node, ItemStack stack) {
-        if (capacity(node) <= 0 || stack == null || !RSContent.id(stack).equals(node.id)) return;
+        if (capacity(node) <= 0 || stack == null
+            || !RSContent.id(stack)
+                .equals(node.id))
+            return;
         write(stack, node.energy, remainder(node.data));
     }
 
@@ -201,7 +213,8 @@ public final class RSEnergy {
     public static int level(RSNode node) {
         if (node == null || !node.active) return 0;
         boolean needsEnergy = node instanceof RSPoweredNode powered && powered.clientCapacity > 0
-            ? powered.clientRequired : required;
+            ? powered.clientRequired
+            : required;
         return needsEnergy ? PowerConversion.level(energy(node), capacity(node)) : 3;
     }
 
@@ -286,8 +299,12 @@ public final class RSEnergy {
             lines.add(StatCollector.translateToLocal("refinedstorage.energy.unlimited"));
         } else if (displayRequired()) {
             long stored = energy(stack, capacity);
-            lines.add(StatCollector.translateToLocalFormatted("refinedstorage.energy.stored", stored, capacity,
-                stored * 100 / Math.max(1, capacity)));
+            lines.add(
+                StatCollector.translateToLocalFormatted(
+                    "refinedstorage.energy.stored",
+                    stored,
+                    capacity,
+                    stored * 100 / Math.max(1, capacity)));
             lines.add(StatCollector.translateToLocal("refinedstorage.energy.charge"));
         } else if (RSContent.isController(RSContent.id(stack))) {
             lines.add(StatCollector.translateToLocal("refinedstorage.energy.optional"));

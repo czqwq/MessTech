@@ -7,6 +7,7 @@ import com.refinedmods.refinedstorage.api.resource.list.MutableResourceList;
  */
 @FunctionalInterface
 public interface ResourceListListener {
+
     /**
      * Called when a list operation has occurred.
      *

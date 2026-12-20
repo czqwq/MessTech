@@ -50,7 +50,8 @@ final class RSNodeData {
     static void read(RSNode node, ItemStack[] inventory, NBTTagCompound in) {
         readOrientation(node, in);
         node.owner = in.hasKey("OwnerMost") && in.hasKey("OwnerLeast")
-            ? new UUID(in.getLong("OwnerMost"), in.getLong("OwnerLeast")) : null;
+            ? new UUID(in.getLong("OwnerMost"), in.getLong("OwnerLeast"))
+            : null;
         node.ownerName = in.getString("OwnerName");
         node.signal = node.is("detector") && in.getBoolean("Signal");
         node.energy = Math.max(0, in.getLong("Energy"));
@@ -64,9 +65,15 @@ final class RSNodeData {
             RSKey key = RSKey.read(slot.getCompoundTag("Key"));
             int size = slot.getInteger("Size");
             if (key != null && !key.isFluid() && size > 0) inventory[index] = key.item(size);
-            else if (slot.hasKey("Stack")) inventory[index] = ItemStack.loadItemStackFromNBT(slot.getCompoundTag("Stack"));
-            else RefinedStorage.LOG.warn("Unavailable item in {} slot {} at {}, {}, {}", node.id, index, node.xCoord,
-                node.yCoord, node.zCoord);
+            else if (slot.hasKey("Stack"))
+                inventory[index] = ItemStack.loadItemStackFromNBT(slot.getCompoundTag("Stack"));
+            else RefinedStorage.LOG.warn(
+                "Unavailable item in {} slot {} at {}, {}, {}",
+                node.id,
+                index,
+                node.xCoord,
+                node.yCoord,
+                node.zCoord);
         }
     }
 
@@ -105,8 +112,12 @@ final class RSNodeData {
     }
 
     private static void replace(NBTTagCompound target, NBTTagCompound source) {
-        target.func_150296_c().clear();
-        for (String key : source.func_150296_c()) target.setTag(key, source.getTag(key).copy());
+        target.func_150296_c()
+            .clear();
+        for (String key : source.func_150296_c()) target.setTag(
+            key,
+            source.getTag(key)
+                .copy());
     }
 
     static NBTTagCompound visuals(RSNode node) {
@@ -159,8 +170,14 @@ final class RSNodeData {
         node.displayAmount = packet.getLong("Displayed");
         if (node.is("storage_monitor")) node.filters[0] = RSKey.read(packet.getCompoundTag("Icon"));
         if (node.getWorldObj() != null) {
-            node.getWorldObj().markBlockRangeForRenderUpdate(node.xCoord - 1, node.yCoord - 1, node.zCoord - 1,
-                node.xCoord + 1, node.yCoord + 1, node.zCoord + 1);
+            node.getWorldObj()
+                .markBlockRangeForRenderUpdate(
+                    node.xCoord - 1,
+                    node.yCoord - 1,
+                    node.zCoord - 1,
+                    node.xCoord + 1,
+                    node.yCoord + 1,
+                    node.zCoord + 1);
         }
     }
 

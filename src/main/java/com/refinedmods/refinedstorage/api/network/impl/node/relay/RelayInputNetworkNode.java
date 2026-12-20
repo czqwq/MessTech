@@ -1,5 +1,11 @@
 package com.refinedmods.refinedstorage.api.network.impl.node.relay;
 
+import java.util.HashSet;
+import java.util.Set;
+import java.util.function.UnaryOperator;
+
+import org.jetbrains.annotations.Nullable;
+
 import com.refinedmods.refinedstorage.api.autocrafting.task.ExternalPatternSinkId;
 import com.refinedmods.refinedstorage.api.network.Network;
 import com.refinedmods.refinedstorage.api.network.impl.node.AbstractNetworkNode;
@@ -7,13 +13,8 @@ import com.refinedmods.refinedstorage.api.resource.ResourceKey;
 import com.refinedmods.refinedstorage.api.resource.filter.FilterMode;
 import com.refinedmods.refinedstorage.api.storage.AccessMode;
 
-import java.util.HashSet;
-import java.util.Set;
-import java.util.function.UnaryOperator;
-
-import org.jetbrains.annotations.Nullable;
-
 public class RelayInputNetworkNode extends AbstractNetworkNode {
+
     private final long energyUsage;
     private final Set<RelayComponentType<?>> componentTypes = new HashSet<>();
 

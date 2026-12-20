@@ -5,6 +5,7 @@ import java.util.Map;
 import java.util.function.Function;
 
 public class ComponentMapFactory<C, X> {
+
     private final Map<Class<? extends C>, Function<X, C>> factories;
 
     public ComponentMapFactory() {

@@ -1,5 +1,12 @@
 package com.refinedmods.refinedstorage.api.network.impl.node.externalstorage;
 
+import java.util.HashSet;
+import java.util.Optional;
+import java.util.Set;
+import java.util.function.LongSupplier;
+
+import org.jetbrains.annotations.Nullable;
+
 import com.refinedmods.refinedstorage.api.core.Action;
 import com.refinedmods.refinedstorage.api.network.impl.storage.AbstractConfiguredProxyStorage;
 import com.refinedmods.refinedstorage.api.network.impl.storage.StorageConfiguration;
@@ -13,15 +20,9 @@ import com.refinedmods.refinedstorage.api.storage.tracked.TrackedResource;
 import com.refinedmods.refinedstorage.api.storage.tracked.TrackedStorage;
 import com.refinedmods.refinedstorage.api.storage.tracked.TrackedStorageRepository;
 
-import java.util.HashSet;
-import java.util.Optional;
-import java.util.Set;
-import java.util.function.LongSupplier;
-
-import org.jetbrains.annotations.Nullable;
-
 public class ExposedExternalStorage extends AbstractConfiguredProxyStorage<ExternalStorage>
     implements TrackedStorage, ExternalStorageListener {
+
     private final Set<ParentComposite> parents = new HashSet<>();
     private final LongSupplier clock;
     @Nullable
@@ -64,19 +65,15 @@ public class ExposedExternalStorage extends AbstractConfiguredProxyStorage<Exter
     }
 
     @Override
-    public Amount compositeInsert(final ResourceKey resource,
-                                  final long amount,
-                                  final Action action,
-                                  final Actor actor) {
+    public Amount compositeInsert(final ResourceKey resource, final long amount, final Action action,
+        final Actor actor) {
         final Amount inserted = super.compositeInsert(resource, amount, action, actor);
         return inserted.withoutNotifyingList();
     }
 
     @Override
-    public Amount compositeExtract(final ResourceKey resource,
-                                   final long amount,
-                                   final Action action,
-                                   final Actor actor) {
+    public Amount compositeExtract(final ResourceKey resource, final long amount, final Action action,
+        final Actor actor) {
         final Amount extracted = super.compositeExtract(resource, amount, action, actor);
         return extracted.withoutNotifyingList();
     }
@@ -110,7 +107,7 @@ public class ExposedExternalStorage extends AbstractConfiguredProxyStorage<Exter
 
     @Override
     public Optional<TrackedResource> findTrackedResourceByActorType(final ResourceKey resource,
-                                                                    final Class<? extends Actor> actorType) {
+        final Class<? extends Actor> actorType) {
         if (trackingRepository == null) {
             return Optional.empty();
         }

@@ -152,8 +152,12 @@ final class DiskMount extends CompositeStorageImpl implements PriorityProvider {
         private boolean current() {
             if (closed) return false;
             if (block) return disk.kind.equals(node.id) && disk.id.equals(node.data.getString(REFERENCE));
-            return node.getStackInSlot(slot) == stack && stack.stackSize == 1 && disk.kind.equals(RSContent.id(stack))
-                && stack.hasTagCompound() && disk.id.equals(stack.getTagCompound().getString(REFERENCE));
+            return node.getStackInSlot(slot) == stack && stack.stackSize == 1
+                && disk.kind.equals(RSContent.id(stack))
+                && stack.hasTagCompound()
+                && disk.id.equals(
+                    stack.getTagCompound()
+                        .getString(REFERENCE));
         }
 
         private void refresh() {
@@ -177,7 +181,8 @@ final class DiskMount extends CompositeStorageImpl implements PriorityProvider {
         }
 
         @Override
-        public Optional<TrackedResource> findTrackedResourceByActorType(ResourceKey resource, Class<? extends Actor> type) {
+        public Optional<TrackedResource> findTrackedResourceByActorType(ResourceKey resource,
+            Class<? extends Actor> type) {
             return disk.findTrackedResourceByActorType(resource, type);
         }
     }

@@ -1,13 +1,14 @@
 package com.refinedmods.refinedstorage.api.network.impl.energy;
 
+import java.util.LinkedHashSet;
+import java.util.Set;
+
 import com.refinedmods.refinedstorage.api.network.energy.EnergyNetworkComponent;
 import com.refinedmods.refinedstorage.api.network.energy.EnergyProvider;
 import com.refinedmods.refinedstorage.api.network.node.container.NetworkNodeContainer;
 
-import java.util.LinkedHashSet;
-import java.util.Set;
-
 public class EnergyNetworkComponentImpl implements EnergyNetworkComponent {
+
     private final Set<EnergyProvider> providers = new LinkedHashSet<>();
 
     @Override

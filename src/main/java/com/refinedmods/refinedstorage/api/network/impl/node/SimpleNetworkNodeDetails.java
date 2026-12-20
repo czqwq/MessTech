@@ -3,6 +3,7 @@ package com.refinedmods.refinedstorage.api.network.impl.node;
 import com.refinedmods.refinedstorage.api.network.node.NetworkNodeDetails;
 
 public class SimpleNetworkNodeDetails implements NetworkNodeDetails {
+
     private final long energyUsage;
     private final boolean active;
 

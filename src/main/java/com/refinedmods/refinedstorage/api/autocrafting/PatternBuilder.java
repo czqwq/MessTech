@@ -1,13 +1,14 @@
 package com.refinedmods.refinedstorage.api.autocrafting;
 
-import com.refinedmods.refinedstorage.api.resource.ResourceAmount;
-import com.refinedmods.refinedstorage.api.resource.ResourceKey;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
+import com.refinedmods.refinedstorage.api.resource.ResourceAmount;
+import com.refinedmods.refinedstorage.api.resource.ResourceKey;
+
 public class PatternBuilder {
+
     private final PatternType type;
     private final List<Ingredient> ingredients = new ArrayList<>();
     private final List<ResourceAmount> outputs = new ArrayList<>();
@@ -48,8 +49,7 @@ public class PatternBuilder {
     }
 
     public PatternLayout buildLayout() {
-        return type == PatternType.INTERNAL
-            ? PatternLayout.internal(ingredients, outputs, byproducts)
+        return type == PatternType.INTERNAL ? PatternLayout.internal(ingredients, outputs, byproducts)
             : PatternLayout.external(ingredients, outputs);
     }
 
@@ -58,6 +58,7 @@ public class PatternBuilder {
     }
 
     public class IngredientBuilder {
+
         private final long amount;
         private final List<ResourceKey> inputs = new ArrayList<>();
 

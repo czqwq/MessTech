@@ -38,7 +38,8 @@ public final class RSCrafting {
 
     public static Collection<RSKey> outputs(RSNetwork network) {
         if (network == null || !network.online()) return Collections.emptySet();
-        return CraftCatalog.get(network).outputs();
+        return CraftCatalog.get(network)
+            .outputs();
     }
 
     private static boolean valid(RSNode node, RSKey key, long amount) {
@@ -121,7 +122,8 @@ public final class RSCrafting {
         for (CraftQueue queue : OPEN.values()) {
             if (!queue.attached(network)) continue;
             CraftJob job = queue.jobs.get(id);
-            if (job != null && job.task.getActor() != Actor.EMPTY) return job.task.getActor().getName();
+            if (job != null && job.task.getActor() != Actor.EMPTY) return job.task.getActor()
+                .getName();
         }
         return null;
     }
@@ -157,7 +159,8 @@ public final class RSCrafting {
         }
         for (CraftQueue queue : OPEN.values()) {
             RSNetwork source = queue.node.network;
-            if (!queue.attached(source) || source != network && !RSRelay.craftingInputs(source).contains(network)) continue;
+            if (!queue.attached(source) || source != network && !RSRelay.craftingInputs(source)
+                .contains(network)) continue;
             CraftCatalog catalog = CraftCatalog.get(source);
             for (CraftJob job : queue.jobs.values()) job.collectBusy(busy, network, catalog);
         }
@@ -178,7 +181,8 @@ public final class RSCrafting {
 
     public static boolean host(RSNode node) {
         return node.is("autocrafter") || RSContent.isController(node.id)
-            || node.data.hasKey(CraftData.HANDLE) || node.data.hasKey(CraftData.RECOVERY);
+            || node.data.hasKey(CraftData.HANDLE)
+            || node.data.hasKey(CraftData.RECOVERY);
     }
 
     public static void changed(RSNode node) {

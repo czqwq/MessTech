@@ -94,8 +94,12 @@ public final class GridContainer extends RSContainer {
                 GridTransfers transfer = new GridTransfers(this, storage);
                 switch (action) {
                     case "store" -> transfer.storeCursor(payload.getBoolean("single"));
-                    case "take" -> transfer.take(key, payload.getBoolean("inventory"), payload.getBoolean("half"),
-                        payload.getInteger("count"), payload.getBoolean("topUp"));
+                    case "take" -> transfer.take(
+                        key,
+                        payload.getBoolean("inventory"),
+                        payload.getBoolean("half"),
+                        payload.getInteger("count"),
+                        payload.getBoolean("topUp"));
                     case "fill" -> transfer.fill(key, payload.getBoolean("inventory"), payload.getBoolean("carried"));
                     case "putOne" -> transfer.putOne(key);
                     case "recover" -> transfer.recover();

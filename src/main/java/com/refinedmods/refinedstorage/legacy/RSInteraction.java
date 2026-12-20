@@ -29,8 +29,14 @@ final class RSInteraction {
         World world = node.getWorldObj();
         if (world.isRemote) return true;
         if (debug) {
-            player.addChatMessage(new ChatComponentTranslation("refinedstorage.tool.status", node.id,
-                node.network == null ? 0 : node.network.nodes().size(), node.network == null ? 0 : node.network.usage()));
+            player.addChatMessage(
+                new ChatComponentTranslation(
+                    "refinedstorage.tool.status",
+                    node.id,
+                    node.network == null ? 0
+                        : node.network.nodes()
+                            .size(),
+                    node.network == null ? 0 : node.network.usage()));
             return true;
         }
         if (!player.canPlayerEdit(node.xCoord, node.yCoord, node.zCoord, side, held)
@@ -42,9 +48,17 @@ final class RSInteraction {
         if (card) {
             configure(node, player, held);
         } else if (wrench && player.isSneaking()) {
-            if (!(player instanceof EntityPlayerMP mp) || !world.canMineBlock(player, node.xCoord, node.yCoord, node.zCoord)
-                || ForgeHooks.onBlockBreakEvent(world, mp.theItemInWorldManager.getGameType(), mp,
-                    node.xCoord, node.yCoord, node.zCoord).isCanceled()
+            if (!(player instanceof EntityPlayerMP mp)
+                || !world.canMineBlock(player, node.xCoord, node.yCoord, node.zCoord)
+                || ForgeHooks
+                    .onBlockBreakEvent(
+                        world,
+                        mp.theItemInWorldManager.getGameType(),
+                        mp,
+                        node.xCoord,
+                        node.yCoord,
+                        node.zCoord)
+                    .isCanceled()
                 || RSNode.at(world, node.xCoord, node.yCoord, node.zCoord) != node) return true;
             node.wrenched = true;
             try {
@@ -62,9 +76,11 @@ final class RSInteraction {
             } else {
                 ForgeDirection axis = ForgeDirection.getOrientation(side);
                 if (axis == ForgeDirection.UNKNOWN) return true;
-                ForgeDirection next = node.direction().getRotation(axis);
+                ForgeDirection next = node.direction()
+                    .getRotation(axis);
                 if (next == node.direction()) {
-                    if (side < 2 && !RSContent.isCableLike(node.id) && !node.is("autocrafter")) node.roll = (node.roll + 1) & 3;
+                    if (side < 2 && !RSContent.isCableLike(node.id) && !node.is("autocrafter"))
+                        node.roll = (node.roll + 1) & 3;
                     else next = side < 2 ? ForgeDirection.NORTH : ForgeDirection.UP;
                 }
                 node.facing = next.ordinal();
@@ -76,24 +92,27 @@ final class RSInteraction {
                 player.addChatMessage(new ChatComponentTranslation("refinedstorage.security.denied"));
                 return true;
             }
-            if (dye && !player.capabilities.isCreativeMode) player.inventory.decrStackSize(player.inventory.currentItem, 1);
+            if (dye && !player.capabilities.isCreativeMode)
+                player.inventory.decrStackSize(player.inventory.currentItem, 1);
             node.changed();
         }
-        if (wrench) world.playSoundEffect(node.xCoord + .5, node.yCoord + .5, node.zCoord + .5,
-            "refinedstorage:wrench", 1, 1);
+        if (wrench)
+            world.playSoundEffect(node.xCoord + .5, node.yCoord + .5, node.zCoord + .5, "refinedstorage:wrench", 1, 1);
         return true;
     }
 
     static void keepSettings(RSNode node, ItemStack drop) {
         NBTTagCompound settings = new NBTTagCompound();
         node.writeConfig(settings);
-        NBTTagCompound tag = drop.hasTagCompound() ? (NBTTagCompound) drop.getTagCompound().copy() : new NBTTagCompound();
+        NBTTagCompound tag = drop.hasTagCompound() ? (NBTTagCompound) drop.getTagCompound()
+            .copy() : new NBTTagCompound();
         tag.setTag("Settings", settings);
         if (RSNodeData.fitsItemPacket(tag)) drop.setTagCompound(tag);
     }
 
     private static void configure(RSNode node, EntityPlayer player, ItemStack card) {
-        NBTTagCompound tag = card.hasTagCompound() ? (NBTTagCompound) card.getTagCompound().copy() : new NBTTagCompound();
+        NBTTagCompound tag = card.hasTagCompound() ? (NBTTagCompound) card.getTagCompound()
+            .copy() : new NBTTagCompound();
         if (!tag.hasKey("Config", 10)) {
             NBTTagCompound config = new NBTTagCompound();
             node.writeConfig(config);

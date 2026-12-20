@@ -5,6 +5,7 @@ package com.refinedmods.refinedstorage.api.storage.composite;
  * are contained in an {@link CompositeStorage}.
  */
 public interface PriorityProvider {
+
     /**
      * The priority, higher priority storages will be inserted into first.
      *

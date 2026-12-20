@@ -22,7 +22,8 @@ public class WorldReturnTest {
         RSNode original = new RSNode("constructor");
         ItemStack resource = new ItemStack(new Item(), 7, 42);
         resource.setStackDisplayName("Retained");
-        NBTTagCompound pending = RSKeyTest.sampleItem("example:part", resource).write();
+        NBTTagCompound pending = RSKeyTest.sampleItem("example:part", resource)
+            .write();
         pending.setInteger("amount", 7);
         original.data.setTag(PENDING, pending);
         original.data.setInteger("constructorIndex", 4);
@@ -31,17 +32,34 @@ public class WorldReturnTest {
         block.setStackDisplayName("Panel");
         RSWorld.writeDrop(original, block);
         pending.setInteger("amount", 3);
-        assertEquals("Panel", block.getTagCompound().getCompoundTag("display").getString("Name"));
-        assertEquals(7, block.getTagCompound().getCompoundTag(PENDING).getInteger("amount"));
-        assertFalse(block.getTagCompound().hasKey("constructorIndex"));
+        assertEquals(
+            "Panel",
+            block.getTagCompound()
+                .getCompoundTag("display")
+                .getString("Name"));
+        assertEquals(
+            7,
+            block.getTagCompound()
+                .getCompoundTag(PENDING)
+                .getInteger("amount"));
+        assertFalse(
+            block.getTagCompound()
+                .hasKey("constructorIndex"));
 
         RSNode placed = new RSNode("constructor");
         RSWorld.readDrop(placed, block);
-        block.getTagCompound().getCompoundTag(PENDING).getCompoundTag("tag").removeTag("display");
+        block.getTagCompound()
+            .getCompoundTag(PENDING)
+            .getCompoundTag("tag")
+            .removeTag("display");
         NBTTagCompound restored = placed.data.getCompoundTag(PENDING);
         assertEquals(7, restored.getInteger("amount"));
         assertEquals(42, restored.getInteger("meta"));
-        assertEquals("Retained", restored.getCompoundTag("tag").getCompoundTag("display").getString("Name"));
+        assertEquals(
+            "Retained",
+            restored.getCompoundTag("tag")
+                .getCompoundTag("display")
+                .getString("Name"));
 
         NBTTagCompound config = new NBTTagCompound();
         original.writeConfig(config);
@@ -51,7 +69,10 @@ public class WorldReturnTest {
         assertFalse(configured.data.hasKey(PENDING));
         assertFalse(configured.config.hasKey(PENDING));
         placed.readConfig(config);
-        assertEquals(7, placed.data.getCompoundTag(PENDING).getInteger("amount"));
+        assertEquals(
+            7,
+            placed.data.getCompoundTag(PENDING)
+                .getInteger("amount"));
     }
 
     @Test
@@ -61,7 +82,8 @@ public class WorldReturnTest {
         NBTTagCompound payload = new NBTTagCompound();
         payload.setString("fluid", "unloaded_mod_fluid");
         payload.setInteger("amount", 250);
-        block.getTagCompound().setTag(PENDING, payload);
+        block.getTagCompound()
+            .setTag(PENDING, payload);
         RSNode placed = new RSNode("destructor");
         RSWorld.readDrop(placed, block);
         assertEquals(payload, placed.data.getCompoundTag(PENDING));
@@ -78,6 +100,9 @@ public class WorldReturnTest {
         payload.setInteger("amount", 1000);
         RSWorld.readDrop(empty, block);
         assertTrue(empty.data.hasKey(PENDING));
-        assertEquals(250, placed.data.getCompoundTag(PENDING).getInteger("amount"));
+        assertEquals(
+            250,
+            placed.data.getCompoundTag(PENDING)
+                .getInteger("amount"));
     }
 }

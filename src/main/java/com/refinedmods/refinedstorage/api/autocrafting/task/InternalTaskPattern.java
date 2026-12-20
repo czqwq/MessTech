@@ -1,5 +1,10 @@
 package com.refinedmods.refinedstorage.api.autocrafting.task;
 
+import static java.util.Objects.requireNonNull;
+
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
+
 import com.refinedmods.refinedstorage.api.autocrafting.Pattern;
 import com.refinedmods.refinedstorage.api.autocrafting.status.TaskStatusBuilder;
 import com.refinedmods.refinedstorage.api.core.Action;
@@ -9,12 +14,8 @@ import com.refinedmods.refinedstorage.api.resource.list.ResourceList;
 import com.refinedmods.refinedstorage.api.storage.Actor;
 import com.refinedmods.refinedstorage.api.storage.root.RootStorage;
 
-import org.apache.logging.log4j.Logger;
-import org.apache.logging.log4j.LogManager;
-
-import static java.util.Objects.requireNonNull;
-
 class InternalTaskPattern extends AbstractTaskPattern {
+
     private static final Logger LOGGER = LogManager.getLogger(InternalTaskPattern.class);
 
     private final long originalIterationsRemaining;
@@ -27,20 +28,21 @@ class InternalTaskPattern extends AbstractTaskPattern {
     }
 
     InternalTaskPattern(final TaskSnapshot.PatternSnapshot snapshot) {
-        super(snapshot.pattern(), new TaskPlan.PatternPlan(
-            snapshot.root(),
-            requireNonNull(snapshot.internalPattern()).originalIterationsRemaining(),
-            snapshot.ingredients()
-        ));
-        this.originalIterationsRemaining = snapshot.internalPattern().originalIterationsRemaining();
-        this.iterationsRemaining = snapshot.internalPattern().iterationsRemaining();
+        super(
+            snapshot.pattern(),
+            new TaskPlan.PatternPlan(
+                snapshot.root(),
+                requireNonNull(snapshot.internalPattern()).originalIterationsRemaining(),
+                snapshot.ingredients()));
+        this.originalIterationsRemaining = snapshot.internalPattern()
+            .originalIterationsRemaining();
+        this.iterationsRemaining = snapshot.internalPattern()
+            .iterationsRemaining();
     }
 
     @Override
-    PatternStepResult step(final MutableResourceList internalStorage,
-                           final RootStorage rootStorage,
-                           final ExternalPatternSinkProvider sinkProvider,
-                           final TaskListener listener) {
+    PatternStepResult step(final MutableResourceList internalStorage, final RootStorage rootStorage,
+        final ExternalPatternSinkProvider sinkProvider, final TaskListener listener) {
         final ResourceList iterationInputsSimulated = calculateIterationInputs(Action.SIMULATE);
         if (!extractAll(iterationInputsSimulated, internalStorage, Action.SIMULATE)) {
             return PatternStepResult.IDLE;
@@ -48,14 +50,17 @@ class InternalTaskPattern extends AbstractTaskPattern {
         LOGGER.debug("Stepping {}", pattern);
         final ResourceList iterationInputs = calculateIterationInputs(Action.EXECUTE);
         extractAll(iterationInputs, internalStorage, Action.EXECUTE);
-        pattern.layout().outputs().forEach(output -> returnOutput(internalStorage, rootStorage, output));
-        pattern.layout().byproducts().forEach(byproduct -> returnOutput(internalStorage, rootStorage, byproduct));
+        pattern.layout()
+            .outputs()
+            .forEach(output -> returnOutput(internalStorage, rootStorage, output));
+        pattern.layout()
+            .byproducts()
+            .forEach(byproduct -> returnOutput(internalStorage, rootStorage, byproduct));
         return useIteration();
     }
 
-    private void returnOutput(final MutableResourceList internalStorage,
-                              final RootStorage rootStorage,
-                              final ResourceAmount output) {
+    private void returnOutput(final MutableResourceList internalStorage, final RootStorage rootStorage,
+        final ResourceAmount output) {
         if (root) {
             LOGGER.debug("Inserting {}x {} into root storage", output.amount(), output.resource());
             final long inserted = rootStorage.insert(output.resource(), output.amount(), Action.EXECUTE, Actor.EMPTY);
@@ -75,7 +80,8 @@ class InternalTaskPattern extends AbstractTaskPattern {
         if (iterationsRemaining == 0) {
             return;
         }
-        for (final ResourceAmount output : pattern.layout().outputs()) {
+        for (final ResourceAmount output : pattern.layout()
+            .outputs()) {
             builder.crafting(output.resource(), output.amount() * iterationsRemaining);
         }
     }
@@ -104,7 +110,6 @@ class InternalTaskPattern extends AbstractTaskPattern {
             pattern,
             copyIngredients(ingredients),
             new TaskSnapshot.InternalPatternSnapshot(originalIterationsRemaining, iterationsRemaining),
-            null
-        );
+            null);
     }
 }

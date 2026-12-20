@@ -35,6 +35,7 @@ final class WorldPlayer extends FakePlayer {
         super(world, PROFILE);
         // ForgeHooks.onBlockBreakEvent sends optimistic and corrective packets even to fake players.
         playerNetServerHandler = new NetHandlerPlayServer(mcServer, new NetworkManager(false), this) {
+
             @Override
             public void sendPacket(Packet packet) {}
         };

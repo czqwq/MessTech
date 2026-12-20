@@ -4,6 +4,7 @@ import com.refinedmods.refinedstorage.api.core.Action;
 import com.refinedmods.refinedstorage.api.network.energy.EnergyStorage;
 
 public abstract class AbstractProxyEnergyStorage implements EnergyStorage {
+
     private final EnergyStorage energyStorage;
 
     protected AbstractProxyEnergyStorage(final EnergyStorage energyStorage) {

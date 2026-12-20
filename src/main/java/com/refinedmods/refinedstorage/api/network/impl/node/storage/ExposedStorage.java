@@ -1,5 +1,8 @@
 package com.refinedmods.refinedstorage.api.network.impl.node.storage;
 
+import java.util.List;
+import java.util.Optional;
+
 import com.refinedmods.refinedstorage.api.network.impl.storage.AbstractImmutableConfiguredProxyStorage;
 import com.refinedmods.refinedstorage.api.network.impl.storage.StorageConfiguration;
 import com.refinedmods.refinedstorage.api.resource.ResourceKey;
@@ -11,10 +14,8 @@ import com.refinedmods.refinedstorage.api.storage.composite.CompositeStorageImpl
 import com.refinedmods.refinedstorage.api.storage.composite.ParentComposite;
 import com.refinedmods.refinedstorage.api.storage.tracked.TrackedResource;
 
-import java.util.List;
-import java.util.Optional;
-
 class ExposedStorage extends AbstractImmutableConfiguredProxyStorage<CompositeStorageImpl> implements CompositeStorage {
+
     protected ExposedStorage(final StorageConfiguration config) {
         super(config, new CompositeStorageImpl(MutableResourceListImpl.create()));
     }
@@ -46,7 +47,7 @@ class ExposedStorage extends AbstractImmutableConfiguredProxyStorage<CompositeSt
 
     @Override
     public Optional<TrackedResource> findTrackedResourceByActorType(final ResourceKey resource,
-                                                                    final Class<? extends Actor> actorType) {
+        final Class<? extends Actor> actorType) {
         return getDelegate().findTrackedResourceByActorType(resource, actorType);
     }
 

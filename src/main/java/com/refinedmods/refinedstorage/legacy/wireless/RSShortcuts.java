@@ -26,6 +26,7 @@ import io.netty.buffer.ByteBuf;
 public final class RSShortcuts implements IMessageHandler<RSShortcuts.Request, IMessage> {
 
     enum Terminal {
+
         GRID("wireless_grid"),
         PORTABLE("portable_grid"),
         MONITOR("wireless_autocrafting_monitor");
@@ -53,7 +54,9 @@ public final class RSShortcuts implements IMessageHandler<RSShortcuts.Request, I
         channel = network;
         RSShortcuts handler = new RSShortcuts();
         network.registerMessage(handler, Request.class, discriminator, Side.SERVER);
-        FMLCommonHandler.instance().bus().register(handler);
+        FMLCommonHandler.instance()
+            .bus()
+            .register(handler);
     }
 
     public static void clear() {
@@ -96,15 +99,21 @@ public final class RSShortcuts implements IMessageHandler<RSShortcuts.Request, I
         NetHandlerPlayServer handler = player.playerNetServerHandler;
         if (handler == null || PENDING.isEmpty()) return;
         Terminal type = PENDING.remove(handler);
-        if (type == null || handler.playerEntity != player || !handler.netManager.isChannelOpen()
-            || !player.isEntityAlive() || player.isPlayerSleeping() || player.isUsingItem()
-            || player.openContainer != player.inventoryContainer || player.inventory.getItemStack() != null) return;
+        if (type == null || handler.playerEntity != player
+            || !handler.netManager.isChannelOpen()
+            || !player.isEntityAlive()
+            || player.isPlayerSleeping()
+            || player.isUsingItem()
+            || player.openContainer != player.inventoryContainer
+            || player.inventory.getItemStack() != null) return;
         int slot = find(player.inventory.mainInventory, type);
         if (slot < 0) {
             String reason = slot == -1 ? "missing" : "multiple";
             String prefix = type == Terminal.PORTABLE ? "tile." : "item.";
-            player.addChatMessage(new ChatComponentTranslation("refinedstorage.wireless." + reason,
-                new ChatComponentTranslation(prefix + "refinedstorage." + type.id + ".name")));
+            player.addChatMessage(
+                new ChatComponentTranslation(
+                    "refinedstorage.wireless." + reason,
+                    new ChatComponentTranslation(prefix + "refinedstorage." + type.id + ".name")));
             return;
         }
         ItemStack stack = player.inventory.mainInventory[slot];

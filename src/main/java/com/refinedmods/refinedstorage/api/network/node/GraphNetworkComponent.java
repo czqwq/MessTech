@@ -1,16 +1,17 @@
 package com.refinedmods.refinedstorage.api.network.node;
 
-import com.refinedmods.refinedstorage.api.network.NetworkComponent;
-import com.refinedmods.refinedstorage.api.network.node.container.NetworkNodeContainer;
-
 import java.util.Set;
 
 import org.jetbrains.annotations.Nullable;
+
+import com.refinedmods.refinedstorage.api.network.NetworkComponent;
+import com.refinedmods.refinedstorage.api.network.node.container.NetworkNodeContainer;
 
 /**
  * Responsible for managing the connected network nodes in a network.
  */
 public interface GraphNetworkComponent extends NetworkComponent {
+
     /**
      * @return all the containers currently present in this graph
      */

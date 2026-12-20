@@ -58,8 +58,10 @@ public abstract class RSContainer extends Container {
     }
 
     final void accept(MenuPackets.Frame frame, EntityPlayer player) {
-        if (player != context.player || player.openContainer != this || frame.session != context.session
-            || frame.window != windowId || !canInteractWith(player)
+        if (player != context.player || player.openContainer != this
+            || frame.session != context.session
+            || frame.window != windowId
+            || !canInteractWith(player)
             || (!player.worldObj.isRemote && !isPlayerNotUsingContainer(player))) return;
         NBTTagCompound payload = inbox.accept(frame, player);
         if (payload == null) return;
@@ -200,7 +202,8 @@ public abstract class RSContainer extends Container {
                 // Vanilla mode 2 inserts the entire hotbar stack into an empty slot without checking its limit.
                 yield target.getHasStack() || hotbar == null || hotbar.stackSize <= target.getSlotStackLimit();
             }
-            case 3 -> button == 2 && target.inventory == context.player.inventory && target.canTakeStack(context.player);
+            case 3 -> button == 2 && target.inventory == context.player.inventory
+                && target.canTakeStack(context.player);
             case 5 -> button == 1 || button == 5;
             default -> false;
         };
@@ -221,7 +224,8 @@ public abstract class RSContainer extends Container {
                 if ((to.inventory == player.inventory) != toPlayer || context.locked(to)) continue;
                 ItemStack present = to.getStack();
                 if ((present == null) != (pass == 1) || !to.isItemValid(stack)) continue;
-                if (present != null && (!present.isItemEqual(stack) || !ItemStack.areItemStackTagsEqual(present, stack))) {
+                if (present != null
+                    && (!present.isItemEqual(stack) || !ItemStack.areItemStackTagsEqual(present, stack))) {
                     continue;
                 }
                 int occupied = present == null ? 0 : present.stackSize;

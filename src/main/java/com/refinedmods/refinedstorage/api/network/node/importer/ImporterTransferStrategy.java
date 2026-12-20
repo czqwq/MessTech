@@ -8,5 +8,6 @@ import com.refinedmods.refinedstorage.api.storage.Actor;
  * An importer transfer strategy transfers resources from a source to the network.
  */
 public interface ImporterTransferStrategy {
+
     boolean transfer(Filter filter, Actor actor, Network network);
 }

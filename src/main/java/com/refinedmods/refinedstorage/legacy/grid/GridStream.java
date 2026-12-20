@@ -106,7 +106,8 @@ final class GridStream implements RootStorageListener {
     }
 
     private void refreshCrafting(int now) {
-        if (source == null || context.portable || context.node.network == null || !fresh && now - lastPatterns < 20) return;
+        if (source == null || context.portable || context.node.network == null || !fresh && now - lastPatterns < 20)
+            return;
         lastPatterns = now;
         Collection<RSKey> outputs = RSCrafting.outputs(context.node.network);
         Set<RSKey> updated = new HashSet<>();
@@ -191,10 +192,11 @@ final class GridStream implements RootStorageListener {
             entry.setLong("n", count);
             entry.setBoolean("craft", craft);
             if (count > 0) {
-                source.findTrackedResourceByActorType(key, RSPlayerActor.class).ifPresent(track -> {
-                    entry.setString("who", track.getSourceName());
-                    entry.setLong("time", track.getTime());
-                });
+                source.findTrackedResourceByActorType(key, RSPlayerActor.class)
+                    .ifPresent(track -> {
+                        entry.setString("who", track.getSourceName());
+                        entry.setLong("time", track.getTime());
+                    });
             }
         }
         entry.setInteger("id", id);

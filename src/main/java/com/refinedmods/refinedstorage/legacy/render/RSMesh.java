@@ -33,8 +33,8 @@ final class RSMesh {
     private static final Gson GSON = new Gson();
     private static final float[] SHADE = { .5F, 1, .8F, .8F, .6F, .6F };
     // Bits select the high X/Y/Z coordinate. Vertices run top-left, bottom-left, bottom-right, top-right.
-    private static final int[][] CORNERS = {
-        { 4, 0, 1, 5 }, { 2, 6, 7, 3 }, { 3, 1, 0, 2 }, { 6, 4, 5, 7 }, { 2, 0, 4, 6 }, { 7, 5, 1, 3 } };
+    private static final int[][] CORNERS = { { 4, 0, 1, 5 }, { 2, 6, 7, 3 }, { 3, 1, 0, 2 }, { 6, 4, 5, 7 },
+        { 2, 0, 4, 6 }, { 7, 5, 1, 3 } };
     static final RSMesh CUBE = new RSMesh();
     private final Quad[][] quads = new Quad[16][];
 
@@ -65,7 +65,9 @@ final class RSMesh {
                         Face face = entry.getValue();
                         int texture = textures.indexOf(face.texture.substring(1));
                         if (texture < 0) throw new IllegalArgumentException(path + " has unknown slot " + face.texture);
-                        ForgeDirection side = ForgeDirection.valueOf(entry.getKey().toUpperCase(Locale.ROOT));
+                        ForgeDirection side = ForgeDirection.valueOf(
+                            entry.getKey()
+                                .toUpperCase(Locale.ROOT));
                         baked.add(new Quad(angle, side, texture, element, face, portableDisk));
                     }
                 }
@@ -178,7 +180,8 @@ final class RSMesh {
                 if (!available(a, b, c)) {
                     brightness[side.ordinal()] = center;
                 } else {
-                    if (!allFaces && world.getBlock(a, b, c).isOpaqueCube()) hidden |= side.flag;
+                    if (!allFaces && world.getBlock(a, b, c)
+                        .isOpaqueCube()) hidden |= side.flag;
                     int adjacent = world.getLightBrightnessForSkyBlocks(a, b, c, 0);
                     brightness[side.ordinal()] = Math.max(center & 0xFF, adjacent & 0xFF)
                         | Math.max(center & 0xFF0000, adjacent & 0xFF0000);
@@ -286,10 +289,12 @@ final class RSMesh {
     }
 
     private static final class Model {
+
         Element[] elements;
     }
 
     private static final class Element {
+
         float[] from = new float[3];
         float[] to = { 16, 16, 16 };
         boolean shade = true;
@@ -298,11 +303,13 @@ final class RSMesh {
     }
 
     private static final class Rotation {
+
         float[] origin;
         float angle;
     }
 
     private static final class Face {
+
         String texture;
         float[] uv = { 0, 0, 16, 16 };
         int rotation;

@@ -52,7 +52,9 @@ final class GridPreferences {
     }
 
     private GridPreferences() {
-        file = Minecraft.getMinecraft().mcDataDir.toPath().resolve("config").resolve("refinedstorage-grid.dat");
+        file = Minecraft.getMinecraft().mcDataDir.toPath()
+            .resolve("config")
+            .resolve("refinedstorage-grid.dat");
         if (!Files.isRegularFile(file)) return;
         try (DataInputStream input = new DataInputStream(Files.newInputStream(file))) {
             NBTTagCompound data = CompressedStreamTools.func_152456_a(input, new NBTSizeTracker(1024 * 1024));
@@ -102,7 +104,8 @@ final class GridPreferences {
     }
 
     void remember(String query) {
-        if (query.trim().isEmpty()) return;
+        if (query.trim()
+            .isEmpty()) return;
         history.remove(query);
         history.add(0, query);
         if (history.size() > 32) history.remove(history.size() - 1);

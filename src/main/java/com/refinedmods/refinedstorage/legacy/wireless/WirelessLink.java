@@ -37,8 +37,10 @@ record WirelessLink(int dimension, int x, int y, int z, UUID identity, UUID bind
     }
 
     static WirelessLink read(NBTTagCompound tag, boolean card) {
-        if (tag == null || !tag.hasKey("Dimension", NBT.TAG_INT) || !tag.hasKey("X", NBT.TAG_INT)
-            || !tag.hasKey("Y", NBT.TAG_INT) || !tag.hasKey("Z", NBT.TAG_INT)) return null;
+        if (tag == null || !tag.hasKey("Dimension", NBT.TAG_INT)
+            || !tag.hasKey("X", NBT.TAG_INT)
+            || !tag.hasKey("Y", NBT.TAG_INT)
+            || !tag.hasKey("Z", NBT.TAG_INT)) return null;
         int x = tag.getInteger("X");
         int y = tag.getInteger("Y");
         int z = tag.getInteger("Z");

@@ -1,9 +1,9 @@
 package com.refinedmods.refinedstorage.api.autocrafting;
 
+import java.util.List;
+
 import com.refinedmods.refinedstorage.api.core.CoreValidations;
 import com.refinedmods.refinedstorage.api.resource.ResourceAmount;
-
-import java.util.List;
 
 /**
  * Represents a pattern layout. Multiple {@link Pattern}s can share the same layout.
@@ -13,14 +13,11 @@ import java.util.List;
  * @param byproducts  the byproducts
  * @param type        the type
  */
-public record PatternLayout(List<Ingredient> ingredients,
-                            List<ResourceAmount> outputs,
-                            List<ResourceAmount> byproducts,
-                            PatternType type) {
-    public PatternLayout(final List<Ingredient> ingredients,
-                         final List<ResourceAmount> outputs,
-                         final List<ResourceAmount> byproducts,
-                         final PatternType type) {
+public record PatternLayout(List<Ingredient> ingredients, List<ResourceAmount> outputs, List<ResourceAmount> byproducts,
+    PatternType type) {
+
+    public PatternLayout(final List<Ingredient> ingredients, final List<ResourceAmount> outputs,
+        final List<ResourceAmount> byproducts, final PatternType type) {
         CoreValidations.validateNotEmpty(ingredients, "Ingredients cannot be empty");
         CoreValidations.validateNotEmpty(outputs, "Outputs cannot be empty");
         CoreValidations.validateNotNull(byproducts, "Byproducts cannot be null");
@@ -38,9 +35,8 @@ public record PatternLayout(List<Ingredient> ingredients,
         return new PatternLayout(ingredients, outputs, List.of(), PatternType.EXTERNAL);
     }
 
-    public static PatternLayout internal(final List<Ingredient> ingredients,
-                                         final List<ResourceAmount> outputs,
-                                         final List<ResourceAmount> byproducts) {
+    public static PatternLayout internal(final List<Ingredient> ingredients, final List<ResourceAmount> outputs,
+        final List<ResourceAmount> byproducts) {
         return new PatternLayout(ingredients, outputs, byproducts, PatternType.INTERNAL);
     }
 }

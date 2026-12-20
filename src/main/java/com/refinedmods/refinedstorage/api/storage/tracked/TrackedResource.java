@@ -1,6 +1,7 @@
 package com.refinedmods.refinedstorage.api.storage.tracked;
 
 public final class TrackedResource {
+
     private String sourceName;
     private long time;
 
@@ -24,9 +25,6 @@ public final class TrackedResource {
 
     @Override
     public String toString() {
-        return "TrackedResource{"
-            + "sourceName='" + sourceName + '\''
-            + ", time=" + time
-            + '}';
+        return "TrackedResource{" + "sourceName='" + sourceName + '\'' + ", time=" + time + '}';
     }
 }

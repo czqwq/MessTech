@@ -1,5 +1,11 @@
 package com.refinedmods.refinedstorage.api.autocrafting.preview;
 
+import static java.util.Objects.requireNonNull;
+
+import java.util.Collections;
+
+import org.jetbrains.annotations.Nullable;
+
 import com.refinedmods.refinedstorage.api.autocrafting.Pattern;
 import com.refinedmods.refinedstorage.api.autocrafting.calculation.Amount;
 import com.refinedmods.refinedstorage.api.autocrafting.calculation.CancellationException;
@@ -10,13 +16,8 @@ import com.refinedmods.refinedstorage.api.autocrafting.calculation.NumberOverflo
 import com.refinedmods.refinedstorage.api.autocrafting.calculation.PatternCycleDetectedException;
 import com.refinedmods.refinedstorage.api.resource.ResourceKey;
 
-import java.util.Collections;
-
-import org.jetbrains.annotations.Nullable;
-
-import static java.util.Objects.requireNonNull;
-
 public class TreePreviewCraftingCalculatorListener implements CraftingCalculatorListener<MutableTreePreviewNode> {
+
     @Nullable
     private MutableTreePreviewNode currentNode;
 
@@ -24,15 +25,18 @@ public class TreePreviewCraftingCalculatorListener implements CraftingCalculator
         this.currentNode = currentNode;
     }
 
-    public static TreePreview calculateTree(final CraftingCalculator calculator,
-                                            final ResourceKey resource,
-                                            final long amount,
-                                            final CancellationToken cancellationToken) {
+    public static TreePreview calculateTree(final CraftingCalculator calculator, final ResourceKey resource,
+        final long amount, final CancellationToken cancellationToken) {
         final TreePreviewCraftingCalculatorListener listener = new TreePreviewCraftingCalculatorListener(null);
         try {
             calculator.calculate(resource, amount, listener, cancellationToken);
         } catch (final PatternCycleDetectedException e) {
-            return new TreePreview(PreviewType.CYCLE_DETECTED, null, e.getPattern().layout().outputs());
+            return new TreePreview(
+                PreviewType.CYCLE_DETECTED,
+                null,
+                e.getPattern()
+                    .layout()
+                    .outputs());
         } catch (final NumberOverflowDuringCalculationException | ArithmeticException e) {
             return new TreePreview(PreviewType.OVERFLOW, null, Collections.emptyList());
         } catch (final CancellationException e) {
@@ -50,8 +54,7 @@ public class TreePreviewCraftingCalculatorListener implements CraftingCalculator
 
     @Override
     public CraftingCalculatorListener<MutableTreePreviewNode> childCalculationStarted(final Pattern childPattern,
-                                                                                      final ResourceKey resource,
-                                                                                      final Amount amount) {
+        final ResourceKey resource, final Amount amount) {
         final MutableTreePreviewNode childNode = new MutableTreePreviewNode(resource);
         childNode.toCraft(amount.getTotal());
         return new TreePreviewCraftingCalculatorListener(childNode);
@@ -68,18 +71,20 @@ public class TreePreviewCraftingCalculatorListener implements CraftingCalculator
 
     @Override
     public void ingredientUsed(final Pattern ingredientPattern, final int ingredientIndex, final ResourceKey resource,
-                               final long amount) {
+        final long amount) {
         requireNonNull(currentNode).add(resource, amount);
     }
 
     @Override
     public void ingredientsExhausted(final ResourceKey resource, final long amount) {
-        requireNonNull(currentNode).add(resource).missing(amount);
+        requireNonNull(currentNode).add(resource)
+            .missing(amount);
     }
 
     @Override
     public void ingredientExtractedFromStorage(final ResourceKey resource, final long amount) {
-        requireNonNull(currentNode).add(resource).available(amount);
+        requireNonNull(currentNode).add(resource)
+            .available(amount);
     }
 
     @Override

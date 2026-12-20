@@ -44,19 +44,37 @@ public final class RSWireless {
 
     /** Upstream WirelessTransmitterEntry, UpgradeEntry and handheld action costs. All checks run on the server. */
     public static void configure(Configuration config) {
-        baseRange = config.getInt("baseRange", "wirelesstransmitter",
-            DefaultEnergyUsage.WIRELESS_TRANSMITTER_BASE_RANGE, 0, Integer.MAX_VALUE,
+        baseRange = config.getInt(
+            "baseRange",
+            "wirelesstransmitter",
+            DefaultEnergyUsage.WIRELESS_TRANSMITTER_BASE_RANGE,
+            0,
+            Integer.MAX_VALUE,
             "Wireless Transmitter range in blocks before upgrades.");
-        rangePerUpgrade = config.getInt("rangeUpgradeRange", "upgrade", DefaultEnergyUsage.RANGE_UPGRADE_RANGE,
-            0, Integer.MAX_VALUE, "Additional range in blocks for each Range Upgrade.");
+        rangePerUpgrade = config.getInt(
+            "rangeUpgradeRange",
+            "upgrade",
+            DefaultEnergyUsage.RANGE_UPGRADE_RANGE,
+            0,
+            Integer.MAX_VALUE,
+            "Additional range in blocks for each Range Upgrade.");
         gridOpen = cost(config, "wirelessgrid", "openEnergyUsage", DefaultEnergyUsage.WIRELESS_GRID_OPEN);
         gridInsert = cost(config, "wirelessgrid", "insertEnergyUsage", DefaultEnergyUsage.WIRELESS_GRID_INSERT);
         gridExtract = cost(config, "wirelessgrid", "extractEnergyUsage", DefaultEnergyUsage.WIRELESS_GRID_EXTRACT);
-        monitorOpen = cost(config, "wirelessautocraftingmonitor", "openEnergyUsage",
+        monitorOpen = cost(
+            config,
+            "wirelessautocraftingmonitor",
+            "openEnergyUsage",
             DefaultEnergyUsage.WIRELESS_AUTOCRAFTING_MONITOR_OPEN);
-        monitorCancel = cost(config, "wirelessautocraftingmonitor", "cancelEnergyUsage",
+        monitorCancel = cost(
+            config,
+            "wirelessautocraftingmonitor",
+            "cancelEnergyUsage",
             DefaultEnergyUsage.WIRELESS_AUTOCRAFTING_MONITOR_CANCEL);
-        monitorCancelAll = cost(config, "wirelessautocraftingmonitor", "cancelAllEnergyUsage",
+        monitorCancelAll = cost(
+            config,
+            "wirelessautocraftingmonitor",
+            "cancelAllEnergyUsage",
             DefaultEnergyUsage.WIRELESS_AUTOCRAFTING_MONITOR_CANCEL_ALL);
     }
 
@@ -73,13 +91,18 @@ public final class RSWireless {
     }
 
     private static WirelessLink location(ItemStack stack) {
-        if (stack == null || !stack.hasTagCompound() || !stack.getTagCompound().hasKey(LOCATION, NBT.TAG_COMPOUND)) {
+        if (stack == null || !stack.hasTagCompound()
+            || !stack.getTagCompound()
+                .hasKey(LOCATION, NBT.TAG_COMPOUND)) {
             return null;
         }
         String id = RSContent.id(stack);
         boolean card = CARD.equals(id);
         if (!card && !RSContent.isWireless(id)) return null;
-        return WirelessLink.read(stack.getTagCompound().getCompoundTag(LOCATION), card);
+        return WirelessLink.read(
+            stack.getTagCompound()
+                .getCompoundTag(LOCATION),
+            card);
     }
 
     /** Safe for icons and slot validation. A saved address does not require the target to be loaded. */
@@ -92,8 +115,12 @@ public final class RSWireless {
     }
 
     private static boolean inSlot(EntityPlayer player, ItemStack stack, int slot) {
-        return stack != null && stack.stackSize == 1 && !(player instanceof FakePlayer) && player.isEntityAlive() && slot >= 0
-            && slot < player.inventory.mainInventory.length && player.inventory.mainInventory[slot] == stack;
+        return stack != null && stack.stackSize == 1
+            && !(player instanceof FakePlayer)
+            && player.isEntityAlive()
+            && slot >= 0
+            && slot < player.inventory.mainInventory.length
+            && player.inventory.mainInventory[slot] == stack;
     }
 
     public static boolean bind(RSNode node, EntityPlayer player, ItemStack stack) {
@@ -103,7 +130,8 @@ public final class RSWireless {
             || (card ? !node.is("network_receiver") : !RSContent.isWireless(id))) return false;
         World world = player.worldObj;
         if (world.isRemote) return true;
-        if (!held(player, stack) || node.getWorldObj() != world || RSNode.at(world, node.xCoord, node.yCoord, node.zCoord) != node) {
+        if (!held(player, stack) || node.getWorldObj() != world
+            || RSNode.at(world, node.xCoord, node.yCoord, node.zCoord) != node) {
             return true;
         }
         boolean allowed = card ? node.allows(player, Permission.BUILD)
@@ -112,13 +140,20 @@ public final class RSWireless {
             player.addChatMessage(new ChatComponentTranslation(KEY + "denied"));
             return true;
         }
-        WirelessLink link = WirelessLink.create(node.data, world.provider.dimensionId, node.xCoord, node.yCoord,
-            node.zCoord, card ? player.getUniqueID() : null);
+        WirelessLink link = WirelessLink.create(
+            node.data,
+            world.provider.dimensionId,
+            node.xCoord,
+            node.yCoord,
+            node.zCoord,
+            card ? player.getUniqueID() : null);
         node.markDirty();
         if (!stack.hasTagCompound()) stack.setTagCompound(new NBTTagCompound());
-        stack.getTagCompound().setTag(LOCATION, link.write());
+        stack.getTagCompound()
+            .setTag(LOCATION, link.write());
         player.inventory.markDirty();
-        player.addChatMessage(new ChatComponentTranslation(KEY + "bound", link.dimension(), link.x(), link.y(), link.z()));
+        player.addChatMessage(
+            new ChatComponentTranslation(KEY + "bound", link.dimension(), link.x(), link.y(), link.z()));
         return true;
     }
 
@@ -128,8 +163,10 @@ public final class RSWireless {
         if (player.worldObj.isRemote || !held(player, stack)) return true;
         // Keep the handheld's battery, custom name, and any other mod's stack data.
         if (stack.hasTagCompound()) {
-            stack.getTagCompound().removeTag(LOCATION);
-            if (stack.getTagCompound().hasNoTags()) stack.setTagCompound(null);
+            stack.getTagCompound()
+                .removeTag(LOCATION);
+            if (stack.getTagCompound()
+                .hasNoTags()) stack.setTagCompound(null);
             player.inventory.markDirty();
         }
         player.addChatMessage(new ChatComponentTranslation(KEY + "unbound"));
@@ -147,8 +184,11 @@ public final class RSWireless {
 
     /** Server graph lookup, including cross-dimension links. Power and direction are evaluated by RSNetworks. */
     public static RSNode receiver(RSNode transmitter) {
-        if (transmitter == null || !transmitter.is("network_transmitter") || transmitter.network == null
-            || transmitter.isInvalid() || transmitter.getWorldObj() == null || transmitter.getWorldObj().isRemote) {
+        if (transmitter == null || !transmitter.is("network_transmitter")
+            || transmitter.network == null
+            || transmitter.isInvalid()
+            || transmitter.getWorldObj() == null
+            || transmitter.getWorldObj().isRemote) {
             return null;
         }
         ItemStack card = transmitter.getStackInSlot(0);
@@ -162,15 +202,17 @@ public final class RSWireless {
         if (!Objects.equals(transmitter.owner, receiver.owner) && !canJoin(transmitter, receiver, receiver.owner)) {
             return null;
         }
-        if (!link.binder().equals(transmitter.owner) && !link.binder().equals(receiver.owner)
+        if (!link.binder()
+            .equals(transmitter.owner)
+            && !link.binder()
+                .equals(receiver.owner)
             && !canJoin(transmitter, receiver, link.binder())) return null;
         return receiver;
     }
 
     private static boolean canJoin(RSNode source, RSNode destination, UUID actor) {
-        return RSAccess.allowsNetwork(source.network, actor, Permission.BUILD)
-            && (source.network == destination.network
-                || RSAccess.allowsNetwork(destination.network, actor, Permission.BUILD));
+        return RSAccess.allowsNetwork(source.network, actor, Permission.BUILD) && (source.network == destination.network
+            || RSAccess.allowsNetwork(destination.network, actor, Permission.BUILD));
     }
 
     /** Server-side only. The player's world can differ from the dimension containing the bound node. */
@@ -179,7 +221,10 @@ public final class RSWireless {
     }
 
     public static int range(RSNode transmitter) {
-        return range(baseRange, rangePerUpgrade, transmitter.upgrades("range_upgrade"),
+        return range(
+            baseRange,
+            rangePerUpgrade,
+            transmitter.upgrades("range_upgrade"),
             transmitter.upgrades("creative_range_upgrade") > 0);
     }
 
@@ -193,11 +238,13 @@ public final class RSWireless {
         if (!RSAccess.allowsNetwork(anchor.network, player.getUniqueID(), Permission.OPEN)) return "denied";
         for (RSNode transmitter : anchor.network.wirelessTransmitters()) {
             if (transmitter.getWorldObj() != player.worldObj || transmitter.network != anchor.network
-                || transmitter.isInvalid() || !transmitter.active) continue;
+                || transmitter.isInvalid()
+                || !transmitter.active) continue;
             // Upstream WirelessTransmitterNetworkNodeContainer measures to the block coordinates, inclusively.
             double radius = range(transmitter);
             if (player.getDistanceSq(transmitter.xCoord, transmitter.yCoord, transmitter.zCoord) <= radius * radius
-                && RSNode.at(player.worldObj, transmitter.xCoord, transmitter.yCoord, transmitter.zCoord) == transmitter) {
+                && RSNode.at(player.worldObj, transmitter.xCoord, transmitter.yCoord, transmitter.zCoord)
+                    == transmitter) {
                 return null;
             }
         }
@@ -211,7 +258,9 @@ public final class RSWireless {
 
     /** A keybind can reference a specific main-inventory slot without changing the selected hotbar item. */
     public static boolean valid(RSNode anchor, EntityPlayer player, ItemStack stack, int slot) {
-        return !player.worldObj.isRemote && anchor != null && inSlot(player, stack, slot) && anchor(stack) == anchor
+        return !player.worldObj.isRemote && anchor != null
+            && inSlot(player, stack, slot)
+            && anchor(stack) == anchor
             && connectionIssue(anchor, player) == null;
     }
 
@@ -234,10 +283,11 @@ public final class RSWireless {
             player.addChatMessage(new ChatComponentTranslation(KEY + issue));
         } else if (!RSEnergy.use(stack, cost, true)) {
             player.addChatMessage(new ChatComponentTranslation(KEY + "empty"));
-        } else if (shortcutSlot < 0 ? RSMenu.openWireless(player, anchor) : RSMenu.openWireless(player, anchor, shortcutSlot)) {
-            RSEnergy.use(stack, cost, false);
-            player.inventory.markDirty();
-        }
+        } else if (shortcutSlot < 0 ? RSMenu.openWireless(player, anchor)
+            : RSMenu.openWireless(player, anchor, shortcutSlot)) {
+                RSEnergy.use(stack, cost, false);
+                player.inventory.markDirty();
+            }
     }
 
     public static void tooltip(ItemStack stack, List<String> lines) {
@@ -247,11 +297,14 @@ public final class RSWireless {
         WirelessLink link = location(stack);
         if (link == null) {
             lines.add(EnumChatFormatting.RED + StatCollector.translateToLocal(KEY + "unbound"));
-            lines.add(EnumChatFormatting.GRAY + StatCollector.translateToLocal(KEY + (card ? "bind_card" : "bind_device")));
+            lines.add(
+                EnumChatFormatting.GRAY + StatCollector.translateToLocal(KEY + (card ? "bind_card" : "bind_device")));
         } else {
-            lines.add(EnumChatFormatting.GRAY + StatCollector.translateToLocalFormatted(KEY + "bound",
-                link.dimension(), link.x(), link.y(), link.z()));
-            lines.add(EnumChatFormatting.GRAY + StatCollector.translateToLocal(KEY + (card ? "use_card" : "use_device")));
+            lines.add(
+                EnumChatFormatting.GRAY + StatCollector
+                    .translateToLocalFormatted(KEY + "bound", link.dimension(), link.x(), link.y(), link.z()));
+            lines.add(
+                EnumChatFormatting.GRAY + StatCollector.translateToLocal(KEY + (card ? "use_card" : "use_device")));
             lines.add(EnumChatFormatting.DARK_GRAY + StatCollector.translateToLocal(KEY + "clear"));
         }
     }

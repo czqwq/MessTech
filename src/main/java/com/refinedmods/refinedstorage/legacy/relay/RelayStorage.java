@@ -61,14 +61,17 @@ final class RelayStorage implements CompositeAwareChild, ParentComposite, Priori
         input.setAccessMode(route.access());
         // The upstream filter uses normalized keys. A private sentinel lets the Forge predicate perform
         // comparison without ever dropping a metadata subtype or fluid tag from the actual resource.
-        input.setFilterNormalizer(key -> key != Marker.BLOCKED && route.visible().test(key) ? key : Marker.BLOCKED);
+        input.setFilterNormalizer(
+            key -> key != Marker.BLOCKED && route.visible()
+                .test(key) ? key : Marker.BLOCKED);
         input.setFilterMode(FilterMode.BLOCK);
         input.setFilters(Collections.singleton(Marker.BLOCKED));
         ComponentMapFactory<NetworkComponent, Network> components = new ComponentMapFactory<>();
         components.addFactory(StorageNetworkComponent.class, ignored -> route.input());
         input.setNetwork(new NetworkImpl(components));
         input.setComponentTypes(Collections.singleton(RelayComponentType.STORAGE));
-        route.output().addSource(this);
+        route.output()
+            .addSource(this);
         routes.activate(this);
         input.setActive(true);
     }
@@ -77,7 +80,8 @@ final class RelayStorage implements CompositeAwareChild, ParentComposite, Priori
         if (parent == null) return;
         routes.deactivate(this);
         input.setNetwork(null);
-        route.output().removeSource(this);
+        route.output()
+            .removeSource(this);
     }
 
     @Override
@@ -148,7 +152,11 @@ final class RelayStorage implements CompositeAwareChild, ParentComposite, Priori
 
     long contributed(ResourceKey key) {
         if (contribution != null) return contribution.get(key);
-        return route.visible().test(key) ? route.input().get(key) : 0;
+        return route.visible()
+            .test(key)
+                ? route.input()
+                    .get(key)
+                : 0;
     }
 
     @Override

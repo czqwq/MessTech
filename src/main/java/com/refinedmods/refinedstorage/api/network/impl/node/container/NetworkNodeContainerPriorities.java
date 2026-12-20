@@ -1,6 +1,7 @@
 package com.refinedmods.refinedstorage.api.network.impl.node.container;
 
 public final class NetworkNodeContainerPriorities {
+
     /**
      * It is important that the grid has the highest priority when a network split or merge occurs.
      * This priority will affect the grids that are part of the 1) newly created network for a split and
@@ -17,6 +18,5 @@ public final class NetworkNodeContainerPriorities {
      */
     public static final int GRID = Integer.MAX_VALUE;
 
-    private NetworkNodeContainerPriorities() {
-    }
+    private NetworkNodeContainerPriorities() {}
 }

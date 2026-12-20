@@ -20,7 +20,8 @@ import com.refinedmods.refinedstorage.legacy.RSKey;
  * Persist the two matrices by slot. Crafting needs the shape, and processing
  * patterns can be opened in the pattern grid again without losing their page or empty slots.
  */
-public record PatternData(UUID id, boolean processing, boolean fuzzy, ResourceAmount[] inputs, ResourceAmount[] outputs) {
+public record PatternData(UUID id, boolean processing, boolean fuzzy, ResourceAmount[] inputs,
+    ResourceAmount[] outputs) {
 
     public static final String TAG = "RS2Pattern";
     public static final int CRAFTING_SLOTS = 9;
@@ -44,12 +45,15 @@ public record PatternData(UUID id, boolean processing, boolean fuzzy, ResourceAm
     }
 
     private static boolean nestedPattern(NBTTagCompound key) {
-        return key.getCompoundTag("tag").hasKey(TAG);
+        return key.getCompoundTag("tag")
+            .hasKey(TAG);
     }
 
     public static UUID id(NBTTagCompound tag) {
-        if (tag == null || !tag.hasKey("version", NBT.TAG_BYTE) || tag.getByte("version") != VERSION
-            || !tag.hasKey("most", NBT.TAG_LONG) || !tag.hasKey("least", NBT.TAG_LONG)) return null;
+        if (tag == null || !tag.hasKey("version", NBT.TAG_BYTE)
+            || tag.getByte("version") != VERSION
+            || !tag.hasKey("most", NBT.TAG_LONG)
+            || !tag.hasKey("least", NBT.TAG_LONG)) return null;
         long most = tag.getLong("most");
         long least = tag.getLong("least");
         return most == 0 && least == 0 ? null : new UUID(most, least);
@@ -63,7 +67,12 @@ public record PatternData(UUID id, boolean processing, boolean fuzzy, ResourceAm
         UUID id = id(tag);
         if (id == null || !flag(tag, "processing") || !flag(tag, "fuzzy")) return null;
         boolean processing = tag.getBoolean("processing");
-        ResourceAmount[] inputs = readSlots(tag, "inputs", processing ? PROCESSING_SLOTS : CRAFTING_SLOTS, processing, decoder);
+        ResourceAmount[] inputs = readSlots(
+            tag,
+            "inputs",
+            processing ? PROCESSING_SLOTS : CRAFTING_SLOTS,
+            processing,
+            decoder);
         if (inputs == null) return null;
         ResourceAmount[] outputs = readSlots(tag, "outputs", processing ? PROCESSING_SLOTS : 1, processing, decoder);
         if (outputs == null) return null;
@@ -166,6 +175,7 @@ public record PatternData(UUID id, boolean processing, boolean fuzzy, ResourceAm
     }
 
     private static final class SizeLimit extends OutputStream {
+
         private int bytes;
 
         @Override

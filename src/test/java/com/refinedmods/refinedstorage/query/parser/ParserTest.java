@@ -28,24 +28,48 @@ public class ParserTest {
     public void preservesLogicalPrecedenceAndLongestMatchingOperators() {
         List<Node> result = parse("x && y || z && >=42");
         assertEquals(1, result.size());
-        assertEquals("((x && y) || (z && >=42))", result.get(0).toString());
+        assertEquals(
+            "((x && y) || (z && >=42))",
+            result.get(0)
+                .toString());
     }
 
     @Test
     public void matchesQuotedUnicodeAndUnaryGroupExpressions() {
         List<Node> result = parse("@gregtech \"精炼 铁\" !(x && #y) 1k");
         assertEquals(4, result.size());
-        assertEquals("@gregtech", result.get(0).toString());
-        assertEquals("精炼 铁", result.get(1).toString());
-        assertEquals("!((x && #y))", result.get(2).toString());
-        assertEquals("1k", result.get(3).toString());
+        assertEquals(
+            "@gregtech",
+            result.get(0)
+                .toString());
+        assertEquals(
+            "精炼 铁",
+            result.get(1)
+                .toString());
+        assertEquals(
+            "!((x && #y))",
+            result.get(2)
+                .toString());
+        assertEquals(
+            "1k",
+            result.get(3)
+                .toString());
     }
 
     @Test
     public void reportsOffendingTokenForUnfinishedExpressions() {
-        assertEquals("&&", assertThrows(ParserException.class, () -> parse("x &&")).getToken().content());
-        assertEquals("!", assertThrows(ParserException.class, () -> parse("!")).getToken().content());
-        assertEquals("y", assertThrows(ParserException.class, () -> parse("(x || y")).getToken().content());
+        assertEquals(
+            "&&",
+            assertThrows(ParserException.class, () -> parse("x &&")).getToken()
+                .content());
+        assertEquals(
+            "!",
+            assertThrows(ParserException.class, () -> parse("!")).getToken()
+                .content());
+        assertEquals(
+            "y",
+            assertThrows(ParserException.class, () -> parse("(x || y")).getToken()
+                .content());
         assertThrows(LexerException.class, () -> parse("\"unfinished"));
     }
 }

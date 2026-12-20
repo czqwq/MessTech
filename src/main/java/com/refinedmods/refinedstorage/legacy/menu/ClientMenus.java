@@ -38,7 +38,8 @@ final class ClientMenus {
         Minecraft client = Minecraft.getMinecraft();
         client.func_152344_a(() -> {
             EntityPlayer player = client.thePlayer;
-            if (player != null && client.getNetHandler() == connection && player.openContainer instanceof RSContainer menu) {
+            if (player != null && client.getNetHandler() == connection
+                && player.openContainer instanceof RSContainer menu) {
                 menu.accept(message, player);
             }
         });

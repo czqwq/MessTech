@@ -56,22 +56,42 @@ public class NetworkBuilderImplTest {
         assertTrue(builder.initialize(first, links));
         assertFalse(builder.initialize(second, links));
         assertSame(a.getNetwork(), b.getNetwork());
-        assertEquals(100L, a.getNetwork().getComponent(EnergyNetworkComponent.class).getStored());
+        assertEquals(
+            100L,
+            a.getNetwork()
+                .getComponent(EnergyNetworkComponent.class)
+                .getStored());
 
         links.connected = false;
         builder.update(first, links);
         assertNotSame(a.getNetwork(), b.getNetwork());
-        assertEquals(40L, a.getNetwork().getComponent(EnergyNetworkComponent.class).getStored());
-        assertEquals(60L, b.getNetwork().getComponent(EnergyNetworkComponent.class).getStored());
+        assertEquals(
+            40L,
+            a.getNetwork()
+                .getComponent(EnergyNetworkComponent.class)
+                .getStored());
+        assertEquals(
+            60L,
+            b.getNetwork()
+                .getComponent(EnergyNetworkComponent.class)
+                .getStored());
         links.connected = true;
         builder.update(first, links);
         assertSame(a.getNetwork(), b.getNetwork());
-        assertEquals(100L, a.getNetwork().getComponent(EnergyNetworkComponent.class).getStored());
+        assertEquals(
+            100L,
+            a.getNetwork()
+                .getComponent(EnergyNetworkComponent.class)
+                .getStored());
 
         links.connected = false;
         builder.remove(second, links);
         assertNull(b.getNetwork());
-        assertEquals(40L, a.getNetwork().getComponent(EnergyNetworkComponent.class).getStored());
+        assertEquals(
+            40L,
+            a.getNetwork()
+                .getComponent(EnergyNetworkComponent.class)
+                .getStored());
         builder.remove(first, links);
         assertNull(a.getNetwork());
     }

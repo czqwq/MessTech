@@ -7,6 +7,7 @@ import com.refinedmods.refinedstorage.api.storage.root.RootStorage;
 import com.refinedmods.refinedstorage.api.storage.root.RootStorageListener;
 
 public interface Task extends RootStorageListener {
+
     Actor getActor();
 
     boolean shouldNotify();
@@ -19,10 +20,8 @@ public interface Task extends RootStorageListener {
 
     TaskState getState();
 
-    boolean step(RootStorage rootStorage,
-                 ExternalPatternSinkProvider sinkProvider,
-                 StepBehavior stepBehavior,
-                 TaskListener listener);
+    boolean step(RootStorage rootStorage, ExternalPatternSinkProvider sinkProvider, StepBehavior stepBehavior,
+        TaskListener listener);
 
     void cancel();
 

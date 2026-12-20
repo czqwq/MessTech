@@ -4,6 +4,7 @@ package com.refinedmods.refinedstorage.api.storage;
  * Access mode of a storage.
  */
 public enum AccessMode {
+
     /**
      * Insertions and extractions.
      */

@@ -1,5 +1,10 @@
 package com.refinedmods.refinedstorage.api.network.impl.node.exporter;
 
+import java.util.Collection;
+import java.util.Collections;
+import java.util.function.BiFunction;
+import java.util.function.ToLongFunction;
+
 import com.refinedmods.refinedstorage.api.core.Action;
 import com.refinedmods.refinedstorage.api.network.Network;
 import com.refinedmods.refinedstorage.api.network.node.exporter.ExporterTransferStrategy;
@@ -10,24 +15,20 @@ import com.refinedmods.refinedstorage.api.storage.InsertableStorage;
 import com.refinedmods.refinedstorage.api.storage.TransferHelper;
 import com.refinedmods.refinedstorage.api.storage.root.RootStorage;
 
-import java.util.Collection;
-import java.util.Collections;
-import java.util.function.BiFunction;
-import java.util.function.ToLongFunction;
-
 public class ExporterTransferStrategyImpl implements ExporterTransferStrategy {
+
     private final InsertableStorage destination;
     private final ToLongFunction<ResourceKey> transferQuotaProvider;
     private final BiFunction<RootStorage, ResourceKey, Collection<ResourceKey>> expander;
 
     public ExporterTransferStrategyImpl(final InsertableStorage destination,
-                                        final ToLongFunction<ResourceKey> transferQuotaProvider) {
+        final ToLongFunction<ResourceKey> transferQuotaProvider) {
         this(destination, transferQuotaProvider, (rootStorage, resource) -> Collections.singletonList(resource));
     }
 
     public ExporterTransferStrategyImpl(final InsertableStorage destination,
-                                        final ToLongFunction<ResourceKey> transferQuotaProvider,
-                                        final BiFunction<RootStorage, ResourceKey, Collection<ResourceKey>> expander) {
+        final ToLongFunction<ResourceKey> transferQuotaProvider,
+        final BiFunction<RootStorage, ResourceKey, Collection<ResourceKey>> expander) {
         this.destination = destination;
         this.transferQuotaProvider = transferQuotaProvider;
         this.expander = expander;

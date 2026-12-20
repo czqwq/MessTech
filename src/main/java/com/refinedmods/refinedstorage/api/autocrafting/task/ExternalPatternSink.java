@@ -1,17 +1,18 @@
 package com.refinedmods.refinedstorage.api.autocrafting.task;
 
-import com.refinedmods.refinedstorage.api.autocrafting.Pattern;
-import com.refinedmods.refinedstorage.api.core.Action;
-import com.refinedmods.refinedstorage.api.resource.ResourceAmount;
-
 import java.util.Collection;
 
 import org.jetbrains.annotations.Nullable;
+
+import com.refinedmods.refinedstorage.api.autocrafting.Pattern;
+import com.refinedmods.refinedstorage.api.core.Action;
+import com.refinedmods.refinedstorage.api.resource.ResourceAmount;
 
 /**
  * Gives the ability to a {@link Task} to dump inputs of an external {@link Pattern} into the external target.
  */
 public interface ExternalPatternSink {
+
     /**
      * Inserts the given resources into the external target.
      * All resources MUST be able to be inserted for this method to return {@link Result#ACCEPTED},

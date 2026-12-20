@@ -34,6 +34,7 @@ final class SecurityCardContainer extends Container {
         // NetHandlerPlayServer updates whichever hotbar slot is selected when handling an item-use packet.
         for (int i = 0; i < 9; i++) {
             addSlotToContainer(new Slot(editor.inventory, i, i == hotbar ? 8 : -10000, 171) {
+
                 @Override
                 public boolean canTakeStack(EntityPlayer player) {
                     return false;
@@ -54,11 +55,12 @@ final class SecurityCardContainer extends Container {
     @Override
     public boolean canInteractWith(EntityPlayer player) {
         ItemStack card = held();
-        if (editor != player || !player.isEntityAlive() || player.inventory.currentItem != hotbar
+        if (editor != player || !player.isEntityAlive()
+            || player.inventory.currentItem != hotbar
             || !SecurityCards.card(card)) return false;
         // NetHandlerPlayServer copies the selected stack after opening, so compare the immutable snapshot.
-        return player.worldObj.isRemote || ItemStack.areItemStacksEqual(expected, card)
-            && RSAccess.validCard(card, SecurityCards.fallback(card));
+        return player.worldObj.isRemote
+            || ItemStack.areItemStacksEqual(expected, card) && RSAccess.validCard(card, SecurityCards.fallback(card));
     }
 
     @Override
@@ -88,7 +90,8 @@ final class SecurityCardContainer extends Container {
 
     private static void cyclePlayer(ItemStack card, int direction) {
         List<EntityPlayerMP> players = new ArrayList<>();
-        for (Object candidate : MinecraftServer.getServer().getConfigurationManager().playerEntityList) {
+        for (Object candidate : MinecraftServer.getServer()
+            .getConfigurationManager().playerEntityList) {
             if (candidate instanceof EntityPlayerMP online && !(online instanceof FakePlayer)) players.add(online);
         }
         if (players.isEmpty()) return;
@@ -96,7 +99,9 @@ final class SecurityCardContainer extends Container {
         UUID previous = SecurityCards.player(card);
         int next = direction > 0 ? 0 : players.size() - 1;
         for (int i = 0; i < players.size(); i++) {
-            if (players.get(i).getUniqueID().equals(previous)) {
+            if (players.get(i)
+                .getUniqueID()
+                .equals(previous)) {
                 next = Math.floorMod(i + direction, players.size());
                 break;
             }

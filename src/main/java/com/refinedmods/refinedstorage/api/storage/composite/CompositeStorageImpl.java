@@ -1,15 +1,5 @@
 package com.refinedmods.refinedstorage.api.storage.composite;
 
-import com.refinedmods.refinedstorage.api.resource.ResourceCount;
-import com.refinedmods.refinedstorage.api.core.Action;
-import com.refinedmods.refinedstorage.api.resource.ResourceAmount;
-import com.refinedmods.refinedstorage.api.resource.ResourceKey;
-import com.refinedmods.refinedstorage.api.resource.list.MutableResourceList;
-import com.refinedmods.refinedstorage.api.storage.Actor;
-import com.refinedmods.refinedstorage.api.storage.Storage;
-import com.refinedmods.refinedstorage.api.storage.tracked.TrackedResource;
-import com.refinedmods.refinedstorage.api.storage.tracked.TrackedStorage;
-
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -20,10 +10,21 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.Consumer;
 
+import com.refinedmods.refinedstorage.api.core.Action;
+import com.refinedmods.refinedstorage.api.resource.ResourceAmount;
+import com.refinedmods.refinedstorage.api.resource.ResourceCount;
+import com.refinedmods.refinedstorage.api.resource.ResourceKey;
+import com.refinedmods.refinedstorage.api.resource.list.MutableResourceList;
+import com.refinedmods.refinedstorage.api.storage.Actor;
+import com.refinedmods.refinedstorage.api.storage.Storage;
+import com.refinedmods.refinedstorage.api.storage.tracked.TrackedResource;
+import com.refinedmods.refinedstorage.api.storage.tracked.TrackedStorage;
+
 /**
  * An implementation of {@link CompositeStorage} that can be contained into other {@link CompositeStorage}s.
  */
 public class CompositeStorageImpl implements CompositeStorage, CompositeAwareChild, ParentComposite {
+
     private final List<Storage> insertSources = new ArrayList<>();
     private final List<Storage> extractSources = new ArrayList<>();
     private final MutableResourceList list;
@@ -125,12 +126,8 @@ public class CompositeStorageImpl implements CompositeStorage, CompositeAwareChi
         long toInsertIntoList = 0;
         for (final Storage source : insertSources) {
             if (source instanceof CompositeAwareChild compositeAwareChild) {
-                final Amount insertedAmount = compositeAwareChild.compositeInsert(
-                    resource,
-                    amount - inserted,
-                    action,
-                    actor
-                );
+                final Amount insertedAmount = compositeAwareChild
+                    .compositeInsert(resource, amount - inserted, action, actor);
                 inserted += insertedAmount.amount();
                 toInsertIntoList += insertedAmount.amountForList();
             } else {
@@ -155,17 +152,20 @@ public class CompositeStorageImpl implements CompositeStorage, CompositeAwareChi
 
     @Override
     public long getStored() {
-        return insertSources.stream().mapToLong(Storage::getStored).reduce(0L, ResourceCount::saturatedSum);
+        return insertSources.stream()
+            .mapToLong(Storage::getStored)
+            .reduce(0L, ResourceCount::saturatedSum);
     }
 
     @Override
     public Optional<TrackedResource> findTrackedResourceByActorType(final ResourceKey resource,
-                                                                    final Class<? extends Actor> actorType) {
-        return insertSources
-            .stream()
+        final Class<? extends Actor> actorType) {
+        return insertSources.stream()
             .filter(TrackedStorage.class::isInstance)
             .map(TrackedStorage.class::cast)
-            .flatMap(storage -> storage.findTrackedResourceByActorType(resource, actorType).stream())
+            .flatMap(
+                storage -> storage.findTrackedResourceByActorType(resource, actorType)
+                    .stream())
             .max(Comparator.comparingLong(TrackedResource::getTime));
     }
 
@@ -180,18 +180,14 @@ public class CompositeStorageImpl implements CompositeStorage, CompositeAwareChi
     }
 
     @Override
-    public Amount compositeInsert(final ResourceKey resource,
-                                  final long amount,
-                                  final Action action,
-                                  final Actor actor) {
+    public Amount compositeInsert(final ResourceKey resource, final long amount, final Action action,
+        final Actor actor) {
         throw new UnsupportedOperationException();
     }
 
     @Override
-    public Amount compositeExtract(final ResourceKey resource,
-                                   final long amount,
-                                   final Action action,
-                                   final Actor actor) {
+    public Amount compositeExtract(final ResourceKey resource, final long amount, final Action action,
+        final Actor actor) {
         throw new UnsupportedOperationException();
     }
 
@@ -220,19 +216,18 @@ public class CompositeStorageImpl implements CompositeStorage, CompositeAwareChi
     }
 
     private void removeContentOfSourceFromList(final Storage source) {
-        visitContents(source, resourceAmount -> list.remove(
-            resourceAmount.resource(),
-            resourceAmount.amount()
-        ));
+        visitContents(source, resourceAmount -> list.remove(resourceAmount.resource(), resourceAmount.amount()));
     }
 
     private static void visitContents(final Storage source, final Consumer<ResourceAmount> visitor) {
         // A pre-populated drive may present a saturated aggregate. Mount and unmount its individual disks
         // in that case, so later disk transfers and slot removals balance the exact parent cache.
         if (source instanceof CompositeStorage composite && source.getStored() == Long.MAX_VALUE) {
-            composite.getSources().forEach(child -> visitContents(child, visitor));
+            composite.getSources()
+                .forEach(child -> visitContents(child, visitor));
         } else {
-            source.getAll().forEach(visitor);
+            source.getAll()
+                .forEach(visitor);
         }
     }
 }

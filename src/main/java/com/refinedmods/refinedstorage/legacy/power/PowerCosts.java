@@ -51,7 +51,9 @@ final class PowerCosts {
         machines.put("relay", settings.read("relay", "inputNetworkEnergyUsage", RELAY_INPUT_NETWORK));
         relayOutput = settings.read("relay", "outputNetworkEnergyUsage", RELAY_OUTPUT_NETWORK);
         cards.put("security_card", settings.read("securitycard", "energyUsage", SECURITY_CARD));
-        cards.put("fallback_security_card", settings.read("fallbacksecuritycard", "energyUsage", FALLBACK_SECURITY_CARD));
+        cards.put(
+            "fallback_security_card",
+            settings.read("fallbacksecuritycard", "energyUsage", FALLBACK_SECURITY_CARD));
 
         storage(settings, "1k", ONE_K_STORAGE_BLOCK, false);
         storage(settings, "4k", FOUR_K_STORAGE_BLOCK, false);
@@ -72,8 +74,11 @@ final class PowerCosts {
         upgrades.put("silk_touch_upgrade", settings.read("upgrade", "silkTouchUpgradeEnergyUsage", SILK_TOUCH_UPGRADE));
         upgrades.put("regulator_upgrade", settings.read("upgrade", "regulatorUpgradeEnergyUsage", REGULATOR_UPGRADE));
         upgrades.put("range_upgrade", settings.read("upgrade", "rangeUpgradeEnergyUsage", RANGE_UPGRADE));
-        upgrades.put("creative_range_upgrade", settings.read("upgrade", "creativeRangeUpgradeEnergyUsage", CREATIVE_RANGE_UPGRADE));
-        upgrades.put("autocrafting_upgrade", settings.read("upgrade", "autocraftingUpgradeUsage", AUTOCRAFTING_UPGRADE));
+        upgrades.put(
+            "creative_range_upgrade",
+            settings.read("upgrade", "creativeRangeUpgradeEnergyUsage", CREATIVE_RANGE_UPGRADE));
+        upgrades
+            .put("autocrafting_upgrade", settings.read("upgrade", "autocraftingUpgradeUsage", AUTOCRAFTING_UPGRADE));
     }
 
     private void machine(Reader settings, String id, long fallback) {

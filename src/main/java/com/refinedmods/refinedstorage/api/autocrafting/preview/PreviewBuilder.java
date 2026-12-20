@@ -1,10 +1,5 @@
 package com.refinedmods.refinedstorage.api.autocrafting.preview;
 
-import com.refinedmods.refinedstorage.api.autocrafting.Pattern;
-import com.refinedmods.refinedstorage.api.core.CoreValidations;
-import com.refinedmods.refinedstorage.api.resource.ResourceAmount;
-import com.refinedmods.refinedstorage.api.resource.ResourceKey;
-
 import java.util.ArrayDeque;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -13,7 +8,13 @@ import java.util.Map;
 
 import org.jetbrains.annotations.Nullable;
 
+import com.refinedmods.refinedstorage.api.autocrafting.Pattern;
+import com.refinedmods.refinedstorage.api.core.CoreValidations;
+import com.refinedmods.refinedstorage.api.resource.ResourceAmount;
+import com.refinedmods.refinedstorage.api.resource.ResourceKey;
+
 public class PreviewBuilder {
+
     private final Map<ResourceKey, MutablePreviewItem> items;
     private List<ResourceAmount> outputsOfPatternWithCycle = Collections.emptyList();
     private boolean missing;
@@ -40,7 +41,8 @@ public class PreviewBuilder {
     }
 
     public PreviewBuilder withPatternWithCycle(final Pattern pattern) {
-        this.outputsOfPatternWithCycle = pattern.layout().outputs();
+        this.outputsOfPatternWithCycle = pattern.layout()
+            .outputs();
         return this;
     }
 
@@ -82,13 +84,22 @@ public class PreviewBuilder {
         final PreviewBuilder root = builder;
         for (final PreviewBuilder previewBuilder : path) {
             for (final Map.Entry<ResourceKey, MutablePreviewItem> entry : previewBuilder.items.entrySet()) {
-                root.items.merge(entry.getKey(), entry.getValue().copy(), MutablePreviewItem::merge);
+                root.items.merge(
+                    entry.getKey(),
+                    entry.getValue()
+                        .copy(),
+                    MutablePreviewItem::merge);
             }
         }
-        return new Preview(getType(), root.items.entrySet()
-            .stream()
-            .map(entry -> entry.getValue().toPreviewItem(entry.getKey()))
-            .toList(), outputsOfPatternWithCycle);
+        return new Preview(
+            getType(),
+            root.items.entrySet()
+                .stream()
+                .map(
+                    entry -> entry.getValue()
+                        .toPreviewItem(entry.getKey()))
+                .toList(),
+            outputsOfPatternWithCycle);
     }
 
     private PreviewType getType() {
@@ -99,6 +110,7 @@ public class PreviewBuilder {
     }
 
     private static class MutablePreviewItem {
+
         private long available;
         private long missing;
         private long toCraft;

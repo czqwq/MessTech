@@ -6,6 +6,7 @@ import java.util.Objects;
 import java.util.function.UnaryOperator;
 
 public class Lexer {
+
     private final Source source;
     private final List<Token> tokens = new ArrayList<>();
     private final LexerPosition position = new LexerPosition();
@@ -30,7 +31,9 @@ public class Lexer {
                 position.advanceAndReset();
             } else if (tokenMappings.hasMapping(position, source)) {
                 final LexerTokenMapping mapping = Objects.requireNonNull(tokenMappings.findMapping(position, source));
-                position.advance(mapping.value().length());
+                position.advance(
+                    mapping.value()
+                        .length());
                 addToken(mapping.type());
             } else if (Character.isDigit(current)) {
                 scanNumber();
@@ -120,11 +123,13 @@ public class Lexer {
     }
 
     private boolean isNotEof() {
-        return position.getEndIndex() < source.content().length();
+        return position.getEndIndex() < source.content()
+            .length();
     }
 
     private char current() {
-        return source.content().charAt(position.getEndIndex());
+        return source.content()
+            .charAt(position.getEndIndex());
     }
 
     private void addToken(final TokenType type) {
@@ -133,8 +138,8 @@ public class Lexer {
 
     private void addToken(final TokenType type, final UnaryOperator<String> contentModifier) {
         final String tokenContent = contentModifier.apply(
-            source.content().substring(position.getStartIndex(), position.getEndIndex())
-        );
+            source.content()
+                .substring(position.getStartIndex(), position.getEndIndex()));
         final TokenPosition tokenPosition = new TokenPosition(source, position.createRange());
 
         tokens.add(new Token(tokenContent, type, tokenPosition));

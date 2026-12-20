@@ -7,6 +7,7 @@ import com.refinedmods.refinedstorage.api.resource.ResourceKey;
  * Represents a storage that can be inserted into.
  */
 public interface InsertableStorage {
+
     /**
      * Inserts a resource into a storage.
      *

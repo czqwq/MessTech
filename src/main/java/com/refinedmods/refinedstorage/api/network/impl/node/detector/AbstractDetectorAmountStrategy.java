@@ -5,6 +5,7 @@ import com.refinedmods.refinedstorage.api.network.storage.StorageNetworkComponen
 import com.refinedmods.refinedstorage.api.storage.root.RootStorage;
 
 public abstract class AbstractDetectorAmountStrategy implements DetectorAmountStrategy {
+
     protected RootStorage getRootStorage(final Network network) {
         return network.getComponent(StorageNetworkComponent.class);
     }

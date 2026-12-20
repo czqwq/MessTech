@@ -70,6 +70,7 @@ public final class GridMatrix {
         if (pattern) {
             add.accept(new RSMenuSlot(context, 0, x + 145, y + 1));
             add.accept(new RSMenuSlot(context, 1, x + 145, y + 37) {
+
                 @Override
                 public void putStack(ItemStack stack) {
                     super.putStack(stack);
@@ -108,7 +109,8 @@ public final class GridMatrix {
             NBTBase tag = context.node.data.getTag(DRAFT);
             ItemStack input = context.node.getStackInSlot(0);
             ItemStack output = context.node.getStackInSlot(1);
-            if (initialized && previousTag == tag && ItemStack.areItemStacksEqual(upper, input)
+            if (initialized && previousTag == tag
+                && ItemStack.areItemStacksEqual(upper, input)
                 && ItemStack.areItemStacksEqual(lower, output)) return;
             upper = ItemStack.copyItemStack(input);
             lower = ItemStack.copyItemStack(output);
@@ -192,8 +194,8 @@ public final class GridMatrix {
                 if (current) encode();
             } else if (current || action.equals("mt.process")
                 || action.equals("mt.cell") && payload.getBoolean("Processing") == draft.processing) {
-                edit(action, payload);
-            }
+                    edit(action, payload);
+                }
         }
         detectChanges();
         return true;
@@ -286,7 +288,8 @@ public final class GridMatrix {
         ItemStack existing = context.node.getStackInSlot(1);
         ItemStack blank = context.node.getStackInSlot(0);
         if (existing == null) {
-            if (!RSContent.id(blank).equals("pattern") || blank.stackSize < 1) return;
+            if (!RSContent.id(blank)
+                .equals("pattern") || blank.stackSize < 1) return;
         } else if (existing.stackSize != 1 || !RSPattern.encoded(existing)) {
             return;
         }

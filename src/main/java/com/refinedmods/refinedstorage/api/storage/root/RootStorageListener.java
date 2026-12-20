@@ -4,6 +4,7 @@ import com.refinedmods.refinedstorage.api.resource.ResourceKey;
 import com.refinedmods.refinedstorage.api.resource.list.listenable.ResourceListListener;
 
 public interface RootStorageListener extends ResourceListListener {
+
     /**
      * Called before a resource is inserted into the {@link RootStorage}.
      * Use this to intercept resources before they get inserted.

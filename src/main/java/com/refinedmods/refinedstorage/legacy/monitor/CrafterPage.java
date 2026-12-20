@@ -41,8 +41,12 @@ final class CrafterPage {
     private static final int TRACK = SIDEBAR + 174;
     private static final int SEARCH_X = SIDEBAR + 95;
     private static final Comparator<Row> ORDER = Comparator.comparing(Row::name, String.CASE_INSENSITIVE_ORDER)
-        .thenComparing(Comparator.comparingInt(Row::priority).reversed()).thenComparingInt(Row::dimension)
-        .thenComparingInt(r -> r.tag.getInteger("x")).thenComparingInt(r -> r.tag.getInteger("y"))
+        .thenComparing(
+            Comparator.comparingInt(Row::priority)
+                .reversed())
+        .thenComparingInt(Row::dimension)
+        .thenComparingInt(r -> r.tag.getInteger("x"))
+        .thenComparingInt(r -> r.tag.getInteger("y"))
         .thenComparingInt(r -> r.tag.getInteger("z"));
 
     private static boolean autoFocus;
@@ -91,7 +95,8 @@ final class CrafterPage {
         if (generation == menu.generation) return;
         generation = menu.generation;
         rows.clear();
-        cache.keySet().retainAll(menu.machines.keySet());
+        cache.keySet()
+            .retainAll(menu.machines.keySet());
         menu.machines.forEach((id, tag) -> {
             Row row = cache.get(id);
             if (row == null || row.tag != tag) {
@@ -105,7 +110,9 @@ final class CrafterPage {
     }
 
     private void filter(boolean reset) {
-        query = search.getText().trim().toLowerCase(Locale.ROOT);
+        query = search.getText()
+            .trim()
+            .toLowerCase(Locale.ROOT);
         visible.clear();
         for (Row row : rows) {
             if (viewType == 0 && row.tag.getBoolean("hidden")) continue;
@@ -122,7 +129,8 @@ final class CrafterPage {
     void draw() {
         refresh();
         String title = I18n.format("tile.refinedstorage.autocrafter_manager.name");
-        ui.font().drawString(ui.fit(title, 70), X + 1, 6, TEXT);
+        ui.font()
+            .drawString(ui.fit(title, 70), X + 1, 6, TEXT);
         ui.sprite(SIDEBAR + 79, 5, 192, 32, 12, 12);
         search.drawTextBox();
         if (ui.hit(X, 4, 70, 13)) ui.tip.add(title);
@@ -136,7 +144,8 @@ final class CrafterPage {
         if (ui.hit(0, 64, 18, 18)) ui.tip.add(t(autoFocus ? "focus.yes" : "focus.no"));
         ui.scrollbar(TRACK, Y + 1, HEIGHT - 2, offset, maxOffset(), dragging);
         String count = t("machines", visible.size(), rows.size());
-        ui.font().drawString(ui.fit(count, 160), X + 1, Y + HEIGHT + 4, TEXT);
+        ui.font()
+            .drawString(ui.fit(count, 160), X + 1, Y + HEIGHT + 4, TEXT);
         if (editing != null) {
             drawEditor();
             return;
@@ -160,10 +169,14 @@ final class CrafterPage {
         if (ui.hit(X, y, 144, 18)) drawRect(X, y, X + 144, y + 18, 0x305AA8BE);
         if (busy) drawRect(X + 1, y + 1, X + 3, y + 17, 0xFF17977A);
         String p = Integer.toString(row.priority());
-        int right = X + 143 - ui.font().getStringWidth(p);
-        ui.font().drawString(ui.fit(row.name, right - X - 21), X + 5, y + 5, hidden ? 0x838383 : TEXT);
+        int right = X + 143
+            - ui.font()
+                .getStringWidth(p);
+        ui.font()
+            .drawString(ui.fit(row.name, right - X - 21), X + 5, y + 5, hidden ? 0x838383 : TEXT);
         ui.sprite(right - 16, y + 1, 96, 164, 16, 16);
-        ui.font().drawString(p, right, y + 5, 0x286681);
+        ui.font()
+            .drawString(p, right, y + 5, 0x286681);
         ui.sprite(X + 145, y + 1, hidden ? 112 : 96, 148, 16, 16);
         if (ui.hit(X, y, 162, 18)) {
             ui.tip.add(row.name);
@@ -196,12 +209,15 @@ final class CrafterPage {
 
     private void drawEditor() {
         drawRect(X + 1, Y + 1, X + 161, Y + HEIGHT - 1, 0xFFDBDBDB);
-        ui.font().drawString(t("name"), X + 6, Y + 8, TEXT);
+        ui.font()
+            .drawString(t("name"), X + 6, Y + 8, TEXT);
         name.drawTextBox();
-        ui.font().drawString(t("priority"), X + 6, Y + 41, TEXT);
+        ui.font()
+            .drawString(t("priority"), X + 6, Y + 41, TEXT);
         priority.drawTextBox();
         if (value() == null) {
-            ui.font().drawString(ui.fit(t("number"), 148), X + 6, Y + 72, 0xAA3333);
+            ui.font()
+                .drawString(ui.fit(t("number"), 148), X + 6, Y + 72, 0xAA3333);
         }
         ui.button(X + 6, Y + 84, 72, t("save"), value() != null);
         ui.button(X + 84, Y + 84, 72, t("cancel"), true);
@@ -219,7 +235,10 @@ final class CrafterPage {
         Integer number = value();
         if (number == null) return;
         NBTTagCompound payload = editing.target();
-        payload.setString("name", name.getText().trim());
+        payload.setString(
+            "name",
+            name.getText()
+                .trim());
         payload.setInteger("priority", number);
         menu.send("edit", payload);
         editing = null;
@@ -342,6 +361,7 @@ final class CrafterPage {
     }
 
     private static final class Row {
+
         private final NBTTagCompound tag;
         private final PatternPreview[] patterns = new PatternPreview[9];
         private final boolean[] highlight = new boolean[9];
@@ -367,9 +387,17 @@ final class CrafterPage {
             full = occupied;
         }
 
-        private String name() { return name; }
-        private int priority() { return tag.getInteger("priority"); }
-        private int dimension() { return tag.getInteger("dimension"); }
+        private String name() {
+            return name;
+        }
+
+        private int priority() {
+            return tag.getInteger("priority");
+        }
+
+        private int dimension() {
+            return tag.getInteger("dimension");
+        }
 
         private String location() {
             return t("location", dimension(), tag.getInteger("x"), tag.getInteger("y"), tag.getInteger("z"));
@@ -383,8 +411,10 @@ final class CrafterPage {
         }
 
         private boolean match(String query) {
-            boolean all = query.isEmpty() || ((searchMode == 0 || searchMode == 3)
-                && (name.toLowerCase(Locale.ROOT).contains(query) || location().toLowerCase(Locale.ROOT).contains(query)));
+            boolean all = query.isEmpty() || ((searchMode == 0 || searchMode == 3) && (name.toLowerCase(Locale.ROOT)
+                .contains(query)
+                || location().toLowerCase(Locale.ROOT)
+                    .contains(query)));
             boolean found = all;
             for (int i = 0; i < patterns.length; ++i) {
                 highlight[i] = all || (patterns[i] != null && patterns[i].match(query));
@@ -395,6 +425,7 @@ final class CrafterPage {
     }
 
     private static final class PatternPreview {
+
         private final ItemStack pattern;
         private final boolean abridged;
         private final RSKey icon;
@@ -428,9 +459,13 @@ final class CrafterPage {
             StringBuilder result = new StringBuilder();
             for (ResourceAmount amount : values) {
                 if (amount == null || !(amount.resource() instanceof RSKey key)) continue;
-                result.append(MonitorScreen.displayName(key)).append('\n').append(key.registryName()).append('\n');
+                result.append(MonitorScreen.displayName(key))
+                    .append('\n')
+                    .append(key.registryName())
+                    .append('\n');
             }
-            return result.toString().toLowerCase(Locale.ROOT);
+            return result.toString()
+                .toLowerCase(Locale.ROOT);
         }
     }
 }

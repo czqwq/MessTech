@@ -5,6 +5,7 @@ import java.util.Collections;
 import java.util.Map;
 
 public class ComponentMap<C> implements ComponentAccessor<C> {
+
     private final Map<Class<? extends C>, C> map;
 
     public ComponentMap(final Map<Class<? extends C>, C> map) {

@@ -32,7 +32,8 @@ public final class NEI_RefinedStorageConfig implements IConfigureNEI {
     @SubscribeEvent
     public void afterPlugins(NEIConfigsLoadedEvent event) {
         MinecraftForge.EVENT_BUS.unregister(this);
-        Minecraft.getMinecraft().func_152344_a(NEI_RefinedStorageConfig::install);
+        Minecraft.getMinecraft()
+            .func_152344_a(NEI_RefinedStorageConfig::install);
     }
 
     private static void install() {
@@ -57,7 +58,8 @@ public final class NEI_RefinedStorageConfig implements IConfigureNEI {
 
         ProcessingTransfer gregtech = ProcessingTransfer.gregtech();
         for (RecipeCategory category : RecipeCategory.ALL_RECIPE_CATEGORIES.values()) {
-            if (category.recipeMap.getFrontend().getNEIProperties().registerNEI) {
+            if (category.recipeMap.getFrontend()
+                .getNEIProperties().registerNEI) {
                 API.registerGuiOverlayHandler(GridScreen.Pattern.class, gregtech, category.unlocalizedName);
             }
         }

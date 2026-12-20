@@ -1,15 +1,16 @@
 package com.refinedmods.refinedstorage.api.resource.list;
 
-import com.refinedmods.refinedstorage.api.resource.ResourceAmount;
-import com.refinedmods.refinedstorage.api.resource.ResourceKey;
-
 import java.util.Collection;
 import java.util.Set;
+
+import com.refinedmods.refinedstorage.api.resource.ResourceAmount;
+import com.refinedmods.refinedstorage.api.resource.ResourceKey;
 
 /**
  * Represents a list of resources of an arbitrary type.
  */
 public interface ResourceList {
+
     /**
      * Retrieves all resources and their amounts from the list.
      *

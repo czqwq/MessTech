@@ -79,7 +79,8 @@ public final class DeviceScreen extends GuiContainer {
         mouseY = y - guiTop;
         tooltip.clear();
         String title = StatCollector.translateToLocal("tile.refinedstorage." + node.id + ".name");
-        if (node.is("autocrafter") && !node.config.getString("name").isEmpty()) {
+        if (node.is("autocrafter") && !node.config.getString("name")
+            .isEmpty()) {
             title = node.config.getString("name");
         }
         text(title, 8, 6, 148, 0x404040);
@@ -127,7 +128,8 @@ public final class DeviceScreen extends GuiContainer {
                 sprite(option.sprite + variation, x, y);
                 if (option == DeviceOption.INSERT || option == DeviceOption.EXTRACT) {
                     boolean insert = option == DeviceOption.INSERT;
-                    fontRendererObj.drawStringWithShadow(insert ? "+" : "-", x + 11, y + 9, insert ? 0x62FFD4 : 0xFFD590);
+                    fontRendererObj
+                        .drawStringWithShadow(insert ? "+" : "-", x + 11, y + 9, insert ? 0x62FFD4 : 0xFFD590);
                 }
             }
             if (!enabled) drawRect(x, y, x + 18, y + 18, 0x80808080);
@@ -153,9 +155,11 @@ public final class DeviceScreen extends GuiContainer {
         if (!menu.editable) tip("§c" + tr("readOnly"));
         else if (option == DeviceOption.VOID) tip("§c" + tr("void.help"));
         else if (option == DeviceOption.LOCK && !menu.enabled(option)) tip("§7" + tr("lock.head"));
-        else if (option == DeviceOption.ENERGY && !menu.details.getBoolean("energyRequired")) tip("§7" + tr("relay.noEnergy"));
+        else if (option == DeviceOption.ENERGY && !menu.details.getBoolean("energyRequired"))
+            tip("§7" + tr("relay.noEnergy"));
         else if (!menu.enabled(option)) tip("§7" + tr("relay.disabled"));
-        else if (option == DeviceOption.FILTER && value == 0 && !DeviceOption.hasAllowList(node)) tip("§c" + tr("relay.filter"));
+        else if (option == DeviceOption.FILTER && value == 0 && !DeviceOption.hasAllowList(node))
+            tip("§c" + tr("relay.filter"));
         else if (option == DeviceOption.FILTER && node.is("relay")) tip("§7" + tr("relay.filter"));
         else if (option == DeviceOption.FILTER && DeviceText.isStorage(node.id)) tip("§7" + tr("storage.filter"));
         else if (option == DeviceOption.FUZZY) tip("§7" + tr("fuzzy.help"));
@@ -226,8 +230,10 @@ public final class DeviceScreen extends GuiContainer {
         if (key.isFluid()) {
             FluidStack fluid = key.fluid(1000);
             if (fluid == null) return;
-            IIcon icon = fluid.getFluid().getIcon(fluid);
-            int color = fluid.getFluid().getColor(fluid);
+            IIcon icon = fluid.getFluid()
+                .getIcon(fluid);
+            int color = fluid.getFluid()
+                .getColor(fluid);
             if (icon == null) drawRect(x, y, x + 16, y + 16, color | 0xFF000000);
             else {
                 bind(TextureMap.locationBlocksTexture);
@@ -264,7 +270,8 @@ public final class DeviceScreen extends GuiContainer {
 
     void bind(ResourceLocation texture) {
         GL11.glColor4f(1, 1, 1, 1);
-        mc.getTextureManager().bindTexture(texture);
+        mc.getTextureManager()
+            .bindTexture(texture);
     }
 
     void text(String label, int x, int y, int maxWidth, int color) {
@@ -277,7 +284,8 @@ public final class DeviceScreen extends GuiContainer {
     }
 
     void tip(String line) {
-        if (!line.isEmpty()) tooltip.addAll(fontRendererObj.listFormattedStringToWidth(line, Math.min(205, width - 36)));
+        if (!line.isEmpty())
+            tooltip.addAll(fontRendererObj.listFormattedStringToWidth(line, Math.min(205, width - 36)));
     }
 
     boolean over(int x, int y, int w, int h) {
@@ -378,14 +386,20 @@ public final class DeviceScreen extends GuiContainer {
         }
         Slot slot = hoveredSlot(x, y);
         if (slot == null) return false;
-        if (slot.inventory == node && layout == DeviceLayout.INTERFACE && slot.getSlotIndex() < menu.tanks.length
-            && !slot.getHasStack() && contextStack() != null
-            && (menu.tanks[slot.getSlotIndex()] != null || (button == 1 && RSFluids.contained(contextStack()) != null))) {
+        if (slot.inventory == node && layout == DeviceLayout.INTERFACE
+            && slot.getSlotIndex() < menu.tanks.length
+            && !slot.getHasStack()
+            && contextStack() != null
+            && (menu.tanks[slot.getSlotIndex()] != null
+                || (button == 1 && RSFluids.contained(contextStack()) != null))) {
             if (menu.editable) menu.send("tank", slotPayload(slot.getSlotIndex()));
             return true;
         }
-        if (isShiftKeyDown() && slot.inventory == menu.context.player.inventory && slot.getHasStack()
-            && contextStack() == null && menu.editable && DeviceOption.canFilter(node)) {
+        if (isShiftKeyDown() && slot.inventory == menu.context.player.inventory
+            && slot.getHasStack()
+            && contextStack() == null
+            && menu.editable
+            && DeviceOption.canFilter(node)) {
             return quickFilter(slot, button == 1);
         }
         return false;
@@ -394,7 +408,8 @@ public final class DeviceScreen extends GuiContainer {
     private boolean quickFilter(Slot source, boolean fluid) {
         if (node.filterSlots() == 0 || node.is("interface")) return false;
         for (int i = 0; i < node.getSizeInventory(); i++) {
-            if (menu.getSlot(i).isItemValid(source.getStack())) return false;
+            if (menu.getSlot(i)
+                .isItemValid(source.getStack())) return false;
         }
         RSKey key = fluid ? RSKey.of(RSFluids.contained(source.getStack())) : RSKey.of(source.getStack());
         if (key == null) return false;
@@ -437,7 +452,8 @@ public final class DeviceScreen extends GuiContainer {
         int slot = filterAt(x, y);
         if (slot < 0 || !menu.editable || !menu.numbered() || node.filters[slot] == null) return;
         NBTTagCompound payload = slotPayload(slot);
-        long amount = DeviceEditor.adjust(node.amounts[slot], delta, menu.minAmount(), menu.maxAmount(node.filters[slot]));
+        long amount = DeviceEditor
+            .adjust(node.amounts[slot], delta, menu.minAmount(), menu.maxAmount(node.filters[slot]));
         payload.setLong("amount", amount);
         menu.send("amount", payload);
     }

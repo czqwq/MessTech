@@ -1,8 +1,8 @@
 package com.refinedmods.refinedstorage.api.autocrafting.task;
 
-import com.refinedmods.refinedstorage.api.autocrafting.PatternLayout;
-
 import java.util.List;
+
+import com.refinedmods.refinedstorage.api.autocrafting.PatternLayout;
 
 /**
  * Provides access to the {@link ExternalPatternSink} for a {@link PatternLayout}.
@@ -10,6 +10,7 @@ import java.util.List;
  */
 @FunctionalInterface
 public interface ExternalPatternSinkProvider {
+
     /**
      * @param patternLayout the pattern layout
      * @return a list of sinks for a pattern

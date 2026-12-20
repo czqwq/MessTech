@@ -101,8 +101,8 @@ public final class RSInterfaceNode extends RSNode implements IFluidHandler {
 
     private void stock(RootStorage storage, int slot) {
         RSKey want = filters[slot];
-        RSKey got = want != null && (want.sameItem(getStackInSlot(slot)) || want.sameFluid(buffers[slot]))
-            ? want : resource(slot);
+        RSKey got = want != null && (want.sameItem(getStackInSlot(slot)) || want.sameFluid(buffers[slot])) ? want
+            : resource(slot);
         int current = amount(slot);
         if (got != null && (want == null || !want.matches(got, config.getBoolean("fuzzy")))) {
             sendToStorage(storage, slot, got, current);
@@ -228,7 +228,8 @@ public final class RSInterfaceNode extends RSNode implements IFluidHandler {
         ItemStack result;
         if (held != null) {
             result = RSFluids.empty(cursor);
-            if (result == null || held.amount <= 0 || offer(slot, held, held.amount, false) != held.amount) return false;
+            if (result == null || held.amount <= 0 || offer(slot, held, held.amount, false) != held.amount)
+                return false;
             offer(slot, held, held.amount, true);
         } else {
             FluidStack available = contents(slot);
@@ -261,7 +262,8 @@ public final class RSInterfaceNode extends RSNode implements IFluidHandler {
         NBTTagList list = new NBTTagList();
         for (int i = 0; i < buffers.length; i++) {
             if (buffers[i] == null) continue;
-            NBTTagCompound entry = buffers[i].copy().writeToNBT(new NBTTagCompound());
+            NBTTagCompound entry = buffers[i].copy()
+                .writeToNBT(new NBTTagCompound());
             entry.setByte("Slot", (byte) i);
             list.appendTag(entry);
         }
@@ -274,7 +276,9 @@ public final class RSInterfaceNode extends RSNode implements IFluidHandler {
         for (int i = 0; i < list.tagCount(); i++) {
             NBTTagCompound entry = list.getCompoundTagAt(i);
             int slot = entry.getByte("Slot");
-            if (!entry.hasKey("Slot", 1) || slot < 0 || slot >= buffers.length || getStackInSlot(slot) != null
+            if (!entry.hasKey("Slot", 1) || slot < 0
+                || slot >= buffers.length
+                || getStackInSlot(slot) != null
                 || buffers[slot] != null) continue;
             FluidStack fluid = FluidStack.loadFluidStackFromNBT(entry);
             if (fluid != null && fluid.amount > 0 && fluid.amount <= CAPACITY) buffers[slot] = fluid.copy();

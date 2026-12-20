@@ -1,14 +1,15 @@
 package com.refinedmods.refinedstorage.api.storage.composite;
 
+import java.util.List;
+
 import com.refinedmods.refinedstorage.api.storage.Storage;
 import com.refinedmods.refinedstorage.api.storage.tracked.TrackedStorage;
-
-import java.util.List;
 
 /**
  * This represents a single storage that can be backed by multiple storages.
  */
 public interface CompositeStorage extends Storage, TrackedStorage {
+
     /**
      * Sorts storages that implement {@link PriorityProvider}.
      */

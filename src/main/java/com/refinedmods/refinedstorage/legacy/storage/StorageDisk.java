@@ -67,7 +67,8 @@ final class StorageDisk implements LimitedStorage, TrackedStorage {
     /** Expanding an existing medium retains unresolved resources, tracking and UUID without replaying inserts. */
     boolean expand(String newKind) {
         long newCapacity = RSStorage.capacity(newKind);
-        if (newCapacity <= capacity || newCapacity == Long.MAX_VALUE || fluid != RSStorage.isFluid(newKind)
+        if (newCapacity <= capacity || newCapacity == Long.MAX_VALUE
+            || fluid != RSStorage.isFluid(newKind)
             || kind.endsWith("_disk") != newKind.endsWith("_disk")
             || kind.endsWith("_block") != newKind.endsWith("_block")) return false;
         capacity = newCapacity;

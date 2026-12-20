@@ -1,10 +1,6 @@
 package com.refinedmods.refinedstorage.api.autocrafting.calculation;
 
-import com.refinedmods.refinedstorage.api.autocrafting.Ingredient;
-import com.refinedmods.refinedstorage.api.autocrafting.Pattern;
-import com.refinedmods.refinedstorage.api.autocrafting.PatternRepository;
-import com.refinedmods.refinedstorage.api.resource.ResourceKey;
-import com.refinedmods.refinedstorage.api.storage.root.RootStorage;
+import static java.util.Objects.requireNonNull;
 
 import java.util.Collection;
 import java.util.HashSet;
@@ -13,9 +9,14 @@ import java.util.Set;
 
 import org.jetbrains.annotations.Nullable;
 
-import static java.util.Objects.requireNonNull;
+import com.refinedmods.refinedstorage.api.autocrafting.Ingredient;
+import com.refinedmods.refinedstorage.api.autocrafting.Pattern;
+import com.refinedmods.refinedstorage.api.autocrafting.PatternRepository;
+import com.refinedmods.refinedstorage.api.resource.ResourceKey;
+import com.refinedmods.refinedstorage.api.storage.root.RootStorage;
 
 class CraftingTree<T> {
+
     // Each ingredient can recurse through several stack frames. The server must also bound acyclic chains.
     private static final int MAX_PATTERN_DEPTH = 128;
 
@@ -26,12 +27,9 @@ class CraftingTree<T> {
     private final Set<Pattern> activePatterns;
     private CraftingState craftingState;
 
-    private CraftingTree(final Pattern pattern,
-                         final CraftingState craftingState,
-                         final Amount amount,
-                         final PatternRepository patternRepository,
-                         final CraftingCalculatorListener<T> listener,
-                         final Set<Pattern> activePatterns) {
+    private CraftingTree(final Pattern pattern, final CraftingState craftingState, final Amount amount,
+        final PatternRepository patternRepository, final CraftingCalculatorListener<T> listener,
+        final Set<Pattern> activePatterns) {
         this.pattern = pattern;
         this.craftingState = craftingState;
         this.amount = amount;
@@ -40,27 +38,16 @@ class CraftingTree<T> {
         this.activePatterns = activePatterns;
     }
 
-    static <T> CraftingTree<T> root(final Pattern pattern,
-                                    final RootStorage rootStorage,
-                                    final Amount amount,
-                                    final PatternRepository patternRepository,
-                                    final CraftingCalculatorListener<T> listener) {
+    static <T> CraftingTree<T> root(final Pattern pattern, final RootStorage rootStorage, final Amount amount,
+        final PatternRepository patternRepository, final CraftingCalculatorListener<T> listener) {
         final CraftingState craftingState = CraftingState.of(rootStorage);
         return new CraftingTree<>(pattern, craftingState, amount, patternRepository, listener, new HashSet<>());
     }
 
-    static <T> CraftingTree<T> child(final Pattern pattern,
-                                     final CraftingState parentState,
-                                     final ResourceKey resource,
-                                     final Amount amount,
-                                     final PatternRepository patternRepository,
-                                     final CraftingCalculatorListener<T> listener,
-                                     final Set<Pattern> activePatterns) {
-        final CraftingCalculatorListener<T> childListener = listener.childCalculationStarted(
-            pattern,
-            resource,
-            amount
-        );
+    static <T> CraftingTree<T> child(final Pattern pattern, final CraftingState parentState, final ResourceKey resource,
+        final Amount amount, final PatternRepository patternRepository, final CraftingCalculatorListener<T> listener,
+        final Set<Pattern> activePatterns) {
+        final CraftingCalculatorListener<T> childListener = listener.childCalculationStarted(pattern, resource, amount);
         final CraftingState childState = parentState.copy();
         return new CraftingTree<>(pattern, childState, amount, patternRepository, childListener, activePatterns);
     }
@@ -73,11 +60,14 @@ class CraftingTree<T> {
             throw new PatternCycleDetectedException(pattern);
         }
         CalculationResult result = CalculationResult.SUCCESS;
-        final List<Ingredient> ingredients = pattern.layout().ingredients();
+        final List<Ingredient> ingredients = pattern.layout()
+            .ingredients();
         for (int ingredientIndex = 0; ingredientIndex < ingredients.size(); ++ingredientIndex) {
             final Ingredient ingredient = ingredients.get(ingredientIndex);
             final IngredientState ingredientState = new IngredientState(ingredient, craftingState);
-            final CalculationResult ingredientResult = calculateIngredient(ingredientIndex, ingredientState,
+            final CalculationResult ingredientResult = calculateIngredient(
+                ingredientIndex,
+                ingredientState,
                 cancellationToken);
             if (ingredientResult == CalculationResult.MISSING_RESOURCES) {
                 result = CalculationResult.MISSING_RESOURCES;
@@ -92,8 +82,7 @@ class CraftingTree<T> {
     }
 
     private CalculationResult calculateIngredient(final int ingredientIndex, final IngredientState ingredientState,
-                                                  final CancellationToken cancellationToken)
-        throws CancellationException {
+        final CancellationToken cancellationToken) throws CancellationException {
         CraftingState.ResourceState resourceState = ingredientState.get();
         long remaining = Amount.multiply(ingredientState.amount(), amount.iterations());
         while (remaining > 0) {
@@ -115,8 +104,7 @@ class CraftingTree<T> {
                     ingredientState,
                     resourceState,
                     remaining,
-                    cancellationToken
-                );
+                    cancellationToken);
                 if (newState == null) {
                     craftingState.extractFromInternalStorage(resourceState.resource(), remaining);
                     listener.ingredientUsed(pattern, ingredientIndex, resourceState.resource(), remaining);
@@ -130,10 +118,8 @@ class CraftingTree<T> {
     }
 
     private CraftingState.@Nullable ResourceState tryCalculateChild(final IngredientState ingredientState,
-                                                                    final CraftingState.ResourceState resourceState,
-                                                                    final long remaining,
-                                                                    final CancellationToken cancellationToken)
-        throws CancellationException {
+        final CraftingState.ResourceState resourceState, final long remaining,
+        final CancellationToken cancellationToken) throws CancellationException {
         final Collection<Pattern> childPatterns = patternRepository.getByOutput(resourceState.resource());
         if (!childPatterns.isEmpty()) {
             return calculateChild(ingredientState, remaining, childPatterns, resourceState, cancellationToken);
@@ -146,27 +132,25 @@ class CraftingTree<T> {
     }
 
     private CraftingState.@Nullable ResourceState calculateChild(final IngredientState ingredientState,
-                                                                 final long remaining,
-                                                                 final Collection<Pattern> childPatterns,
-                                                                 final CraftingState.ResourceState resourceState,
-                                                                 final CancellationToken cancellationToken)
-        throws CancellationException {
-        final ChildCalculationResult<T> result = calculateChild(remaining, childPatterns, resourceState,
+        final long remaining, final Collection<Pattern> childPatterns, final CraftingState.ResourceState resourceState,
+        final CancellationToken cancellationToken) throws CancellationException {
+        final ChildCalculationResult<T> result = calculateChild(
+            remaining,
+            childPatterns,
+            resourceState,
             cancellationToken);
         if (result.success) {
             this.craftingState = result.childTree.craftingState;
-            final CraftingState.ResourceState updatedResourceState = craftingState.getResource(
-                resourceState.resource());
+            final CraftingState.ResourceState updatedResourceState = craftingState
+                .getResource(resourceState.resource());
             listener.childCalculationCompleted(result.childTree.listener);
             return updatedResourceState;
         }
         return cycleToNextIngredientOrFail(ingredientState, result);
     }
 
-    private ChildCalculationResult<T> calculateChild(final long remaining,
-                                                     final Collection<Pattern> childPatterns,
-                                                     final CraftingState.ResourceState resourceState,
-                                                     final CancellationToken cancellationToken)
+    private ChildCalculationResult<T> calculateChild(final long remaining, final Collection<Pattern> childPatterns,
+        final CraftingState.ResourceState resourceState, final CancellationToken cancellationToken)
         throws CancellationException {
         CraftingTree<T> lastChildTree = null;
         for (final Pattern childPattern : childPatterns) {
@@ -178,8 +162,7 @@ class CraftingTree<T> {
                 childAmount,
                 patternRepository,
                 listener,
-                activePatterns
-            );
+                activePatterns);
             final CalculationResult childResult = childTree.calculate(cancellationToken);
             if (childResult == CalculationResult.MISSING_RESOURCES) {
                 lastChildTree = childTree;
@@ -190,19 +173,17 @@ class CraftingTree<T> {
         return new ChildCalculationResult<>(false, requireNonNull(lastChildTree));
     }
 
-    private CraftingState.@Nullable ResourceState cycleToNextIngredientOrFail(
-        final IngredientState ingredientState,
-        final ChildCalculationResult<T> childResult
-    ) {
-        return ingredientState.cycle().orElseGet(() -> {
-            this.craftingState = childResult.childTree.craftingState;
-            listener.childCalculationCompleted(childResult.childTree.listener);
-            return null;
-        });
+    private CraftingState.@Nullable ResourceState cycleToNextIngredientOrFail(final IngredientState ingredientState,
+        final ChildCalculationResult<T> childResult) {
+        return ingredientState.cycle()
+            .orElseGet(() -> {
+                this.craftingState = childResult.childTree.craftingState;
+                listener.childCalculationCompleted(childResult.childTree.listener);
+                return null;
+            });
     }
 
-    private record ChildCalculationResult<T>(boolean success, CraftingTree<T> childTree) {
-    }
+    private record ChildCalculationResult<T> (boolean success, CraftingTree<T> childTree) {}
 
     enum CalculationResult {
         SUCCESS,

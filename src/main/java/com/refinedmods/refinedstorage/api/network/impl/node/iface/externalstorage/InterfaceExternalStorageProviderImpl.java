@@ -1,5 +1,10 @@
 package com.refinedmods.refinedstorage.api.network.impl.node.iface.externalstorage;
 
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Iterator;
+import java.util.List;
+
 import com.refinedmods.refinedstorage.api.core.Action;
 import com.refinedmods.refinedstorage.api.network.impl.node.iface.InterfaceExportState;
 import com.refinedmods.refinedstorage.api.network.impl.node.iface.InterfaceNetworkNode;
@@ -8,12 +13,8 @@ import com.refinedmods.refinedstorage.api.resource.ResourceAmount;
 import com.refinedmods.refinedstorage.api.resource.ResourceKey;
 import com.refinedmods.refinedstorage.api.storage.Actor;
 
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.Iterator;
-import java.util.List;
-
 public class InterfaceExternalStorageProviderImpl implements InterfaceExternalStorageProvider {
+
     private final InterfaceNetworkNode networkNode;
 
     public InterfaceExternalStorageProviderImpl(final InterfaceNetworkNode networkNode) {

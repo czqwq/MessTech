@@ -34,13 +34,20 @@ public class ItemsTest {
     private final InventoryBasic target = new InventoryBasic("target", false, 3);
 
     private static int move(InventoryBasic source, int from, InventoryBasic target, int to, int count) {
-        return Items.transfer(Collections.singletonList(Items.internal(source)), from,
-            Collections.singletonList(Items.internal(target)), to, 0, count, NO_OVERFLOW);
+        return Items.transfer(
+            Collections.singletonList(Items.internal(source)),
+            from,
+            Collections.singletonList(Items.internal(target)),
+            to,
+            0,
+            count,
+            NO_OVERFLOW);
     }
 
     @Test
     public void unifiedItemsAreNotRefundedWhenTheMachineRewritesTheirId() {
         InventoryBasic machine = new InventoryBasic("unifier", false, 1) {
+
             @Override
             public void setInventorySlotContents(int slot, ItemStack stack) {
                 super.setInventorySlotContents(slot, new ItemStack(other, stack.stackSize));
@@ -49,13 +56,17 @@ public class ItemsTest {
         source.setInventorySlotContents(0, new ItemStack(input, 16));
         assertEquals(9, move(source, 0, machine, 0, 9));
         assertEquals(7, source.getStackInSlot(0).stackSize);
-        assertSame(other, machine.getStackInSlot(0).getItem());
+        assertSame(
+            other,
+            machine.getStackInSlot(0)
+                .getItem());
         assertEquals(9, machine.getStackInSlot(0).stackSize);
     }
 
     @Test
     public void partialWritesOnlyRefundTheUnacceptedAmount() {
         InventoryBasic machine = new InventoryBasic("limiter", false, 1) {
+
             @Override
             public void setInventorySlotContents(int slot, ItemStack stack) {
                 stack.stackSize = Math.min(5, stack.stackSize);
@@ -66,14 +77,19 @@ public class ItemsTest {
         source.setInventorySlotContents(0, new ItemStack(input, 12));
         assertEquals(5, move(source, 0, machine, 0, 11));
         assertEquals(7, source.getStackInSlot(0).stackSize);
-        assertFalse(source.getStackInSlot(0).hasTagCompound());
+        assertFalse(
+            source.getStackInSlot(0)
+                .hasTagCompound());
         assertEquals(5, machine.getStackInSlot(0).stackSize);
-        assertTrue(machine.getStackInSlot(0).hasTagCompound());
+        assertTrue(
+            machine.getStackInSlot(0)
+                .hasTagCompound());
     }
 
     @Test
     public void postWriteExceptionDoesNotDuplicateCommittedContents() {
         InventoryBasic machine = new InventoryBasic("listener", false, 1) {
+
             @Override
             public void setInventorySlotContents(int slot, ItemStack stack) {
                 super.setInventorySlotContents(slot, stack);
@@ -102,6 +118,7 @@ public class ItemsTest {
     @Test
     public void failedTargetChecksRestoreTheOriginalOutputSlot() {
         InventoryBasic machine = new InventoryBasic("broken", false, 1) {
+
             @Override
             public boolean isItemValidForSlot(int index, ItemStack stack) {
                 if (source.getStackInSlot(0) == null) throw new IllegalStateException("removed target");
@@ -122,8 +139,14 @@ public class ItemsTest {
         Items.Inventory port = new Items.Inventory(machine, ForgeDirection.NORTH);
         assertEquals(4, port.physicalSize());
         assertEquals(2, port.size());
-        assertSame(input, port.peek(0).getItem());
-        assertSame(other, port.physicalStack(0).getItem());
+        assertSame(
+            input,
+            port.peek(0)
+                .getItem());
+        assertSame(
+            other,
+            port.physicalStack(0)
+                .getItem());
         assertEquals(Items.HIDDEN, port.visibleSlot(0));
         assertEquals(0, port.visibleSlot(2));
         assertThrows(IllegalArgumentException.class, () -> port.visibleSlot(4));
@@ -143,8 +166,16 @@ public class ItemsTest {
         source.setInventorySlotContents(0, new ItemStack(input, 32));
         target.setInventorySlotContents(1, new ItemStack(input, 61));
         target.setInventorySlotContents(2, new ItemStack(input, 60));
-        assertEquals(10, Items.transferPhysical(Items.internal(source), Items.ANY, Items.internal(target), Items.ANY,
-            0, 10, NO_OVERFLOW));
+        assertEquals(
+            10,
+            Items.transferPhysical(
+                Items.internal(source),
+                Items.ANY,
+                Items.internal(target),
+                Items.ANY,
+                0,
+                10,
+                NO_OVERFLOW));
         assertEquals(22, source.getStackInSlot(0).stackSize);
         assertEquals(3, target.getStackInSlot(0).stackSize);
         assertEquals(64, target.getStackInSlot(1).stackSize);
@@ -168,7 +199,8 @@ public class ItemsTest {
         source.setInventorySlotContents(0, new ItemStack(input, 6));
         target.setInventorySlotContents(0, new ItemStack(input, 0));
         target.setInventorySlotContents(1, new ItemStack(input, 3));
-        target.getStackInSlot(1).setTagCompound(new NBTTagCompound());
+        target.getStackInSlot(1)
+            .setTagCompound(new NBTTagCompound());
         assertEquals(0, move(source, 0, target, 0, 6));
         assertEquals(0, move(source, 0, target, 1, 6));
         assertEquals(0, move(target, 0, source, 0, 6));
@@ -187,18 +219,31 @@ public class ItemsTest {
         assertNull(source.getStackInSlot(1));
         source.setInventorySlotContents(1, new ItemStack(other, 4));
         assertTrue(Items.swap(left, 1, right, 2, true, NO_OVERFLOW));
-        assertSame(input, source.getStackInSlot(1).getItem());
-        assertSame(other, target.getStackInSlot(2).getItem());
+        assertSame(
+            input,
+            source.getStackInSlot(1)
+                .getItem());
+        assertSame(
+            other,
+            target.getStackInSlot(2)
+                .getItem());
         Sided machine = new Sided();
         machine.setInventorySlotContents(2, new ItemStack(other, 3));
         assertFalse(Items.swap(left, 1, new Items.Inventory(machine, ForgeDirection.NORTH), 2, true, NO_OVERFLOW));
-        assertSame(input, source.getStackInSlot(1).getItem());
-        assertSame(other, machine.getStackInSlot(2).getItem());
+        assertSame(
+            input,
+            source.getStackInSlot(1)
+                .getItem());
+        assertSame(
+            other,
+            machine.getStackInSlot(2)
+                .getItem());
     }
 
     @Test
     public void swapReturnsTheFirstStackIfTheSecondWriteIsRejected() {
         InventoryBasic first = new InventoryBasic("selective", false, 1) {
+
             @Override
             public void setInventorySlotContents(int slot, ItemStack stack) {
                 if (stack == null || stack.getItem() != other) super.setInventorySlotContents(slot, stack);
@@ -207,9 +252,15 @@ public class ItemsTest {
         first.setInventorySlotContents(0, new ItemStack(input, 3));
         target.setInventorySlotContents(1, new ItemStack(other, 6));
         assertFalse(Items.swap(Items.internal(first), 0, Items.internal(target), 1, true, NO_OVERFLOW));
-        assertSame(input, first.getStackInSlot(0).getItem());
+        assertSame(
+            input,
+            first.getStackInSlot(0)
+                .getItem());
         assertEquals(3, first.getStackInSlot(0).stackSize);
-        assertSame(other, target.getStackInSlot(1).getItem());
+        assertSame(
+            other,
+            target.getStackInSlot(1)
+                .getItem());
         assertEquals(6, target.getStackInSlot(1).stackSize);
     }
 

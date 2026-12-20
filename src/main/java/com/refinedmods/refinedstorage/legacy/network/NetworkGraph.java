@@ -199,7 +199,8 @@ final class NetworkGraph {
         Set<RSNetwork> available = new LinkedHashSet<>(previous);
         List<Component> next = new ArrayList<>();
         while (!pending.isEmpty()) {
-            NetworkEntry first = pending.iterator().next();
+            NetworkEntry first = pending.iterator()
+                .next();
             pending.remove(first);
             List<NetworkEntry> members = collect(first, pending);
             members.sort(NetworkEntry.ORDER);

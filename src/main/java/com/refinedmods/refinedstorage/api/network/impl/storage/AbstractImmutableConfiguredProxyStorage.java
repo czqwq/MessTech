@@ -4,6 +4,7 @@ import com.refinedmods.refinedstorage.api.storage.Storage;
 
 public abstract class AbstractImmutableConfiguredProxyStorage<S extends Storage>
     extends AbstractConfiguredProxyStorage<S> {
+
     private static final String ERROR_MESSAGE = "Cannot modify immutable proxy";
 
     protected AbstractImmutableConfiguredProxyStorage(final StorageConfiguration config, final S delegate) {

@@ -11,23 +11,49 @@ public class GridQueryTest {
 
     private record Row(String names, String mods, String ores, String tooltip, long amount) implements GridQuery.Row {}
 
-    private static final Row IRON = new Row("铁锭\niron ingot\nminecraft:iron_ingot", "minecraft", "ingotiron", "fe", 128);
-    private static final Row DUST = new Row("铁粉\ngregtech:gt.metaitem.01", "gregtech", "dustiron", "fe", Long.MAX_VALUE);
+    private static final Row IRON = new Row(
+        "铁锭\niron ingot\nminecraft:iron_ingot",
+        "minecraft",
+        "ingotiron",
+        "fe",
+        128);
+    private static final Row DUST = new Row(
+        "铁粉\ngregtech:gt.metaitem.01",
+        "gregtech",
+        "dustiron",
+        "fe",
+        Long.MAX_VALUE);
 
     @Test
     public void attributesGroupsImplicitAndAndBooleanPrecedence() {
-        assertTrue(GridQuery.parse("铁 (@Minecraft || @gt) !#dust $Fe =128").test(IRON));
-        assertFalse(GridQuery.parse("铁 (@Minecraft || @gt) !#dust $Fe =128").test(DUST));
-        assertTrue(GridQuery.parse("@mine || @gt && #dust").test(IRON));
-        assertFalse(GridQuery.parse("(@mine || @gt) && #dust").test(IRON));
-        assertTrue(GridQuery.parse("\"Iron Ingot\" >=128 <129").test(IRON));
-        assertTrue(GridQuery.parse("gregtech:gt.metaitem.01").test(DUST));
-        assertTrue(GridQuery.parse("  ").test(DUST));
+        assertTrue(
+            GridQuery.parse("铁 (@Minecraft || @gt) !#dust $Fe =128")
+                .test(IRON));
+        assertFalse(
+            GridQuery.parse("铁 (@Minecraft || @gt) !#dust $Fe =128")
+                .test(DUST));
+        assertTrue(
+            GridQuery.parse("@mine || @gt && #dust")
+                .test(IRON));
+        assertFalse(
+            GridQuery.parse("(@mine || @gt) && #dust")
+                .test(IRON));
+        assertTrue(
+            GridQuery.parse("\"Iron Ingot\" >=128 <129")
+                .test(IRON));
+        assertTrue(
+            GridQuery.parse("gregtech:gt.metaitem.01")
+                .test(DUST));
+        assertTrue(
+            GridQuery.parse("  ")
+                .test(DUST));
     }
 
     @Test
     public void countsDoNotNarrowOrWrap() {
-        assertTrue(GridQuery.parse(">2147483647 =9223372036854775807").test(DUST));
+        assertTrue(
+            GridQuery.parse(">2147483647 =9223372036854775807")
+                .test(DUST));
         assertThrows(IllegalArgumentException.class, () -> GridQuery.parse(">9223372036854775808"));
         assertThrows(IllegalArgumentException.class, () -> GridQuery.parse(">=3.5"));
         assertThrows(IllegalArgumentException.class, () -> GridQuery.parse("(@mine ||"));

@@ -43,7 +43,8 @@ final class WorldFluids {
 
     static boolean canPlace(RSWorld at, RSKey key) {
         FluidStack fluid = key.fluid(BUCKET);
-        if (fluid == null || fluid.tag != null || !at.mayChangeBlock()
+        if (fluid == null || fluid.tag != null
+            || !at.mayChangeBlock()
             || (fluid.getFluid() == FluidRegistry.WATER && at.world.provider.isHellWorld)) return false;
         Block target = at.world.getBlock(at.x, at.y, at.z);
         if (target != Blocks.air && !(vanillaLiquid(target) && at.world.getBlockMetadata(at.x, at.y, at.z) != 0)) {
@@ -91,7 +92,13 @@ final class WorldFluids {
             if (event.isCanceled()) return false;
             for (BlockSnapshot change : changes) {
                 world.markAndNotifyBlock(
-                    change.x, change.y, change.z, null, change.getReplacedBlock(), change.getCurrentBlock(), change.flag);
+                    change.x,
+                    change.y,
+                    change.z,
+                    null,
+                    change.getReplacedBlock(),
+                    change.getCurrentBlock(),
+                    change.flag);
             }
             accepted = true;
             return true;
@@ -111,7 +118,8 @@ final class WorldFluids {
         world.restoringBlockSnapshots = true;
         try {
             for (int i = changes.size() - 1; i >= 0; i--) {
-                changes.get(i).restore(true, false);
+                changes.get(i)
+                    .restore(true, false);
             }
         } finally {
             world.restoringBlockSnapshots = false;
@@ -123,7 +131,9 @@ final class WorldFluids {
     }
 
     private static boolean vanillaLiquid(Block block) {
-        return block == Blocks.water || block == Blocks.flowing_water || block == Blocks.lava || block == Blocks.flowing_lava;
+        return block == Blocks.water || block == Blocks.flowing_water
+            || block == Blocks.lava
+            || block == Blocks.flowing_lava;
     }
 
     private static FluidStack source(RSWorld at, Block block) {
@@ -140,12 +150,14 @@ final class WorldFluids {
     static void drain(RSWorld at, Block block, int meta) {
         FluidStack sample = source(at, block);
         RSKey key = RSKey.of(sample);
-        if (key == null || !at.node.matches(key)
-            || at.storage.insert(key, BUCKET, Action.SIMULATE, at.actor) != BUCKET) return;
+        if (key == null || !at.node.matches(key) || at.storage.insert(key, BUCKET, Action.SIMULATE, at.actor) != BUCKET)
+            return;
         at.player.hold(new ItemStack(Items.bucket));
         if (!at.allowed(PlayerInteractEvent.Action.RIGHT_CLICK_BLOCK) || !at.sameBlock(block, meta)
-            || MinecraftForge.EVENT_BUS.post(new BlockEvent.BreakEvent(at.x, at.y, at.z, at.world, block, meta, at.player))
-            || !at.sameBlock(block, meta) || !key.equals(RSKey.of(source(at, block)))) return;
+            || MinecraftForge.EVENT_BUS
+                .post(new BlockEvent.BreakEvent(at.x, at.y, at.z, at.world, block, meta, at.player))
+            || !at.sameBlock(block, meta)
+            || !key.equals(RSKey.of(source(at, block)))) return;
 
         if (block instanceof IFluidBlock liquid) {
             FluidStack drained = liquid.drain(at.world, at.x, at.y, at.z, true);

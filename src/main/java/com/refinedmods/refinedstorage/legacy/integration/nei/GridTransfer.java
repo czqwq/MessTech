@@ -37,13 +37,14 @@ abstract class GridTransfer implements IOverlayHandler {
 
     protected static Ingredient ingredient(PositionedStack stack) {
         if (stack == null || stack.item == null) return null;
-        return Ingredient.read(stack.item, stack instanceof FixedPositionedStack gt ? gt.realStackSize : stack.item.stackSize);
+        return Ingredient
+            .read(stack.item, stack instanceof FixedPositionedStack gt ? gt.realStackSize : stack.item.stackSize);
     }
 
     protected static boolean excluded(PositionedStack input) {
         // GT special fields include selectors drawn in the input panel, but marked as non-inputs.
-        return input instanceof FixedPositionedStack gt && (!gt.isInput() || gt.isNotConsumed()
-            || !gt.isFluid() && gt.realStackSize == 0);
+        return input instanceof FixedPositionedStack gt
+            && (!gt.isInput() || gt.isNotConsumed() || !gt.isFluid() && gt.realStackSize == 0);
     }
 
     @Override
@@ -123,8 +124,13 @@ abstract class GridTransfer implements IOverlayHandler {
                 super.draw(format);
                 return;
             }
-            NEIClientUtils.gl2DRenderContext(() -> Gui.drawRect(
-                slot.relx, slot.rely + slot.height - 2, slot.relx + slot.width, slot.rely + slot.height, 0xFF42CEEF));
+            NEIClientUtils.gl2DRenderContext(
+                () -> Gui.drawRect(
+                    slot.relx,
+                    slot.rely + slot.height - 2,
+                    slot.relx + slot.width,
+                    slot.rely + slot.height,
+                    0xFF42CEEF));
         }
     }
 }

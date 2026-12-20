@@ -66,10 +66,13 @@ public final class RSWorld {
         long clock = world.getTotalWorldTime() + node.xCoord * 31L + node.yCoord * 17L + node.zCoord;
         if (clock % interval != 0) return;
         ForgeDirection direction = node.direction();
-        if (direction == ForgeDirection.UNKNOWN || world.captureBlockSnapshots || world.restoringBlockSnapshots
+        if (direction == ForgeDirection.UNKNOWN || world.captureBlockSnapshots
+            || world.restoringBlockSnapshots
             || !world.capturedBlockSnapshots.isEmpty()) return;
         if (!node.data.hasKey(PENDING) && !world.blockExists(
-            node.xCoord + direction.offsetX, node.yCoord + direction.offsetY, node.zCoord + direction.offsetZ)) return;
+            node.xCoord + direction.offsetX,
+            node.yCoord + direction.offsetY,
+            node.zCoord + direction.offsetZ)) return;
 
         WorldPlayer player = WorldPlayer.acquire(world, node, direction);
         if (player == null) return;
@@ -89,8 +92,11 @@ public final class RSWorld {
     }
 
     boolean loaded() {
-        return node.online() && !node.isInvalid() && node.network.storage() == storage && node.direction() == direction
-            && world.blockExists(x, y, z) && world.blockExists(node.xCoord, node.yCoord, node.zCoord);
+        return node.online() && !node.isInvalid()
+            && node.network.storage() == storage
+            && node.direction() == direction
+            && world.blockExists(x, y, z)
+            && world.blockExists(node.xCoord, node.yCoord, node.zCoord);
     }
 
     boolean pending() {
@@ -99,20 +105,25 @@ public final class RSWorld {
 
     boolean mayChangeBlock() {
         // Neighbor notifications in this Forge version can load an otherwise unloaded chunk.
-        return loaded() && !world.captureBlockSnapshots && !world.restoringBlockSnapshots
-            && world.capturedBlockSnapshots.isEmpty() && world.checkChunksExist(x - 1, y, z - 1, x + 1, y, z + 1);
+        return loaded() && !world.captureBlockSnapshots
+            && !world.restoringBlockSnapshots
+            && world.capturedBlockSnapshots.isEmpty()
+            && world.checkChunksExist(x - 1, y, z - 1, x + 1, y, z + 1);
     }
 
     boolean canEdit(ItemStack held) {
-        int face = direction.getOpposite().ordinal();
+        int face = direction.getOpposite()
+            .ordinal();
         return loaded() && world.canMineBlock(player, x, y, z) && player.canPlayerEdit(x, y, z, face, held);
     }
 
     boolean allowed(PlayerInteractEvent.Action action) {
-        int face = direction.getOpposite().ordinal();
+        int face = direction.getOpposite()
+            .ordinal();
         if (!canEdit(player.getHeldItem())) return false;
         PlayerInteractEvent event = ForgeEventFactory.onPlayerInteract(player, action, x, y, z, face, world);
-        return !event.isCanceled() && event.useBlock != Event.Result.DENY && event.useItem != Event.Result.DENY
+        return !event.isCanceled() && event.useBlock != Event.Result.DENY
+            && event.useItem != Event.Result.DENY
             && loaded();
     }
 
@@ -131,7 +142,8 @@ public final class RSWorld {
     void returnResource(RSKey key, int amount) {
         if (amount <= 0) return;
         if (node.online() && !node.isInvalid()) {
-            long accepted = node.network.storage().insert(key, amount, Action.EXECUTE, actor);
+            long accepted = node.network.storage()
+                .insert(key, amount, Action.EXECUTE, actor);
             if (accepted >= amount) return;
             amount -= (int) accepted;
         }
@@ -152,7 +164,8 @@ public final class RSWorld {
         RSKey key = RSKey.read(pending);
         int amount = pending.getInteger("amount");
         if (key == null || amount <= 0) return;
-        long accepted = node.network.storage().insert(key, amount, Action.EXECUTE, actor);
+        long accepted = node.network.storage()
+            .insert(key, amount, Action.EXECUTE, actor);
         if (accepted <= 0) return;
         if (accepted >= amount) node.data.removeTag(PENDING);
         else pending.setInteger("amount", amount - (int) accepted);
@@ -162,13 +175,21 @@ public final class RSWorld {
     public static void writeDrop(RSNode node, ItemStack drop) {
         if (drop == null || !node.data.hasKey(PENDING, NBT.TAG_COMPOUND)) return;
         if (!drop.hasTagCompound()) drop.setTagCompound(new NBTTagCompound());
-        drop.getTagCompound().setTag(PENDING, node.data.getCompoundTag(PENDING).copy());
+        drop.getTagCompound()
+            .setTag(
+                PENDING,
+                node.data.getCompoundTag(PENDING)
+                    .copy());
     }
 
     public static void readDrop(RSNode node, ItemStack drop) {
-        if ((!node.is("constructor") && !node.is("destructor")) || drop == null || !drop.hasTagCompound()
-            || !drop.getTagCompound().hasKey(PENDING, NBT.TAG_COMPOUND)) return;
-        NBTTagCompound pending = drop.getTagCompound().getCompoundTag(PENDING);
+        if ((!node.is("constructor") && !node.is("destructor")) || drop == null
+            || !drop.hasTagCompound()
+            || !drop.getTagCompound()
+                .hasKey(PENDING, NBT.TAG_COMPOUND))
+            return;
+        NBTTagCompound pending = drop.getTagCompound()
+            .getCompoundTag(PENDING);
         int amount = pending.getInteger("amount");
         if (amount <= 0 || amount > (pending.hasKey("fluid") ? FluidContainerRegistry.BUCKET_VOLUME : 64)) return;
         node.data.setTag(PENDING, pending.copy());
@@ -177,13 +198,16 @@ public final class RSWorld {
 
     @SideOnly(Side.CLIENT)
     public static void tooltip(ItemStack stack, List<String> lines) {
-        if (!stack.hasTagCompound() || !stack.getTagCompound().hasKey(PENDING, NBT.TAG_COMPOUND)) return;
-        NBTTagCompound pending = stack.getTagCompound().getCompoundTag(PENDING);
+        if (!stack.hasTagCompound() || !stack.getTagCompound()
+            .hasKey(PENDING, NBT.TAG_COMPOUND)) return;
+        NBTTagCompound pending = stack.getTagCompound()
+            .getCompoundTag(PENDING);
         RSKey key = RSKey.read(pending);
         String text = key == null ? StatCollector.translateToLocal("refinedstorage.world.unknown")
             : StatCollector.translateToLocalFormatted(
                 key.isFluid() ? "refinedstorage.world.pending.fluid" : "refinedstorage.world.pending.item",
-                pending.getInteger("amount"), key.name());
+                pending.getInteger("amount"),
+                key.name());
         lines.add(EnumChatFormatting.GOLD + text);
     }
 }

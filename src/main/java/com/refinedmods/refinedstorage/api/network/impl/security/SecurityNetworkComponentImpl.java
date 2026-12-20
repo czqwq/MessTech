@@ -1,5 +1,9 @@
 package com.refinedmods.refinedstorage.api.network.impl.security;
 
+import java.util.LinkedHashSet;
+import java.util.Set;
+import java.util.stream.Collectors;
+
 import com.refinedmods.refinedstorage.api.core.CoreValidations;
 import com.refinedmods.refinedstorage.api.network.node.container.NetworkNodeContainer;
 import com.refinedmods.refinedstorage.api.network.security.Permission;
@@ -9,11 +13,8 @@ import com.refinedmods.refinedstorage.api.network.security.SecurityDecisionProvi
 import com.refinedmods.refinedstorage.api.network.security.SecurityNetworkComponent;
 import com.refinedmods.refinedstorage.api.network.security.SecurityPolicy;
 
-import java.util.LinkedHashSet;
-import java.util.Set;
-import java.util.stream.Collectors;
-
 public class SecurityNetworkComponentImpl implements SecurityNetworkComponent {
+
     private final Set<SecurityDecisionProvider> providers = new LinkedHashSet<>();
     private final SecurityPolicy defaultPolicy;
 
@@ -43,14 +44,18 @@ public class SecurityNetworkComponentImpl implements SecurityNetworkComponent {
         if (activeProviders.isEmpty()) {
             return defaultPolicy.isAllowed(permission);
         }
-        final Set<SecurityDecision> decisions = activeProviders.stream().map(provider ->
-            CoreValidations.validateNotNull(provider.isAllowed(permission, actor), "Decision cannot be null")
-        ).collect(Collectors.toSet());
-        final boolean anyDenied = decisions.stream().anyMatch(decision -> decision == SecurityDecision.DENY);
+        final Set<SecurityDecision> decisions = activeProviders.stream()
+            .map(
+                provider -> CoreValidations
+                    .validateNotNull(provider.isAllowed(permission, actor), "Decision cannot be null"))
+            .collect(Collectors.toSet());
+        final boolean anyDenied = decisions.stream()
+            .anyMatch(decision -> decision == SecurityDecision.DENY);
         if (anyDenied) {
             return false;
         }
-        final boolean anyAllowed = decisions.stream().anyMatch(decision -> decision == SecurityDecision.ALLOW);
+        final boolean anyAllowed = decisions.stream()
+            .anyMatch(decision -> decision == SecurityDecision.ALLOW);
         if (anyAllowed) {
             return true;
         }
@@ -68,13 +73,15 @@ public class SecurityNetworkComponentImpl implements SecurityNetworkComponent {
     }
 
     private boolean tryFallback(final Permission permission, final Set<SecurityDecisionProvider> activeProviders) {
-        final Set<SecurityDecision> decisions = activeProviders.stream().map(provider ->
-            CoreValidations.validateNotNull(provider.isAllowed(permission), "Decision cannot be null")
-        ).collect(Collectors.toSet());
-        final boolean anyDenied = decisions.stream().anyMatch(decision -> decision == SecurityDecision.DENY);
+        final Set<SecurityDecision> decisions = activeProviders.stream()
+            .map(provider -> CoreValidations.validateNotNull(provider.isAllowed(permission), "Decision cannot be null"))
+            .collect(Collectors.toSet());
+        final boolean anyDenied = decisions.stream()
+            .anyMatch(decision -> decision == SecurityDecision.DENY);
         if (anyDenied) {
             return false;
         }
-        return decisions.stream().anyMatch(decision -> decision == SecurityDecision.ALLOW);
+        return decisions.stream()
+            .anyMatch(decision -> decision == SecurityDecision.ALLOW);
     }
 }

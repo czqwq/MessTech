@@ -50,7 +50,9 @@ public class RSStorageDataTest {
         assertTrue(disk.acquire());
         NBTTagCompound clone = (NBTTagCompound) reference.copy();
         assertSame(disk, data.resolve(clone, KIND));
-        assertFalse(data.resolve(clone, KIND).acquire());
+        assertFalse(
+            data.resolve(clone, KIND)
+                .acquire());
         assertNull(data.resolve(clone, "64k_storage_disk"));
         assertFalse(data.removeIfEmpty(clone, KIND));
 
@@ -160,6 +162,7 @@ public class RSStorageDataTest {
         RSKey key = RSKeyTest.sampleItem("example:part");
         disk.insert(key, 1, EXECUTE, Actor.EMPTY);
         StorageImpl network = new StorageImpl() {
+
             @Override
             public long insert(ResourceKey resource, long amount, Action action, Actor actor) {
                 return action == SIMULATE ? amount : 0;
@@ -209,14 +212,22 @@ public class RSStorageDataTest {
         assertEquals(1024, disk.insert(key, 1234, SIMULATE, first));
         assertFalse(data.isDirty());
         assertEquals(0, disk.getStored());
-        assertFalse(disk.findTrackedResourceByActorType(key, RSPlayerActor.class).isPresent());
+        assertFalse(
+            disk.findTrackedResourceByActorType(key, RSPlayerActor.class)
+                .isPresent());
         assertEquals(1000, disk.insert(key, 1000, EXECUTE, first));
         assertTrue(data.isDirty());
         assertEquals(24, disk.insert(key, 500, EXECUTE, Actor.EMPTY));
         assertEquals(1024, disk.extract(key, 2000, SIMULATE, new RSPlayerActor("second")));
-        assertEquals("first", disk.findTrackedResourceByActorType(key, RSPlayerActor.class).get().getSourceName());
+        assertEquals(
+            "first",
+            disk.findTrackedResourceByActorType(key, RSPlayerActor.class)
+                .get()
+                .getSourceName());
         assertEquals(1024, disk.extract(key, 2000, EXECUTE, Actor.EMPTY));
-        assertFalse(disk.findTrackedResourceByActorType(key, RSPlayerActor.class).isPresent());
+        assertFalse(
+            disk.findTrackedResourceByActorType(key, RSPlayerActor.class)
+                .isPresent());
         StorageDisk fluid = data.resolve(new NBTTagCompound(), "64b_fluid_storage_disk");
         assertTrue(fluid.acquire());
         assertEquals(0, fluid.insert(key, 1000, EXECUTE, first));
@@ -234,7 +245,9 @@ public class RSStorageDataTest {
         disk.release();
         NBTTagCompound save = new NBTTagCompound();
         data.writeToNBT(save);
-        NBTTagCompound missing = save.getCompoundTag("Disks").getCompoundTag(id).getTagList("Resources", 10)
+        NBTTagCompound missing = save.getCompoundTag("Disks")
+            .getCompoundTag(id)
+            .getTagList("Resources", 10)
             .getCompoundTagAt(0);
         assertEquals("last", missing.getString("By"));
         assertEquals(1020, missing.getLong("Amount"));
@@ -242,16 +255,24 @@ public class RSStorageDataTest {
         reloaded.readFromNBT(save);
         disk = reloaded.resolve(reference, KIND);
         assertTrue(disk.acquire());
-        assertTrue(disk.getAll().isEmpty());
+        assertTrue(
+            disk.getAll()
+                .isEmpty());
         assertEquals(1020, disk.getStored());
         assertEquals(4, disk.insert(RSKeyTest.sampleItem("sample:component"), 128, EXECUTE, Actor.EMPTY));
         assertEquals(1024, disk.getStored());
         reloaded.writeToNBT(save);
-        NBTTagList entries = save.getCompoundTag("Disks").getCompoundTag(id).getTagList("Resources", 10);
+        NBTTagList entries = save.getCompoundTag("Disks")
+            .getCompoundTag(id)
+            .getTagList("Resources", 10);
         assertEquals(2, entries.tagCount());
         assertEquals(missing, entries.getCompoundTagAt(1));
         reloaded.writeToNBT(save);
-        assertSame(entries, save.getCompoundTag("Disks").getCompoundTag(id).getTagList("Resources", 10));
+        assertSame(
+            entries,
+            save.getCompoundTag("Disks")
+                .getCompoundTag(id)
+                .getTagList("Resources", 10));
         assertSame(disk, reloaded.resolve(reference, KIND));
     }
 
@@ -270,7 +291,10 @@ public class RSStorageDataTest {
         data.writeToNBT(save);
         NBTTagCompound entry = new NBTTagCompound();
         entry.setLong("Amount", 1025);
-        save.getCompoundTag("Disks").getCompoundTag(disk.id).getTagList("Resources", 10).appendTag(entry);
+        save.getCompoundTag("Disks")
+            .getCompoundTag(disk.id)
+            .getTagList("Resources", 10)
+            .appendTag(entry);
         data.readFromNBT(save);
         assertNull(data.resolve(fresh, KIND));
         assertFalse(data.removeIfEmpty(fresh, KIND));
@@ -295,7 +319,11 @@ public class RSStorageDataTest {
         assertFalse(disk.expand("4k_storage_block"));
         assertFalse(disk.expand("creative_storage_disk"));
         assertTrue(disk.expand("4k_storage_disk"));
-        assertEquals("player", disk.findTrackedResourceByActorType(key, RSPlayerActor.class).get().getSourceName());
+        assertEquals(
+            "player",
+            disk.findTrackedResourceByActorType(key, RSPlayerActor.class)
+                .get()
+                .getSourceName());
         assertSame(disk, data.resolve(reference, "4k_storage_disk"));
         assertNull(data.resolve(reference, KIND));
         assertEquals(3072, disk.insert(key, 5000, EXECUTE, Actor.EMPTY));
@@ -305,7 +333,10 @@ public class RSStorageDataTest {
         data.writeToNBT(save);
         data.readFromNBT(save);
         assertNull(data.resolve(reference, KIND));
-        assertEquals(4096, data.resolve(reference, "4k_storage_disk").getStored());
+        assertEquals(
+            4096,
+            data.resolve(reference, "4k_storage_disk")
+                .getStored());
     }
 
     @Test

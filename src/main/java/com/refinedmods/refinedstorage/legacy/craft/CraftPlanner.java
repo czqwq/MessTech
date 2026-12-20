@@ -23,23 +23,29 @@ import com.refinedmods.refinedstorage.legacy.RSKey;
 /** Bounded server-thread planning. No live Forge storage, capabilities or recipes are read from a worker. */
 final class CraftPlanner {
 
-    static final Preview UNAVAILABLE = new Preview(PreviewType.NOT_AVAILABLE, Collections.emptyList(), Collections.emptyList());
+    static final Preview UNAVAILABLE = new Preview(
+        PreviewType.NOT_AVAILABLE,
+        Collections.emptyList(),
+        Collections.emptyList());
 
     private CraftPlanner() {}
 
     static Preview preview(CraftCatalog catalog, RootStorage storage, RSKey output, long amount) {
-        if (!catalog.patterns.getOutputs().contains(output)) return UNAVAILABLE;
-        return PreviewCraftingCalculatorListener.calculatePreview(
-            new CraftingCalculatorImpl(catalog.patterns, storage), output, amount, new Budget());
+        if (!catalog.patterns.getOutputs()
+            .contains(output)) return UNAVAILABLE;
+        return PreviewCraftingCalculatorListener
+            .calculatePreview(new CraftingCalculatorImpl(catalog.patterns, storage), output, amount, new Budget());
     }
 
     static TaskPlan plan(CraftCatalog catalog, RootStorage storage, RSKey output, long amount) {
-        if (!catalog.patterns.getOutputs().contains(output)) return null;
-        Optional<TaskPlan> result = TaskPlanCraftingCalculatorListener.calculatePlan(
-            new CraftingCalculatorImpl(catalog.patterns, storage), output, amount, new Budget());
+        if (!catalog.patterns.getOutputs()
+            .contains(output)) return null;
+        Optional<TaskPlan> result = TaskPlanCraftingCalculatorListener
+            .calculatePlan(new CraftingCalculatorImpl(catalog.patterns, storage), output, amount, new Budget());
         if (!result.isPresent()) return null;
         TaskPlan plan = result.get();
-        if (plan.patterns().size() > RSTaskCodec.MAX_PATTERNS || !safeTotals(plan)) return null;
+        if (plan.patterns()
+            .size() > RSTaskCodec.MAX_PATTERNS || !safeTotals(plan)) return null;
         // The root's cached view can include insert-only or externally changed resources.
         for (ResourceAmount input : plan.initialRequirements()) {
             if (storage.extract(input.resource(), input.amount(), Action.SIMULATE, Actor.EMPTY) != input.amount()) {
@@ -54,11 +60,17 @@ final class CraftPlanner {
         Map<ResourceKey, Long> totals = new HashMap<>();
         try {
             for (ResourceAmount initial : plan.initialRequirements()) add(totals, initial, 1);
-            for (Map.Entry<Pattern, TaskPlan.PatternPlan> step : plan.patterns().entrySet()) {
-                long n = step.getValue().iterations();
+            for (Map.Entry<Pattern, TaskPlan.PatternPlan> step : plan.patterns()
+                .entrySet()) {
+                long n = step.getValue()
+                    .iterations();
                 if (n <= 0) return false;
-                for (ResourceAmount output : step.getKey().layout().outputs()) add(totals, output, n);
-                for (ResourceAmount byproduct : step.getKey().layout().byproducts()) add(totals, byproduct, n);
+                for (ResourceAmount output : step.getKey()
+                    .layout()
+                    .outputs()) add(totals, output, n);
+                for (ResourceAmount byproduct : step.getKey()
+                    .layout()
+                    .byproducts()) add(totals, byproduct, n);
             }
             return true;
         } catch (ArithmeticException overflow) {

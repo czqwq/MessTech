@@ -1,15 +1,16 @@
 package com.refinedmods.refinedstorage.api.network.node.grid;
 
+import org.jetbrains.annotations.Nullable;
+
 import com.refinedmods.refinedstorage.api.autocrafting.status.TaskStatusListener;
 import com.refinedmods.refinedstorage.api.resource.ResourceKey;
 import com.refinedmods.refinedstorage.api.storage.tracked.TrackedResource;
-
-import org.jetbrains.annotations.Nullable;
 
 /**
  * A grid listener.
  */
 public interface GridWatcher extends TaskStatusListener {
+
     /**
      * Called when the activeness state of the grid has changed.
      *

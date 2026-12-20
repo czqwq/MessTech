@@ -7,13 +7,13 @@ import com.refinedmods.refinedstorage.api.storage.root.RootStorage;
 import com.refinedmods.refinedstorage.api.storage.root.RootStorageListener;
 
 class GridWatcherRootStorageListener implements RootStorageListener {
+
     private final GridWatcher watcher;
     private final RootStorage rootStorage;
     private final Class<? extends Actor> actorType;
 
-    GridWatcherRootStorageListener(final GridWatcher watcher,
-                                   final RootStorage rootStorage,
-                                   final Class<? extends Actor> actorType) {
+    GridWatcherRootStorageListener(final GridWatcher watcher, final RootStorage rootStorage,
+        final Class<? extends Actor> actorType) {
         this.watcher = watcher;
         this.rootStorage = rootStorage;
         this.actorType = actorType;
@@ -24,7 +24,7 @@ class GridWatcherRootStorageListener implements RootStorageListener {
         watcher.onChanged(
             change.resource(),
             change.change(),
-            rootStorage.findTrackedResourceByActorType(change.resource(), actorType).orElse(null)
-        );
+            rootStorage.findTrackedResourceByActorType(change.resource(), actorType)
+                .orElse(null));
     }
 }

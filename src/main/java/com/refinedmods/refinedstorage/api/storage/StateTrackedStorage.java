@@ -1,5 +1,10 @@
 package com.refinedmods.refinedstorage.api.storage;
 
+import java.util.Collection;
+import java.util.Optional;
+
+import org.jetbrains.annotations.Nullable;
+
 import com.refinedmods.refinedstorage.api.core.Action;
 import com.refinedmods.refinedstorage.api.resource.ResourceAmount;
 import com.refinedmods.refinedstorage.api.resource.ResourceKey;
@@ -7,12 +12,8 @@ import com.refinedmods.refinedstorage.api.storage.limited.LimitedStorage;
 import com.refinedmods.refinedstorage.api.storage.tracked.TrackedResource;
 import com.refinedmods.refinedstorage.api.storage.tracked.TrackedStorage;
 
-import java.util.Collection;
-import java.util.Optional;
-
-import org.jetbrains.annotations.Nullable;
-
 public class StateTrackedStorage implements TrackedStorage, LimitedStorage {
+
     private static final double NEAR_CAPACITY_THRESHOLD = .75;
 
     private final Storage delegate;
@@ -96,7 +97,7 @@ public class StateTrackedStorage implements TrackedStorage, LimitedStorage {
 
     @Override
     public Optional<TrackedResource> findTrackedResourceByActorType(final ResourceKey resource,
-                                                                    final Class<? extends Actor> actorType) {
+        final Class<? extends Actor> actorType) {
         return delegate instanceof TrackedStorage trackedStorage
             ? trackedStorage.findTrackedResourceByActorType(resource, actorType)
             : Optional.empty();
@@ -104,13 +105,12 @@ public class StateTrackedStorage implements TrackedStorage, LimitedStorage {
 
     @Override
     public long getCapacity() {
-        return delegate instanceof LimitedStorage limitedStorage
-            ? limitedStorage.getCapacity()
-            : 0;
+        return delegate instanceof LimitedStorage limitedStorage ? limitedStorage.getCapacity() : 0;
     }
 
     @FunctionalInterface
     public interface Listener {
+
         void onStorageStateChanged();
     }
 }

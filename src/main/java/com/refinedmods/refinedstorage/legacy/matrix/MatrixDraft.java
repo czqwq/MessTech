@@ -66,8 +66,7 @@ final class MatrixDraft {
     }
 
     ItemStack encode(World world) {
-        return processing
-            ? RSPattern.processing(keys(inputs), amounts(inputs), keys(outputs), amounts(outputs), fuzzy)
+        return processing ? RSPattern.processing(keys(inputs), amounts(inputs), keys(outputs), amounts(outputs), fuzzy)
             : RSPattern.crafting(world, keys(crafting), fuzzy);
     }
 

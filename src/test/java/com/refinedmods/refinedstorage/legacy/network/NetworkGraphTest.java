@@ -85,13 +85,19 @@ public class NetworkGraphTest {
         RSNetwork original = terminal.node.network;
         long otherVersion = other.node.network.topologyRevision();
         assertSame(controller.node, original.controller());
-        assertEquals(4, original.nodes().size());
+        assertEquals(
+            4,
+            original.nodes()
+                .size());
         assertFalse(rebuild());
         graph.remove(bridge);
         assertTrue(rebuild());
         assertSame(original, controller.node.network);
         assertNull(terminal.node.network.controller());
-        assertEquals(2, original.nodes().size());
+        assertEquals(
+            2,
+            original.nodes()
+                .size());
         bridge = add("cable", 1, 0);
         assertTrue(rebuild());
         assertSame(original, terminal.node.network);
@@ -196,13 +202,25 @@ public class NetworkGraphTest {
             add("cable", i, 1);
         }
         rebuild();
-        assertEquals(1, graph.networks().size());
+        assertEquals(
+            1,
+            graph.networks()
+                .size());
         graph.remove(row.get(1000));
         graph.remove(graph.at(new NetworkEntry.Position(null, 1000, 0, 1)));
         rebuild();
-        assertEquals(2, graph.networks().size());
-        assertEquals(2000, row.get(0).node.network.nodes().size());
-        assertEquals(2094, row.get(2047).node.network.nodes().size());
+        assertEquals(
+            2,
+            graph.networks()
+                .size());
+        assertEquals(
+            2000,
+            row.get(0).node.network.nodes()
+                .size());
+        assertEquals(
+            2094,
+            row.get(2047).node.network.nodes()
+                .size());
     }
 
     @Test
@@ -210,15 +228,26 @@ public class NetworkGraphTest {
         RSNetwork network = new RSNetwork();
         StorageImpl disk = new StorageImpl();
         ResourceKey iron = new ResourceKey() {};
-        network.storage().addSource(disk);
+        network.storage()
+            .addSource(disk);
         long empty = network.revision();
-        assertEquals(20, network.storage().insert(iron, 20, Action.SIMULATE, Actor.EMPTY));
+        assertEquals(
+            20,
+            network.storage()
+                .insert(iron, 20, Action.SIMULATE, Actor.EMPTY));
         assertEquals(empty, network.revision());
-        assertEquals(20, network.storage().insert(iron, 20, Action.EXECUTE, Actor.EMPTY));
+        assertEquals(
+            20,
+            network.storage()
+                .insert(iron, 20, Action.EXECUTE, Actor.EMPTY));
         assertTrue(network.revision() > empty);
         long full = network.revision();
-        network.storage().removeSource(disk);
+        network.storage()
+            .removeSource(disk);
         assertTrue(network.revision() > full);
-        assertEquals(0, network.storage().get(iron));
+        assertEquals(
+            0,
+            network.storage()
+                .get(iron));
     }
 }

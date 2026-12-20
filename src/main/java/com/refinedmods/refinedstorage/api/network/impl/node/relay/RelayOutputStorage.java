@@ -1,9 +1,17 @@
 package com.refinedmods.refinedstorage.api.network.impl.node.relay;
 
-import com.refinedmods.refinedstorage.api.resource.ResourceCount;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.Set;
+import java.util.function.UnaryOperator;
+
+import org.jetbrains.annotations.Nullable;
+
 import com.refinedmods.refinedstorage.api.core.Action;
 import com.refinedmods.refinedstorage.api.network.storage.StorageNetworkComponent;
 import com.refinedmods.refinedstorage.api.resource.ResourceAmount;
+import com.refinedmods.refinedstorage.api.resource.ResourceCount;
 import com.refinedmods.refinedstorage.api.resource.ResourceKey;
 import com.refinedmods.refinedstorage.api.resource.filter.Filter;
 import com.refinedmods.refinedstorage.api.resource.filter.FilterMode;
@@ -16,15 +24,8 @@ import com.refinedmods.refinedstorage.api.storage.composite.ParentComposite;
 import com.refinedmods.refinedstorage.api.storage.composite.PriorityProvider;
 import com.refinedmods.refinedstorage.api.storage.root.RootStorageListener;
 
-import java.util.Collection;
-import java.util.Collections;
-import java.util.HashSet;
-import java.util.Set;
-import java.util.function.UnaryOperator;
-
-import org.jetbrains.annotations.Nullable;
-
 class RelayOutputStorage implements CompositeAwareChild, RootStorageListener, PriorityProvider {
+
     private final Set<ParentComposite> parentComposites = new HashSet<>();
     private final Filter filter = new Filter();
 
@@ -71,18 +72,16 @@ class RelayOutputStorage implements CompositeAwareChild, RootStorageListener, Pr
 
     void setDelegate(@Nullable final StorageNetworkComponent delegate) {
         if (this.delegate != null) {
-            parentComposites.forEach(parent -> getAll().forEach(resourceAmount -> parent.removeFromCache(
-                resourceAmount.resource(),
-                resourceAmount.amount()
-            )));
+            parentComposites.forEach(
+                parent -> getAll().forEach(
+                    resourceAmount -> parent.removeFromCache(resourceAmount.resource(), resourceAmount.amount())));
             this.delegate.removeListener(this);
         }
         this.delegate = delegate;
         if (delegate != null) {
-            parentComposites.forEach(parent -> getAll().forEach(resourceAmount -> parent.addToCache(
-                resourceAmount.resource(),
-                resourceAmount.amount()
-            )));
+            parentComposites.forEach(
+                parent -> getAll()
+                    .forEach(resourceAmount -> parent.addToCache(resourceAmount.resource(), resourceAmount.amount())));
             delegate.addListener(this);
         }
     }
@@ -103,12 +102,9 @@ class RelayOutputStorage implements CompositeAwareChild, RootStorageListener, Pr
     }
 
     @Override
-    public Amount compositeInsert(final ResourceKey resource,
-                                  final long amount,
-                                  final Action action,
-                                  final Actor actor) {
-        if (delegate == null
-            || accessMode == AccessMode.EXTRACT
+    public Amount compositeInsert(final ResourceKey resource, final long amount, final Action action,
+        final Actor actor) {
+        if (delegate == null || accessMode == AccessMode.EXTRACT
             || delegate.contains(delegate)
             || !filter.isAllowed(resource)) {
             return Amount.ZERO;
@@ -118,12 +114,9 @@ class RelayOutputStorage implements CompositeAwareChild, RootStorageListener, Pr
     }
 
     @Override
-    public Amount compositeExtract(final ResourceKey resource,
-                                   final long amount,
-                                   final Action action,
-                                   final Actor actor) {
-        if (delegate == null
-            || accessMode == AccessMode.INSERT
+    public Amount compositeExtract(final ResourceKey resource, final long amount, final Action action,
+        final Actor actor) {
+        if (delegate == null || accessMode == AccessMode.INSERT
             || delegate.contains(delegate)
             || !filter.isAllowed(resource)) {
             return Amount.ZERO;

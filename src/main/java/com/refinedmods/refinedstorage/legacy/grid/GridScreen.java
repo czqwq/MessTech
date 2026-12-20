@@ -105,7 +105,8 @@ public class GridScreen extends GuiContainer {
     }
 
     static String exact(long amount, boolean fluid) {
-        return NumberFormat.getIntegerInstance().format(amount) + (fluid ? " mB" : "");
+        return NumberFormat.getIntegerInstance()
+            .format(amount) + (fluid ? " mB" : "");
     }
 
     static boolean inside(int x, int y, int left, int top, int w, int h) {
@@ -171,8 +172,8 @@ public class GridScreen extends GuiContainer {
     }
 
     public boolean overlaps(int x, int y, int width, int height) {
-        return dialog != null || x + width > guiLeft - 27 && y + height > guiTop && x < guiLeft + xSize
-            && y < guiTop + ySize;
+        return dialog != null
+            || x + width > guiLeft - 27 && y + height > guiTop && x < guiLeft + xSize && y < guiTop + ySize;
     }
 
     public boolean ready() {
@@ -211,7 +212,9 @@ public class GridScreen extends GuiContainer {
         y -= guiTop;
         if (MatrixView.drop(menu.matrix, x, y, key, amount)) return true;
         if (!inGrid(x, y) && !inSearch(x, y)) return false;
-        search(GridView.plain(key.name()).replace("\"", ""));
+        search(
+            GridView.plain(key.name())
+                .replace("\"", ""));
         return true;
     }
 
@@ -324,7 +327,11 @@ public class GridScreen extends GuiContainer {
             } else {
                 if (noticeTicks > 0) {
                     int half = Math.min(width - 10, fontRendererObj.getStringWidth(notice)) / 2;
-                    drawRect(width / 2 - half - 4, guiTop + ySize - 25, width / 2 + half + 4, guiTop + ySize - 10,
+                    drawRect(
+                        width / 2 - half - 4,
+                        guiTop + ySize - 25,
+                        width / 2 + half + 4,
+                        guiTop + ySize - 10,
                         0xe01b2029);
                     drawCenteredString(fontRendererObj, notice, width / 2, guiTop + ySize - 22, 0xffffff);
                 }
@@ -341,7 +348,8 @@ public class GridScreen extends GuiContainer {
         GL11.glPushMatrix();
         GL11.glTranslatef(guiLeft, guiTop, 0);
         GL11.glColor4f(1, 1, 1, 1);
-        mc.getTextureManager().bindTexture(background);
+        mc.getTextureManager()
+            .bindTexture(background);
         drawTexturedModalRect(0, 0, 0, 0, xSize, GRID_START);
         for (int i = 0; i < rows; i++) {
             int v = i == 0 ? 19 : i == rows - 1 ? 55 : 37;
@@ -362,7 +370,8 @@ public class GridScreen extends GuiContainer {
 
     private void sprite(int x, int y, int u, int v, int width, int height) {
         GL11.glColor4f(1, 1, 1, 1);
-        mc.getTextureManager().bindTexture(CONTROLS);
+        mc.getTextureManager()
+            .bindTexture(CONTROLS);
         drawTexturedModalRect(x, y, u, v, width, height);
     }
 
@@ -370,7 +379,8 @@ public class GridScreen extends GuiContainer {
     protected void drawGuiContainerForegroundLayer(int mouseX, int mouseY) {
         int x = mouseX - guiLeft;
         int y = mouseY - guiTop;
-        GL11.glPushAttrib(GL11.GL_ENABLE_BIT | GL11.GL_CURRENT_BIT | GL11.GL_DEPTH_BUFFER_BIT | GL11.GL_COLOR_BUFFER_BIT);
+        GL11.glPushAttrib(
+            GL11.GL_ENABLE_BIT | GL11.GL_CURRENT_BIT | GL11.GL_DEPTH_BUFFER_BIT | GL11.GL_COLOR_BUFFER_BIT);
         try {
             GL11.glDisable(GL11.GL_LIGHTING);
             GL11.glDisable(GL11.GL_DEPTH_TEST);
@@ -428,11 +438,14 @@ public class GridScreen extends GuiContainer {
             if (inside(x, y, left, top, CELL, CELL)) drawRect(left + 1, top + 1, left + 17, top + 17, 0x77ffffff);
         }
         if (view.size() == 0 && !pins) {
-            String state = !catalog.online ? "offline" : view.invalid() ? "invalid"
-                : !catalog.ready || view.pending() > 0 ? "loading" : "empty";
+            String state = !catalog.online ? "offline"
+                : view.invalid() ? "invalid" : !catalog.ready || view.pending() > 0 ? "loading" : "empty";
             String summary = text(state);
-            fontRendererObj.drawString(summary, 88 - fontRendererObj.getStringWidth(summary) / 2,
-                GRID_START + rows * CELL / 2 - 4, 0x555555);
+            fontRendererObj.drawString(
+                summary,
+                88 - fontRendererObj.getStringWidth(summary) / 2,
+                GRID_START + rows * CELL / 2 - 4,
+                0x555555);
         }
     }
 
@@ -440,13 +453,16 @@ public class GridScreen extends GuiContainer {
         GL11.glColor4f(1, 1, 1, 1);
         if (key.isFluid()) {
             FluidStack fluid = key.fluid(1000);
-            IIcon icon = fluid.getFluid().getIcon(fluid);
+            IIcon icon = fluid.getFluid()
+                .getIcon(fluid);
             if (icon == null) {
                 fontRendererObj.drawString("?", x + 5, y + 4, 0x555555);
                 return;
             }
-            int color = fluid.getFluid().getColor(fluid);
-            mc.getTextureManager().bindTexture(TextureMap.locationBlocksTexture);
+            int color = fluid.getFluid()
+                .getColor(fluid);
+            mc.getTextureManager()
+                .bindTexture(TextureMap.locationBlocksTexture);
             GL11.glColor3f(((color >> 16) & 255) / 255f, ((color >> 8) & 255) / 255f, (color & 255) / 255f);
             drawTexturedModelRectFromIcon(x, y, icon, 16, 16);
         } else {
@@ -485,7 +501,8 @@ public class GridScreen extends GuiContainer {
                 GridCatalog.Entry entry = catalog.entries.get(key);
                 lines.addAll(GridView.tooltip(key));
                 lines.add(text("stock", exact(stored(key), key.isFluid())));
-                if (entry != null && !entry.actor().isEmpty()) lines.add(text("actor", entry.actor()));
+                if (entry != null && !entry.actor()
+                    .isEmpty()) lines.add(text("actor", entry.actor()));
                 if (craftable(key)) lines.add(text("craft"));
                 if (key.isFluid()) lines.add(text("fill"));
                 lines.add(text(prefs.pins.contains(key) ? "unpin" : "pin"));
@@ -555,17 +572,18 @@ public class GridScreen extends GuiContainer {
         ItemStack cursor = mc.thePlayer.inventory.getItemStack();
         if (cursor == null && entry != null && entry.craftable() && (isCtrlKeyDown() || entry.amount() <= 0)) {
             openOrder(entry);
-        } else if (entry != null && key.isFluid() && (cursor == null || button == 0 && RSFluids.contained(cursor) == null)) {
-            NBTTagCompound payload = new NBTTagCompound();
-            payload.setInteger("id", entry.id());
-            payload.setBoolean("inventory", isShiftKeyDown());
-            payload.setBoolean("carried", cursor != null);
-            menu.send("fill", payload);
-        } else if (cursor != null) {
-            NBTTagCompound payload = new NBTTagCompound();
-            payload.setBoolean("single", button == 1);
-            menu.send("store", payload);
-        } else if (entry != null) take(key, isShiftKeyDown(), button == 1, Integer.MAX_VALUE, false);
+        } else if (entry != null && key.isFluid()
+            && (cursor == null || button == 0 && RSFluids.contained(cursor) == null)) {
+                NBTTagCompound payload = new NBTTagCompound();
+                payload.setInteger("id", entry.id());
+                payload.setBoolean("inventory", isShiftKeyDown());
+                payload.setBoolean("carried", cursor != null);
+                menu.send("fill", payload);
+            } else if (cursor != null) {
+                NBTTagCompound payload = new NBTTagCompound();
+                payload.setBoolean("single", button == 1);
+                menu.send("store", payload);
+            } else if (entry != null) take(key, isShiftKeyDown(), button == 1, Integer.MAX_VALUE, false);
     }
 
     private void take(RSKey key, boolean inventory, boolean half, int count, boolean topUp) {
@@ -641,7 +659,8 @@ public class GridScreen extends GuiContainer {
         else if (isShiftKeyDown()) {
             for (int i = menu.firstPlayer; i < menu.inventorySlots.size(); i++) {
                 Slot slot = menu.getSlot(i);
-                if (!inside(x, y, slot.xDisplayPosition, slot.yDisplayPosition, 16, 16) || !slot.getHasStack()) continue;
+                if (!inside(x, y, slot.xDisplayPosition, slot.yDisplayPosition, 16, 16) || !slot.getHasStack())
+                    continue;
                 if (delta > 0) pull(RSKey.of(slot.getStack()), 1);
                 else store(slot, true);
                 return;
@@ -668,7 +687,8 @@ public class GridScreen extends GuiContainer {
                 field.setFocused(false);
             } else if (code == Keyboard.KEY_UP || code == Keyboard.KEY_DOWN) {
                 if (history < 0) draft = search();
-                int index = Math.max(-1, Math.min(prefs.history.size() - 1, history + (code == Keyboard.KEY_UP ? 1 : -1)));
+                int index = Math
+                    .max(-1, Math.min(prefs.history.size() - 1, history + (code == Keyboard.KEY_UP ? 1 : -1)));
                 search(index < 0 ? draft : prefs.history.get(index));
                 history = index;
             } else {

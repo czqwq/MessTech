@@ -38,7 +38,9 @@ final class GridOrders {
     }
 
     private boolean authorized(RSKey target) {
-        return !menu.portable && context.node.network != null && target != null && stream.available(target)
+        return !menu.portable && context.node.network != null
+            && target != null
+            && stream.available(target)
             && context.allows(Permission.CRAFT);
     }
 

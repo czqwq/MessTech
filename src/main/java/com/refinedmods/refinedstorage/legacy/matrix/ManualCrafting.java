@@ -72,13 +72,15 @@ final class ManualCrafting {
         }
         if (empty) return null;
         try {
-            ItemStack result = CraftingManager.getInstance().findMatchingRecipe(copy, player.worldObj);
-            if (result == null || result.getItem() == null || result.stackSize <= 0
+            ItemStack result = CraftingManager.getInstance()
+                .findMatchingRecipe(copy, player.worldObj);
+            if (result == null || result.getItem() == null
+                || result.stackSize <= 0
                 || result.stackSize > Math.min(64, result.getMaxStackSize())) return null;
             return RSContainer.fitsVanilla(result) ? result.copy() : null;
         } catch (RuntimeException problem) {
-            RefinedStorage.LOG.debug("Cannot evaluate grid recipe at {}, {}, {}", node.xCoord, node.yCoord, node.zCoord,
-                problem);
+            RefinedStorage.LOG
+                .debug("Cannot evaluate grid recipe at {}, {}, {}", node.xCoord, node.yCoord, node.zCoord, problem);
             return null;
         }
     }
@@ -91,7 +93,8 @@ final class ManualCrafting {
         SlotCrafting slot = new SlotCrafting(player, matrix, output, 0, 0, 0);
         while (budget >= shown.stackSize && context.valid()) {
             ItemStack ready = result();
-            if (ready == null || !ready.isItemEqual(shown) || ready.stackSize != shown.stackSize
+            if (ready == null || !ready.isItemEqual(shown)
+                || ready.stackSize != shown.stackSize
                 || quick && !ItemStack.areItemStackTagsEqual(ready, shown)) break;
             if (quick ? offerInventory(ready, false) != ready.stackSize : !fitsCursor(ready)) break;
 
@@ -115,7 +118,9 @@ final class ManualCrafting {
         RSKey[] refill = new RSKey[seen.length];
         for (int i = 0; i < seen.length; i++) {
             ItemStack stack = node.getStackInSlot(i);
-            if (stack != null && stack.stackSize == 1 && !stack.getItem().hasContainerItem(stack)) {
+            if (stack != null && stack.stackSize == 1
+                && !stack.getItem()
+                    .hasContainerItem(stack)) {
                 refill[i] = RSKey.of(stack);
             }
         }
@@ -124,8 +129,8 @@ final class ManualCrafting {
 
     private boolean fitsCursor(ItemStack result) {
         ItemStack cursor = player.inventory.getItemStack();
-        return cursor == null || same(cursor, result)
-            && result.stackSize <= Math.min(64, result.getMaxStackSize()) - cursor.stackSize;
+        return cursor == null
+            || same(cursor, result) && result.stackSize <= Math.min(64, result.getMaxStackSize()) - cursor.stackSize;
     }
 
     private void deliver(ItemStack result, boolean quick) {

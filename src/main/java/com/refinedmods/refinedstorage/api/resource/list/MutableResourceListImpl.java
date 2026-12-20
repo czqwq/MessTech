@@ -1,9 +1,5 @@
 package com.refinedmods.refinedstorage.api.resource.list;
 
-import com.refinedmods.refinedstorage.api.resource.ResourceAmount;
-import com.refinedmods.refinedstorage.api.resource.ResourceCount;
-import com.refinedmods.refinedstorage.api.resource.ResourceKey;
-
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -12,10 +8,15 @@ import java.util.Set;
 
 import org.jetbrains.annotations.Nullable;
 
+import com.refinedmods.refinedstorage.api.resource.ResourceAmount;
+import com.refinedmods.refinedstorage.api.resource.ResourceCount;
+import com.refinedmods.refinedstorage.api.resource.ResourceKey;
+
 /**
  * An implementation of a {@link ResourceList} that stores the resource entries in memory.
  */
 public class MutableResourceListImpl implements MutableResourceList {
+
     private final Map<ResourceKey, Entry> entries;
 
     private MutableResourceListImpl(final Map<ResourceKey, Entry> entries) {
@@ -28,7 +29,8 @@ public class MutableResourceListImpl implements MutableResourceList {
 
     private static MutableResourceListImpl createCopy(final Map<ResourceKey, Entry> entries) {
         final Map<ResourceKey, Entry> newEntries = entries instanceof LinkedHashMap<?, ?>
-            ? new LinkedHashMap<>(entries.size()) : new HashMap<>(entries.size());
+            ? new LinkedHashMap<>(entries.size())
+            : new HashMap<>(entries.size());
         entries.forEach((key, entry) -> newEntries.put(key, new Entry(entry)));
         return new MutableResourceListImpl(newEntries);
     }
@@ -77,7 +79,10 @@ public class MutableResourceListImpl implements MutableResourceList {
 
     @Override
     public Collection<ResourceAmount> copyState() {
-        return entries.values().stream().map(Entry::toResourceAmount).toList();
+        return entries.values()
+            .stream()
+            .map(Entry::toResourceAmount)
+            .toList();
     }
 
     @Override
@@ -117,6 +122,7 @@ public class MutableResourceListImpl implements MutableResourceList {
     }
 
     private static final class Entry extends ResourceCount {
+
         private final ResourceKey resource;
 
         private Entry(final ResourceKey resource, final long amount) {

@@ -7,6 +7,7 @@ import com.refinedmods.refinedstorage.api.network.node.container.NetworkNodeCont
  * Performs merge, split and remove operations as necessary.
  */
 public interface NetworkBuilder {
+
     /**
      * Initializes a not yet connected network node container.
      * If the network node already has an associated {@link Network}, calling this will do nothing.

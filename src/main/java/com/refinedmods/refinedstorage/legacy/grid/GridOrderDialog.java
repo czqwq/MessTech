@@ -48,7 +48,11 @@ final class GridOrderDialog extends Gui {
         count.setMaxStringLength(10);
         count.setCanLoseFocus(false);
         count.setFocused(true);
-        count.setText(Integer.toString(GridAmounts.initial(entry.key().isFluid())));
+        count.setText(
+            Integer.toString(
+                GridAmounts.initial(
+                    entry.key()
+                        .isFluid())));
         count.setSelectionPos(0);
     }
 
@@ -82,9 +86,9 @@ final class GridOrderDialog extends Gui {
             }
         } else if (packet.getInteger("id") == target.id() && packet.getInteger("count") == requested
             && (preview == null || preview.getInteger("ticket") == packet.getInteger("ticket"))) {
-            preview = packet;
-            waiting = false;
-        }
+                preview = packet;
+                waiting = false;
+            }
     }
 
     private void request(String action, NBTTagCompound data) {
@@ -183,12 +187,30 @@ final class GridOrderDialog extends Gui {
         drawRect(x + 1, y + 1, x + WIDTH - 1, y + HEIGHT - 1, 0xffbfbfbf);
         drawRect(x + 3, y + 3, x + WIDTH - 3, y + HEIGHT - 3, 0xff303641);
         screen.icon(target.key(), x + 7, y + 7);
-        String quantity = preview != null ? exact(requested, target.key().isFluid()) : "";
+        String quantity = preview != null ? exact(
+            requested,
+            target.key()
+                .isFluid())
+            : "";
         int right = x + WIDTH - 8 - font.getStringWidth(quantity);
         font.drawString(quantity, right, y + 11, 0xa2e9fc);
-        font.drawString(font.trimStringToWidth(target.key().name(), right - x - 31), x + 27, y + 11, 0xffffff);
+        font.drawString(
+            font.trimStringToWidth(
+                target.key()
+                    .name(),
+                right - x - 31),
+            x + 27,
+            y + 11,
+            0xffffff);
         if (preview == null) {
-            drawCenteredString(font, text(target.key().isFluid() ? "amount_fluid" : "amount"), x + WIDTH / 2, y + 41, 0xffffff);
+            drawCenteredString(
+                font,
+                text(
+                    target.key()
+                        .isFluid() ? "amount_fluid" : "amount"),
+                x + WIDTH / 2,
+                y + 41,
+                0xffffff);
             count.xPosition = x + 58;
             count.yPosition = y + 60;
             count.drawTextBox();
@@ -200,12 +222,19 @@ final class GridOrderDialog extends Gui {
         } else drawPreview(x, y, mouseX, mouseY);
         if (waiting) drawCenteredString(font, text("loading"), x + WIDTH / 2, y + 152, 0xffffff);
         button(text(preview == null || waiting ? "cancel" : "back"), x + 7, y + 147, 70, true, mouseX, mouseY);
-        button(text(preview == null ? "preview" : "start"), x + 175, y + 147, 70,
-            !waiting && (preview == null || success()), mouseX, mouseY);
+        button(
+            text(preview == null ? "preview" : "start"),
+            x + 175,
+            y + 147,
+            70,
+            !waiting && (preview == null || success()),
+            mouseX,
+            mouseY);
     }
 
     private void drawPreview(int x, int y, int mouseX, int mouseY) {
-        String kind = preview.getString("type").toLowerCase(Locale.ROOT);
+        String kind = preview.getString("type")
+            .toLowerCase(Locale.ROOT);
         drawCenteredString(font, text("plan." + kind), x + WIDTH / 2, y + 26, success() ? 0x99ffbb : 0xff9999);
         NBTTagList items = preview.getTagList("items", NBT.TAG_COMPOUND);
         for (int i = 0; i < items.tagCount(); ++i) {
@@ -217,7 +246,10 @@ final class GridOrderDialog extends Gui {
             String name = key == null ? row.getString("name") : key.name();
             font.drawString(font.trimStringToWidth(name, WIDTH - 39), x + 30, top + 2, 0xffffff);
             boolean fluid = row.getBoolean("fluid");
-            String values = text("plan.row", exact(row.getLong("available"), fluid), exact(row.getLong("craft"), fluid),
+            String values = text(
+                "plan.row",
+                exact(row.getLong("available"), fluid),
+                exact(row.getLong("craft"), fluid),
                 exact(row.getLong("missing"), fluid));
             int width = Math.max(1, font.getStringWidth(values));
             float scale = Math.min(1f, (WIDTH - 39f) / width);

@@ -1,21 +1,22 @@
 package com.refinedmods.refinedstorage.api.network.impl.node;
 
-import com.refinedmods.refinedstorage.api.network.Network;
-import com.refinedmods.refinedstorage.api.network.node.GraphListener;
-import com.refinedmods.refinedstorage.api.network.node.GraphNetworkComponent;
-import com.refinedmods.refinedstorage.api.network.node.container.NetworkNodeContainer;
-
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 
-import org.jetbrains.annotations.Nullable;
-import org.apache.logging.log4j.Logger;
 import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
+import org.jetbrains.annotations.Nullable;
+
+import com.refinedmods.refinedstorage.api.network.Network;
+import com.refinedmods.refinedstorage.api.network.node.GraphListener;
+import com.refinedmods.refinedstorage.api.network.node.GraphNetworkComponent;
+import com.refinedmods.refinedstorage.api.network.node.container.NetworkNodeContainer;
 
 public class GraphNetworkComponentImpl implements GraphNetworkComponent {
+
     private static final Logger LOGGER = LogManager.getLogger(GraphNetworkComponentImpl.class);
 
     private final Network network;
@@ -84,7 +85,8 @@ public class GraphNetworkComponentImpl implements GraphNetworkComponent {
     }
 
     private void addToIndex(final Class<?> indexKey, final NetworkNodeContainer container) {
-        byClassIndex.computeIfAbsent(indexKey, k -> new HashSet<>()).add(container);
+        byClassIndex.computeIfAbsent(indexKey, k -> new HashSet<>())
+            .add(container);
     }
 
     private void removeFromIndex(final NetworkNodeContainer container) {
@@ -120,8 +122,9 @@ public class GraphNetworkComponentImpl implements GraphNetworkComponent {
             "Network {} has been split into {} other networks ({})",
             network.hashCode(),
             networks.size(),
-            networks.stream().map(Network::hashCode).toList()
-        );
+            networks.stream()
+                .map(Network::hashCode)
+                .toList());
     }
 
     @Override

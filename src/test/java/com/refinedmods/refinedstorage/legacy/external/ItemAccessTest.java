@@ -73,18 +73,23 @@ public class ItemAccessTest {
         Item item = new Item().setHasSubtypes(true);
         ItemStack sample = new ItemStack(item, 1, 53);
         sample.setTagCompound(new NBTTagCompound());
-        sample.getTagCompound().setString("tag", "A");
+        sample.getTagCompound()
+            .setString("tag", "A");
         RSKey key = sampleItem("example:typed", sample);
         InventoryBasic inventory = new InventoryBasic("test", false, 2);
         ItemStack otherTag = key.item(31);
-        otherTag.getTagCompound().setString("tag", "B");
+        otherTag.getTagCompound()
+            .setString("tag", "B");
         inventory.setInventorySlotContents(0, otherTag);
         inventory.setInventorySlotContents(1, new ItemStack(item, 0, 54));
         ItemAccess slots = new ItemAccess(inventory, 1);
         assertEquals(0, slots.insert(key, 1, true, SINGLE, null));
         assertEquals(0, slots.extract(null, key, 64, true, SINGLE));
         assertSame(otherTag, inventory.getStackInSlot(0));
-        assertEquals(54, inventory.getStackInSlot(1).getItemDamage());
+        assertEquals(
+            54,
+            inventory.getStackInSlot(1)
+                .getItemDamage());
         inventory.setInventorySlotContents(1, key.item(0));
         assertEquals(7, slots.insert(key, 7, true, SINGLE, null));
         assertEquals(7, slots.count(key, false));
@@ -127,6 +132,7 @@ public class ItemAccessTest {
     @Test
     public void writeOnlyPortsCanConsumeAnAcceptedStackImmediately() {
         InventoryBasic sink = new InventoryBasic("sink", false, 1) {
+
             @Override
             public void setInventorySlotContents(int slot, ItemStack stack) {
                 stack.stackSize = 0;

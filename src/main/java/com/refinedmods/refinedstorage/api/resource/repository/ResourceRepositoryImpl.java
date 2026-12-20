@@ -1,20 +1,21 @@
 package com.refinedmods.refinedstorage.api.resource.repository;
 
-import com.refinedmods.refinedstorage.api.resource.ResourceKey;
-import com.refinedmods.refinedstorage.api.resource.list.MutableResourceList;
+import static com.refinedmods.refinedstorage.api.resource.repository.ViewList.createSorted;
 
 import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
 import java.util.function.Function;
 
-import org.jetbrains.annotations.Nullable;
-import org.apache.logging.log4j.Logger;
 import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
+import org.jetbrains.annotations.Nullable;
 
-import static com.refinedmods.refinedstorage.api.resource.repository.ViewList.createSorted;
+import com.refinedmods.refinedstorage.api.resource.ResourceKey;
+import com.refinedmods.refinedstorage.api.resource.list.MutableResourceList;
 
 public class ResourceRepositoryImpl<T> implements ResourceRepository<T> {
+
     private static final Logger LOGGER = LogManager.getLogger(ResourceRepositoryImpl.class);
 
     private final MutableResourceList backingList;
@@ -36,11 +37,10 @@ public class ResourceRepositoryImpl<T> implements ResourceRepository<T> {
      * @param identitySortingType a sorting type required to keep a consistent sorting order with quantity sorting
      * @param defaultSortingType  the default sorting type
      */
-    public ResourceRepositoryImpl(final ResourceRepositoryMapper<T> mapper,
-                                  final MutableResourceList backingList,
-                                  final Set<ResourceKey> stickyResources,
-                                  final Function<ResourceRepository<T>, Comparator<T>> identitySortingType,
-                                  final Function<ResourceRepository<T>, Comparator<T>> defaultSortingType) {
+    public ResourceRepositoryImpl(final ResourceRepositoryMapper<T> mapper, final MutableResourceList backingList,
+        final Set<ResourceKey> stickyResources,
+        final Function<ResourceRepository<T>, Comparator<T>> identitySortingType,
+        final Function<ResourceRepository<T>, Comparator<T>> defaultSortingType) {
         this.mapper = new CachingResourceRepositoryMapper<>(mapper);
         this.identitySort = identitySortingType.apply(this);
         this.sort = createSort(defaultSortingType.apply(this), identitySort, SortingDirection.ASCENDING);
@@ -109,16 +109,14 @@ public class ResourceRepositoryImpl<T> implements ResourceRepository<T> {
     }
 
     private MutableResourceList.@Nullable OperationResult updateBackingList(final ResourceKey resource,
-                                                                            final long amount) {
+        final long amount) {
         if (amount < 0) {
             return backingList.remove(resource, Math.abs(amount));
         }
         return backingList.add(resource, amount);
     }
 
-    private void updateExisting(final ResourceKey resource,
-                                final boolean removedFromBackingList,
-                                final T mapped) {
+    private void updateExisting(final ResourceKey resource, final boolean removedFromBackingList, final T mapped) {
         final boolean canBeSorted = !preventSorting;
         if (canBeSorted) {
             LOGGER.debug("Actually updating {} resource in the view list", resource);
@@ -167,9 +165,8 @@ public class ResourceRepositoryImpl<T> implements ResourceRepository<T> {
         viewList.clear();
     }
 
-    private static <T> Comparator<T> createSort(final Comparator<T> sort,
-                                                final Comparator<T> identitySort,
-                                                final SortingDirection direction) {
+    private static <T> Comparator<T> createSort(final Comparator<T> sort, final Comparator<T> identitySort,
+        final SortingDirection direction) {
         // An identity sort is necessary so the order of items is preserved in quantity sorting mode.
         // If two grid resources have the same quantity, their order would otherwise not be preserved.
         final Comparator<T> comparator = sort.thenComparing(identitySort);

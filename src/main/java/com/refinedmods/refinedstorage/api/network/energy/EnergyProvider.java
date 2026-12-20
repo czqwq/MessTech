@@ -1,6 +1,7 @@
 package com.refinedmods.refinedstorage.api.network.energy;
 
 public interface EnergyProvider {
+
     long getStored();
 
     long getCapacity();

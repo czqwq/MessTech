@@ -1,5 +1,18 @@
 package com.refinedmods.refinedstorage.api.network.impl.node.relay;
 
+import static java.util.Objects.requireNonNull;
+
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.function.UnaryOperator;
+import java.util.stream.Collectors;
+
+import org.jetbrains.annotations.Nullable;
+
 import com.refinedmods.refinedstorage.api.autocrafting.Pattern;
 import com.refinedmods.refinedstorage.api.autocrafting.status.TaskStatus;
 import com.refinedmods.refinedstorage.api.autocrafting.task.ExternalPatternSink;
@@ -22,20 +35,8 @@ import com.refinedmods.refinedstorage.api.resource.ResourceKey;
 import com.refinedmods.refinedstorage.api.resource.filter.Filter;
 import com.refinedmods.refinedstorage.api.resource.filter.FilterMode;
 
-import java.util.ArrayList;
-import java.util.Collection;
-import java.util.Collections;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Set;
-import java.util.function.UnaryOperator;
-import java.util.stream.Collectors;
-
-import org.jetbrains.annotations.Nullable;
-
-import static java.util.Objects.requireNonNull;
-
 class RelayOutputPatternProvider implements PatternProvider, PatternListener, TaskListener {
+
     private final RelayOutputNetworkNode outputNode;
     private final Filter filter = new Filter();
     private final Set<ParentContainer> parents = new HashSet<>();
@@ -105,11 +106,18 @@ class RelayOutputPatternProvider implements PatternProvider, PatternListener, Ta
         if (delegate == null) {
             return Collections.emptySet();
         }
-        return delegate.getPatterns().stream().filter(this::isPatternAllowed).collect(Collectors.toSet());
+        return delegate.getPatterns()
+            .stream()
+            .filter(this::isPatternAllowed)
+            .collect(Collectors.toSet());
     }
 
     private boolean isPatternAllowed(final Pattern pattern) {
-        return pattern.layout().outputs().stream().map(ResourceAmount::resource).anyMatch(filter::isAllowed);
+        return pattern.layout()
+            .outputs()
+            .stream()
+            .map(ResourceAmount::resource)
+            .anyMatch(filter::isAllowed);
     }
 
     @Override
@@ -194,7 +202,8 @@ class RelayOutputPatternProvider implements PatternProvider, PatternListener, Ta
     @Override
     public void onAddedIntoContainer(final ParentContainer parentContainer) {
         if (delegate != null) {
-            delegate.getPatterns().forEach(pattern -> parentContainer.add(this, pattern, 0));
+            delegate.getPatterns()
+                .forEach(pattern -> parentContainer.add(this, pattern, 0));
         }
         tasks.onAddedIntoContainer(parentContainer);
         parents.add(parentContainer);
@@ -203,16 +212,16 @@ class RelayOutputPatternProvider implements PatternProvider, PatternListener, Ta
     @Override
     public void onRemovedFromContainer(final ParentContainer parentContainer) {
         if (delegate != null) {
-            delegate.getPatterns().forEach(pattern -> parentContainer.remove(this, pattern));
+            delegate.getPatterns()
+                .forEach(pattern -> parentContainer.remove(this, pattern));
         }
         tasks.onRemovedFromContainer(parentContainer);
         parents.remove(parentContainer);
     }
 
     @Override
-    public ExternalPatternSink.Result insertAll(final Pattern pattern,
-                                                final Collection<ResourceAmount> resources,
-                                                final Action action) {
+    public ExternalPatternSink.Result insertAll(final Pattern pattern, final Collection<ResourceAmount> resources,
+        final Action action) {
         if (delegate == null) {
             return ExternalPatternSink.Result.SKIPPED;
         }

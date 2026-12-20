@@ -1,8 +1,12 @@
 package com.refinedmods.refinedstorage.api.storage.external;
 
-import com.refinedmods.refinedstorage.api.resource.ResourceCount;
+import java.util.Collection;
+import java.util.HashSet;
+import java.util.Set;
+
 import com.refinedmods.refinedstorage.api.core.Action;
 import com.refinedmods.refinedstorage.api.resource.ResourceAmount;
+import com.refinedmods.refinedstorage.api.resource.ResourceCount;
 import com.refinedmods.refinedstorage.api.resource.ResourceKey;
 import com.refinedmods.refinedstorage.api.resource.list.MutableResourceList;
 import com.refinedmods.refinedstorage.api.resource.list.MutableResourceListImpl;
@@ -11,11 +15,8 @@ import com.refinedmods.refinedstorage.api.storage.Actor;
 import com.refinedmods.refinedstorage.api.storage.composite.CompositeAwareChild;
 import com.refinedmods.refinedstorage.api.storage.composite.ParentComposite;
 
-import java.util.Collection;
-import java.util.HashSet;
-import java.util.Set;
-
 public class ExternalStorage implements CompositeAwareChild {
+
     private final ExternalStorageProvider provider;
     private final Set<ParentComposite> parents = new HashSet<>();
     private final MutableResourceList cache = MutableResourceListImpl.create();
@@ -84,11 +85,8 @@ public class ExternalStorage implements CompositeAwareChild {
         return hasChanges;
     }
 
-    private boolean detectPotentialDifference(
-        final ResourceKey resource,
-        final long amountInUpdatedCache,
-        final long amountInOldCache
-    ) {
+    private boolean detectPotentialDifference(final ResourceKey resource, final long amountInUpdatedCache,
+        final long amountInOldCache) {
         final long diff = amountInUpdatedCache - amountInOldCache;
         if (diff > 0) {
             addToCache(resource, diff);
@@ -116,7 +114,8 @@ public class ExternalStorage implements CompositeAwareChild {
 
     private ResourceList buildCache() {
         final MutableResourceList list = MutableResourceListImpl.create();
-        provider.iterator().forEachRemaining(list::add);
+        provider.iterator()
+            .forEachRemaining(list::add);
         return list;
     }
 
@@ -127,7 +126,9 @@ public class ExternalStorage implements CompositeAwareChild {
 
     @Override
     public long getStored() {
-        return getAll().stream().mapToLong(ResourceAmount::amount).reduce(0L, ResourceCount::saturatedSum);
+        return getAll().stream()
+            .mapToLong(ResourceAmount::amount)
+            .reduce(0L, ResourceCount::saturatedSum);
     }
 
     @Override
@@ -141,19 +142,15 @@ public class ExternalStorage implements CompositeAwareChild {
     }
 
     @Override
-    public Amount compositeInsert(final ResourceKey resource,
-                                  final long amount,
-                                  final Action action,
-                                  final Actor actor) {
+    public Amount compositeInsert(final ResourceKey resource, final long amount, final Action action,
+        final Actor actor) {
         final long inserted = insert(resource, amount, action, actor);
         return new Amount(inserted, 0);
     }
 
     @Override
-    public Amount compositeExtract(final ResourceKey resource,
-                                   final long amount,
-                                   final Action action,
-                                   final Actor actor) {
+    public Amount compositeExtract(final ResourceKey resource, final long amount, final Action action,
+        final Actor actor) {
         final long extracted = extract(resource, amount, action, actor);
         return new Amount(extracted, 0);
     }

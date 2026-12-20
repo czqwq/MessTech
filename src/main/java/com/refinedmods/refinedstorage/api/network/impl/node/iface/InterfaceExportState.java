@@ -1,14 +1,15 @@
 package com.refinedmods.refinedstorage.api.network.impl.node.iface;
 
-import com.refinedmods.refinedstorage.api.core.Action;
-import com.refinedmods.refinedstorage.api.resource.ResourceKey;
-import com.refinedmods.refinedstorage.api.storage.root.RootStorage;
-
 import java.util.Collection;
 
 import org.jetbrains.annotations.Nullable;
 
+import com.refinedmods.refinedstorage.api.core.Action;
+import com.refinedmods.refinedstorage.api.resource.ResourceKey;
+import com.refinedmods.refinedstorage.api.storage.root.RootStorage;
+
 public interface InterfaceExportState {
+
     int getSlots();
 
     Collection<ResourceKey> expandExportCandidates(RootStorage rootStorage, ResourceKey resource);

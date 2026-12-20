@@ -37,8 +37,14 @@ public class IngredientPlanTest {
         IngredientPlan plan = IngredientPlan.choose(slots, stock::get, true);
         assertEquals(14, plan.amount());
         assertArrayEquals(new RSKey[] { a, a, c }, plan.keys());
-        assertEquals(1, IngredientPlan.choose(slots, stock::get, false).amount());
-        assertEquals(64, IngredientPlan.choose(List.of(List.of(a)), k -> Integer.MAX_VALUE, true).amount());
+        assertEquals(
+            1,
+            IngredientPlan.choose(slots, stock::get, false)
+                .amount());
+        assertEquals(
+            64,
+            IngredientPlan.choose(List.of(List.of(a)), k -> Integer.MAX_VALUE, true)
+                .amount());
     }
 
     @Test
@@ -78,7 +84,9 @@ public class IngredientPlanTest {
             if (maximum == 0) continue;
             for (int i = 0; i < slots.size(); i++) {
                 RSKey key = plan.keys()[i];
-                assertTrue(slots.get(i).contains(key));
+                assertTrue(
+                    slots.get(i)
+                        .contains(key));
                 stock[keys.indexOf(key)] -= plan.amount();
             }
             for (int remaining : stock) assertTrue(remaining >= 0);

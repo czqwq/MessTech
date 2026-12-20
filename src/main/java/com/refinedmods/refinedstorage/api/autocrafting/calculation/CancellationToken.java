@@ -6,7 +6,9 @@ package com.refinedmods.refinedstorage.api.autocrafting.calculation;
  * {@link CancellationException}.
  */
 public interface CancellationToken {
+
     CancellationToken NONE = new CancellationToken() {
+
         @Override
         public boolean isCancelled() {
             return false;

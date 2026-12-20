@@ -19,6 +19,7 @@ import com.refinedmods.refinedstorage.legacy.wireless.RSWireless;
 
 /** Match the upstream monitor's seven tasks and six rows of three resources, only sending the visible page. */
 final class MonitorTasks {
+
     static final int TASKS = 7;
     static final int ROWS = 6;
     static final int COLUMNS = 3;
@@ -39,7 +40,14 @@ final class MonitorTasks {
 
     void update(NBTTagCompound view) {
         List<TaskStatus> tasks = new ArrayList<>(RSCrafting.status(context.node.network));
-        tasks.sort(Comparator.comparingLong((TaskStatus t) -> t.info().startTime()).thenComparing(t -> t.info().id().id()));
+        tasks.sort(
+            Comparator.comparingLong(
+                (TaskStatus t) -> t.info()
+                    .startTime())
+                .thenComparing(
+                    t -> t.info()
+                        .id()
+                        .id()));
         Set<TaskId> latest = ids(tasks);
         if (!latest.equals(jobs)) {
             jobs = latest;
@@ -61,15 +69,21 @@ final class MonitorTasks {
         NBTTagList page = new NBTTagList();
         for (int i = 0; i < tasks.size(); i++) {
             TaskStatus task = tasks.get(i);
-            if (task.info().id().equals(selected)) current = task;
+            if (task.info()
+                .id()
+                .equals(selected)) current = task;
             if (i < taskOffset || i >= taskOffset + TASKS) continue;
-            visibleIds.add(task.info().id().toString());
+            visibleIds.add(
+                task.info()
+                    .id()
+                    .toString());
             page.appendTag(summary(task));
         }
         view.setTag("tasks", page);
         if (current == null) {
             current = tasks.get(taskOffset);
-            selected = current.info().id();
+            selected = current.info()
+                .id();
             rowOffset = 0;
         }
         view.setTag("selected", summary(current));
@@ -83,7 +97,10 @@ final class MonitorTasks {
             TaskStatus.Item item = items.get(i);
             NBTTagCompound detail = new NBTTagCompound();
             if (item.resource() instanceof RSKey key) detail.setTag("icon", menu.preview(key));
-            detail.setString("type", item.type().name());
+            detail.setString(
+                "type",
+                item.type()
+                    .name());
             detail.setLong("extracting", item.extracting());
             detail.setLong("stored", item.stored());
             detail.setLong("processing", item.processing());
@@ -97,12 +114,18 @@ final class MonitorTasks {
     private NBTTagCompound summary(TaskStatus task) {
         TaskStatus.TaskInfo info = task.info();
         NBTTagCompound tag = new NBTTagCompound();
-        tag.setString("id", info.id().toString());
+        tag.setString(
+            "id",
+            info.id()
+                .toString());
         if (info.resource() instanceof RSKey key) tag.setTag("icon", menu.preview(key));
         tag.setLong("amount", info.amount());
         tag.setLong("start", info.startTime());
         tag.setInteger("progress", clamp((int) (task.percentageCompleted() * 1000), 1000));
-        tag.setString("state", task.state().name());
+        tag.setString(
+            "state",
+            task.state()
+                .name());
         String actor = RSCrafting.actor(context.node.network, info.id());
         if (actor != null) tag.setString("actor", actor);
         return tag;
@@ -116,15 +139,19 @@ final class MonitorTasks {
                 String id = payload.getString("id");
                 if (!visibleIds.contains(id)) return;
                 for (TaskStatus task : RSCrafting.status(context.node.network)) {
-                    if (task.info().id().toString().equals(id)) {
-                        selected = task.info().id();
+                    if (task.info()
+                        .id()
+                        .toString()
+                        .equals(id)) {
+                        selected = task.info()
+                            .id();
                         rowOffset = 0;
                         break;
                     }
                 }
             }
             case "cancel", "all" -> cancel(payload, action.equals("all"));
-            default -> { }
+            default -> {}
         }
     }
 
@@ -133,7 +160,8 @@ final class MonitorTasks {
             menu.notifyUser("denied");
             return;
         }
-        if (selected == null || !selected.toString().equals(payload.getString("id"))) {
+        if (selected == null || !selected.toString()
+            .equals(payload.getString("id"))) {
             menu.notifyUser("changed");
             return;
         }
@@ -145,7 +173,8 @@ final class MonitorTasks {
         boolean success;
         if (all) {
             // Same-size replacement is possible when a request finishes while another player submits a new job.
-            if (payload.getLong("generation") != generation || !jobs.equals(ids(RSCrafting.status(context.node.network)))) {
+            if (payload.getLong("generation") != generation
+                || !jobs.equals(ids(RSCrafting.status(context.node.network)))) {
                 menu.notifyUser("changed");
                 return;
             }
@@ -159,7 +188,9 @@ final class MonitorTasks {
 
     private static Set<TaskId> ids(List<TaskStatus> tasks) {
         Set<TaskId> result = new HashSet<>();
-        for (TaskStatus task : tasks) result.add(task.info().id());
+        for (TaskStatus task : tasks) result.add(
+            task.info()
+                .id());
         return result;
     }
 

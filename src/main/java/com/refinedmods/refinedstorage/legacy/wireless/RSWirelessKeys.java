@@ -38,7 +38,9 @@ public final class RSWirelessKeys {
         ClientRegistry.registerKeyBinding(FOCUS);
         ClientRegistry.registerKeyBinding(TO_NETWORK);
         ClientRegistry.registerKeyBinding(TO_INVENTORY);
-        FMLCommonHandler.instance().bus().register(new RSWirelessKeys());
+        FMLCommonHandler.instance()
+            .bus()
+            .register(new RSWirelessKeys());
     }
 
     private static KeyBinding key(String name) {
@@ -51,7 +53,8 @@ public final class RSWirelessKeys {
         Minecraft mc = Minecraft.getMinecraft();
         boolean canOpen = mc.thePlayer != null && mc.currentScreen == null && mc.inGameHasFocus;
         for (var entry : OPEN.entrySet()) {
-            while (entry.getValue().isPressed()) {
+            while (entry.getValue()
+                .isPressed()) {
                 if (!canOpen) continue;
                 RSShortcuts.send(entry.getKey());
                 canOpen = false;

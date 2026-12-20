@@ -71,7 +71,9 @@ public class RelayRoutesTest {
         assertEquals(6, sink.extract(Key.IRON, 99, Action.SIMULATE, Actor.EMPTY));
         mounts.clear();
         assertEquals(6, source.get(Key.IRON));
-        assertTrue(sink.getAll().isEmpty());
+        assertTrue(
+            sink.getAll()
+                .isEmpty());
     }
 
     @Test
@@ -124,7 +126,9 @@ public class RelayRoutesTest {
         mounts.reconcile(Arrays.asList(link(a, b), water, link(b, d), link(c, d)));
         assertEquals(800, d.get(Key.WATER));
         mounts.release(a);
-        assertTrue(d.getAll().isEmpty());
+        assertTrue(
+            d.getAll()
+                .isEmpty());
         assertEquals(800, a.get(Key.WATER));
     }
 
@@ -143,7 +147,9 @@ public class RelayRoutesTest {
         assertEquals(2, d.get(Key.IRON));
         assertEquals(2, d.getStored());
         mounts.clear();
-        assertTrue(d.getAll().isEmpty());
+        assertTrue(
+            d.getAll()
+                .isEmpty());
     }
 
     @Test
@@ -161,7 +167,9 @@ public class RelayRoutesTest {
         mounts.reconcile(both);
         mounts.release(a);
         mounts.reconcile(Collections.singletonList(second));
-        assertTrue(b.getAll().isEmpty());
+        assertTrue(
+            b.getAll()
+                .isEmpty());
         assertEquals(11, d.get(Key.IRON));
         assertEquals(0, events.get());
         c.insert(Key.IRON, 2, Action.EXECUTE, Actor.EMPTY);
@@ -169,6 +177,8 @@ public class RelayRoutesTest {
         assertEquals(1, events.get());
         mounts.clear();
         assertEquals(2, events.get());
-        assertTrue(d.getAll().isEmpty());
+        assertTrue(
+            d.getAll()
+                .isEmpty());
     }
 }

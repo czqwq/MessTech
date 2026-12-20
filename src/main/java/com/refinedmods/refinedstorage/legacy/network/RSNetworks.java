@@ -37,8 +37,12 @@ public final class RSNetworks {
 
     /** Physical contact for the model. Isolated relays still display their output cable. */
     public static boolean connects(RSNode a, ForgeDirection toB, RSNode b) {
-        return a != null && b != null && a != b && a.id != null && b.id != null
-            && toB != null && toB != ForgeDirection.UNKNOWN
+        return a != null && b != null
+            && a != b
+            && a.id != null
+            && b.id != null
+            && toB != null
+            && toB != ForgeDirection.UNKNOWN
             && NetworkFaces.accepts(a.id, a.facing, toB, b.id)
             && NetworkFaces.accepts(b.id, b.facing, toB.getOpposite(), a.id)
             && NetworkFaces.colorsMatch(a.id, a.color, b.id, b.color);
@@ -54,13 +58,20 @@ public final class RSNetworks {
     }
 
     public static void register(RSNode node) {
-        if (node == null || node.isInvalid() || node.getWorldObj() == null || node.getWorldObj().isRemote
-            || node.id == null || node.id.isEmpty() || RSContent.isPortable(node.id) || node.is("machine_casing")) {
+        if (node == null || node.isInvalid()
+            || node.getWorldObj() == null
+            || node.getWorldObj().isRemote
+            || node.id == null
+            || node.id.isEmpty()
+            || RSContent.isPortable(node.id)
+            || node.is("machine_casing")) {
             return;
         }
         NetworkEntry existing = GRAPH.entry(node);
-        if (existing != null && existing.position.x() == node.xCoord && existing.position.y() == node.yCoord
-            && existing.position.z() == node.zCoord && existing.position.world() == node.getWorldObj()) return;
+        if (existing != null && existing.position.x() == node.xCoord
+            && existing.position.y() == node.yCoord
+            && existing.position.z() == node.zCoord
+            && existing.position.world() == node.getWorldObj()) return;
         if (existing != null) remove(node);
         Position position = new Position(node);
         NetworkEntry previous = GRAPH.at(position);
@@ -171,7 +182,8 @@ public final class RSNetworks {
         boolean through = node.is("relay") && enabled && RSRelay.through(node);
         boolean ports = node.facing != entry.facing || node.color != entry.color || through != entry.relayThrough;
         if (ports) GRAPH.portsChanged(entry);
-        if (node.network != null && RSContent.isController(node.id) && entry.enabled != enabled) node.network.relinkPower();
+        if (node.network != null && RSContent.isController(node.id) && entry.enabled != enabled)
+            node.network.relinkPower();
         if (node.is("security_manager") && entry.revision != node.revision) RSAccess.changed(node);
         if (node.is("network_transmitter") && entry.revision != node.revision) entry.retryAfter = 0;
         if (node.is("relay") || node.is("security_manager")) relayDirty = true;

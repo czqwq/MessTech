@@ -1,32 +1,33 @@
 package com.refinedmods.refinedstorage.api.network.impl.node.storage;
 
-import com.refinedmods.refinedstorage.api.resource.ResourceCount;
+import java.util.function.Predicate;
+
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
+import org.jetbrains.annotations.Nullable;
+
 import com.refinedmods.refinedstorage.api.network.impl.node.AbstractStorageContainerNetworkNode;
 import com.refinedmods.refinedstorage.api.network.impl.storage.NetworkNodeStorageConfiguration;
 import com.refinedmods.refinedstorage.api.network.impl.storage.StorageConfiguration;
 import com.refinedmods.refinedstorage.api.network.node.NetworkNodeType;
 import com.refinedmods.refinedstorage.api.network.node.StorageNetworkNodeDetailsProvider;
 import com.refinedmods.refinedstorage.api.network.storage.StorageProvider;
+import com.refinedmods.refinedstorage.api.resource.ResourceCount;
 import com.refinedmods.refinedstorage.api.storage.StateTrackedStorage;
 import com.refinedmods.refinedstorage.api.storage.Storage;
 import com.refinedmods.refinedstorage.api.storage.composite.PriorityProvider;
 import com.refinedmods.refinedstorage.api.storage.limited.LimitedStorage;
 
-import java.util.function.Predicate;
-
-import org.jetbrains.annotations.Nullable;
-import org.apache.logging.log4j.Logger;
-import org.apache.logging.log4j.LogManager;
-
 public class StorageNetworkNode extends AbstractStorageContainerNetworkNode
     implements StorageProvider, StorageNetworkNodeDetailsProvider {
+
     private static final Logger LOGGER = LogManager.getLogger(StorageNetworkNode.class);
 
     private final StorageConfiguration storageConfiguration;
     private final ExposedStorage storage;
 
-    public StorageNetworkNode(final NetworkNodeType type,
-                              final long baseEnergyUsage, final long energyUsagePerStorage, final int size) {
+    public StorageNetworkNode(final NetworkNodeType type, final long baseEnergyUsage, final long energyUsagePerStorage,
+        final int size) {
         super(type, baseEnergyUsage, energyUsagePerStorage, size);
         this.storageConfiguration = new NetworkNodeStorageConfiguration(this);
         this.storage = new ExposedStorage(storageConfiguration);

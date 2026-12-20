@@ -76,30 +76,52 @@ public final class RSTaskCodec {
     }
 
     static NBTTagCompound write(TaskSnapshot task, Function<ResourceKey, NBTTagCompound> encodeKey) {
-        if (task == null || task.amount() <= 0 || task.patterns().size() > MAX_PATTERNS - task.completedPatterns().size()) {
+        if (task == null || task.amount() <= 0
+            || task.patterns()
+                .size()
+                > MAX_PATTERNS - task.completedPatterns()
+                    .size()) {
             throw invalid("task");
         }
         RSTaskCodec codec = new RSTaskCodec();
-        NBTTagCompound out = uuid(task.id().id());
+        NBTTagCompound out = uuid(
+            task.id()
+                .id());
         out.setInteger("Version", VERSION);
         out.setInteger("Resource", codec.index(task.resource()));
         out.setLong("Amount", task.amount());
-        if (task.actor() != Actor.EMPTY) out.setString("Actor", actorName(task.actor().getName()));
+        if (task.actor() != Actor.EMPTY) out.setString(
+            "Actor",
+            actorName(
+                task.actor()
+                    .getName()));
         out.setBoolean("Notify", task.notifyActor());
         out.setLong("Started", task.startTime());
-        out.setString("State", task.state().name());
+        out.setString(
+            "State",
+            task.state()
+                .name());
         out.setBoolean("Cancelled", task.cancelled());
         NBTTagList active = new NBTTagList();
-        task.patterns().forEach((pattern, step) -> {
-            if (!pattern.equals(step.pattern())) throw invalid("pattern key");
-            active.appendTag(codec.writePattern(step, false));
-        });
+        task.patterns()
+            .forEach((pattern, step) -> {
+                if (!pattern.equals(step.pattern())) throw invalid("pattern key");
+                active.appendTag(codec.writePattern(step, false));
+            });
         out.setTag("Patterns", active);
         NBTTagList completed = new NBTTagList();
         for (PatternSnapshot step : task.completedPatterns()) completed.appendTag(codec.writePattern(step, true));
         out.setTag("Completed", completed);
-        out.setTag("Initial", codec.writeAmounts(task.initialRequirements().copyState()));
-        out.setTag("Stored", codec.writeAmounts(task.internalStorage().copyState()));
+        out.setTag(
+            "Initial",
+            codec.writeAmounts(
+                task.initialRequirements()
+                    .copyState()));
+        out.setTag(
+            "Stored",
+            codec.writeAmounts(
+                task.internalStorage()
+                    .copyState()));
         NBTTagList table = new NBTTagList();
         for (ResourceKey key : codec.indices.keySet()) table.appendTag(codec.checkedKey(encodeKey.apply(key)));
         out.setTag("Keys", table);
@@ -127,41 +149,65 @@ public final class RSTaskCodec {
         List<PatternSnapshot> completed = new ArrayList<>();
         NBTTagList done = list(tag, "Completed", MAX_PATTERNS - active.tagCount());
         for (int i = 0; i < done.tagCount(); ++i) completed.add(codec.readPattern(done.getCompoundTagAt(i), true));
-        return new TaskSnapshot(new TaskId(uuid(tag)), codec.key(integer(tag, "Resource")), amount,
-            actor == null ? Actor.EMPTY : () -> actor, flag(tag, "Notify"), number(tag, "Started"), patterns, completed,
-            codec.readResources(tag, "Initial", MAX_KEYS), codec.readResources(tag, "Stored", MAX_KEYS),
-            TaskState.valueOf(string(tag, "State")), flag(tag, "Cancelled"));
+        return new TaskSnapshot(
+            new TaskId(uuid(tag)),
+            codec.key(integer(tag, "Resource")),
+            amount,
+            actor == null ? Actor.EMPTY : () -> actor,
+            flag(tag, "Notify"),
+            number(tag, "Started"),
+            patterns,
+            completed,
+            codec.readResources(tag, "Initial", MAX_KEYS),
+            codec.readResources(tag, "Stored", MAX_KEYS),
+            TaskState.valueOf(string(tag, "State")),
+            flag(tag, "Cancelled"));
     }
 
     private NBTTagCompound writePattern(PatternSnapshot step, boolean completed) {
         validate(step, completed);
-        PatternLayout layout = step.pattern().layout();
-        NBTTagCompound tag = uuid(step.pattern().id());
+        PatternLayout layout = step.pattern()
+            .layout();
+        NBTTagCompound tag = uuid(
+            step.pattern()
+                .id());
         tag.setBoolean("Root", step.root());
         NBTTagList ingredients = new NBTTagList();
         for (Ingredient ingredient : layout.ingredients()) {
             NBTTagCompound input = new NBTTagCompound();
             input.setLong("Amount", ingredient.amount());
-            input.setIntArray("Inputs", ingredient.inputs().stream().mapToInt(this::index).toArray());
+            input.setIntArray(
+                "Inputs",
+                ingredient.inputs()
+                    .stream()
+                    .mapToInt(this::index)
+                    .toArray());
             ingredients.appendTag(input);
         }
         tag.setTag("Ingredients", ingredients);
         tag.setTag("Outputs", writeAmounts(layout.outputs()));
         tag.setTag("Byproducts", writeAmounts(layout.byproducts()));
         NBTTagList allocations = new NBTTagList();
-        step.ingredients().forEach((slot, remaining) -> {
-            NBTTagCompound allocation = new NBTTagCompound();
-            allocation.setInteger("Slot", slot);
-            NBTTagList choices = new NBTTagList();
-            remaining.forEach((key, amount) -> choices.appendTag(writeAmount(key, amount)));
-            allocation.setTag("Choices", choices);
-            allocations.appendTag(allocation);
-        });
+        step.ingredients()
+            .forEach((slot, remaining) -> {
+                NBTTagCompound allocation = new NBTTagCompound();
+                allocation.setInteger("Slot", slot);
+                NBTTagList choices = new NBTTagList();
+                remaining.forEach((key, amount) -> choices.appendTag(writeAmount(key, amount)));
+                allocation.setTag("Choices", choices);
+                allocations.appendTag(allocation);
+            });
         tag.setTag("Allocations", allocations);
         if (step.internalPattern() != null) {
             NBTTagCompound internal = new NBTTagCompound();
-            internal.setLong("Total", step.internalPattern().originalIterationsRemaining());
-            internal.setLong("Remaining", step.internalPattern().iterationsRemaining());
+            internal.setLong(
+                "Total",
+                step.internalPattern()
+                    .originalIterationsRemaining());
+            internal.setLong(
+                "Remaining",
+                step.internalPattern()
+                    .iterationsRemaining());
             tag.setTag("Internal", internal);
         } else {
             tag.setTag("External", writeExternal(step.externalPattern()));
@@ -183,7 +229,10 @@ public final class RSTaskCodec {
             ingredients.add(new Ingredient(number(input, "Amount"), alternatives));
         }
         boolean internal = tag.hasKey("Internal");
-        PatternLayout layout = new PatternLayout(ingredients, readAmounts(tag, "Outputs"), readAmounts(tag, "Byproducts"),
+        PatternLayout layout = new PatternLayout(
+            ingredients,
+            readAmounts(tag, "Outputs"),
+            readAmounts(tag, "Byproducts"),
             internal ? PatternType.INTERNAL : PatternType.EXTERNAL);
         Map<Integer, Map<ResourceKey, Long>> allocations = new LinkedHashMap<>();
         NBTTagList entries = list(tag, "Allocations", slots.tagCount());
@@ -202,7 +251,10 @@ public final class RSTaskCodec {
         String type = internal ? "Internal" : "External";
         require(tag, type, NBT.TAG_COMPOUND);
         NBTTagCompound state = tag.getCompoundTag(type);
-        PatternSnapshot step = new PatternSnapshot(flag(tag, "Root"), new Pattern(uuid(tag), layout), allocations,
+        PatternSnapshot step = new PatternSnapshot(
+            flag(tag, "Root"),
+            new Pattern(uuid(tag), layout),
+            allocations,
             internal ? new InternalPatternSnapshot(number(state, "Total"), number(state, "Remaining")) : null,
             internal ? null : readExternal(state));
         validate(step, completed);
@@ -211,13 +263,24 @@ public final class RSTaskCodec {
 
     private NBTTagCompound writeExternal(ExternalPatternSnapshot state) {
         NBTTagCompound tag = new NBTTagCompound();
-        tag.setTag("Expected", writeAmounts(state.expectedOutputs().copyState()));
-        tag.setTag("Simulated", writeAmounts(state.simulatedIterationInputs().copyState()));
+        tag.setTag(
+            "Expected",
+            writeAmounts(
+                state.expectedOutputs()
+                    .copyState()));
+        tag.setTag(
+            "Simulated",
+            writeAmounts(
+                state.simulatedIterationInputs()
+                    .copyState()));
         tag.setLong("Total", state.originalIterationsToSendToSink());
         tag.setLong("Remaining", state.iterationsToSendToSink());
         tag.setLong("Received", state.iterationsReceived());
         tag.setBoolean("Intercepted", state.interceptedAnythingSinceLastStep());
-        if (state.lastSinkResult() != null) tag.setString("Result", state.lastSinkResult().name());
+        if (state.lastSinkResult() != null) tag.setString(
+            "Result",
+            state.lastSinkResult()
+                .name());
         // The same machine often processes thousands of iterations. Preserve the FIFO order even across runs.
         NBTTagList queue = new NBTTagList();
         ExternalPatternSinkId previous = null;
@@ -244,40 +307,72 @@ public final class RSTaskCodec {
             ExternalPatternSinkId sink = new ExternalPatternSinkId(uuid(run));
             for (int j = 0; j < count; ++j) queue.addLast(sink);
         }
-        return new ExternalPatternSnapshot(readResources(tag, "Expected", MAX_SLOTS),
-            readResources(tag, "Simulated", MAX_SLOTS * MAX_ALTERNATIVES), number(tag, "Total"),
-            number(tag, "Remaining"), number(tag, "Received"), flag(tag, "Intercepted"),
-            tag.hasKey("Result") ? ExternalPatternSink.Result.valueOf(string(tag, "Result")) : null, null, queue);
+        return new ExternalPatternSnapshot(
+            readResources(tag, "Expected", MAX_SLOTS),
+            readResources(tag, "Simulated", MAX_SLOTS * MAX_ALTERNATIVES),
+            number(tag, "Total"),
+            number(tag, "Remaining"),
+            number(tag, "Received"),
+            flag(tag, "Intercepted"),
+            tag.hasKey("Result") ? ExternalPatternSink.Result.valueOf(string(tag, "Result")) : null,
+            null,
+            queue);
     }
 
     private void validate(PatternSnapshot step, boolean completed) {
         // A staged delivery references its pattern by UUID across both active and completed steps.
-        if (!patternIds.add(step.pattern().id())) throw invalid("duplicate pattern id");
-        PatternLayout layout = step.pattern().layout();
+        if (!patternIds.add(
+            step.pattern()
+                .id()))
+            throw invalid("duplicate pattern id");
+        PatternLayout layout = step.pattern()
+            .layout();
         boolean internal = layout.type() == PatternType.INTERNAL;
-        if (layout.ingredients().size() > MAX_SLOTS || layout.outputs().size() > MAX_SLOTS
-            || layout.byproducts().size() > MAX_SLOTS || internal != (step.internalPattern() != null)
+        if (layout.ingredients()
+            .size() > MAX_SLOTS
+            || layout.outputs()
+                .size() > MAX_SLOTS
+            || layout.byproducts()
+                .size() > MAX_SLOTS
+            || internal != (step.internalPattern() != null)
             || internal == (step.externalPattern() != null)) throw invalid("pattern layout");
-        long total = internal ? step.internalPattern().originalIterationsRemaining()
-            : step.externalPattern().originalIterationsToSendToSink();
-        long remaining = internal ? step.internalPattern().iterationsRemaining()
-            : step.externalPattern().iterationsToSendToSink();
-        if (total <= 0 || remaining < 0 || remaining > total || (completed && remaining != 0)
+        long total = internal ? step.internalPattern()
+            .originalIterationsRemaining()
+            : step.externalPattern()
+                .originalIterationsToSendToSink();
+        long remaining = internal ? step.internalPattern()
+            .iterationsRemaining()
+            : step.externalPattern()
+                .iterationsToSendToSink();
+        if (total <= 0 || remaining < 0
+            || remaining > total
+            || (completed && remaining != 0)
             || (!completed && internal && remaining == 0)) throw invalid("iterations");
         // A missing active allocation would let AbstractTaskPattern skip a required input entirely.
-        if (remaining > 0 && step.ingredients().size() != layout.ingredients().size()) throw invalid("missing slots");
+        if (remaining > 0 && step.ingredients()
+            .size()
+            != layout.ingredients()
+                .size())
+            throw invalid("missing slots");
         for (Ingredient ingredient : layout.ingredients()) {
-            if (ingredient.inputs().size() > MAX_ALTERNATIVES) throw invalid("ingredient alternatives");
+            if (ingredient.inputs()
+                .size() > MAX_ALTERNATIVES) throw invalid("ingredient alternatives");
         }
-        for (Map.Entry<Integer, Map<ResourceKey, Long>> entry : step.ingredients().entrySet()) {
+        for (Map.Entry<Integer, Map<ResourceKey, Long>> entry : step.ingredients()
+            .entrySet()) {
             int slot = entry.getKey();
-            if (slot < 0 || slot >= layout.ingredients().size()) throw invalid("ingredient slot");
-            Ingredient ingredient = layout.ingredients().get(slot);
+            if (slot < 0 || slot >= layout.ingredients()
+                .size()) throw invalid("ingredient slot");
+            Ingredient ingredient = layout.ingredients()
+                .get(slot);
             if (remaining > Long.MAX_VALUE / ingredient.amount()) throw invalid("ingredient total");
             long required = remaining * ingredient.amount();
-            for (Map.Entry<ResourceKey, Long> choice : entry.getValue().entrySet()) {
+            for (Map.Entry<ResourceKey, Long> choice : entry.getValue()
+                .entrySet()) {
                 long amount = choice.getValue();
-                if (amount < 0 || amount > required || !ingredient.inputs().contains(choice.getKey())) {
+                if (amount < 0 || amount > required
+                    || !ingredient.inputs()
+                        .contains(choice.getKey())) {
                     throw invalid("ingredient allocation");
                 }
                 required -= amount;
@@ -291,10 +386,14 @@ public final class RSTaskCodec {
         long total = state.originalIterationsToSendToSink();
         long remaining = state.iterationsToSendToSink();
         long sent = total - remaining;
-        int queued = state.pendingSinkIds().size();
+        int queued = state.pendingSinkIds()
+            .size();
         // Legacy sinks only expose a persistent sink UUID. Refuse unknown extension data instead of discarding it.
-        if (state.lastSinkDetails() != null || queued > MAX_PENDING - pending || queued > sent
-            || state.simulatedIterationInputs().getAll().size() > MAX_SLOTS * MAX_ALTERNATIVES) {
+        if (state.lastSinkDetails() != null || queued > MAX_PENDING - pending
+            || queued > sent
+            || state.simulatedIterationInputs()
+                .getAll()
+                .size() > MAX_SLOTS * MAX_ALTERNATIVES) {
             throw invalid("processing state");
         }
         Map<ResourceKey, Long> outputs = new LinkedHashMap<>();
@@ -303,11 +402,16 @@ public final class RSTaskCodec {
             if (output.amount() > Long.MAX_VALUE / total - previous) throw invalid("output total");
             outputs.put(output.resource(), previous + output.amount());
         }
-        if (!outputs.keySet().containsAll(state.expectedOutputs().getAll())) throw invalid("unexpected output");
+        if (!outputs.keySet()
+            .containsAll(
+                state.expectedOutputs()
+                    .getAll()))
+            throw invalid("unexpected output");
         long received = total;
         for (Map.Entry<ResourceKey, Long> output : outputs.entrySet()) {
             long perIteration = output.getValue();
-            long expected = state.expectedOutputs().get(output.getKey());
+            long expected = state.expectedOutputs()
+                .get(output.getKey());
             if (expected < remaining * perIteration || expected > total * perIteration) throw invalid("output balance");
             received = Math.min(received, (total * perIteration - expected) / perIteration);
         }

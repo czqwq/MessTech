@@ -28,7 +28,8 @@ final class CraftingTransfer extends GridTransfer {
 
     @Override
     public void overlayRecipe(GuiContainer gui, IRecipeHandler handler, int index, boolean maxTransfer) {
-        if (!(gui instanceof GridScreen grid) || grid.modal() || !(gui.inventorySlots instanceof GridContainer menu)) return;
+        if (!(gui instanceof GridScreen grid) || grid.modal() || !(gui.inventorySlots instanceof GridContainer menu))
+            return;
         List<PositionedStack> inputs = handler.getIngredientStacks(index);
         Layout layout = layout(inputs, new Stock(grid));
         if (layout == null) {
@@ -41,7 +42,12 @@ final class CraftingTransfer extends GridTransfer {
         // before any send in that case, so retry with fewer variants while preserving every occupied cell.
         for (int limit = OPTIONS; limit >= 1; limit /= 2) {
             for (int i = 0; i < cells.size(); i++) {
-                if (cells.get(i).size() > limit) cells.set(i, cells.get(i).subList(0, limit));
+                if (cells.get(i)
+                    .size() > limit)
+                    cells.set(
+                        i,
+                        cells.get(i)
+                            .subList(0, limit));
             }
             if (menu.matrix.transferCrafting(cells, maxTransfer)) return;
         }
@@ -57,11 +63,15 @@ final class CraftingTransfer extends GridTransfer {
             return result;
         }
         // Use the server's allocation algorithm so one flexible ingredient can free a scarce item for another.
-        RSKey[] chosen = GridMatrix.previewIngredients(layout.cells(), key -> (int) Math.min(Integer.MAX_VALUE, stock.count(key)));
+        RSKey[] chosen = GridMatrix
+            .previewIngredients(layout.cells(), key -> (int) Math.min(Integer.MAX_VALUE, stock.count(key)));
         for (int i = 0; i < inputs.size(); i++) {
             int cell = layout.positions()[i];
             boolean present = chosen[cell] != null;
-            boolean craftable = !present && layout.cells().get(cell).stream().anyMatch(grid::craftable);
+            boolean craftable = !present && layout.cells()
+                .get(cell)
+                .stream()
+                .anyMatch(grid::craftable);
             result.add(new Marker(inputs.get(i), present, craftable, true));
         }
         return result;
@@ -80,7 +90,8 @@ final class CraftingTransfer extends GridTransfer {
         }
         // Keep intentional empty rows/columns on ShapedRecipeHandler's native (25,6) grid.
         // Shifted third-party layouts can also be represented if they use the same pitch.
-        if (inputs.stream().allMatch(s -> coordinate(s.relx - 25) && coordinate(s.rely - 6))) {
+        if (inputs.stream()
+            .allMatch(s -> coordinate(s.relx - 25) && coordinate(s.rely - 6))) {
             left = 25;
             top = 6;
         }
@@ -93,7 +104,8 @@ final class CraftingTransfer extends GridTransfer {
             if (!coordinate(dx) || !coordinate(dy)) return null;
             int cell = dx / PITCH + 3 * (dy / PITCH);
             List<RSKey> variants = alternatives(slot, stock);
-            if (variants.isEmpty() || !cells.get(cell).isEmpty()) return null;
+            if (variants.isEmpty() || !cells.get(cell)
+                .isEmpty()) return null;
             cells.set(cell, variants);
             positions[i] = cell;
         }
@@ -112,7 +124,9 @@ final class CraftingTransfer extends GridTransfer {
         }
         List<RSKey> result = new ArrayList<>(keys);
         // Keep the displayed variant first for ties. A broad dictionary must not crowd out stocked variants.
-        result.sort(Comparator.comparingLong(stock::count).reversed());
+        result.sort(
+            Comparator.comparingLong(stock::count)
+                .reversed());
         return result.size() <= OPTIONS ? result : result.subList(0, OPTIONS);
     }
 

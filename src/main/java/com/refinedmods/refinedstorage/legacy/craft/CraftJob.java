@@ -44,10 +44,15 @@ final class CraftJob implements ExternalPatternSinkProvider, StepBehavior, TaskL
 
     CraftJob(TaskImpl task, TaskSnapshot snapshot) {
         this.task = task;
-        required = new HashSet<>(snapshot.patterns().keySet());
+        required = new HashSet<>(
+            snapshot.patterns()
+                .keySet());
         cancelled = snapshot.cancelled();
-        for (TaskSnapshot.PatternSnapshot step : snapshot.patterns().values()) {
-            if (step.externalPattern() != null) outstanding += step.externalPattern().pendingSinkIds().size();
+        for (TaskSnapshot.PatternSnapshot step : snapshot.patterns()
+            .values()) {
+            if (step.externalPattern() != null) outstanding += step.externalPattern()
+                .pendingSinkIds()
+                .size();
         }
     }
 
@@ -93,9 +98,12 @@ final class CraftJob implements ExternalPatternSinkProvider, StepBehavior, TaskL
         if (cancelled || finished()) return false;
         // Already delivered inputs belong to the machine. Only undelivered resources and actual task inventory
         // can be returned. Processing outputs still arriving after cancellation remain ordinary network stock.
-        for (TaskSnapshot.PatternSnapshot p : task.createSnapshot().patterns().values()) {
+        for (TaskSnapshot.PatternSnapshot p : task.createSnapshot()
+            .patterns()
+            .values()) {
             if (p.externalPattern() == null) continue;
-            for (ExternalPatternSinkId sink : p.externalPattern().pendingSinkIds()) {
+            for (ExternalPatternSinkId sink : p.externalPattern()
+                .pendingSinkIds()) {
                 CraftMachines.received(sink, task.getId());
             }
         }
@@ -128,7 +136,8 @@ final class CraftJob implements ExternalPatternSinkProvider, StepBehavior, TaskL
 
     private boolean send(RootStorage storage, CraftCatalog catalog) {
         boolean changed = false;
-        var it = deliveries.values().iterator();
+        var it = deliveries.values()
+            .iterator();
         while (it.hasNext()) {
             CraftDelivery delivery = it.next();
             changed |= delivery.send(catalog == null ? storage : delivery.target(catalog));
@@ -191,7 +200,8 @@ final class CraftJob implements ExternalPatternSinkProvider, StepBehavior, TaskL
                 return fits ? Result.ACCEPTED : Result.REJECTED;
             }
             // TaskImpl calls EXECUTE on the selected sink immediately after a successful simulation.
-            deliveries.computeIfAbsent(id, key -> new CraftDelivery(key, pattern, node.facing)).stage(items);
+            deliveries.computeIfAbsent(id, key -> new CraftDelivery(key, pattern, node.facing))
+                .stage(items);
             outstanding++;
             CraftMachines.accepted(node, task.getId());
             return Result.ACCEPTED;

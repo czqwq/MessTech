@@ -21,6 +21,7 @@ final class ProcessingTransfer extends GridTransfer {
 
     @FunctionalInterface
     interface Side {
+
         List<PositionedStack> read(IRecipeHandler handler, int index);
     }
 
@@ -34,7 +35,8 @@ final class ProcessingTransfer extends GridTransfer {
 
     static ProcessingTransfer vanilla() {
         // Other stacks in furnace recipes are fuels, not results.
-        return new ProcessingTransfer(IRecipeHandler::getIngredientStacks,
+        return new ProcessingTransfer(
+            IRecipeHandler::getIngredientStacks,
             (handler, index) -> Collections.singletonList(handler.getResultStack(index)));
     }
 
@@ -57,7 +59,8 @@ final class ProcessingTransfer extends GridTransfer {
 
     @Override
     public int transferRecipe(GuiContainer gui, IRecipeHandler handler, int index, int multiplier) {
-        if (!(gui instanceof GridScreen.Pattern grid) || grid.modal() || !(gui.inventorySlots instanceof GridContainer menu)) return 0;
+        if (!(gui instanceof GridScreen.Pattern grid) || grid.modal()
+            || !(gui.inventorySlots instanceof GridContainer menu)) return 0;
         int batches = Math.max(1, multiplier);
         List<ResourceAmount> in;
         List<ResourceAmount> out;
@@ -65,7 +68,8 @@ final class ProcessingTransfer extends GridTransfer {
             in = side(inputs.read(handler, index), true, batches);
             out = side(outputs.read(handler, index), false, batches);
         } catch (RuntimeException | LinkageError incompatibleHandler) {
-            RefinedStorage.LOG.warn("Could not read the NEI recipe from {}", handler.getHandlerId(), incompatibleHandler);
+            RefinedStorage.LOG
+                .warn("Could not read the NEI recipe from {}", handler.getHandlerId(), incompatibleHandler);
             message(grid, "unsupported");
             return 0;
         }

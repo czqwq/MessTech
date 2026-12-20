@@ -1,5 +1,10 @@
 package com.refinedmods.refinedstorage.api.network.impl.node.importer;
 
+import java.util.Set;
+import java.util.function.UnaryOperator;
+
+import org.jetbrains.annotations.Nullable;
+
 import com.refinedmods.refinedstorage.api.network.impl.node.AbstractNetworkNode;
 import com.refinedmods.refinedstorage.api.network.node.NetworkNodeActor;
 import com.refinedmods.refinedstorage.api.network.node.importer.ImporterTransferStrategy;
@@ -8,12 +13,8 @@ import com.refinedmods.refinedstorage.api.resource.filter.Filter;
 import com.refinedmods.refinedstorage.api.resource.filter.FilterMode;
 import com.refinedmods.refinedstorage.api.storage.Actor;
 
-import java.util.Set;
-import java.util.function.UnaryOperator;
-
-import org.jetbrains.annotations.Nullable;
-
 public class ImporterNetworkNode extends AbstractNetworkNode {
+
     private final Filter filter = new Filter();
     private final Actor actor = new NetworkNodeActor(this);
     private long energyUsage;

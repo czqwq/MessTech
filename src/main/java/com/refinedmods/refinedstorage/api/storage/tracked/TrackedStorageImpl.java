@@ -1,5 +1,8 @@
 package com.refinedmods.refinedstorage.api.storage.tracked;
 
+import java.util.Optional;
+import java.util.function.LongSupplier;
+
 import com.refinedmods.refinedstorage.api.core.Action;
 import com.refinedmods.refinedstorage.api.core.CoreValidations;
 import com.refinedmods.refinedstorage.api.resource.ResourceKey;
@@ -7,10 +10,8 @@ import com.refinedmods.refinedstorage.api.storage.AbstractProxyStorage;
 import com.refinedmods.refinedstorage.api.storage.Actor;
 import com.refinedmods.refinedstorage.api.storage.Storage;
 
-import java.util.Optional;
-import java.util.function.LongSupplier;
-
 public class TrackedStorageImpl extends AbstractProxyStorage implements TrackedStorage {
+
     private final TrackedStorageRepository repository;
     private final LongSupplier clock;
 
@@ -29,9 +30,8 @@ public class TrackedStorageImpl extends AbstractProxyStorage implements TrackedS
      * @param repository a repository for persisting and retrieving tracked resources
      * @param clock      a supplier for unix timestamps
      */
-    public TrackedStorageImpl(final Storage delegate,
-                              final TrackedStorageRepository repository,
-                              final LongSupplier clock) {
+    public TrackedStorageImpl(final Storage delegate, final TrackedStorageRepository repository,
+        final LongSupplier clock) {
         super(delegate);
         this.repository = repository;
         this.clock = clock;
@@ -59,7 +59,7 @@ public class TrackedStorageImpl extends AbstractProxyStorage implements TrackedS
 
     @Override
     public Optional<TrackedResource> findTrackedResourceByActorType(final ResourceKey resource,
-                                                                    final Class<? extends Actor> actorType) {
+        final Class<? extends Actor> actorType) {
         return repository.findTrackedResourceByActorType(resource, actorType);
     }
 }

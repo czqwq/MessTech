@@ -1,11 +1,12 @@
 package com.refinedmods.refinedstorage.api.network.node.container;
 
-import com.refinedmods.refinedstorage.api.network.node.NetworkNode;
-
 import org.jetbrains.annotations.Nullable;
+
+import com.refinedmods.refinedstorage.api.network.node.NetworkNode;
 
 @FunctionalInterface
 public interface NetworkNodeContainer {
+
     NetworkNode getNode();
 
     /**

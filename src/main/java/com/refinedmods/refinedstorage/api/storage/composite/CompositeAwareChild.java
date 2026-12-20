@@ -13,6 +13,7 @@ import com.refinedmods.refinedstorage.api.storage.Storage;
  * cache list.
  */
 public interface CompositeAwareChild extends Storage {
+
     /**
      * Called by a {@link CompositeStorage} when this {@link CompositeAwareChild} is added into the composite storage.
      *
@@ -58,6 +59,7 @@ public interface CompositeAwareChild extends Storage {
      * @param amountForList the amount to be modified in the parent composite cache list
      */
     record Amount(long amount, long amountForList) {
+
         public static final Amount ZERO = new Amount(0, 0);
 
         public Amount withoutNotifyingList() {

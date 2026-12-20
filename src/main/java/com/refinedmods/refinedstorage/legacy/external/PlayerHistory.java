@@ -58,7 +58,8 @@ final class PlayerHistory implements ExternalStorageListener {
     void sync(Collection<ResourceAmount> contents) {
         Set<ResourceKey> present = new HashSet<>();
         for (ResourceAmount entry : contents) present.add(entry.resource());
-        if (!changes.keySet().retainAll(present) && !dirty) return;
+        if (!changes.keySet()
+            .retainAll(present) && !dirty) return;
         NBTTagList entries = new NBTTagList();
         changes.forEach((key, change) -> {
             NBTTagCompound entry = new NBTTagCompound();

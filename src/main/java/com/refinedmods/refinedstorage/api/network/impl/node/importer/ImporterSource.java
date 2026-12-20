@@ -1,10 +1,10 @@
 package com.refinedmods.refinedstorage.api.network.impl.node.importer;
 
+import java.util.Iterator;
+
 import com.refinedmods.refinedstorage.api.resource.ResourceKey;
 import com.refinedmods.refinedstorage.api.storage.ExtractableStorage;
 import com.refinedmods.refinedstorage.api.storage.InsertableStorage;
-
-import java.util.Iterator;
 
 /**
  * Represents a source for the importer.
@@ -14,6 +14,7 @@ import java.util.Iterator;
  * failing can be given back to the source.
  */
 public interface ImporterSource extends ExtractableStorage, InsertableStorage {
+
     /**
      * @return the resources that this source has
      */

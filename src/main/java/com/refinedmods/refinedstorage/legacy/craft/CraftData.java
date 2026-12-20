@@ -48,7 +48,8 @@ public final class CraftData extends WorldSavedData {
         NBTTagCompound entry;
         if (handle.isEmpty()) {
             if (!create || node.data.hasKey(RECOVERY)) return null;
-            handle = UUID.randomUUID().toString();
+            handle = UUID.randomUUID()
+                .toString();
             entry = new NBTTagCompound();
             entry.setString("Block", node.id);
             entry.setString("Id", handle);
@@ -67,8 +68,10 @@ public final class CraftData extends WorldSavedData {
 
     private static boolean belongsTo(NBTTagCompound entry, RSNode node) {
         return !entry.getBoolean("Packed") && node.is(entry.getString("Block"))
-            && entry.getInteger("Dim") == node.getWorldObj().provider.dimensionId && entry.getInteger("X") == node.xCoord
-            && entry.getInteger("Y") == node.yCoord && entry.getInteger("Z") == node.zCoord;
+            && entry.getInteger("Dim") == node.getWorldObj().provider.dimensionId
+            && entry.getInteger("X") == node.xCoord
+            && entry.getInteger("Y") == node.yCoord
+            && entry.getInteger("Z") == node.zCoord;
     }
 
     private void bind(NBTTagCompound entry, RSNode node) {
@@ -95,7 +98,8 @@ public final class CraftData extends WorldSavedData {
         } else if (broken) {
             // Rotate the handle. A cloned chunk entry or an old dropped block must never regain access.
             records.remove(id);
-            String token = UUID.randomUUID().toString();
+            String token = UUID.randomUUID()
+                .toString();
             queue.entry.setBoolean("Packed", true);
             queue.entry.setString("Id", token);
             records.put(token, queue.entry);
@@ -110,12 +114,14 @@ public final class CraftData extends WorldSavedData {
         String token = node.data.getString(RECOVERY);
         if (token.isEmpty()) return;
         if (!stack.hasTagCompound()) stack.setTagCompound(new NBTTagCompound());
-        stack.getTagCompound().setString(RECOVERY, token);
+        stack.getTagCompound()
+            .setString(RECOVERY, token);
     }
 
     static void readDrop(RSNode node, ItemStack stack) {
         if (stack == null || !stack.hasTagCompound() || node.data.hasKey(HANDLE)) return;
-        String token = stack.getTagCompound().getString(RECOVERY);
+        String token = stack.getTagCompound()
+            .getString(RECOVERY);
         if (token.isEmpty()) return;
         // A Forge placement event can still be cancelled. Consume the recovery token only on a real tile tick.
         node.data.setString(RECOVERY, token);
@@ -134,7 +140,8 @@ public final class CraftData extends WorldSavedData {
             return;
         }
         data.records.remove(token);
-        String id = UUID.randomUUID().toString();
+        String id = UUID.randomUUID()
+            .toString();
         data.records.put(id, entry);
         entry.setString("Id", id);
         data.bind(entry, node);

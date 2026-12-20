@@ -40,7 +40,8 @@ public final class SecurityData extends WorldSavedData {
         SecurityData data = (SecurityData) world.mapStorage.loadData(SecurityData.class, NAME);
         if (data == null) {
             data = new SecurityData(NAME);
-            data.saveId = UUID.randomUUID().toString();
+            data.saveId = UUID.randomUUID()
+                .toString();
             world.mapStorage.setData(NAME, data);
         }
         // MapStorage may cache an uninitialized WorldSavedData after a read failure. Never overwrite it.
@@ -55,7 +56,8 @@ public final class SecurityData extends WorldSavedData {
         String id = manager.data.getString(MANAGER_ID);
         Account previous = managers.get(id);
         if (id.isEmpty() || (previous != null && !previous.here(manager))) {
-            id = UUID.randomUUID().toString();
+            id = UUID.randomUUID()
+                .toString();
             manager.data.setString(MANAGER_ID, id);
             manager.markDirty();
         }
@@ -94,8 +96,8 @@ public final class SecurityData extends WorldSavedData {
     public void readFromNBT(NBTTagCompound tag) {
         saveId = null;
         managers.clear();
-        if (tag.getInteger("Version") != VERSION || tag.getString("Save").isEmpty()
-            || !tag.hasKey("Managers", NBT.TAG_LIST)) return;
+        if (tag.getInteger("Version") != VERSION || tag.getString("Save")
+            .isEmpty() || !tag.hasKey("Managers", NBT.TAG_LIST)) return;
         NBTTagList list = tag.getTagList("Managers", NBT.TAG_COMPOUND);
         for (int i = 0; i < list.tagCount(); ++i) {
             NBTTagCompound entry = list.getCompoundTagAt(i);
@@ -122,6 +124,7 @@ public final class SecurityData extends WorldSavedData {
     }
 
     record Reference(String id, String save, UUID owner) {
+
         NBTTagCompound write() {
             NBTTagCompound tag = new NBTTagCompound();
             tag.setString("Id", id);
@@ -135,10 +138,12 @@ public final class SecurityData extends WorldSavedData {
         }
     }
 
-    record Account(int dimension, int x, int y, int z, UUID owner, Map<UUID, SecurityPolicy> cards, SecurityPolicy fallback) {
+    record Account(int dimension, int x, int y, int z, UUID owner, Map<UUID, SecurityPolicy> cards,
+        SecurityPolicy fallback) {
 
         boolean here(RSNode node) {
-            return dimension == node.getWorldObj().provider.dimensionId && x == node.xCoord && y == node.yCoord
+            return dimension == node.getWorldObj().provider.dimensionId && x == node.xCoord
+                && y == node.yCoord
                 && z == node.zCoord;
         }
 
@@ -146,11 +151,17 @@ public final class SecurityData extends WorldSavedData {
             Map<UUID, SecurityPolicy> cards = new HashMap<>();
             for (int i = 0; i < FALLBACK; i++) {
                 ItemStack stack = manager.getStackInSlot(i);
-                if (RSAccess.validCard(stack, false)) cards.put(SecurityCards.player(stack), SecurityCards.policy(stack));
+                if (RSAccess.validCard(stack, false))
+                    cards.put(SecurityCards.player(stack), SecurityCards.policy(stack));
             }
             ItemStack fallback = manager.getStackInSlot(FALLBACK);
-            return new Account(manager.getWorldObj() == null ? 0 : manager.getWorldObj().provider.dimensionId,
-                manager.xCoord, manager.yCoord, manager.zCoord, manager.owner, cards,
+            return new Account(
+                manager.getWorldObj() == null ? 0 : manager.getWorldObj().provider.dimensionId,
+                manager.xCoord,
+                manager.yCoord,
+                manager.zCoord,
+                manager.owner,
+                cards,
                 RSAccess.validCard(fallback, true) ? SecurityCards.policy(fallback) : null);
         }
 
@@ -181,8 +192,13 @@ public final class SecurityData extends WorldSavedData {
                 UUID player = getUUID(entry);
                 if (player != null) cards.put(player, unmask(entry.getInteger("Grants")));
             }
-            return new Account(tag.getInteger("Dimension"), tag.getInteger("X"), tag.getInteger("Y"),
-                tag.getInteger("Z"), getUUID(tag), cards,
+            return new Account(
+                tag.getInteger("Dimension"),
+                tag.getInteger("X"),
+                tag.getInteger("Y"),
+                tag.getInteger("Z"),
+                getUUID(tag),
+                cards,
                 tag.hasKey("Fallback", NBT.TAG_INT) ? unmask(tag.getInteger("Fallback")) : null);
         }
 

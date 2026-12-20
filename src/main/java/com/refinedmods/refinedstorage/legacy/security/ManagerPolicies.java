@@ -33,7 +33,8 @@ final class ManagerPolicies {
         if (id == null) return false;
         Player player = new Player(id);
         for (var entry : managers.entrySet()) {
-            if (!id.equals(entry.getKey()) && !entry.getValue().isAllowed(permission, player)) return false;
+            if (!id.equals(entry.getKey()) && !entry.getValue()
+                .isAllowed(permission, player)) return false;
         }
         return true;
     }

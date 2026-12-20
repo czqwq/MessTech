@@ -50,12 +50,14 @@ final class CraftCatalog {
         }
         nodes.sort(ORDER);
         for (RSNode node : nodes) {
-            for (Pattern pattern : SLOTS.computeIfAbsent(node, n -> new Slots(n.slots())).read(node)) {
+            for (Pattern pattern : SLOTS.computeIfAbsent(node, n -> new Slots(n.slots()))
+                .read(node)) {
                 if (pattern == null) continue;
                 if (node.network != network && !RSRelay.passesPattern(network, node.network, pattern)) continue;
                 if (owners.putIfAbsent(pattern, node) == null) {
                     patterns.add(pattern, node.priority);
-                    for (ResourceAmount output : pattern.layout().outputs()) outputs.add((RSKey) output.resource());
+                    for (ResourceAmount output : pattern.layout()
+                        .outputs()) outputs.add((RSKey) output.resource());
                 }
                 List<RSNode> locations = providers.computeIfAbsent(pattern.layout(), ignored -> new ArrayList<>());
                 if (locations.isEmpty() || locations.get(locations.size() - 1) != node) locations.add(node);
@@ -74,7 +76,8 @@ final class CraftCatalog {
     private boolean current() {
         if (relayRevision != RSRelay.craftingRevision()) return false;
         for (Map.Entry<RSNetwork, Long> entry : versions.entrySet()) {
-            if (entry.getKey().topologyRevision() != entry.getValue()) return false;
+            if (entry.getKey()
+                .topologyRevision() != entry.getValue()) return false;
         }
         return true;
     }
@@ -84,13 +87,15 @@ final class CraftCatalog {
         if (index == null || !index.current()) {
             index = new CraftCatalog(network);
             // Controllerless networks can vanish without an autocrafter unload. Do not retain these endpoints.
-            if (network.controller() != null || !network.autocrafters().isEmpty()) NETWORKS.put(network, index);
+            if (network.controller() != null || !network.autocrafters()
+                .isEmpty()) NETWORKS.put(network, index);
         }
         return index;
     }
 
     static void invalidate(RSNode node) {
-        if (node.network != null) NETWORKS.entrySet().removeIf(e -> e.getValue().versions.containsKey(node.network));
+        if (node.network != null) NETWORKS.entrySet()
+            .removeIf(e -> e.getValue().versions.containsKey(node.network));
     }
 
     static void remove(RSNode node) {

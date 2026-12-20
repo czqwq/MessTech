@@ -1,16 +1,17 @@
 package com.refinedmods.refinedstorage.api.storage;
 
+import java.util.Collection;
+
 import com.refinedmods.refinedstorage.api.core.Action;
 import com.refinedmods.refinedstorage.api.core.CoreValidations;
 import com.refinedmods.refinedstorage.api.resource.ResourceAmount;
 import com.refinedmods.refinedstorage.api.resource.ResourceKey;
 
-import java.util.Collection;
-
 /**
  * This is a utility class to easily decorate a {@link Storage}.
  */
 public abstract class AbstractProxyStorage implements Storage {
+
     protected final Storage delegate;
 
     /**

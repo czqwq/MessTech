@@ -1,6 +1,7 @@
 package com.refinedmods.refinedstorage.api.network.node;
 
 public interface NetworkNodeDetailsProvider {
+
     /**
      * @return the type of this node
      */

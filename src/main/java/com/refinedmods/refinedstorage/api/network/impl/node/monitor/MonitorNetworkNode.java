@@ -1,19 +1,5 @@
 package com.refinedmods.refinedstorage.api.network.impl.node.monitor;
 
-import com.refinedmods.refinedstorage.api.resource.ResourceCount;
-import com.refinedmods.refinedstorage.api.network.Network;
-import com.refinedmods.refinedstorage.api.network.energy.EnergyNetworkComponent;
-import com.refinedmods.refinedstorage.api.network.impl.node.AbstractNetworkNode;
-import com.refinedmods.refinedstorage.api.network.node.GraphListener;
-import com.refinedmods.refinedstorage.api.network.node.GraphNetworkComponent;
-import com.refinedmods.refinedstorage.api.network.node.NetworkNode;
-import com.refinedmods.refinedstorage.api.network.node.NetworkNodeDetailsProvider;
-import com.refinedmods.refinedstorage.api.network.node.NetworkNodeListener;
-import com.refinedmods.refinedstorage.api.network.node.NetworkNodeType;
-import com.refinedmods.refinedstorage.api.network.node.StorageNetworkNodeDetailsProvider;
-import com.refinedmods.refinedstorage.api.network.node.container.NetworkNodeContainer;
-import com.refinedmods.refinedstorage.api.storage.Storage;
-
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -26,7 +12,22 @@ import java.util.stream.Collectors;
 
 import org.jetbrains.annotations.Nullable;
 
+import com.refinedmods.refinedstorage.api.network.Network;
+import com.refinedmods.refinedstorage.api.network.energy.EnergyNetworkComponent;
+import com.refinedmods.refinedstorage.api.network.impl.node.AbstractNetworkNode;
+import com.refinedmods.refinedstorage.api.network.node.GraphListener;
+import com.refinedmods.refinedstorage.api.network.node.GraphNetworkComponent;
+import com.refinedmods.refinedstorage.api.network.node.NetworkNode;
+import com.refinedmods.refinedstorage.api.network.node.NetworkNodeDetailsProvider;
+import com.refinedmods.refinedstorage.api.network.node.NetworkNodeListener;
+import com.refinedmods.refinedstorage.api.network.node.NetworkNodeType;
+import com.refinedmods.refinedstorage.api.network.node.StorageNetworkNodeDetailsProvider;
+import com.refinedmods.refinedstorage.api.network.node.container.NetworkNodeContainer;
+import com.refinedmods.refinedstorage.api.resource.ResourceCount;
+import com.refinedmods.refinedstorage.api.storage.Storage;
+
 public class MonitorNetworkNode extends AbstractNetworkNode implements GraphListener {
+
     private final Map<MonitorNodeId, TrackedNode> trackedById = new HashMap<>();
     private final Map<NetworkNode, TrackedNode> trackedByNode = new HashMap<>();
     private final Map<NetworkNodeType, TrackedType> trackedByType = new HashMap<>();
@@ -53,7 +54,8 @@ public class MonitorNetworkNode extends AbstractNetworkNode implements GraphList
     @Override
     public void setNetwork(@Nullable final Network newNetwork) {
         if (network != null) {
-            network.getComponent(GraphNetworkComponent.class).removeListener(this);
+            network.getComponent(GraphNetworkComponent.class)
+                .removeListener(this);
         }
         reset();
         super.setNetwork(newNetwork);
@@ -62,7 +64,8 @@ public class MonitorNetworkNode extends AbstractNetworkNode implements GraphList
             graph.addListener(this);
             // Track the containers that are already present, so we stay consistent regardless of whether
             // nodes were added to the graph before or after we attached as a listener.
-            graph.getContainers().forEach(this::onContainerAdded);
+            graph.getContainers()
+                .forEach(this::onContainerAdded);
         }
     }
 
@@ -85,8 +88,10 @@ public class MonitorNetworkNode extends AbstractNetworkNode implements GraphList
         if (tracked == null) {
             return;
         }
-        tracked.provider().addListener(listener);
-        nodeListeners.computeIfAbsent(id, i -> new HashSet<>()).add(listener);
+        tracked.provider()
+            .addListener(listener);
+        nodeListeners.computeIfAbsent(id, i -> new HashSet<>())
+            .add(listener);
     }
 
     public void removeNodeListener(final MonitorNodeId id, final NetworkNodeListener listener) {
@@ -101,7 +106,8 @@ public class MonitorNetworkNode extends AbstractNetworkNode implements GraphList
         if (listenersForNode.isEmpty()) {
             nodeListeners.remove(id);
         }
-        tracked.provider().removeListener(listener);
+        tracked.provider()
+            .removeListener(listener);
     }
 
     @Override
@@ -138,10 +144,11 @@ public class MonitorNetworkNode extends AbstractNetworkNode implements GraphList
 
     private MonitorNodeTypeId trackType(final TrackedNode tracked) {
         final TrackedType trackedType = trackedByType.computeIfAbsent(
-            tracked.provider().getType(),
-            this::createTrackedType
-        );
-        trackedType.nodes().add(tracked);
+            tracked.provider()
+                .getType(),
+            this::createTrackedType);
+        trackedType.nodes()
+            .add(tracked);
         return trackedType.id();
     }
 
@@ -163,14 +170,19 @@ public class MonitorNetworkNode extends AbstractNetworkNode implements GraphList
     }
 
     private void untrackType(final TrackedNode tracked) {
-        trackedByType.computeIfPresent(tracked.provider().getType(), (type, trackedType) -> {
-            trackedType.nodes().remove(tracked);
-            if (!trackedType.nodes().isEmpty()) {
-                return trackedType;
-            }
-            trackedTypeById.remove(trackedType.id());
-            return null;
-        });
+        trackedByType.computeIfPresent(
+            tracked.provider()
+                .getType(),
+            (type, trackedType) -> {
+                trackedType.nodes()
+                    .remove(tracked);
+                if (!trackedType.nodes()
+                    .isEmpty()) {
+                    return trackedType;
+                }
+                trackedTypeById.remove(trackedType.id());
+                return null;
+            });
     }
 
     private void detachNodeListeners(final TrackedNode tracked) {
@@ -247,7 +259,9 @@ public class MonitorNetworkNode extends AbstractNetworkNode implements GraphList
     public long getTotalEnergyUsage() {
         return trackedById.values()
             .stream()
-            .mapToLong(tracked -> tracked.provider().getEnergyUsage())
+            .mapToLong(
+                tracked -> tracked.provider()
+                    .getEnergyUsage())
             .reduce(0L, ResourceCount::saturatedSum);
     }
 
@@ -255,14 +269,16 @@ public class MonitorNetworkNode extends AbstractNetworkNode implements GraphList
         if (network == null) {
             return 0;
         }
-        return network.getComponent(EnergyNetworkComponent.class).getStored();
+        return network.getComponent(EnergyNetworkComponent.class)
+            .getStored();
     }
 
     public long getEnergyCapacity() {
         if (network == null) {
             return 0;
         }
-        return network.getComponent(EnergyNetworkComponent.class).getCapacity();
+        return network.getComponent(EnergyNetworkComponent.class)
+            .getCapacity();
     }
 
     public Set<StorageNetworkNodeDetailsProvider> getStorages() {
@@ -270,27 +286,19 @@ public class MonitorNetworkNode extends AbstractNetworkNode implements GraphList
     }
 
     public long getStored(final Predicate<Storage> storageFilter) {
-        return storageProviders
-            .stream()
+        return storageProviders.stream()
             .mapToLong(provider -> provider.getStored(storageFilter))
             .reduce(0L, ResourceCount::saturatedSum);
     }
 
     public long getCapacity(final Predicate<Storage> storageFilter) {
-        return storageProviders
-            .stream()
+        return storageProviders.stream()
             .mapToLong(provider -> provider.getCapacity(storageFilter))
             .reduce(0L, ResourceCount::saturatedSum);
     }
 
-    private record TrackedNode(
-        MonitorNodeId id,
-        NetworkNode node,
-        NetworkNodeContainer container,
-        NetworkNodeDetailsProvider provider
-    ) {
-    }
+    private record TrackedNode(MonitorNodeId id, NetworkNode node, NetworkNodeContainer container,
+        NetworkNodeDetailsProvider provider) {}
 
-    private record TrackedType(MonitorNodeTypeId id, NetworkNodeType type, Set<TrackedNode> nodes) {
-    }
+    private record TrackedType(MonitorNodeTypeId id, NetworkNodeType type, Set<TrackedNode> nodes) {}
 }

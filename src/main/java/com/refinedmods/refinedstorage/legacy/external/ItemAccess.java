@@ -55,8 +55,8 @@ final class ItemAccess {
     }
 
     private boolean allowsExtraction(int slot, ItemStack stack) {
-        return accessible == null || (accessible.get(slot)
-            && ((ISidedInventory) inventory).canExtractItem(slot, stack, side));
+        return accessible == null
+            || (accessible.get(slot) && ((ISidedInventory) inventory).canExtractItem(slot, stack, side));
     }
 
     private boolean visible(int slot, ItemStack stack, List<ItemAccess> preferred) {
@@ -69,6 +69,7 @@ final class ItemAccess {
 
     Iterator<RSKey> candidates() {
         return new AbstractIterator<RSKey>() {
+
             private final Set<RSKey> seen = new HashSet<>();
             private int cursor;
 
@@ -193,8 +194,8 @@ final class ItemAccess {
             for (int i = 0; i < size && extracted < amount; i++) {
                 int slot = index(i);
                 ItemStack here = inventory.getStackInSlot(slot);
-                if (here == null || here.stackSize <= 0 || !key.sameItem(here)
-                    || !visible(slot, here, preferred)) continue;
+                if (here == null || here.stackSize <= 0 || !key.sameItem(here) || !visible(slot, here, preferred))
+                    continue;
                 int take = (int) Math.min(amount - extracted, here.stackSize);
                 if (!execute) {
                     extracted += take;

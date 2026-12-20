@@ -26,8 +26,7 @@ final class RSSlots {
 
     static int upgrades(String id) {
         return switch (id) {
-            case "importer", "exporter", "constructor", "destructor", "wireless_transmitter", "disk_interface",
-                "autocrafter" -> 4;
+            case "importer", "exporter", "constructor", "destructor", "wireless_transmitter", "disk_interface", "autocrafter" -> 4;
             case "interface" -> 1;
             default -> 0;
         };
@@ -36,8 +35,7 @@ final class RSSlots {
     static int filters(String id) {
         return switch (id) {
             case "storage_monitor", "detector" -> 1;
-            case "importer", "exporter", "constructor", "destructor", "interface", "disk_drive", "disk_interface",
-                "external_storage", "relay" -> 9;
+            case "importer", "exporter", "constructor", "destructor", "interface", "disk_drive", "disk_interface", "external_storage", "relay" -> 9;
             default -> RSContent.isStorageBlock(id) ? 9 : 0;
         };
     }
@@ -86,20 +84,20 @@ final class RSSlots {
     static int upgradeLimit(String machine, String upgrade) {
         return switch (upgrade) {
             case "speed_upgrade" -> switch (machine) {
-                case "importer", "exporter", "destructor", "constructor", "disk_interface", "autocrafter" -> 4;
-                default -> 0;
-            };
+                    case "importer", "exporter", "destructor", "constructor", "disk_interface", "autocrafter" -> 4;
+                    default -> 0;
+                };
             case "stack_upgrade" -> switch (machine) {
-                case "importer", "exporter", "constructor", "disk_interface" -> 1;
-                default -> 0;
-            };
+                    case "importer", "exporter", "constructor", "disk_interface" -> 1;
+                    default -> 0;
+                };
             case "regulator_upgrade" -> ("importer".equals(machine) || "exporter".equals(machine)) ? 4 : 0;
             case "autocrafting_upgrade" -> switch (machine) {
-                case "exporter", "constructor", "interface" -> 1;
-                default -> 0;
-            };
-            case "silk_touch_upgrade", "fortune_1_upgrade", "fortune_2_upgrade", "fortune_3_upgrade" ->
-                "destructor".equals(machine) ? 1 : 0;
+                    case "exporter", "constructor", "interface" -> 1;
+                    default -> 0;
+                };
+            case "silk_touch_upgrade", "fortune_1_upgrade", "fortune_2_upgrade", "fortune_3_upgrade" -> "destructor"
+                .equals(machine) ? 1 : 0;
             case "range_upgrade" -> "wireless_transmitter".equals(machine) ? 4 : 0;
             case "creative_range_upgrade" -> "wireless_transmitter".equals(machine) ? 1 : 0;
             default -> 0;

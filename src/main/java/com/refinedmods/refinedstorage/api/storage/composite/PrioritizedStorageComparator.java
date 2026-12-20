@@ -1,10 +1,11 @@
 package com.refinedmods.refinedstorage.api.storage.composite;
 
-import com.refinedmods.refinedstorage.api.storage.Storage;
-
 import java.util.Comparator;
 
+import com.refinedmods.refinedstorage.api.storage.Storage;
+
 class PrioritizedStorageComparator implements Comparator<Storage> {
+
     static final Comparator<Storage> INSERT = new PrioritizedStorageComparator(PriorityProvider::getInsertPriority);
     static final Comparator<Storage> EXTRACT = new PrioritizedStorageComparator(PriorityProvider::getExtractPriority);
 
@@ -28,6 +29,7 @@ class PrioritizedStorageComparator implements Comparator<Storage> {
 
     @FunctionalInterface
     private interface PriorityExtractor {
+
         int getPriority(PriorityProvider provider);
     }
 }

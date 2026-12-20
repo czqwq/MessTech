@@ -1,5 +1,11 @@
 package com.refinedmods.refinedstorage.api.autocrafting.task;
 
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
+
 import com.refinedmods.refinedstorage.api.autocrafting.Pattern;
 import com.refinedmods.refinedstorage.api.autocrafting.status.TaskStatusBuilder;
 import com.refinedmods.refinedstorage.api.core.Action;
@@ -9,13 +15,8 @@ import com.refinedmods.refinedstorage.api.resource.list.MutableResourceListImpl;
 import com.refinedmods.refinedstorage.api.resource.list.ResourceList;
 import com.refinedmods.refinedstorage.api.storage.root.RootStorage;
 
-import java.util.LinkedHashMap;
-import java.util.Map;
-
-import org.apache.logging.log4j.Logger;
-import org.apache.logging.log4j.LogManager;
-
 abstract class AbstractTaskPattern {
+
     private static final Logger LOGGER = LogManager.getLogger(AbstractTaskPattern.class);
 
     protected final boolean root;
@@ -36,10 +37,8 @@ abstract class AbstractTaskPattern {
         return copy;
     }
 
-    abstract PatternStepResult step(MutableResourceList internalStorage,
-                                    RootStorage rootStorage,
-                                    ExternalPatternSinkProvider sinkProvider,
-                                    TaskListener listener);
+    abstract PatternStepResult step(MutableResourceList internalStorage, RootStorage rootStorage,
+        ExternalPatternSinkProvider sinkProvider, TaskListener listener);
 
     abstract TaskSnapshot.PatternSnapshot createSnapshot();
 
@@ -49,9 +48,8 @@ abstract class AbstractTaskPattern {
 
     abstract double getPercentageCompleted();
 
-    protected final boolean extractAll(final ResourceList inputs,
-                                       final MutableResourceList internalStorage,
-                                       final Action action) {
+    protected final boolean extractAll(final ResourceList inputs, final MutableResourceList internalStorage,
+        final Action action) {
         for (final ResourceKey inputResource : inputs.getAll()) {
             final long inputAmount = inputs.get(inputResource);
             final long inInternalStorage = internalStorage.get(inputResource);
@@ -78,11 +76,13 @@ abstract class AbstractTaskPattern {
     }
 
     private boolean calculateIterationInputs(final Map.Entry<Integer, Map<ResourceKey, Long>> ingredient,
-                                             final int ingredientIndex,
-                                             final MutableResourceList iterationInputs,
-                                             final Action action) {
-        long needed = pattern.layout().ingredients().get(ingredientIndex).amount();
-        for (final Map.Entry<ResourceKey, Long> possibility : ingredient.getValue().entrySet()) {
+        final int ingredientIndex, final MutableResourceList iterationInputs, final Action action) {
+        long needed = pattern.layout()
+            .ingredients()
+            .get(ingredientIndex)
+            .amount();
+        for (final Map.Entry<ResourceKey, Long> possibility : ingredient.getValue()
+            .entrySet()) {
             final long available = Math.min(needed, possibility.getValue());
             if (available == 0) {
                 continue;

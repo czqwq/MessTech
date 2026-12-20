@@ -28,7 +28,8 @@ import cpw.mods.fml.relauncher.SideOnly;
 public final class RegulatorScreen extends GuiContainer {
 
     private static final ResourceLocation BACKGROUND = new ResourceLocation(
-        "refinedstorage", "textures/gui/automation/amount_with_inventory.png");
+        "refinedstorage",
+        "textures/gui/automation/amount_with_inventory.png");
     private static final int[] STEPS = { 1, 10, 64, -1, -10, -64 };
     private final RegulatorContainer menu;
     private GuiTextField amount;
@@ -51,8 +52,14 @@ public final class RegulatorScreen extends GuiContainer {
         Keyboard.enableRepeatEvents(true);
         for (int i = 0; i < STEPS.length; i++) {
             int value = STEPS[i];
-            buttonList.add(new GuiButton(i, guiLeft + 40 + i % 3 * 32, guiTop + (i < 3 ? 20 : 70), 30, 20,
-                (value > 0 ? "+" : "") + value));
+            buttonList.add(
+                new GuiButton(
+                    i,
+                    guiLeft + 40 + i % 3 * 32,
+                    guiTop + (i < 3 ? 20 : 70),
+                    30,
+                    20,
+                    (value > 0 ? "+" : "") + value));
         }
     }
 
@@ -106,7 +113,11 @@ public final class RegulatorScreen extends GuiContainer {
             if (keyCode != Keyboard.KEY_ESCAPE) {
                 String old = amount.getText();
                 if (amount.textboxKeyTyped(typedChar, keyCode) && !old.equals(amount.getText())) {
-                    if (!amount.getText().isEmpty() && !amount.getText().chars().allMatch(c -> c >= '0' && c <= '9')) {
+                    if (!amount.getText()
+                        .isEmpty()
+                        && !amount.getText()
+                            .chars()
+                            .allMatch(c -> c >= '0' && c <= '9')) {
                         amount.setText(old);
                     } else update("amount", null);
                 }
@@ -151,7 +162,8 @@ public final class RegulatorScreen extends GuiContainer {
     @Override
     protected void drawGuiContainerBackgroundLayer(float partialTicks, int x, int y) {
         GL11.glColor4f(1, 1, 1, 1);
-        mc.getTextureManager().bindTexture(BACKGROUND);
+        mc.getTextureManager()
+            .bindTexture(BACKGROUND);
         drawTexturedModalRect(guiLeft, guiTop, 0, 0, xSize, ySize);
         amount.setTextColor(target() > 0 ? 0xFFFFFF : 0xFF6060);
         amount.drawTextBox();
@@ -166,10 +178,13 @@ public final class RegulatorScreen extends GuiContainer {
         if (key.isFluid()) {
             FluidStack fluid = key.fluid(1000);
             if (fluid == null) return;
-            IIcon icon = fluid.getFluid().getIcon(fluid);
+            IIcon icon = fluid.getFluid()
+                .getIcon(fluid);
             if (icon == null) return;
-            int color = fluid.getFluid().getColor(fluid);
-            mc.getTextureManager().bindTexture(TextureMap.locationBlocksTexture);
+            int color = fluid.getFluid()
+                .getColor(fluid);
+            mc.getTextureManager()
+                .bindTexture(TextureMap.locationBlocksTexture);
             GL11.glColor4f((color >> 16 & 255) / 255f, (color >> 8 & 255) / 255f, (color & 255) / 255f, 1);
             drawTexturedModelRectFromIcon(x, y, icon, 16, 16);
             GL11.glColor4f(1, 1, 1, 1);
@@ -182,8 +197,8 @@ public final class RegulatorScreen extends GuiContainer {
 
     @Override
     protected void drawGuiContainerForegroundLayer(int x, int y) {
-        fontRendererObj.drawString(StatCollector.translateToLocal("item.refinedstorage.regulator_upgrade.name"),
-            8, 6, 0x404040);
+        fontRendererObj
+            .drawString(StatCollector.translateToLocal("item.refinedstorage.regulator_upgrade.name"), 8, 6, 0x404040);
         fontRendererObj.drawString(StatCollector.translateToLocal("container.inventory"), 8, 94, 0x404040);
         RSKey key = menu.key();
         if (key != null && key.isFluid()) fontRendererObj.drawString("mB", 24, 51, 0x404040);

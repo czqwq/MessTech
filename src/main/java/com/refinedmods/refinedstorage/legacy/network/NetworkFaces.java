@@ -11,12 +11,12 @@ final class NetworkFaces {
 
     static boolean accepts(String id, int facing, ForgeDirection side, String neighbor) {
         return switch (id) {
-            case "grid", "crafting_grid", "pattern_grid", "disk_drive", "disk_interface", "storage_monitor",
-                "autocrafter_manager", "autocrafting_monitor", "importer", "exporter", "external_storage",
-                "constructor", "destructor" -> facing != side.ordinal();
+            case "grid", "crafting_grid", "pattern_grid", "disk_drive", "disk_interface", "storage_monitor", "autocrafter_manager", "autocrafting_monitor", "importer", "exporter", "external_storage", "constructor", "destructor" -> facing
+                != side.ordinal();
             // The directed devices store the side they are attached to.
             case "wireless_transmitter" -> facing == side.ordinal();
-            case "detector" -> facing != side.getOpposite().ordinal();
+            case "detector" -> facing != side.getOpposite()
+                .ordinal();
             case "security_manager" -> side != ForgeDirection.UP;
             case "autocrafter" -> facing != side.ordinal() || "autocrafter".equals(neighbor);
             case "machine_casing", "portable_grid", "creative_portable_grid", "" -> false;

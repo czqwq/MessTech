@@ -59,8 +59,16 @@ public final class RSRender implements ISimpleBlockRenderingHandler, IItemRender
     private static final RSMesh TRANSMITTER = new RSMesh("wireless_transmitter", "torch");
     private static final RSMesh DETECTOR_ON = new RSMesh("detector_on", "side", "bottom", "top", "torch");
     private static final RSMesh DETECTOR_OFF = new RSMesh("detector_off", "side", "bottom", "top", "torch");
-    private static final RSMesh PORTABLE = new RSMesh("portable_grid", "texture0", "texture1", "texture2", "texture3",
-        "texture4", "texture5", "texture6", "texture7");
+    private static final RSMesh PORTABLE = new RSMesh(
+        "portable_grid",
+        "texture0",
+        "texture1",
+        "texture2",
+        "texture3",
+        "texture4",
+        "texture5",
+        "texture6",
+        "texture7");
     private static final RSMesh DISK = new RSMesh("disk", "base");
     private static final RSMesh LED = new RSMesh("led", "base");
     private static final RSMesh PORTABLE_DISK = new RSMesh("disk", true, "base");
@@ -110,15 +118,17 @@ public final class RSRender implements ISimpleBlockRenderingHandler, IItemRender
         if ("pattern".equals(id)) {
             sprite(register, "pattern_crafting");
             sprite(register, "pattern_processing");
-        } else if (RSContent.isWireless(id) || id.equals("network_card") || id.equals("configuration_card")
+        } else if (RSContent.isWireless(id) || id.equals("network_card")
+            || id.equals("configuration_card")
             || id.equals("security_card")) {
-            sprite(register, id + "_active");
-        }
+                sprite(register, id + "_active");
+            }
         return sprite(register, id);
     }
 
     private static IIcon sprite(IIconRegister register, String id) {
-        IIcon icon = register.registerIcon(id.equals("debug_stick") ? "minecraft:stick" : RefinedStorage.MODID + ":" + id);
+        IIcon icon = register
+            .registerIcon(id.equals("debug_stick") ? "minecraft:stick" : RefinedStorage.MODID + ":" + id);
         ITEMS.put(id, icon);
         return icon;
     }
@@ -129,7 +139,8 @@ public final class RSRender implements ISimpleBlockRenderingHandler, IItemRender
             return ITEMS.get(RSPattern.processing(stack) ? "pattern_processing" : "pattern_crafting");
         }
         boolean active = switch (id) {
-            case "configuration_card" -> stack.getTagCompound().hasKey("Config", 10);
+            case "configuration_card" -> stack.getTagCompound()
+                .hasKey("Config", 10);
             case "security_card" -> RSAccess.validCard(stack, false);
             case "network_card" -> RSWireless.bound(stack);
             default -> RSContent.isWireless(id) && RSWireless.bound(stack);
@@ -138,14 +149,21 @@ public final class RSRender implements ISimpleBlockRenderingHandler, IItemRender
     }
 
     @Override
-    public boolean renderWorldBlock(IBlockAccess world, int x, int y, int z, Block block, int modelId, RenderBlocks renderer) {
+    public boolean renderWorldBlock(IBlockAccess world, int x, int y, int z, Block block, int modelId,
+        RenderBlocks renderer) {
         if (!(block instanceof RSBlock rs)) return false;
         RSMaterials materials = BLOCKS.get(rs.id);
         if (materials == null) return false;
         RSNode node = world.getTileEntity(x, y, z) instanceof RSNode tile ? tile : null;
         ForgeDirection facing = node == null ? defaultDirection(rs.id) : node.direction();
-        draw(new RSMesh.Draw(world, x, y, z, renderer), rs.id, materials, node, facing,
-            node == null ? RSContent.defaultColor(rs.id) : node.color & 15, node == null ? OFF : state(node),
+        draw(
+            new RSMesh.Draw(world, x, y, z, renderer),
+            rs.id,
+            materials,
+            node,
+            facing,
+            node == null ? RSContent.defaultColor(rs.id) : node.color & 15,
+            node == null ? OFF : state(node),
             node == null ? 0 : node.diskStates);
         return true;
     }
@@ -170,10 +188,8 @@ public final class RSRender implements ISimpleBlockRenderingHandler, IItemRender
         return switch (id) {
             case "wireless_transmitter", "detector" -> RSMesh.mounted(facing);
             case "autocrafter" -> RSMesh.autocrafter(facing);
-            case "importer", "exporter", "external_storage", "constructor", "destructor", "relay", "security_manager",
-                "grid", "crafting_grid", "pattern_grid", "disk_drive", "disk_interface", "storage_monitor",
-                "portable_grid", "creative_portable_grid", "autocrafter_manager", "autocrafting_monitor" ->
-                RSMesh.orientation(facing, roll);
+            case "importer", "exporter", "external_storage", "constructor", "destructor", "relay", "security_manager", "grid", "crafting_grid", "pattern_grid", "disk_drive", "disk_interface", "storage_monitor", "portable_grid", "creative_portable_grid", "autocrafter_manager", "autocrafting_monitor" -> RSMesh
+                .orientation(facing, roll);
             default -> 0;
         };
     }
@@ -195,8 +211,8 @@ public final class RSRender implements ISimpleBlockRenderingHandler, IItemRender
         if (materials.disk != null && disks != 0) drawDisks(draw, materials, id, angle, disks);
     }
 
-    private static void drawCable(RSMesh.Draw draw, String id, RSMaterials materials, RSNode node, ForgeDirection facing,
-        int color, int state, int angle) {
+    private static void drawCable(RSMesh.Draw draw, String id, RSMaterials materials, RSNode node,
+        ForgeDirection facing, int color, int state, int angle) {
         CORE.draw(draw, 0, materials.cable, color);
         RSMesh attachment = switch (id) {
             case "importer" -> IMPORTER;
@@ -214,7 +230,8 @@ public final class RSRender implements ISimpleBlockRenderingHandler, IItemRender
                 int x = draw.x + side.offsetX;
                 int y = draw.y + side.offsetY;
                 int z = draw.z + side.offsetZ;
-                if (node == null || !draw.available(x, y, z) || !(draw.world.getBlock(x, y, z) instanceof RSBlock)) continue;
+                if (node == null || !draw.available(x, y, z) || !(draw.world.getBlock(x, y, z) instanceof RSBlock))
+                    continue;
                 TileEntity neighbor = draw.world.getTileEntity(x, y, z);
                 if (!(neighbor instanceof RSNode other) || !RSNetworks.connects(node, side, other)) continue;
             }
@@ -256,7 +273,10 @@ public final class RSRender implements ISimpleBlockRenderingHandler, IItemRender
     public boolean handleRenderType(ItemStack stack, ItemRenderType type) {
         // ISBRH receives only metadata. Stack-aware rendering preserves dyed machines and portable disk indicators.
         return type != ItemRenderType.FIRST_PERSON_MAP && stack.hasTagCompound()
-            && (stack.getTagCompound().hasKey("Color") || stack.getTagCompound().hasKey("Disk"));
+            && (stack.getTagCompound()
+                .hasKey("Color")
+                || stack.getTagCompound()
+                    .hasKey("Disk"));
     }
 
     @Override
@@ -266,7 +286,10 @@ public final class RSRender implements ISimpleBlockRenderingHandler, IItemRender
 
     @Override
     public void renderItem(ItemRenderType type, ItemStack item, Object... data) {
-        inventory(RSContent.id(item), item, type == ItemRenderType.EQUIPPED || type == ItemRenderType.EQUIPPED_FIRST_PERSON);
+        inventory(
+            RSContent.id(item),
+            item,
+            type == ItemRenderType.EQUIPPED || type == ItemRenderType.EQUIPPED_FIRST_PERSON);
     }
 
     private static ForgeDirection defaultDirection(String id) {
@@ -297,12 +320,17 @@ public final class RSRender implements ISimpleBlockRenderingHandler, IItemRender
     private static void inventory(String id, ItemStack stack, boolean equipped) {
         RSMaterials materials = BLOCKS.get(id);
         if (materials == null) return;
-        int color = stack != null && stack.hasTagCompound() && stack.getTagCompound().hasKey("Color")
-            ? stack.getTagCompound().getByte("Color") & 15 : RSContent.defaultColor(id);
+        int color = stack != null && stack.hasTagCompound()
+            && stack.getTagCompound()
+                .hasKey("Color")
+                    ? stack.getTagCompound()
+                        .getByte("Color") & 15
+                    : RSContent.defaultColor(id);
         int disks = RSContent.isPortable(id) ? portableDisk(stack) : 0;
         int state = switch (id) {
             case "interface" -> OFF;
-            case "portable_grid", "creative_portable_grid" -> (disks & 7) >= StorageState.NORMAL.ordinal() ? color : OFF;
+            case "portable_grid", "creative_portable_grid" -> (disks & 7) >= StorageState.NORMAL.ordinal() ? color
+                : OFF;
             default -> color;
         };
         GL11.glPushMatrix();

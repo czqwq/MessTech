@@ -1,5 +1,8 @@
 package com.refinedmods.refinedstorage.api.network.impl.storage;
 
+import java.util.Set;
+import java.util.function.UnaryOperator;
+
 import com.refinedmods.refinedstorage.api.network.Network;
 import com.refinedmods.refinedstorage.api.network.impl.node.AbstractNetworkNode;
 import com.refinedmods.refinedstorage.api.network.storage.StorageNetworkComponent;
@@ -8,10 +11,8 @@ import com.refinedmods.refinedstorage.api.resource.filter.Filter;
 import com.refinedmods.refinedstorage.api.resource.filter.FilterMode;
 import com.refinedmods.refinedstorage.api.storage.AccessMode;
 
-import java.util.Set;
-import java.util.function.UnaryOperator;
-
 public class NetworkNodeStorageConfiguration implements StorageConfiguration {
+
     private final AbstractNetworkNode node;
     private final Filter filter = new Filter();
 

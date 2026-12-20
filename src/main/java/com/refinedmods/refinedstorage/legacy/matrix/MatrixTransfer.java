@@ -82,7 +82,8 @@ final class MatrixTransfer {
         if (cells.tagCount() != MatrixDraft.CRAFT) return null;
         List<List<RSKey>> choices = new ArrayList<>();
         for (int i = 0; i < MatrixDraft.CRAFT; i++) {
-            NBTTagList options = cells.getCompoundTagAt(i).getTagList("Options", NBT.TAG_COMPOUND);
+            NBTTagList options = cells.getCompoundTagAt(i)
+                .getTagList("Options", NBT.TAG_COMPOUND);
             if (options.tagCount() > OPTIONS) return null;
             List<RSKey> keys = new ArrayList<>();
             for (int j = 0; j < options.tagCount(); j++) {
@@ -96,8 +97,8 @@ final class MatrixTransfer {
             }
             choices.add(keys);
         }
-        return IngredientPlan.choose(choices, this::available, payload.getBoolean("Max"),
-            context.id.equals("pattern_grid"));
+        return IngredientPlan
+            .choose(choices, this::available, payload.getBoolean("Max"), context.id.equals("pattern_grid"));
     }
 
     static NBTTagCompound processing(List<ResourceAmount> inputs, List<ResourceAmount> outputs) {

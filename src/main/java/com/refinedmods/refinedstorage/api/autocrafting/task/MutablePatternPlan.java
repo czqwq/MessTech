@@ -1,15 +1,16 @@
 package com.refinedmods.refinedstorage.api.autocrafting.task;
 
-import com.refinedmods.refinedstorage.api.autocrafting.Pattern;
-import com.refinedmods.refinedstorage.api.resource.ResourceKey;
-
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.stream.Collectors;
 
+import com.refinedmods.refinedstorage.api.autocrafting.Pattern;
+import com.refinedmods.refinedstorage.api.resource.ResourceKey;
+
 class MutablePatternPlan {
+
     private final Pattern pattern;
     private final boolean root;
     private final Map<Integer, Map<ResourceKey, Long>> ingredients = new HashMap<>();
@@ -25,10 +26,8 @@ class MutablePatternPlan {
     }
 
     void addUsedIngredient(final int ingredientIndex, final ResourceKey resource, final long amount) {
-        final Map<ResourceKey, Long> resources = ingredients.computeIfAbsent(
-            ingredientIndex,
-            i -> new LinkedHashMap<>()
-        );
+        final Map<ResourceKey, Long> resources = ingredients
+            .computeIfAbsent(ingredientIndex, i -> new LinkedHashMap<>());
         resources.merge(resource, amount, Math::addExact);
     }
 
@@ -43,21 +42,24 @@ class MutablePatternPlan {
     }
 
     TaskPlan.PatternPlan getPlan() {
-        final Map<Integer, Map<ResourceKey, Long>> orderPreservingIngredients =
-            Collections.unmodifiableMap(ingredients.entrySet().stream().collect(Collectors.toMap(
-                Map.Entry::getKey,
-                e -> Collections.unmodifiableMap(e.getValue()
-                    .entrySet()
-                    .stream()
-                    .collect(Collectors.toMap(
+        final Map<Integer, Map<ResourceKey, Long>> orderPreservingIngredients = Collections.unmodifiableMap(
+            ingredients.entrySet()
+                .stream()
+                .collect(
+                    Collectors.toMap(
                         Map.Entry::getKey,
-                        Map.Entry::getValue,
+                        e -> Collections.unmodifiableMap(
+                            e.getValue()
+                                .entrySet()
+                                .stream()
+                                .collect(
+                                    Collectors.toMap(
+                                        Map.Entry::getKey,
+                                        Map.Entry::getValue,
+                                        (a, b) -> a,
+                                        LinkedHashMap::new))),
                         (a, b) -> a,
-                        LinkedHashMap::new
-                    ))),
-                (a, b) -> a,
-                LinkedHashMap::new
-            )));
+                        LinkedHashMap::new)));
         return new TaskPlan.PatternPlan(root, iterations, orderPreservingIngredients);
     }
 }

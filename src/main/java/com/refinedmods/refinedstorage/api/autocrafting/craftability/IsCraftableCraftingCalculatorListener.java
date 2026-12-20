@@ -1,5 +1,7 @@
 package com.refinedmods.refinedstorage.api.autocrafting.craftability;
 
+import static java.util.Objects.requireNonNull;
+
 import com.refinedmods.refinedstorage.api.autocrafting.Pattern;
 import com.refinedmods.refinedstorage.api.autocrafting.calculation.Amount;
 import com.refinedmods.refinedstorage.api.autocrafting.calculation.CalculationException;
@@ -10,22 +12,18 @@ import com.refinedmods.refinedstorage.api.autocrafting.calculation.CraftingCalcu
 import com.refinedmods.refinedstorage.api.autocrafting.calculation.NumberOverflowDuringCalculationException;
 import com.refinedmods.refinedstorage.api.resource.ResourceKey;
 
-import static java.util.Objects.requireNonNull;
-
 public class IsCraftableCraftingCalculatorListener implements CraftingCalculatorListener<Boolean> {
+
     private boolean missingResources;
 
-    private IsCraftableCraftingCalculatorListener() {
-    }
+    private IsCraftableCraftingCalculatorListener() {}
 
     private IsCraftableCraftingCalculatorListener(final boolean missingResources) {
         this.missingResources = missingResources;
     }
 
-    private static boolean isCraftable(final CraftingCalculator calculator,
-                                       final ResourceKey resource,
-                                       final long amount,
-                                       final CancellationToken cancellationToken) {
+    private static boolean isCraftable(final CraftingCalculator calculator, final ResourceKey resource,
+        final long amount, final CancellationToken cancellationToken) {
         final IsCraftableCraftingCalculatorListener listener = new IsCraftableCraftingCalculatorListener();
         try {
             calculator.calculate(resource, amount, listener, cancellationToken);
@@ -35,9 +33,8 @@ public class IsCraftableCraftingCalculatorListener implements CraftingCalculator
         return !listener.missingResources;
     }
 
-    public static long binarySearchMaxAmount(final CraftingCalculator calculator,
-                                             final ResourceKey resource,
-                                             final CancellationToken cancellationToken) {
+    public static long binarySearchMaxAmount(final CraftingCalculator calculator, final ResourceKey resource,
+        final CancellationToken cancellationToken) {
         try {
             long low = 1;
             long high = 1;
@@ -67,8 +64,7 @@ public class IsCraftableCraftingCalculatorListener implements CraftingCalculator
 
     @Override
     public CraftingCalculatorListener<Boolean> childCalculationStarted(final Pattern childPattern,
-                                                                       final ResourceKey resource,
-                                                                       final Amount amount) {
+        final ResourceKey resource, final Amount amount) {
         return new IsCraftableCraftingCalculatorListener(missingResources);
     }
 

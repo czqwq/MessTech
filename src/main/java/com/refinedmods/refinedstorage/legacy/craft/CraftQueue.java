@@ -47,8 +47,12 @@ final class CraftQueue implements RootStorageListener {
             } catch (RuntimeException exception) {
                 // A missing item or fluid after a pack update must not erase the other jobs or this reservation.
                 unreadable.add(tag);
-                RefinedStorage.LOG.error("Retaining unreadable crafting task at {}, {}, {}",
-                    node.xCoord, node.yCoord, node.zCoord, exception);
+                RefinedStorage.LOG.error(
+                    "Retaining unreadable crafting task at {}, {}, {}",
+                    node.xCoord,
+                    node.yCoord,
+                    node.zCoord,
+                    exception);
             }
         }
     }
@@ -107,7 +111,8 @@ final class CraftQueue implements RootStorageListener {
     void tick() {
         if (jobs.isEmpty() || !attached(node.network)) return;
         CraftCatalog catalog = null;
-        var iterator = jobs.values().iterator();
+        var iterator = jobs.values()
+            .iterator();
         while (iterator.hasNext()) {
             CraftJob job = iterator.next();
             if (job.task.getState() == TaskState.RETURNING_INTERNAL_STORAGE && RSNetworks.ticks() % 10 != 0) continue;
@@ -123,7 +128,8 @@ final class CraftQueue implements RootStorageListener {
     int cancel(TaskId selected) {
         int count = 0;
         for (CraftJob job : jobs.values()) {
-            if (selected != null && !job.task.getId().equals(selected)) continue;
+            if (selected != null && !job.task.getId()
+                .equals(selected)) continue;
             if (job.cancel()) count++;
         }
         if (count > 0) markChanged();
@@ -135,7 +141,8 @@ final class CraftQueue implements RootStorageListener {
         RootStorage returnTo = node.online() ? node.network.storage() : null;
         detach();
         if (returnTo == null) return;
-        var iterator = jobs.values().iterator();
+        var iterator = jobs.values()
+            .iterator();
         while (iterator.hasNext()) {
             CraftJob job = iterator.next();
             if (job.step(returnTo, null)) markChanged();

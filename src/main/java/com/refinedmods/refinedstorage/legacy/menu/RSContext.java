@@ -87,13 +87,17 @@ public final class RSContext {
 
     private boolean sameStack() {
         ItemStack current = held();
-        if (current == null || current.stackSize != 1 || !device.equals(RSContent.id(current))
+        if (current == null || current.stackSize != 1
+            || !device.equals(RSContent.id(current))
             || (!shortcut && player.inventory.currentItem != slot)) return false;
         if (current == original) return true;
         // NetHandlerPlayServer copies the selected stack on the C08 activation path, between the initial
         // open and the next detectAndSendChanges. Never accept a replacement on a later tick or another slot.
-        if (shortcut || acceptedCopy || !(player instanceof EntityPlayerMP mp) || !mp.isChangingQuantityOnly
-            || openedAt != world.getTotalWorldTime() || !ItemStack.areItemStacksEqual(original, current)) return false;
+        if (shortcut || acceptedCopy
+            || !(player instanceof EntityPlayerMP mp)
+            || !mp.isChangingQuantityOnly
+            || openedAt != world.getTotalWorldTime()
+            || !ItemStack.areItemStacksEqual(original, current)) return false;
         acceptedCopy = true;
         original = current;
         return true;
@@ -113,7 +117,8 @@ public final class RSContext {
         return node.getWorldObj() == world && device.equals(node.id)
             && player.getDistanceSq(node.xCoord + 0.5D, node.yCoord + 0.5D, node.zCoord + 0.5D) <= 64D
             && RSNode.at(world, node.xCoord, node.yCoord, node.zCoord) == node
-            && allows(Permission.OPEN) && (!node.is("security_manager") || allows(Permission.SECURITY));
+            && allows(Permission.OPEN)
+            && (!node.is("security_manager") || allows(Permission.SECURITY));
     }
 
     public boolean allows(Permission permission) {

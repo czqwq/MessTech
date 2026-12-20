@@ -3,6 +3,7 @@ package com.refinedmods.refinedstorage.api.network.energy;
 import com.refinedmods.refinedstorage.api.core.Action;
 
 public interface EnergyStorage {
+
     /**
      * @return the amount stored
      */

@@ -31,8 +31,10 @@ public final class SecurityEvents {
         EntityPlayer player = event.entityPlayer;
         ItemStack held = player.getCurrentEquippedItem();
         if (event.action == PlayerInteractEvent.Action.RIGHT_CLICK_BLOCK && player.isSneaking()
-            && !(player instanceof FakePlayer) && "security_card".equals(RSContent.id(held))
-            && SecurityCards.player(held) == null && SecurityHistory.release(node.network, player)) {
+            && !(player instanceof FakePlayer)
+            && "security_card".equals(RSContent.id(held))
+            && SecurityCards.player(held) == null
+            && SecurityHistory.release(node.network, player)) {
             event.setCanceled(true);
             player.addChatMessage(new ChatComponentTranslation("refinedstorage.security.released"));
             return;
@@ -41,8 +43,7 @@ public final class SecurityEvents {
         boolean breaking = event.action == PlayerInteractEvent.Action.LEFT_CLICK_BLOCK && !node.is("storage_monitor");
         boolean pairing = event.action == PlayerInteractEvent.Action.RIGHT_CLICK_BLOCK && node.is("network_receiver")
             && "network_card".equals(RSContent.id(held));
-        Permission permission = placing || breaking || pairing
-            ? Permission.BUILD : Permission.OPEN;
+        Permission permission = placing || breaking || pairing ? Permission.BUILD : Permission.OPEN;
         boolean binding = permission == Permission.OPEN && RSContent.isWireless(RSContent.id(held));
         boolean allowed = binding ? RSAccess.allowsNetwork(node.network, player.getUniqueID(), permission)
             : RSAccess.allows(node, player, permission);
@@ -75,9 +76,9 @@ public final class SecurityEvents {
             }
         } else if (event.placedBlock instanceof RSBlock
             && !canPlace(event.world, event.x, event.y, event.z, event.player)) {
-            event.setCanceled(true);
-            denied(event.player);
-        }
+                event.setCanceled(true);
+                denied(event.player);
+            }
     }
 
     private static boolean canPlace(World world, int x, int y, int z, EntityPlayer player) {

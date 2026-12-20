@@ -1,10 +1,10 @@
 package com.refinedmods.refinedstorage.api.storage.root;
 
+import java.util.function.Predicate;
+
 import com.refinedmods.refinedstorage.api.resource.ResourceKey;
 import com.refinedmods.refinedstorage.api.storage.Storage;
 import com.refinedmods.refinedstorage.api.storage.tracked.TrackedStorage;
-
-import java.util.function.Predicate;
 
 /**
  * The entry-point for various storage operations.
@@ -12,6 +12,7 @@ import java.util.function.Predicate;
  * {@link com.refinedmods.refinedstorage.api.storage.composite.CompositeStorage}.
  */
 public interface RootStorage extends Storage, TrackedStorage {
+
     /**
      * Adds a listener.
      *

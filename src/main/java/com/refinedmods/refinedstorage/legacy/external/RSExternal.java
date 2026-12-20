@@ -76,7 +76,8 @@ public final class RSExternal {
         Mounted source = new Mounted(view, group, new PlayerHistory(node));
         MOUNTS.put(node, source);
         group.sources.add(source);
-        network.storage().addSource(source);
+        network.storage()
+            .addSource(source);
         source.detectChanges();
     }
 
@@ -87,7 +88,8 @@ public final class RSExternal {
         Group group = source.group;
         group.sources.remove(source);
         // The upstream source still has its last snapshot, even after the chunk/target is gone.
-        network.storage().removeSource(source);
+        network.storage()
+            .removeSource(source);
         if (group.sources.isEmpty()) GROUPS.remove(source.view.primary);
         else group.refresh();
     }
@@ -100,7 +102,8 @@ public final class RSExternal {
         }
         if (source.revision != node.revision) {
             source.revision = node.revision;
-            source.view.network.storage().sortSources();
+            source.view.network.storage()
+                .sortSources();
             source.detectChanges();
         } else if (source.group.sources.get(0) == source) {
             source.group.tick();

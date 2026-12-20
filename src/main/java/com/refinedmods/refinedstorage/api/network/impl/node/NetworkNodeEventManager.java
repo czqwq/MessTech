@@ -1,15 +1,16 @@
 package com.refinedmods.refinedstorage.api.network.impl.node;
 
-import com.refinedmods.refinedstorage.api.network.node.NetworkNodeListener;
-
 import java.util.HashSet;
 import java.util.Set;
+
+import com.refinedmods.refinedstorage.api.network.node.NetworkNodeListener;
 
 /**
  * Keeps track of the {@link NetworkNodeListener}s of a single node,
  * for use by nodes that are a {@link com.refinedmods.refinedstorage.api.network.node.NetworkNodeDetailsProvider}.
  */
 public class NetworkNodeEventManager {
+
     private final Set<NetworkNodeListener> listeners = new HashSet<>();
 
     public void addListener(final NetworkNodeListener listener) {

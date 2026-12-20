@@ -70,8 +70,9 @@ public final class DeviceContainer extends RSContainer {
 
         DeviceSlot(int index, int x, int y) {
             super(node, index, x, y);
-            storesResources = index < node.slots()
-                && (node.is("disk_drive") || node.is("disk_interface") || node.is("interface") || node.is("autocrafter"));
+            storesResources = index < node.slots() && (node.is("disk_drive") || node.is("disk_interface")
+                || node.is("interface")
+                || node.is("autocrafter"));
         }
 
         @Override
@@ -95,7 +96,9 @@ public final class DeviceContainer extends RSContainer {
     @Override
     public void detectAndSendChanges() {
         super.detectAndSendChanges();
-        if (context.player.worldObj.isRemote || context.player.openContainer != this || !context.valid() || windowId <= 0) return;
+        if (context.player.worldObj.isRemote || context.player.openContainer != this
+            || !context.valid()
+            || windowId <= 0) return;
         boolean canEdit = mayEdit();
         boolean changed = revision != node.revision || editable != canEdit || lastConfiguration == null;
         if (changed) {
@@ -145,8 +148,10 @@ public final class DeviceContainer extends RSContainer {
             case "tank" -> interactTank(player, payload);
             case "unlock" -> {
                 int lock = node.config.getInteger("lock");
-                if (node.is("autocrafter") && node.online() && RSCrafting.head(node) == node
-                    && (lock == 1 || lock == 3) && RSCrafting.locked(node)) {
+                if (node.is("autocrafter") && node.online()
+                    && RSCrafting.head(node) == node
+                    && (lock == 1 || lock == 3)
+                    && RSCrafting.locked(node)) {
                     RSCrafting.unlock(node);
                 }
             }
@@ -172,9 +177,12 @@ public final class DeviceContainer extends RSContainer {
         if (node.is("relay") && !RSAccess.canConnect(node, context.player)) return;
         if (option == DeviceOption.NAME) {
             if (!payload.hasKey("name", NBT.TAG_STRING)) return;
-            String name = payload.getString("name").trim();
+            String name = payload.getString("name")
+                .trim();
             if (name.length() > 32 || !name.equals(ChatAllowedCharacters.filerAllowedCharacters(name))
-                || name.chars().anyMatch(Character::isISOControl)) return;
+                || name.chars()
+                    .anyMatch(Character::isISOControl))
+                return;
             node.config.setString("name", name);
         } else if (option.choices == 0) {
             if (!payload.hasKey("priority", NBT.TAG_INT)) return;
@@ -192,7 +200,8 @@ public final class DeviceContainer extends RSContainer {
     boolean enabled(DeviceOption option) {
         boolean client = context.player.worldObj.isRemote;
         if (option == DeviceOption.LOCK) return client ? details.getBoolean("head") : RSCrafting.head(node) == node;
-        if (option == DeviceOption.ENERGY && !(client ? details.getBoolean("energyRequired") : RSEnergy.required())) return false;
+        if (option == DeviceOption.ENERGY && !(client ? details.getBoolean("energyRequired") : RSEnergy.required()))
+            return false;
         return option.enabled(node);
     }
 
@@ -215,7 +224,8 @@ public final class DeviceContainer extends RSContainer {
     }
 
     private boolean knownTag(RSKey key) {
-        if (context.storage() != null && context.storage().contains(key)) return true;
+        if (context.storage() != null && context.storage()
+            .contains(key)) return true;
         if (heldKey(key, context.player.inventory.getItemStack())) return true;
         for (ItemStack stack : context.player.inventory.mainInventory) {
             if (heldKey(key, stack)) return true;
@@ -259,8 +269,8 @@ public final class DeviceContainer extends RSContainer {
                     held = context.player.inventory.getItemStack();
                 }
                 if (held == null || held.stackSize < 1) return;
-                boolean fluid = payload.getBoolean("fluid") || (RSContent.isStorageBlock(node.id)
-                    && RSStorage.isFluid(node.id));
+                boolean fluid = payload.getBoolean("fluid")
+                    || (RSContent.isStorageBlock(node.id) && RSStorage.isFluid(node.id));
                 FluidStack contained = fluid ? RSFluids.contained(held) : null;
                 if (fluid && contained == null) return;
                 key = fluid ? RSKey.of(contained) : RSKey.of(held);

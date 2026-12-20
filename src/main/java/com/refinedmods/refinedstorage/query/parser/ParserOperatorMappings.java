@@ -1,11 +1,12 @@
 package com.refinedmods.refinedstorage.query.parser;
 
-import com.refinedmods.refinedstorage.query.lexer.Token;
-
 import java.util.HashMap;
 import java.util.Map;
 
+import com.refinedmods.refinedstorage.query.lexer.Token;
+
 public class ParserOperatorMappings {
+
     public static final ParserOperatorMappings DEFAULT_MAPPINGS = new ParserOperatorMappings()
         .addBinaryOperator("||", new Operator(0, Associativity.LEFT))
         .addBinaryOperator("&&", new Operator(1, Associativity.LEFT));

@@ -36,8 +36,14 @@ final class CraftMachines {
         if (!data.hasKey("SinkMost") || !data.hasKey("SinkLeast")
             || (LOADED.containsKey(id) && LOADED.get(id) != node)) {
             id = ExternalPatternSinkId.create();
-            data.setLong("SinkMost", id.id().getMostSignificantBits());
-            data.setLong("SinkLeast", id.id().getLeastSignificantBits());
+            data.setLong(
+                "SinkMost",
+                id.id()
+                    .getMostSignificantBits());
+            data.setLong(
+                "SinkLeast",
+                id.id()
+                    .getLeastSignificantBits());
             node.markDirty();
         }
         LOADED.put(id, node);
@@ -98,7 +104,9 @@ final class CraftMachines {
 
     static void received(ExternalPatternSinkId sink, TaskId task) {
         RSNode node = lookup(sink);
-        if (node != null && node.config.getInteger("lock") == 3 && node.data.getString("LockTask").equals(task.toString())) {
+        if (node != null && node.config.getInteger("lock") == 3
+            && node.data.getString("LockTask")
+                .equals(task.toString())) {
             unlock(node);
         }
     }

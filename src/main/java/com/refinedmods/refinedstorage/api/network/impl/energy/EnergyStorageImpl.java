@@ -5,6 +5,7 @@ import com.refinedmods.refinedstorage.api.core.CoreValidations;
 import com.refinedmods.refinedstorage.api.network.energy.EnergyStorage;
 
 public class EnergyStorageImpl implements EnergyStorage {
+
     private final long capacity;
     private long stored;
 

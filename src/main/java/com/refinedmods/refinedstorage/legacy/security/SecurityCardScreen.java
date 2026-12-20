@@ -24,7 +24,8 @@ import cpw.mods.fml.relauncher.SideOnly;
 final class SecurityCardScreen extends GuiContainer {
 
     private static final ResourceLocation BACKGROUND = new ResourceLocation(
-        RefinedStorage.MODID, "textures/gui/security/card.png");
+        RefinedStorage.MODID,
+        "textures/gui/security/card.png");
     private static final int DONE = 100;
     private static final Permission[] ROWS = Permission.values();
     private final SecurityCardContainer menu;
@@ -55,10 +56,17 @@ final class SecurityCardScreen extends GuiContainer {
             buttonList.add(reset[i]);
         }
         denyAll = new GuiButton(SecurityCardContainer.DENY_ALL, guiLeft + 30, guiTop + 169, 62, 18, label("deny_all"));
-        resetAll = new GuiButton(SecurityCardContainer.RESET_ALL, guiLeft + 96, guiTop + 169, 62, 18, label("reset_all"));
+        resetAll = new GuiButton(
+            SecurityCardContainer.RESET_ALL,
+            guiLeft + 96,
+            guiTop + 169,
+            62,
+            18,
+            label("reset_all"));
         buttonList.add(denyAll);
         buttonList.add(resetAll);
-        buttonList.add(new GuiButton(DONE, guiLeft + 162, guiTop + 169, 54, 18, StatCollector.translateToLocal("gui.done")));
+        buttonList
+            .add(new GuiButton(DONE, guiLeft + 162, guiTop + 169, 54, 18, StatCollector.translateToLocal("gui.done")));
     }
 
     @Override
@@ -70,7 +78,8 @@ final class SecurityCardScreen extends GuiContainer {
     @Override
     protected void drawGuiContainerBackgroundLayer(float partialTicks, int x, int y) {
         GL11.glColor4f(1, 1, 1, 1);
-        mc.getTextureManager().bindTexture(BACKGROUND);
+        mc.getTextureManager()
+            .bindTexture(BACKGROUND);
         drawTexturedModalRect(guiLeft, guiTop, 0, 0, xSize, ySize);
         resetAll.enabled = false;
         denyAll.enabled = false;
@@ -106,12 +115,14 @@ final class SecurityCardScreen extends GuiContainer {
             wrap(tooltip, StatCollector.translateToLocal(permission.key + ".description"));
             if (SecurityCards.modified(menu.held(), permission)) tooltip.add(label("modified"));
             drawHoveringText(tooltip, x, y, fontRendererObj);
-        } else if (x >= guiLeft + 82 && x < guiLeft + 217 && y >= guiTop + 4 && y < guiTop + 18
+        } else if (x >= guiLeft + 82 && x < guiLeft + 217
+            && y >= guiTop + 4
+            && y < guiTop + 18
             && !SecurityCards.fallback(menu.held())) {
-            List<String> tooltip = new ArrayList<>();
-            wrap(tooltip, label("cycle"));
-            drawHoveringText(tooltip, x, y, fontRendererObj);
-        }
+                List<String> tooltip = new ArrayList<>();
+                wrap(tooltip, label("cycle"));
+                drawHoveringText(tooltip, x, y, fontRendererObj);
+            }
     }
 
     @SuppressWarnings("unchecked")
@@ -142,8 +153,11 @@ final class SecurityCardScreen extends GuiContainer {
             FontRenderer font = minecraft.fontRenderer;
             String state = label(allowed ? "allow" : "deny");
             int right = left + width - 5 - font.getStringWidth(state);
-            font.drawString(font.trimStringToWidth(displayString + (dirty ? " *" : ""), right - left - 11),
-                left + 5, top + 4, 0x202020);
+            font.drawString(
+                font.trimStringToWidth(displayString + (dirty ? " *" : ""), right - left - 11),
+                left + 5,
+                top + 4,
+                0x202020);
             font.drawString(state, right, top + 4, color);
         }
     }

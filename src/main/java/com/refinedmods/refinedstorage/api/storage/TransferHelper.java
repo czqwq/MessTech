@@ -1,17 +1,17 @@
 package com.refinedmods.refinedstorage.api.storage;
 
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
+import org.jetbrains.annotations.Nullable;
+
 import com.refinedmods.refinedstorage.api.core.Action;
 import com.refinedmods.refinedstorage.api.resource.ResourceKey;
 
-import org.jetbrains.annotations.Nullable;
-import org.apache.logging.log4j.Logger;
-import org.apache.logging.log4j.LogManager;
-
 public final class TransferHelper {
+
     private static final Logger LOGGER = LogManager.getLogger(TransferHelper.class);
 
-    private TransferHelper() {
-    }
+    private TransferHelper() {}
 
     /**
      * Transfers a given resource and amount from source to destination.
@@ -29,12 +29,9 @@ public final class TransferHelper {
      * @param fallback    the fallback to insert leftovers in
      * @return the amount transferred
      */
-    public static long transfer(final ResourceKey resource,
-                                final long amount,
-                                final Actor actor,
-                                final ExtractableStorage source,
-                                final InsertableStorage destination,
-                                @Nullable final InsertableStorage fallback) {
+    public static long transfer(final ResourceKey resource, final long amount, final Actor actor,
+        final ExtractableStorage source, final InsertableStorage destination,
+        @Nullable final InsertableStorage fallback) {
         final long extractedSimulated = source.extract(resource, amount, Action.SIMULATE, actor);
         if (extractedSimulated == 0) {
             return 0;
@@ -54,25 +51,19 @@ public final class TransferHelper {
                 handleLeftover(resource, actor, fallback, leftover);
             } else {
                 throw new IllegalStateException(
-                    "Destination storage did not accept resource from source storage, even after simulating"
-                );
+                    "Destination storage did not accept resource from source storage, even after simulating");
             }
         }
         return inserted;
     }
 
-    public static void handleLeftover(final ResourceKey resource,
-                                      final Actor actor,
-                                      final InsertableStorage fallback,
-                                      final long leftover) {
+    public static void handleLeftover(final ResourceKey resource, final Actor actor, final InsertableStorage fallback,
+        final long leftover) {
         final long leftoverInserted = fallback.insert(resource, leftover, Action.EXECUTE, actor);
         final long leftoverNotInserted = leftover - leftoverInserted;
         if (leftoverNotInserted > 0) {
-            LOGGER.warn(
-                "Fallback didn't accept all leftovers, {} of {} has been voided",
-                leftoverNotInserted,
-                leftover
-            );
+            LOGGER
+                .warn("Fallback didn't accept all leftovers, {} of {} has been voided", leftoverNotInserted, leftover);
         }
     }
 }

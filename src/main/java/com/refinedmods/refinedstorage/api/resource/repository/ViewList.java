@@ -1,8 +1,5 @@
 package com.refinedmods.refinedstorage.api.resource.repository;
 
-import com.refinedmods.refinedstorage.api.resource.ResourceKey;
-import com.refinedmods.refinedstorage.api.resource.list.ResourceList;
-
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -14,7 +11,11 @@ import java.util.function.Predicate;
 
 import org.jetbrains.annotations.Nullable;
 
+import com.refinedmods.refinedstorage.api.resource.ResourceKey;
+import com.refinedmods.refinedstorage.api.resource.list.ResourceList;
+
 class ViewList<T> {
+
     private final List<T> list = new ArrayList<>();
     private final List<T> listView = Collections.unmodifiableList(list);
     private final Map<ResourceKey, T> index = new HashMap<>();
@@ -67,11 +68,8 @@ class ViewList<T> {
         list.clear();
     }
 
-    static <T> ViewList<T> createSorted(final ResourceList source,
-                                        final Set<ResourceKey> stickyResources,
-                                        final Comparator<T> sort,
-                                        final ResourceRepositoryMapper<T> mapper,
-                                        final Predicate<T> filter) {
+    static <T> ViewList<T> createSorted(final ResourceList source, final Set<ResourceKey> stickyResources,
+        final Comparator<T> sort, final ResourceRepositoryMapper<T> mapper, final Predicate<T> filter) {
         final ViewList<T> list = new ViewList<>();
         for (final ResourceKey resource : source.getAll()) {
             tryAdd(resource, list, mapper, filter);
@@ -85,18 +83,14 @@ class ViewList<T> {
         return list;
     }
 
-    private static <T> void tryAdd(final ResourceKey resource,
-                                   final ViewList<T> list,
-                                   final ResourceRepositoryMapper<T> mapper,
-                                   final Predicate<T> filter) {
+    private static <T> void tryAdd(final ResourceKey resource, final ViewList<T> list,
+        final ResourceRepositoryMapper<T> mapper, final Predicate<T> filter) {
         final T mapped = mapper.apply(resource);
         tryAdd(mapped, list, resource, filter);
     }
 
-    private static <T> void tryAdd(final T mapped,
-                                   final ViewList<T> newList,
-                                   final ResourceKey resource,
-                                   final Predicate<T> filter) {
+    private static <T> void tryAdd(final T mapped, final ViewList<T> newList, final ResourceKey resource,
+        final Predicate<T> filter) {
         if (filter.test(mapped)) {
             newList.list.add(mapped);
             newList.index.put(resource, mapped);

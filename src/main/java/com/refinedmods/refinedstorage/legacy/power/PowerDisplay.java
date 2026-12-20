@@ -28,7 +28,9 @@ public final class PowerDisplay implements IMessage, IMessageHandler<PowerDispla
         channel = wrapper;
         PowerDisplay handler = new PowerDisplay();
         wrapper.registerMessage(handler, PowerDisplay.class, discriminator, Side.CLIENT);
-        FMLCommonHandler.instance().bus().register(handler);
+        FMLCommonHandler.instance()
+            .bus()
+            .register(handler);
     }
 
     @SubscribeEvent
@@ -62,8 +64,10 @@ public final class PowerDisplay implements IMessage, IMessageHandler<PowerDispla
 
     @Override
     public IMessage onMessage(PowerDisplay message, MessageContext context) {
-        if (context.side.isClient() && message.controller > 0 && message.portable > 0
-            && message.wireless > 0 && message.monitor > 0) remote = message;
+        if (context.side.isClient() && message.controller > 0
+            && message.portable > 0
+            && message.wireless > 0
+            && message.monitor > 0) remote = message;
         return null;
     }
 

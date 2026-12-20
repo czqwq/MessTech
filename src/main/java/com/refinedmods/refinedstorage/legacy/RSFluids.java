@@ -28,7 +28,8 @@ public final class RSFluids {
     }
 
     private static boolean sameContainer(ItemStack stack, ItemStack registered) {
-        return registered != null && stack.isItemEqual(registered) && ItemStack.areItemStackTagsEqual(stack, registered);
+        return registered != null && stack.isItemEqual(registered)
+            && ItemStack.areItemStackTagsEqual(stack, registered);
     }
 
     // GT meta items implement the interface even for variants managed by FluidContainerRegistry.

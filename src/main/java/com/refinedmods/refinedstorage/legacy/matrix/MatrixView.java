@@ -41,7 +41,8 @@ import cpw.mods.fml.relauncher.SideOnly;
 public final class MatrixView extends Gui {
 
     private static final ResourceLocation ATLAS = new ResourceLocation(
-        RefinedStorage.MODID, "textures/gui/matrix/matrix.png");
+        RefinedStorage.MODID,
+        "textures/gui/matrix/matrix.png");
     private static final MatrixView GUI = new MatrixView();
     private static final int PAGES = MatrixDraft.SIDE / MatrixDraft.CRAFT;
     private static final int WIDTH = 162;
@@ -85,8 +86,10 @@ public final class MatrixView extends Gui {
     }
 
     private static boolean filtering(GridMatrix matrix, int x, int y) {
-        return !matrix.pattern && matrix.preview != null && preview(matrix, x, y)
-            && GuiScreen.isShiftKeyDown() && GuiScreen.isCtrlKeyDown();
+        return !matrix.pattern && matrix.preview != null
+            && preview(matrix, x, y)
+            && GuiScreen.isShiftKeyDown()
+            && GuiScreen.isCtrlKeyDown();
     }
 
     public static Set<RSKey> filter(GridMatrix matrix, int mouseX, int mouseY) {
@@ -120,7 +123,9 @@ public final class MatrixView extends Gui {
 
     private static void sprite(int x, int y, int u, int v, int width, int height) {
         GL11.glColor4f(1, 1, 1, 1);
-        Minecraft.getMinecraft().getTextureManager().bindTexture(ATLAS);
+        Minecraft.getMinecraft()
+            .getTextureManager()
+            .bindTexture(ATLAS);
         GUI.drawTexturedModalRect(x, y, u, v, width, height);
     }
 
@@ -129,7 +134,8 @@ public final class MatrixView extends Gui {
         int x = mouseX - matrix.x;
         int y = mouseY - top(matrix);
         GL11.glPushMatrix();
-        GL11.glPushAttrib(GL11.GL_ENABLE_BIT | GL11.GL_CURRENT_BIT | GL11.GL_COLOR_BUFFER_BIT | GL11.GL_DEPTH_BUFFER_BIT);
+        GL11.glPushAttrib(
+            GL11.GL_ENABLE_BIT | GL11.GL_CURRENT_BIT | GL11.GL_COLOR_BUFFER_BIT | GL11.GL_DEPTH_BUFFER_BIT);
         try {
             GL11.glTranslatef(matrix.x, top(matrix), 0);
             GL11.glDisable(GL11.GL_LIGHTING);
@@ -189,8 +195,7 @@ public final class MatrixView extends Gui {
 
     private static void smallButton(int x, int y, int left, int top, int u) {
         drawRect(left + 1, top + 1, left + 17, top + 17, 0xff4b4b4b);
-        drawRect(left + 2, top + 2, left + 16, top + 16,
-            inside(x, y, left, top, 18, 18) ? 0xff899cc7 : 0xff888888);
+        drawRect(left + 2, top + 2, left + 16, top + 16, inside(x, y, left, top, 18, 18) ? 0xff899cc7 : 0xff888888);
         sprite(left + 5, top + 5, u, 162, 7, 7);
     }
 
@@ -212,10 +217,15 @@ public final class MatrixView extends Gui {
             RSKey key = (RSKey) value.resource();
             if (key.isFluid()) {
                 FluidStack fluid = key.fluid((int) value.amount());
-                IIcon icon = fluid == null ? null : fluid.getFluid().getIcon(fluid);
+                IIcon icon = fluid == null ? null
+                    : fluid.getFluid()
+                        .getIcon(fluid);
                 if (icon != null) {
-                    int color = fluid.getFluid().getColor(fluid);
-                    Minecraft.getMinecraft().getTextureManager().bindTexture(TextureMap.locationBlocksTexture);
+                    int color = fluid.getFluid()
+                        .getColor(fluid);
+                    Minecraft.getMinecraft()
+                        .getTextureManager()
+                        .bindTexture(TextureMap.locationBlocksTexture);
                     GL11.glColor3f(((color >> 16) & 255) / 255f, ((color >> 8) & 255) / 255f, (color & 255) / 255f);
                     GUI.drawTexturedModelRectFromIcon(x + 1, y + 1, icon, 16, 16);
                     GL11.glColor4f(1, 1, 1, 1);

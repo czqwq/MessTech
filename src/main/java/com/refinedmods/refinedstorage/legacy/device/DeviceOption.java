@@ -56,8 +56,8 @@ enum DeviceOption {
             return Arrays.asList(REDSTONE, FILTER, FUZZY, ACCESS, INSERT, EXTRACT, VOID);
         }
         return switch (node.id) {
-            case "relay" -> Arrays.asList(REDSTONE, ISOLATE, ENERGY, SECURITY, STORAGE, CRAFTING, FILTER, FUZZY,
-                ACCESS, INSERT, EXTRACT);
+            case "relay" -> Arrays
+                .asList(REDSTONE, ISOLATE, ENERGY, SECURITY, STORAGE, CRAFTING, FILTER, FUZZY, ACCESS, INSERT, EXTRACT);
             case "autocrafter" -> Arrays.asList(LOCK, PRIORITY, HIDDEN, NAME);
             case "disk_interface" -> Arrays.asList(REDSTONE, TRANSFER, FILTER, FUZZY);
             case "exporter" -> Arrays.asList(REDSTONE, FUZZY, SCHEDULE);

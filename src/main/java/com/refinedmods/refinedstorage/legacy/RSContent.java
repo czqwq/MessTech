@@ -32,13 +32,14 @@ public final class RSContent {
         for (String id : new String[] { "controller", "creative_controller", "cable", "importer", "exporter",
             "external_storage", "constructor", "destructor", "wireless_transmitter", "disk_drive", "grid",
             "crafting_grid", "pattern_grid", "portable_grid", "creative_portable_grid", "detector", "interface",
-            "machine_casing", "storage_monitor", "network_transmitter", "network_receiver", "security_manager",
-            "relay", "disk_interface", "autocrafter", "autocrafter_manager", "autocrafting_monitor" }) {
+            "machine_casing", "storage_monitor", "network_transmitter", "network_receiver", "security_manager", "relay",
+            "disk_interface", "autocrafter", "autocrafter_manager", "autocrafting_monitor" }) {
             registerBlock(id);
         }
-        for (String id : new String[] { "quartz_enriched_iron", "quartz_enriched_copper", "silicon", "processor_binding",
-            "wrench", "raw_basic_processor", "basic_processor", "raw_improved_processor", "improved_processor",
-            "raw_advanced_processor", "advanced_processor", "construction_core", "destruction_core", "storage_housing" }) {
+        for (String id : new String[] { "quartz_enriched_iron", "quartz_enriched_copper", "silicon",
+            "processor_binding", "wrench", "raw_basic_processor", "basic_processor", "raw_improved_processor",
+            "improved_processor", "raw_advanced_processor", "advanced_processor", "construction_core",
+            "destruction_core", "storage_housing" }) {
             registerItem(id);
         }
         for (String tier : new String[] { "1k", "4k", "16k", "64k", "creative" }) registerMedia(tier, false);
@@ -65,8 +66,8 @@ public final class RSContent {
 
     private static void registerBlock(String id) {
         RSBlock block = new RSBlock(id);
-        Class<? extends ItemBlock> itemClass = isController(id) || isPortable(id)
-            ? RSPoweredBlockItem.class : RSBlockItem.class;
+        Class<? extends ItemBlock> itemClass = isController(id) || isPortable(id) ? RSPoweredBlockItem.class
+            : RSBlockItem.class;
         GameRegistry.registerBlock(block, itemClass, id);
         BLOCKS.put(id, block);
         ITEMS.put(id, Item.getItemFromBlock(block));
@@ -117,7 +118,8 @@ public final class RSContent {
 
     public static boolean isWireless(String id) {
         return "wireless_grid".equals(id) || "creative_wireless_grid".equals(id)
-            || "wireless_autocrafting_monitor".equals(id) || "creative_wireless_autocrafting_monitor".equals(id);
+            || "wireless_autocrafting_monitor".equals(id)
+            || "creative_wireless_autocrafting_monitor".equals(id);
     }
 
     public static boolean isDisk(String id) {
@@ -137,9 +139,7 @@ public final class RSContent {
 
     public static boolean colorable(String id) {
         return switch (id) {
-            case "grid", "crafting_grid", "pattern_grid", "detector", "wireless_transmitter", "network_transmitter",
-                "network_receiver", "security_manager", "relay", "disk_interface", "autocrafter", "autocrafter_manager",
-                "autocrafting_monitor" -> true;
+            case "grid", "crafting_grid", "pattern_grid", "detector", "wireless_transmitter", "network_transmitter", "network_receiver", "security_manager", "relay", "disk_interface", "autocrafter", "autocrafter_manager", "autocrafting_monitor" -> true;
             default -> isCableLike(id) || isController(id);
         };
     }

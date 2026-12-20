@@ -41,8 +41,7 @@ final class GridTransfers {
 
     private boolean check(Permission permission, boolean simulate) {
         boolean insert = permission == Permission.INSERT;
-        int cost = menu.portable
-            ? insert ? RSEnergy.portableInsert() : RSEnergy.portableExtract()
+        int cost = menu.portable ? insert ? RSEnergy.portableInsert() : RSEnergy.portableExtract()
             : RSWireless.gridCost(insert);
         if (simulate && !context.allows(permission)) {
             menu.notice("denied");
@@ -70,8 +69,11 @@ final class GridTransfers {
     }
 
     boolean storeSlot(Slot slot, boolean single) {
-        if (slot == null || slot.inventory != player.inventory || context.locked(slot) || !slot.canTakeStack(player)
-            || !slot.getHasStack() || !check(Permission.INSERT, true)) return false;
+        if (slot == null || slot.inventory != player.inventory
+            || context.locked(slot)
+            || !slot.canTakeStack(player)
+            || !slot.getHasStack()
+            || !check(Permission.INSERT, true)) return false;
         ItemStack stack = slot.getStack();
         int moved = insert(stack, single);
         if (moved <= 0) return false;
@@ -270,12 +272,14 @@ final class GridTransfers {
     // Only needed for third-party handlers that execute a different amount than simulated. The uncommitted
     // balance belongs to the player, persists through death/logout and is never silently sent to another network.
     static NBTTagCompound pending(EntityPlayer player) {
-        NBTTagCompound data = player.getEntityData().getCompoundTag(EntityPlayer.PERSISTED_NBT_TAG);
+        NBTTagCompound data = player.getEntityData()
+            .getCompoundTag(EntityPlayer.PERSISTED_NBT_TAG);
         return data.hasKey(PENDING_FLUID) ? data.getCompoundTag(PENDING_FLUID) : null;
     }
 
     private void saveRemainder(RSKey key, int amount) {
-        NBTTagCompound data = player.getEntityData().getCompoundTag(EntityPlayer.PERSISTED_NBT_TAG);
+        NBTTagCompound data = player.getEntityData()
+            .getCompoundTag(EntityPlayer.PERSISTED_NBT_TAG);
         if (amount > 0) {
             NBTTagCompound balance = key.write();
             balance.setInteger("amount", amount);
@@ -284,7 +288,8 @@ final class GridTransfers {
         } else {
             data.removeTag(PENDING_FLUID);
         }
-        player.getEntityData().setTag(EntityPlayer.PERSISTED_NBT_TAG, data);
+        player.getEntityData()
+            .setTag(EntityPlayer.PERSISTED_NBT_TAG, data);
     }
 
     void recover() {

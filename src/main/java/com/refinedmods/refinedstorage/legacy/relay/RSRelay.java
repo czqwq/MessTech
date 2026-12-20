@@ -37,6 +37,7 @@ import com.refinedmods.refinedstorage.legacy.security.RSAccess.Permission;
 public final class RSRelay {
 
     private enum Channel {
+
         ENERGY("passEnergy"),
         SECURITY("passSecurity"),
         STORAGE("passStorage"),
@@ -56,7 +57,9 @@ public final class RSRelay {
             for (RSKey key : node.filters) {
                 if (key != null) keys.add(key);
             }
-            return new Filter(keys, !node.config.hasKey("blacklist") || node.config.getBoolean("blacklist"),
+            return new Filter(
+                keys,
+                !node.config.hasKey("blacklist") || node.config.getBoolean("blacklist"),
                 node.config.getBoolean("fuzzy"));
         }
 
@@ -71,7 +74,8 @@ public final class RSRelay {
         }
 
         boolean allows(Pattern pattern) {
-            for (ResourceAmount output : pattern.layout().outputs()) {
+            for (ResourceAmount output : pattern.layout()
+                .outputs()) {
                 if (test(output.resource())) return true;
             }
             return false;
@@ -127,11 +131,12 @@ public final class RSRelay {
         for (RSNetwork input : networks) {
             for (RSNode node : input.relays()) {
                 if (through(node) || !node.enabled() || node.isInvalid()) continue;
-                if (!(node.target() instanceof RSNode target) || !present.contains(target.network) || target.network == input
+                if (!(node.target() instanceof RSNode target) || !present.contains(target.network)
+                    || target.network == input
                     || !RSNetworks.connects(node, node.direction(), target)) continue;
                 // Two output faces touching do not grant either tile access to the other's input.
-                if (target.is("relay") && target.direction() == node.direction().getOpposite()
-                    && (!through(target) || !target.enabled())) continue;
+                if (target.is("relay") && target.direction() == node.direction()
+                    .getOpposite() && (!through(target) || !target.enabled())) continue;
                 Link link = new Link(node, input, target.network);
                 if (!link.channels.isEmpty()) LINKS.add(link);
             }
@@ -143,13 +148,15 @@ public final class RSRelay {
         LINKS.removeIf(link -> link.channels.isEmpty());
         Map<RSNetwork, List<Link>> security = new HashMap<>();
         for (Link link : LINKS) {
-            INCOMING.computeIfAbsent(link.output, ignored -> new ArrayList<>()).add(link);
+            INCOMING.computeIfAbsent(link.output, ignored -> new ArrayList<>())
+                .add(link);
             if (link.channels.contains(Channel.ENERGY)) {
                 List<RSNetwork> inputs = ENERGY_INPUTS.computeIfAbsent(link.output, ignored -> new ArrayList<>());
                 if (!inputs.contains(link.input)) inputs.add(link.input);
             }
             if (link.channels.contains(Channel.SECURITY)) {
-                security.computeIfAbsent(link.output, ignored -> new ArrayList<>()).add(link);
+                security.computeIfAbsent(link.output, ignored -> new ArrayList<>())
+                    .add(link);
             }
         }
         // A power failure must not grant build or configuration access. Refresh a detached manager's
@@ -202,7 +209,9 @@ public final class RSRelay {
     /** After power resolution, propagate settings only when the graph or a participating network changed. */
     public static void tick() {
         for (Link link : LINKS) {
-            boolean active = link.input.online() && link.output.online() && link.relay.active && !link.relay.isInvalid();
+            boolean active = link.input.online() && link.output.online()
+                && link.relay.active
+                && !link.relay.isInvalid();
             if (active == link.active) continue;
             link.active = active;
             dirty = true;
@@ -213,13 +222,19 @@ public final class RSRelay {
         for (Link link : LINKS) {
             if (link.active && link.channels.contains(Channel.CRAFTING)
                 && RSAccess.authorizes(link.relay, link.relay.owner, Permission.CRAFT)) {
-                CRAFTING_EDGES.computeIfAbsent(link.output, ignored -> new ArrayList<>()).add(link);
+                CRAFTING_EDGES.computeIfAbsent(link.output, ignored -> new ArrayList<>())
+                    .add(link);
             }
         }
         CRAFTING_INPUTS.clear();
         if (!CRAFTING_EDGES.isEmpty()) {
             for (RSNetwork output : craftingOrder) {
-                indexInputs(CRAFTING_INPUTS, CRAFTING_EDGES, output, network -> !network.autocrafters().isEmpty());
+                indexInputs(
+                    CRAFTING_INPUTS,
+                    CRAFTING_EDGES,
+                    output,
+                    network -> !network.autocrafters()
+                        .isEmpty());
             }
         }
         craftingRevision++;
@@ -273,18 +288,26 @@ public final class RSRelay {
         for (RSNetwork output : storageOrder) {
             List<Link> links = INCOMING.get(output);
             if (links == null) continue;
-            links.sort(Comparator.comparingInt((Link link) -> link.relay.getWorldObj().provider.dimensionId)
-                .thenComparingInt(link -> link.relay.xCoord)
-                .thenComparingInt(link -> link.relay.yCoord)
-                .thenComparingInt(link -> link.relay.zCoord));
+            links.sort(
+                Comparator.comparingInt((Link link) -> link.relay.getWorldObj().provider.dimensionId)
+                    .thenComparingInt(link -> link.relay.xCoord)
+                    .thenComparingInt(link -> link.relay.yCoord)
+                    .thenComparingInt(link -> link.relay.zCoord));
             for (Link link : links) {
                 if (!link.active || !link.channels.contains(Channel.STORAGE)) continue;
                 AccessMode access = access(link.relay);
                 if (access == null) continue;
                 NBTTagCompound config = link.relay.config;
-                int extract = config.hasKey("extractPriority") ? config.getInteger("extractPriority") : link.relay.priority;
-                wanted.add(new RelayStorage.Route(link.input.storage(), output.storage(), link.relay.priority,
-                    extract, access, link.filter));
+                int extract = config.hasKey("extractPriority") ? config.getInteger("extractPriority")
+                    : link.relay.priority;
+                wanted.add(
+                    new RelayStorage.Route(
+                        link.input.storage(),
+                        output.storage(),
+                        link.relay.priority,
+                        extract,
+                        access,
+                        link.filter));
             }
         }
         STORAGE.reconcile(wanted);

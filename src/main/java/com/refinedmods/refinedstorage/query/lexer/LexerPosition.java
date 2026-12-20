@@ -1,6 +1,7 @@
 package com.refinedmods.refinedstorage.query.lexer;
 
 public class LexerPosition {
+
     private int startIndex = 0;
     private int endIndex = 0;
 

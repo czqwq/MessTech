@@ -25,6 +25,7 @@ import cpw.mods.fml.relauncher.SideOnly;
 
 @SideOnly(Side.CLIENT)
 public final class MonitorScreen extends GuiContainer {
+
     private static final ResourceLocation SPRITES = texture("sprites");
     private static final ResourceLocation MONITOR = texture("autocrafting_monitor");
     private static final ResourceLocation MANAGER = texture("autocrafter_manager");
@@ -87,7 +88,8 @@ public final class MonitorScreen extends GuiContainer {
     protected void drawGuiContainerBackgroundLayer(float partialTicks, int mouseX, int mouseY) {
         GL11.glColor4f(1, 1, 1, 1);
         if (menu.manager) {
-            mc.getTextureManager().bindTexture(MANAGER);
+            mc.getTextureManager()
+                .bindTexture(MANAGER);
             int x = guiLeft + MonitorContainer.SIDEBAR;
             drawTexturedModalRect(x, guiTop, 0, 0, 193, 19);
             int rows = MonitorContainer.CRAFTERS_VISIBLE * 2;
@@ -101,7 +103,8 @@ public final class MonitorScreen extends GuiContainer {
             int split = tasks.panel - 15;
             sprite(guiLeft, guiTop, 0, 64, split, 183);
             sprite(guiLeft + split, guiTop, 72, 64, 19, 183);
-            mc.getTextureManager().bindTexture(MONITOR);
+            mc.getTextureManager()
+                .bindTexture(MONITOR);
             drawTexturedModalRect(guiLeft + tasks.panel, guiTop, 0, 0, 254, 231);
         }
     }
@@ -202,7 +205,8 @@ public final class MonitorScreen extends GuiContainer {
 
     void sprite(int x, int y, int u, int v, int w, int h) {
         GL11.glColor4f(1, 1, 1, 1);
-        mc.getTextureManager().bindTexture(SPRITES);
+        mc.getTextureManager()
+            .bindTexture(SPRITES);
         drawTexturedModalRect(x, y, u, v, w, h);
     }
 
@@ -210,13 +214,16 @@ public final class MonitorScreen extends GuiContainer {
         if (key == null) return;
         if (key.isFluid()) {
             FluidStack fluid = key.fluid(1000);
-            IIcon icon = fluid.getFluid().getIcon(fluid);
+            IIcon icon = fluid.getFluid()
+                .getIcon(fluid);
             if (icon == null) {
                 sprite(x + 2, y + 2, 180, 32, 12, 12);
                 return;
             }
-            int rgb = fluid.getFluid().getColor(fluid);
-            mc.getTextureManager().bindTexture(TextureMap.locationBlocksTexture);
+            int rgb = fluid.getFluid()
+                .getColor(fluid);
+            mc.getTextureManager()
+                .bindTexture(TextureMap.locationBlocksTexture);
             GL11.glColor4f((rgb >> 16 & 255) / 255f, (rgb >> 8 & 255) / 255f, (rgb & 255) / 255f, 1);
             drawTexturedModelRectFromIcon(x, y, icon, 16, 16);
         } else {

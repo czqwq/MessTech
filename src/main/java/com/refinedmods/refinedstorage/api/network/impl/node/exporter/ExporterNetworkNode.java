@@ -1,5 +1,10 @@
 package com.refinedmods.refinedstorage.api.network.impl.node.exporter;
 
+import java.util.ArrayList;
+import java.util.List;
+
+import org.jetbrains.annotations.Nullable;
+
 import com.refinedmods.refinedstorage.api.network.impl.node.AbstractNetworkNode;
 import com.refinedmods.refinedstorage.api.network.node.NetworkNodeActor;
 import com.refinedmods.refinedstorage.api.network.node.SchedulingMode;
@@ -7,12 +12,8 @@ import com.refinedmods.refinedstorage.api.network.node.exporter.ExporterTransfer
 import com.refinedmods.refinedstorage.api.resource.ResourceKey;
 import com.refinedmods.refinedstorage.api.storage.Actor;
 
-import java.util.ArrayList;
-import java.util.List;
-
-import org.jetbrains.annotations.Nullable;
-
 public class ExporterNetworkNode extends AbstractNetworkNode {
+
     private long energyUsage;
     private final Actor actor = new NetworkNodeActor(this);
     private final List<ExporterTask> tasks = new ArrayList<>();
@@ -70,6 +71,7 @@ public class ExporterNetworkNode extends AbstractNetworkNode {
     }
 
     class ExporterTask implements SchedulingMode.ScheduledTask {
+
         private final ResourceKey filter;
         private ExporterTransferStrategy.@Nullable Result lastResult;
 

@@ -18,7 +18,8 @@ public class RSKeyTest {
 
     // Use local registries so a plain JUnit run does not have to bootstrap FML or change its global id map.
     private final RegistryNamespaced items = new RegistryNamespaced();
-    private final Item component = new Item().setHasSubtypes(true).setMaxStackSize(16);
+    private final Item component = new Item().setHasSubtypes(true)
+        .setMaxStackSize(16);
 
     public RSKeyTest() {
         items.addObject(45001, "example:component", component);
@@ -56,8 +57,14 @@ public class RSKeyTest {
         RSKey restored = RSKey.read(key.write(), remapped);
         assertEquals(key, restored);
         assertEquals(key.hashCode(), restored.hashCode());
-        assertSame(replacement, restored.item(2).getItem());
-        assertEquals(50004, restored.item(2).getItemDamage());
+        assertSame(
+            replacement,
+            restored.item(2)
+                .getItem());
+        assertEquals(
+            50004,
+            restored.item(2)
+                .getItemDamage());
         assertEquals(2, restored.item(2).stackSize);
     }
 
@@ -67,17 +74,28 @@ public class RSKeyTest {
         NBTTagCompound nested = new NBTTagCompound();
         nested.setIntArray("ids", new int[] { 1, 7 });
         original.setTagCompound(new NBTTagCompound());
-        original.getTagCompound().setTag("program", nested);
+        original.getTagCompound()
+            .setTag("program", nested);
         RSKey key = RSKey.of(original, items);
         Map<RSKey, Integer> index = new HashMap<>();
         index.put(key, 3);
         NBTTagCompound saved = key.write();
         RSKey decoded = RSKey.read(saved, items);
         nested.getIntArray("ids")[0] = 15;
-        saved.getCompoundTag("tag").getCompoundTag("program").getIntArray("ids")[0] = 35;
-        key.item(1).getTagCompound().getCompoundTag("program").getIntArray("ids")[0] = 99;
+        saved.getCompoundTag("tag")
+            .getCompoundTag("program")
+            .getIntArray("ids")[0] = 35;
+        key.item(1)
+            .getTagCompound()
+            .getCompoundTag("program")
+            .getIntArray("ids")[0] = 99;
         assertEquals(Integer.valueOf(3), index.get(decoded));
-        assertArrayEquals(new int[] { 1, 7 }, decoded.item(1).getTagCompound().getCompoundTag("program").getIntArray("ids"));
+        assertArrayEquals(
+            new int[] { 1, 7 },
+            decoded.item(1)
+                .getTagCompound()
+                .getCompoundTag("program")
+                .getIntArray("ids"));
         assertNotEquals(key, RSKey.of(original, items));
         assertFalse(key.sameItem(original));
         assertTrue(key.sameItem(decoded.item(64)));
@@ -110,7 +128,8 @@ public class RSKeyTest {
         assertNull(RSKey.of(new ItemStack(new Item()), items));
         assertNull(RSKey.read(null));
         assertNull(RSKey.read(new NBTTagCompound(), items));
-        NBTTagCompound saved = RSKey.of(new ItemStack(component), items).write();
+        NBTTagCompound saved = RSKey.of(new ItemStack(component), items)
+            .write();
         assertNull(RSKey.read(saved, new RegistryNamespaced()));
         saved.setString("fluid", "water");
         assertNull(RSKey.read(saved, items));

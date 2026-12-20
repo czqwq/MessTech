@@ -151,7 +151,12 @@ public class RootStorageImplTest {
         root.addSource(second);
         root.addSource(third);
         assertEquals(Long.MAX_VALUE, root.get(IRON));
-        assertEquals(Long.MAX_VALUE, root.getAll().iterator().next().amount());
+        assertEquals(
+            Long.MAX_VALUE,
+            root.getAll()
+                .iterator()
+                .next()
+                .amount());
         assertEquals(Long.MAX_VALUE, root.getStored());
         assertEquals(Long.MAX_VALUE, root.extract(IRON, Long.MAX_VALUE, EXECUTE, EMPTY));
         assertEquals(Long.MAX_VALUE, root.get(IRON));

@@ -6,8 +6,8 @@ import java.util.Objects;
 import org.jetbrains.annotations.Nullable;
 
 public final class CoreValidations {
-    private CoreValidations() {
-    }
+
+    private CoreValidations() {}
 
     public static <T> void validateEquals(@Nullable final T a, @Nullable final T b, final String message) {
         if (!Objects.equals(a, b)) {

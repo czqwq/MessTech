@@ -1,13 +1,14 @@
 package com.refinedmods.refinedstorage.api.network.impl.node.controller;
 
+import org.jetbrains.annotations.Nullable;
+
 import com.refinedmods.refinedstorage.api.core.Action;
 import com.refinedmods.refinedstorage.api.network.energy.EnergyProvider;
 import com.refinedmods.refinedstorage.api.network.energy.EnergyStorage;
 import com.refinedmods.refinedstorage.api.network.impl.node.AbstractNetworkNode;
 
-import org.jetbrains.annotations.Nullable;
-
 public class ControllerNetworkNode extends AbstractNetworkNode implements EnergyProvider {
+
     @Nullable
     private EnergyStorage energyStorage;
 

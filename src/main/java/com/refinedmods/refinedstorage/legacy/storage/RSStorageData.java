@@ -66,11 +66,15 @@ public final class RSStorageData extends WorldSavedData {
         if (disks == null) throw new IllegalStateException("Cannot overwrite unread Refined Storage data");
         // The large, unmounted part of the repository stays encoded. Rebuild only mutated disks.
         for (String id : changed) {
-            disks.setTag(id, opened.get(id).save());
+            disks.setTag(
+                id,
+                opened.get(id)
+                    .save());
         }
         changed.clear();
         idle.clear();
-        opened.values().removeIf(disk -> !disk.inUse());
+        opened.values()
+            .removeIf(disk -> !disk.inUse());
         tag.setInteger("Version", VERSION);
         tag.setTag("Disks", disks);
     }
@@ -81,9 +85,11 @@ public final class RSStorageData extends WorldSavedData {
         // A missing UUID on an otherwise initialized disk is not evidence that the disk is empty.
         if (reference.hasKey(USED)) return null;
 
-        String id = UUID.randomUUID().toString();
+        String id = UUID.randomUUID()
+            .toString();
         while (disks.hasKey(id) || opened.containsKey(id)) {
-            id = UUID.randomUUID().toString();
+            id = UUID.randomUUID()
+                .toString();
         }
         StorageDisk disk = new StorageDisk(this, id, kind);
         opened.put(id, disk);
@@ -118,7 +124,8 @@ public final class RSStorageData extends WorldSavedData {
         if (changed.contains(disk.id) || opened.get(disk.id) != disk) return;
         idle.add(disk.id);
         if (idle.size() > IDLE_LIMIT) {
-            String oldest = idle.iterator().next();
+            String oldest = idle.iterator()
+                .next();
             idle.remove(oldest);
             opened.remove(oldest);
         }

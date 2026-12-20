@@ -8,6 +8,7 @@ import com.refinedmods.refinedstorage.api.storage.InsertableStorage;
  * Grid operations, used for grids to interact with the storage network.
  */
 public interface GridOperations {
+
     /**
      * Tries to move a resource from the network storage to the destination.
      * The amount being extracted depends on the extraction mode.

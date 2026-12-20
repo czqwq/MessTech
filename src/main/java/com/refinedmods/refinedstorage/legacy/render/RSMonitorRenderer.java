@@ -45,8 +45,13 @@ final class RSMonitorRenderer extends TileEntitySpecialRenderer {
         display.update(node.filters[0], node.displayAmount, counts);
         float oldLightX = OpenGlHelper.lastBrightnessX;
         float oldLightY = OpenGlHelper.lastBrightnessY;
-        GL11.glPushAttrib(GL11.GL_ENABLE_BIT | GL11.GL_CURRENT_BIT | GL11.GL_LIGHTING_BIT | GL11.GL_TEXTURE_BIT
-            | GL11.GL_COLOR_BUFFER_BIT | GL11.GL_DEPTH_BUFFER_BIT | GL11.GL_TRANSFORM_BIT);
+        GL11.glPushAttrib(
+            GL11.GL_ENABLE_BIT | GL11.GL_CURRENT_BIT
+                | GL11.GL_LIGHTING_BIT
+                | GL11.GL_TEXTURE_BIT
+                | GL11.GL_COLOR_BUFFER_BIT
+                | GL11.GL_DEPTH_BUFFER_BIT
+                | GL11.GL_TRANSFORM_BIT);
         GL11.glPushMatrix();
         try {
             OpenGlHelper.setLightmapTextureCoords(OpenGlHelper.lightmapTexUnit, 240, 240);
@@ -95,7 +100,13 @@ final class RSMonitorRenderer extends TileEntitySpecialRenderer {
         RenderHelper.enableGUIStandardItemLighting();
         // The vanilla GUI helper adds 50 to zLevel. Center even a 3D block icon just above the panel.
         items.zLevel = -50;
-        items.renderItemAndEffectIntoGUI(func_147498_b(), Minecraft.getMinecraft().getTextureManager(), stack, -8, -8);
+        items.renderItemAndEffectIntoGUI(
+            func_147498_b(),
+            Minecraft.getMinecraft()
+                .getTextureManager(),
+            stack,
+            -8,
+            -8);
     }
 
     private void drawFluid(FluidStack stack) {

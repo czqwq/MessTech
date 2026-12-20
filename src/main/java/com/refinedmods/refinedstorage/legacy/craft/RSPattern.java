@@ -28,12 +28,15 @@ public final class RSPattern {
 
     // Keep an unreadable pattern distinct from an expendable blank until the player explicitly clears it.
     public static boolean encoded(ItemStack stack) {
-        return stack != null && stack.hasTagCompound() && stack.getTagCompound().hasKey(PatternData.TAG)
+        return stack != null && stack.hasTagCompound()
+            && stack.getTagCompound()
+                .hasKey(PatternData.TAG)
             && PATTERN.equals(RSContent.id(stack));
     }
 
     private static NBTTagCompound tag(ItemStack stack) {
-        return encoded(stack) ? stack.getTagCompound().getCompoundTag(PatternData.TAG) : null;
+        return encoded(stack) ? stack.getTagCompound()
+            .getCompoundTag(PatternData.TAG) : null;
     }
 
     public static boolean processing(ItemStack stack) {
@@ -52,8 +55,10 @@ public final class RSPattern {
 
     public static boolean clear(ItemStack stack) {
         if (!encoded(stack) || stack.stackSize != 1) return false;
-        stack.getTagCompound().removeTag(PatternData.TAG);
-        if (stack.getTagCompound().hasNoTags()) stack.setTagCompound(null);
+        stack.getTagCompound()
+            .removeTag(PatternData.TAG);
+        if (stack.getTagCompound()
+            .hasNoTags()) stack.setTagCompound(null);
         return true;
     }
 
@@ -168,7 +173,8 @@ public final class RSPattern {
     }
 
     public static boolean matches(ItemStack stack, World world, Pattern expected) {
-        return expected != null && expected.id().equals(id(stack)) && expected.equals(decode(stack, world));
+        return expected != null && expected.id()
+            .equals(id(stack)) && expected.equals(decode(stack, world));
     }
 
     /** Untrusted slot data for editors, tooltips and searches only. Each call returns new arrays. */

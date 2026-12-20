@@ -3,6 +3,7 @@ package com.refinedmods.refinedstorage.api.autocrafting.calculation;
 import com.refinedmods.refinedstorage.api.autocrafting.Pattern;
 
 public class PatternCycleDetectedException extends CalculationException {
+
     private final transient Pattern pattern;
 
     PatternCycleDetectedException(final Pattern pattern) {

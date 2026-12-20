@@ -1,10 +1,11 @@
 package com.refinedmods.refinedstorage.api.autocrafting.status;
 
-import com.refinedmods.refinedstorage.api.autocrafting.task.TaskId;
-
 import java.util.List;
 
+import com.refinedmods.refinedstorage.api.autocrafting.task.TaskId;
+
 public interface TaskStatusProvider {
+
     List<TaskStatus> getStatuses();
 
     void addListener(TaskStatusListener listener);

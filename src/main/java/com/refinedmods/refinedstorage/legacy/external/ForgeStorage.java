@@ -58,10 +58,13 @@ final class ForgeStorage implements Storage, ExternalStorageProvider {
     long fluidCount;
 
     static ForgeStorage resolve(RSNode node, RSNetwork network) {
-        if (node == null || node.isInvalid() || node.getWorldObj() == null || node.getWorldObj().isRemote
+        if (node == null || node.isInvalid()
+            || node.getWorldObj() == null
+            || node.getWorldObj().isRemote
             || node.direction() == ForgeDirection.UNKNOWN) return null;
         TileEntity target = node.target();
-        if (target == null || target.isInvalid() || !(target instanceof IInventory || target instanceof IFluidHandler)
+        if (target == null || target.isInvalid()
+            || !(target instanceof IInventory || target instanceof IFluidHandler)
             || !accessible(node, target)) return null;
         return new ForgeStorage(node, network, target);
     }
@@ -70,7 +73,8 @@ final class ForgeStorage implements Storage, ExternalStorageProvider {
         this.node = node;
         this.network = network;
         this.target = target;
-        side = node.direction().getOpposite();
+        side = node.direction()
+            .getOpposite();
         fluids = target instanceof IFluidHandler handler ? new FluidAccess(handler, side) : null;
         other = otherHalf(target);
         if (other == null) {
@@ -95,14 +99,16 @@ final class ForgeStorage implements Storage, ExternalStorageProvider {
             int z = tile.zCoord + facing.offsetZ;
             if (!world.blockExists(x, tile.yCoord, z) || world.getBlock(x, tile.yCoord, z) != block) continue;
             TileEntity adjacent = world.getTileEntity(x, tile.yCoord, z);
-            if (adjacent != null && !adjacent.isInvalid() && adjacent.getClass() == TileEntityChest.class) return adjacent;
+            if (adjacent != null && !adjacent.isInvalid() && adjacent.getClass() == TileEntityChest.class)
+                return adjacent;
         }
         return null;
     }
 
     private static boolean accessible(RSNode node, TileEntity tile) {
         if (!(tile instanceof RSNode remote)) return true;
-        if (remote.network == node.network || !remote.online() || !RSAccess.authorizes(remote, node.owner, Permission.OPEN)) {
+        if (remote.network == node.network || !remote.online()
+            || !RSAccess.authorizes(remote, node.owner, Permission.OPEN)) {
             return false;
         }
         return remote.is("interface") || ((remote.is("disk_drive") || remote.is("disk_interface"))
@@ -110,9 +116,13 @@ final class ForgeStorage implements Storage, ExternalStorageProvider {
     }
 
     boolean current() {
-        return (network == null || (network == node.network && node.online()))
-            && !node.isInvalid() && !target.isInvalid() && node.direction().getOpposite() == side
-            && node.target() == target && otherHalf(target) == other && accessible(node, target);
+        return (network == null || (network == node.network && node.online())) && !node.isInvalid()
+            && !target.isInvalid()
+            && node.direction()
+                .getOpposite() == side
+            && node.target() == target
+            && otherHalf(target) == other
+            && accessible(node, target);
     }
 
     private boolean authorized(boolean insert) {
@@ -125,7 +135,12 @@ final class ForgeStorage implements Storage, ExternalStorageProvider {
         try {
             return operation.get();
         } catch (RuntimeException ex) {
-            RefinedStorage.LOG.warn("Error accessing external storage at {}, {}, {}", target.xCoord, target.yCoord, target.zCoord, ex);
+            RefinedStorage.LOG.warn(
+                "Error accessing external storage at {}, {}, {}",
+                target.xCoord,
+                target.yCoord,
+                target.zCoord,
+                ex);
             return failure;
         } finally {
             VISITING.remove(primary);
@@ -165,8 +180,10 @@ final class ForgeStorage implements Storage, ExternalStorageProvider {
     }
 
     boolean empty() {
-        return guarded(false, () -> (inventory == null || items().count(null, false) == 0)
-            && (fluids == null || fluids.count(null, false) == 0));
+        return guarded(
+            false,
+            () -> (inventory == null || items().count(null, false) == 0)
+                && (fluids == null || fluids.count(null, false) == 0));
     }
 
     boolean importOne(Predicate<RSKey> attempt) {
@@ -242,7 +259,8 @@ final class ForgeStorage implements Storage, ExternalStorageProvider {
             Map<Integer, ItemStack> reserved = new HashMap<>();
             for (Map.Entry<RSKey, Long> entry : solid.entrySet()) {
                 long amount = entry.getValue();
-                if (slots.insert(entry.getKey(), amount, false, Collections.emptyList(), reserved) < amount) return false;
+                if (slots.insert(entry.getKey(), amount, false, Collections.emptyList(), reserved) < amount)
+                    return false;
             }
             return true;
         });
@@ -269,7 +287,8 @@ final class ForgeStorage implements Storage, ExternalStorageProvider {
     }
 
     private long transfer(ResourceKey resource, long amount, Action action, boolean insert) {
-        if (amount <= 0 || !(resource instanceof RSKey key) || (key.isFluid() ? fluids == null : inventory == null)) return 0;
+        if (amount <= 0 || !(resource instanceof RSKey key) || (key.isFluid() ? fluids == null : inventory == null))
+            return 0;
         boolean execute = action == Action.EXECUTE;
         long result = guarded(0L, () -> {
             if (!(insert ? permitsInsertion(key) : permitsExtraction())) return 0L;

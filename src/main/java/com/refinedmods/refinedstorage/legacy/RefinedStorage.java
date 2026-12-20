@@ -53,6 +53,7 @@ public final class RefinedStorage {
     public static Proxy proxy;
 
     public static final CreativeTabs TAB = new CreativeTabs(MODID) {
+
         @Override
         @SideOnly(Side.CLIENT)
         public Item getTabIconItem() {
@@ -73,7 +74,9 @@ public final class RefinedStorage {
 
     @Mod.EventHandler
     public void init(FMLInitializationEvent event) {
-        FMLCommonHandler.instance().bus().register(this);
+        FMLCommonHandler.instance()
+            .bus()
+            .register(this);
         MinecraftForge.EVENT_BUS.register(this);
         RSAccess.register();
         RSWaila.register();
@@ -105,6 +108,7 @@ public final class RefinedStorage {
     }
 
     public static class Proxy {
+
         public void init() {}
     }
 }

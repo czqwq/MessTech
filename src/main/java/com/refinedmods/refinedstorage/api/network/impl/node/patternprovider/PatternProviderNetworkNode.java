@@ -1,5 +1,17 @@
 package com.refinedmods.refinedstorage.api.network.impl.node.patternprovider;
 
+import static java.util.Objects.requireNonNull;
+
+import java.util.Collection;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.function.Supplier;
+
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
+import org.jetbrains.annotations.Nullable;
+
 import com.refinedmods.refinedstorage.api.autocrafting.Pattern;
 import com.refinedmods.refinedstorage.api.autocrafting.status.TaskStatus;
 import com.refinedmods.refinedstorage.api.autocrafting.task.ExternalPatternSink;
@@ -21,19 +33,8 @@ import com.refinedmods.refinedstorage.api.network.storage.StorageNetworkComponen
 import com.refinedmods.refinedstorage.api.resource.ResourceAmount;
 import com.refinedmods.refinedstorage.api.resource.ResourceKey;
 
-import java.util.Collection;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Set;
-import java.util.function.Supplier;
-
-import org.jetbrains.annotations.Nullable;
-import org.apache.logging.log4j.Logger;
-import org.apache.logging.log4j.LogManager;
-
-import static java.util.Objects.requireNonNull;
-
 public class PatternProviderNetworkNode extends AbstractNetworkNode implements PatternProvider, TaskListener {
+
     private static final Logger LOGGER = LogManager.getLogger(PatternProviderNetworkNode.class);
 
     @Nullable
@@ -181,9 +182,8 @@ public class PatternProviderNetworkNode extends AbstractNetworkNode implements P
     }
 
     @Override
-    public ExternalPatternSink.Result insertAll(final Pattern pattern,
-                                                final Collection<ResourceAmount> resources,
-                                                final Action action) {
+    public ExternalPatternSink.Result insertAll(final Pattern pattern, final Collection<ResourceAmount> resources,
+        final Action action) {
         if (sink == null) {
             return ExternalPatternSink.Result.SKIPPED;
         }

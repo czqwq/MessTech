@@ -1,5 +1,9 @@
 package com.refinedmods.refinedstorage.api.network.impl.node.externalstorage;
 
+import java.util.function.LongSupplier;
+
+import org.jetbrains.annotations.Nullable;
+
 import com.refinedmods.refinedstorage.api.network.impl.node.AbstractNetworkNode;
 import com.refinedmods.refinedstorage.api.network.impl.storage.NetworkNodeStorageConfiguration;
 import com.refinedmods.refinedstorage.api.network.impl.storage.StorageConfiguration;
@@ -9,11 +13,8 @@ import com.refinedmods.refinedstorage.api.storage.external.ExternalStorage;
 import com.refinedmods.refinedstorage.api.storage.external.ExternalStorageProvider;
 import com.refinedmods.refinedstorage.api.storage.tracked.TrackedStorageRepository;
 
-import java.util.function.LongSupplier;
-
-import org.jetbrains.annotations.Nullable;
-
 public class ExternalStorageNetworkNode extends AbstractNetworkNode implements StorageProvider {
+
     private final long energyUsage;
     private final StorageConfiguration storageConfiguration;
     private final ExposedExternalStorage storage;

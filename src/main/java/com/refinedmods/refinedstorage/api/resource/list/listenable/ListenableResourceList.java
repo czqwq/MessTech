@@ -1,13 +1,13 @@
 package com.refinedmods.refinedstorage.api.resource.list.listenable;
 
-import com.refinedmods.refinedstorage.api.resource.ResourceKey;
-import com.refinedmods.refinedstorage.api.resource.list.AbstractProxyMutableResourceList;
-import com.refinedmods.refinedstorage.api.resource.list.MutableResourceList;
-
 import java.util.HashSet;
 import java.util.Set;
 
 import org.jetbrains.annotations.Nullable;
+
+import com.refinedmods.refinedstorage.api.resource.ResourceKey;
+import com.refinedmods.refinedstorage.api.resource.list.AbstractProxyMutableResourceList;
+import com.refinedmods.refinedstorage.api.resource.list.MutableResourceList;
 
 /**
  * A resource list that can have listeners to track changes.
@@ -16,6 +16,7 @@ import org.jetbrains.annotations.Nullable;
  * is being performed through this list, not the delegate list.
  */
 public class ListenableResourceList extends AbstractProxyMutableResourceList {
+
     private final Set<ResourceListListener> listeners = new HashSet<>();
 
     public ListenableResourceList(final MutableResourceList delegate) {

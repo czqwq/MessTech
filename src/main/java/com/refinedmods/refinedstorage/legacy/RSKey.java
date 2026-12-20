@@ -59,7 +59,8 @@ public final class RSKey implements ResourceKey {
 
     public static RSKey of(FluidStack stack) {
         if (stack == null || stack.getFluid() == null || stack.amount < 0) return null;
-        String id = stack.getFluid().getName();
+        String id = stack.getFluid()
+            .getName();
         if (id == null || id.isEmpty() || !FluidRegistry.isFluidRegistered(id)) return null;
         return new RSKey(id, null, 0, stack.tag);
     }
@@ -134,12 +135,18 @@ public final class RSKey implements ResourceKey {
 
     /** Exact comparison for hot inventory loops, without allocating a key and copying the stack's NBT. */
     public boolean sameItem(ItemStack stack) {
-        return item != null && stack != null && stack.getItem() == item && rawDamage(stack) == meta
+        return item != null && stack != null
+            && stack.getItem() == item
+            && rawDamage(stack) == meta
             && Objects.equals(tag, stack.getTagCompound());
     }
 
     public boolean sameFluid(FluidStack stack) {
-        return isFluid() && stack != null && stack.getFluid() != null && id.equals(stack.getFluid().getName())
+        return isFluid() && stack != null
+            && stack.getFluid() != null
+            && id.equals(
+                stack.getFluid()
+                    .getName())
             && Objects.equals(tag, stack.tag);
     }
 
@@ -180,7 +187,9 @@ public final class RSKey implements ResourceKey {
         if (this == obj) return true;
         if (!(obj instanceof RSKey)) return false;
         RSKey other = (RSKey) obj;
-        return hash == other.hash && isFluid() == other.isFluid() && meta == other.meta && id.equals(other.id)
+        return hash == other.hash && isFluid() == other.isFluid()
+            && meta == other.meta
+            && id.equals(other.id)
             && Objects.equals(tag, other.tag);
     }
 

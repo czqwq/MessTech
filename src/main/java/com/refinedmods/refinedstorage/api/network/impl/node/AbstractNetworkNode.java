@@ -1,12 +1,13 @@
 package com.refinedmods.refinedstorage.api.network.impl.node;
 
+import org.jetbrains.annotations.Nullable;
+
 import com.refinedmods.refinedstorage.api.network.Network;
 import com.refinedmods.refinedstorage.api.network.energy.EnergyNetworkComponent;
 import com.refinedmods.refinedstorage.api.network.node.NetworkNode;
 
-import org.jetbrains.annotations.Nullable;
-
 public abstract class AbstractNetworkNode implements NetworkNode {
+
     @Nullable
     protected Network network;
     private boolean active;
@@ -35,11 +36,11 @@ public abstract class AbstractNetworkNode implements NetworkNode {
         if (network == null || !active) {
             return;
         }
-        network.getComponent(EnergyNetworkComponent.class).extract(getEnergyUsage());
+        network.getComponent(EnergyNetworkComponent.class)
+            .extract(getEnergyUsage());
     }
 
-    protected void onActiveChanged(final boolean newActive) {
-    }
+    protected void onActiveChanged(final boolean newActive) {}
 
     public abstract long getEnergyUsage();
 }

@@ -1,6 +1,7 @@
 package com.refinedmods.refinedstorage.query.lexer;
 
 public class SyntaxHighlightedCharacter {
+
     private final String character;
     private String color;
 

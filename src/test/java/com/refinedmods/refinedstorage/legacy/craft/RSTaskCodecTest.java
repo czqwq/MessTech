@@ -48,7 +48,10 @@ public class RSTaskCodecTest {
 
     // Keep these round trips independent of FML's live item and fluid registries.
     private enum Key implements ResourceKey {
-        IRON, COPPER, PRODUCT, CONTAINER
+        IRON,
+        COPPER,
+        PRODUCT,
+        CONTAINER
     }
 
     private final RootStorageImpl storage = new RootStorageImpl();
@@ -81,8 +84,10 @@ public class RSTaskCodecTest {
         TaskPlan.PatternPlan step = new TaskPlan.PatternPlan(true, iterations, Map.of(0, alternatives));
         List<ResourceAmount> requirements = new ArrayList<>();
         alternatives.forEach((key, amount) -> requirements.add(new ResourceAmount(key, amount)));
-        return new TaskImpl(new TaskPlan(Key.PRODUCT, iterations * 2, pattern, Map.of(pattern, step), requirements),
-            actor, true);
+        return new TaskImpl(
+            new TaskPlan(Key.PRODUCT, iterations * 2, pattern, Map.of(pattern, step), requirements),
+            actor,
+            true);
     }
 
     private static TaskImpl processing(long iterations) {
@@ -100,7 +105,10 @@ public class RSTaskCodecTest {
     @Test
     public void craftingResumesWithExhaustedFirstChoiceAndReturnsContainersExactlyOnce() throws IOException {
         Pattern pattern = PatternBuilder.pattern()
-            .ingredient(1).input(Key.IRON).input(Key.COPPER).end()
+            .ingredient(1)
+            .input(Key.IRON)
+            .input(Key.COPPER)
+            .end()
             .output(Key.PRODUCT, 2)
             .byproduct(Key.CONTAINER, 1)
             .build();
@@ -112,19 +120,30 @@ public class RSTaskCodecTest {
         TaskImpl original = task(pattern, alternatives, 2, () -> "测试玩家");
         TaskImpl running = reload(original);
         assertEquals(original.getId(), running.getId());
-        assertEquals("测试玩家", running.getActor().getName());
+        assertEquals(
+            "测试玩家",
+            running.getActor()
+                .getName());
         assertTrue(running.shouldNotify());
         step(running);
         step(running);
         TaskImpl restored = reload(running);
-        Map<ResourceKey, Long> choices = restored.createSnapshot().patterns().get(pattern).ingredients().get(0);
+        Map<ResourceKey, Long> choices = restored.createSnapshot()
+            .patterns()
+            .get(pattern)
+            .ingredients()
+            .get(0);
         assertEquals(List.of(Key.COPPER, Key.IRON), new ArrayList<>(choices.keySet()));
         assertEquals(Long.valueOf(0), choices.get(Key.COPPER));
         assertEquals(Long.valueOf(1), choices.get(Key.IRON));
         step(restored);
         TaskImpl finished = reload(restored);
         assertEquals(TaskState.COMPLETED, finished.getState());
-        assertEquals(1, finished.createSnapshot().completedPatterns().size());
+        assertEquals(
+            1,
+            finished.createSnapshot()
+                .completedPatterns()
+                .size());
         step(finished);
         assertEquals(0, storage.get(Key.COPPER));
         assertEquals(0, storage.get(Key.IRON));
@@ -143,11 +162,21 @@ public class RSTaskCodecTest {
         assertSame(Actor.EMPTY, extracted.getActor());
         assertEquals(TaskState.EXTRACTING_INITIAL_RESOURCES, extracted.getState());
         assertEquals(requested * 2, extracted.getAmount());
-        assertEquals(27, extracted.createSnapshot().initialRequirements().get(Key.IRON));
-        assertEquals(available, extracted.createSnapshot().internalStorage().get(Key.IRON));
+        assertEquals(
+            27,
+            extracted.createSnapshot()
+                .initialRequirements()
+                .get(Key.IRON));
+        assertEquals(
+            available,
+            extracted.createSnapshot()
+                .internalStorage()
+                .get(Key.IRON));
         extracted.cancel();
         TaskImpl cancelled = reload(extracted);
-        assertTrue(cancelled.createSnapshot().cancelled());
+        assertTrue(
+            cancelled.createSnapshot()
+                .cancelled());
         assertFalse(cancelled.shouldNotify());
         step(cancelled);
         step(reload(cancelled));
@@ -156,6 +185,7 @@ public class RSTaskCodecTest {
     }
 
     private record Sink(ExternalPatternSinkId id) implements ExternalPatternSink {
+
         @Override
         public Result insertAll(Pattern pattern, Collection<ResourceAmount> resources, Action action) {
             assertEquals(List.of(new ResourceAmount(Key.IRON, 1)), new ArrayList<>(resources));
@@ -185,10 +215,20 @@ public class RSTaskCodecTest {
         }
         assertEquals(5, task.afterInsert(Key.PRODUCT, 5));
         TaskImpl restored = reload(task);
-        TaskSnapshot.ExternalPatternSnapshot external = restored.createSnapshot().patterns().values().iterator()
-            .next().externalPattern();
-        assertEquals(3, external.expectedOutputs().get(Key.PRODUCT));
-        assertEquals(1, external.simulatedIterationInputs().get(Key.IRON));
+        TaskSnapshot.ExternalPatternSnapshot external = restored.createSnapshot()
+            .patterns()
+            .values()
+            .iterator()
+            .next()
+            .externalPattern();
+        assertEquals(
+            3,
+            external.expectedOutputs()
+                .get(Key.PRODUCT));
+        assertEquals(
+            1,
+            external.simulatedIterationInputs()
+                .get(Key.IRON));
         assertEquals(ExternalPatternSink.Result.ACCEPTED, external.lastSinkResult());
         assertTrue(external.interceptedAnythingSinceLastStep());
         List<ExternalPatternSinkId> releases = new ArrayList<>();
@@ -201,32 +241,55 @@ public class RSTaskCodecTest {
         assertEquals(List.of(a.id(), a.id(), b.id(), a.id()), releases);
         TaskImpl completed = reload(done);
         assertEquals(TaskState.COMPLETED, completed.getState());
-        assertEquals(1, completed.createSnapshot().completedPatterns().size());
+        assertEquals(
+            1,
+            completed.createSnapshot()
+                .completedPatterns()
+                .size());
     }
 
     @Test
     public void plannedProcessingChildFeedsItsParentAfterReload() throws IOException {
-        Pattern child = PatternBuilder.pattern(PatternType.EXTERNAL).ingredient(Key.IRON, 1)
-            .output(Key.COPPER, 3).build();
-        Pattern parent = PatternBuilder.pattern().ingredient(Key.COPPER, 2).output(Key.PRODUCT, 1).build();
+        Pattern child = PatternBuilder.pattern(PatternType.EXTERNAL)
+            .ingredient(Key.IRON, 1)
+            .output(Key.COPPER, 3)
+            .build();
+        Pattern parent = PatternBuilder.pattern()
+            .ingredient(Key.COPPER, 2)
+            .output(Key.PRODUCT, 1)
+            .build();
         PatternRepositoryImpl patterns = new PatternRepositoryImpl();
         patterns.add(child, 0);
         patterns.add(parent, 0);
         storage.insert(Key.IRON, 1, Action.EXECUTE, Actor.EMPTY);
-        TaskPlan plan = TaskPlanCraftingCalculatorListener.calculatePlan(new CraftingCalculatorImpl(patterns, storage),
-            Key.PRODUCT, 1, CancellationToken.NONE).get();
+        TaskPlan plan = TaskPlanCraftingCalculatorListener
+            .calculatePlan(new CraftingCalculatorImpl(patterns, storage), Key.PRODUCT, 1, CancellationToken.NONE)
+            .get();
         TaskImpl task = new TaskImpl(plan, Actor.EMPTY, false);
         step(task);
         Sink sink = new Sink(ExternalPatternSinkId.create());
         task.step(storage, layout -> List.of(sink), StepBehavior.DEFAULT, TaskListener.EMPTY);
         assertEquals(3, task.beforeInsert(Key.COPPER, 3));
         TaskImpl resumed = reload(task);
-        assertEquals(List.of(parent, child), new ArrayList<>(resumed.createSnapshot().patterns().keySet()));
-        assertEquals(3, resumed.createSnapshot().internalStorage().get(Key.COPPER));
+        assertEquals(
+            List.of(parent, child),
+            new ArrayList<>(
+                resumed.createSnapshot()
+                    .patterns()
+                    .keySet()));
+        assertEquals(
+            3,
+            resumed.createSnapshot()
+                .internalStorage()
+                .get(Key.COPPER));
         step(resumed);
         TaskImpl returning = reload(resumed);
         assertEquals(TaskState.RETURNING_INTERNAL_STORAGE, returning.getState());
-        assertEquals(2, returning.createSnapshot().completedPatterns().size());
+        assertEquals(
+            2,
+            returning.createSnapshot()
+                .completedPatterns()
+                .size());
         step(returning);
         assertEquals(TaskState.COMPLETED, returning.getState());
         assertEquals(1, storage.get(Key.COPPER));
@@ -235,7 +298,8 @@ public class RSTaskCodecTest {
     }
 
     private static NBTTagCompound pattern(NBTTagCompound tag) {
-        return tag.getTagList("Patterns", NBT.TAG_COMPOUND).getCompoundTagAt(0);
+        return tag.getTagList("Patterns", NBT.TAG_COMPOUND)
+            .getCompoundTagAt(0);
     }
 
     @Test
@@ -243,7 +307,8 @@ public class RSTaskCodecTest {
         NBTTagCompound tag = encode(processing(4).createSnapshot());
         NBTTagList allocations = pattern(tag).getTagList("Allocations", NBT.TAG_COMPOUND);
         NBTTagCompound slot = allocations.getCompoundTagAt(0);
-        NBTTagCompound choice = slot.getTagList("Choices", NBT.TAG_COMPOUND).getCompoundTagAt(0);
+        NBTTagCompound choice = slot.getTagList("Choices", NBT.TAG_COMPOUND)
+            .getCompoundTagAt(0);
         choice.setLong("Amount", 3);
         assertThrows(IllegalArgumentException.class, () -> decode(tag));
         choice.setLong("Amount", 4);
@@ -276,7 +341,10 @@ public class RSTaskCodecTest {
     @Test
     public void refusesMissingResourcesUnknownVersionsAndWrongTagTypes() {
         NBTTagCompound tag = encode(processing(1).createSnapshot());
-        assertEquals(2, tag.getTagList("Keys", NBT.TAG_COMPOUND).tagCount());
+        assertEquals(
+            2,
+            tag.getTagList("Keys", NBT.TAG_COMPOUND)
+                .tagCount());
         assertThrows(IllegalArgumentException.class, () -> RSTaskCodec.read(tag, ignored -> null));
         tag.setInteger("Version", 99);
         assertThrows(IllegalArgumentException.class, () -> decode(tag));
@@ -307,7 +375,8 @@ public class RSTaskCodecTest {
         patterns.appendTag(pattern(tag).copy());
         assertThrows(IllegalArgumentException.class, () -> decode(tag));
         NBTTagCompound tooLarge = encode(processing(1).createSnapshot());
-        tooLarge.getTagList("Keys", NBT.TAG_COMPOUND).getCompoundTagAt(0)
+        tooLarge.getTagList("Keys", NBT.TAG_COMPOUND)
+            .getCompoundTagAt(0)
             .setByteArray("Data", new byte[RSTaskCodec.MAX_KEY_BYTES]);
         assertThrows(IllegalArgumentException.class, () -> decode(tooLarge));
     }

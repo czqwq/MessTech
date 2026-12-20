@@ -1,12 +1,12 @@
 package com.refinedmods.refinedstorage.api.resource.repository;
 
-import com.refinedmods.refinedstorage.api.resource.ResourceKey;
-import com.refinedmods.refinedstorage.api.resource.list.MutableResourceList;
-
 import java.util.Comparator;
 import java.util.List;
 
 import org.jetbrains.annotations.Nullable;
+
+import com.refinedmods.refinedstorage.api.resource.ResourceKey;
+import com.refinedmods.refinedstorage.api.resource.list.MutableResourceList;
 
 /**
  * Represents a view over a {@link com.refinedmods.refinedstorage.api.resource.list.ResourceList}.
@@ -19,6 +19,7 @@ import org.jetbrains.annotations.Nullable;
  * @param <T> the mapped type
  */
 public interface ResourceRepository<T> {
+
     /**
      * Sets a listener that is called when the view list changes.
      *

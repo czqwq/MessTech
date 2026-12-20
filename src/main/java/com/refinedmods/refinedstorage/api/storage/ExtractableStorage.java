@@ -7,6 +7,7 @@ import com.refinedmods.refinedstorage.api.resource.ResourceKey;
  * Represents a storage that can be extracted from.
  */
 public interface ExtractableStorage {
+
     /**
      * Extracts a resource from a storage.
      *

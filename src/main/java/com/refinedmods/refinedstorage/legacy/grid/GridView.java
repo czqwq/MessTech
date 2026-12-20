@@ -138,7 +138,11 @@ final class GridView {
 
     private boolean accepts(GridCatalog.Entry entry) {
         int type = prefs.get(TYPE);
-        if (type == 1 && entry.key().isFluid() || type == 2 && !entry.key().isFluid()) return false;
+        if (type == 1 && entry.key()
+            .isFluid() || type == 2
+                && !entry.key()
+                    .isFluid())
+            return false;
         int view = prefs.get(VIEW);
         return view == 0 || (view == 1) == entry.craftable();
     }
@@ -165,7 +169,8 @@ final class GridView {
         Minecraft client = Minecraft.getMinecraft();
         if (!key.isFluid()) {
             try {
-                List<String> lines = key.item(1).getTooltip(client.thePlayer, client.gameSettings.advancedItemTooltips);
+                List<String> lines = key.item(1)
+                    .getTooltip(client.thePlayer, client.gameSettings.advancedItemTooltips);
                 if (lines != null && !lines.isEmpty()) return new ArrayList<>(lines);
             } catch (RuntimeException ignored) {
                 // A third-party tooltip may require a currently loaded world or variant.
@@ -193,7 +198,10 @@ final class GridView {
 
         int id() {
             if (id < 0) {
-                id = key.isFluid() ? FluidRegistry.getFluidID(key.registryName()) : Item.getIdFromItem(key.item(1).getItem());
+                id = key.isFluid() ? FluidRegistry.getFluidID(key.registryName())
+                    : Item.getIdFromItem(
+                        key.item(1)
+                            .getItem());
             }
             return id;
         }
@@ -213,7 +221,9 @@ final class GridView {
         public String mods() {
             if (mods == null) {
                 String modId = key.modId();
-                ModContainer mod = Loader.instance().getIndexedModList().get(modId);
+                ModContainer mod = Loader.instance()
+                    .getIndexedModList()
+                    .get(modId);
                 mods = GridQuery.normalize(modId + (mod == null ? "" : "\n" + mod.getName()));
             }
             return mods;
@@ -225,7 +235,8 @@ final class GridView {
                 StringBuilder list = new StringBuilder();
                 ItemStack stack = key.item(1);
                 if (stack != null) {
-                    for (int ore : OreDictionary.getOreIDs(stack)) list.append(OreDictionary.getOreName(ore)).append('\n');
+                    for (int ore : OreDictionary.getOreIDs(stack)) list.append(OreDictionary.getOreName(ore))
+                        .append('\n');
                 }
                 ores = GridQuery.normalize(list.toString());
             }

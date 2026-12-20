@@ -1,15 +1,16 @@
 package com.refinedmods.refinedstorage.api.storage.tracked;
 
+import java.util.Optional;
+
 import com.refinedmods.refinedstorage.api.resource.ResourceKey;
 import com.refinedmods.refinedstorage.api.storage.Actor;
 import com.refinedmods.refinedstorage.api.storage.Storage;
-
-import java.util.Optional;
 
 /**
  * A storage that is able to track resources being modified.
  */
 public interface TrackedStorage extends Storage {
+
     /**
      * Finds the tracked resource by actor type.
      *

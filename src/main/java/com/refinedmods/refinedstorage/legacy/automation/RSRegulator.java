@@ -40,8 +40,10 @@ public final class RSRegulator {
     static void set(ItemStack upgrade, RSKey key, long amount) {
         if (key == null) {
             if (upgrade.hasTagCompound()) {
-                upgrade.getTagCompound().removeTag(SETTING);
-                if (upgrade.getTagCompound().hasNoTags()) upgrade.setTagCompound(null);
+                upgrade.getTagCompound()
+                    .removeTag(SETTING);
+                if (upgrade.getTagCompound()
+                    .hasNoTags()) upgrade.setTagCompound(null);
             }
             return;
         }
@@ -49,7 +51,8 @@ public final class RSRegulator {
         value.setTag("Resource", key.write());
         value.setLong("Amount", Math.max(1, amount));
         if (!upgrade.hasTagCompound()) upgrade.setTagCompound(new NBTTagCompound());
-        upgrade.getTagCompound().setTag(SETTING, value);
+        upgrade.getTagCompound()
+            .setTag(SETTING, value);
     }
 
     public static boolean blank(ItemStack upgrade) {
@@ -58,12 +61,19 @@ public final class RSRegulator {
 
     static RSKey resource(ItemStack upgrade) {
         if (upgrade == null || !upgrade.hasTagCompound()) return null;
-        return RSKey.read(upgrade.getTagCompound().getCompoundTag(SETTING).getCompoundTag("Resource"));
+        return RSKey.read(
+            upgrade.getTagCompound()
+                .getCompoundTag(SETTING)
+                .getCompoundTag("Resource"));
     }
 
     static long amount(ItemStack upgrade) {
         if (upgrade == null || !upgrade.hasTagCompound()) return 1;
-        return Math.max(1, upgrade.getTagCompound().getCompoundTag(SETTING).getLong("Amount"));
+        return Math.max(
+            1,
+            upgrade.getTagCompound()
+                .getCompoundTag(SETTING)
+                .getLong("Amount"));
     }
 
     static long desired(RSNode node, RSKey key) {
@@ -92,9 +102,11 @@ public final class RSRegulator {
         if (key == null) {
             lines.add(EnumChatFormatting.GRAY + StatCollector.translateToLocal("refinedstorage.regulator.blank"));
         } else {
-            lines.add(EnumChatFormatting.AQUA + StatCollector.translateToLocalFormatted(
-                key.isFluid() ? "refinedstorage.regulator.fluid" : "refinedstorage.regulator.item",
-                key.name(), Long.toString(amount(stack))));
+            lines.add(
+                EnumChatFormatting.AQUA + StatCollector.translateToLocalFormatted(
+                    key.isFluid() ? "refinedstorage.regulator.fluid" : "refinedstorage.regulator.item",
+                    key.name(),
+                    Long.toString(amount(stack))));
         }
         lines.add(EnumChatFormatting.GRAY + StatCollector.translateToLocal("refinedstorage.regulator.hint"));
     }

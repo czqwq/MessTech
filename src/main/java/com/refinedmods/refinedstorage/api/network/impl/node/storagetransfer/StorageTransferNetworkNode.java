@@ -1,5 +1,14 @@
 package com.refinedmods.refinedstorage.api.network.impl.node.storagetransfer;
 
+import java.util.Collection;
+import java.util.LinkedHashSet;
+import java.util.Set;
+import java.util.function.Predicate;
+import java.util.function.ToLongFunction;
+import java.util.function.UnaryOperator;
+
+import org.jetbrains.annotations.Nullable;
+
 import com.refinedmods.refinedstorage.api.network.impl.node.AbstractStorageContainerNetworkNode;
 import com.refinedmods.refinedstorage.api.network.node.NetworkNodeActor;
 import com.refinedmods.refinedstorage.api.network.node.NetworkNodeType;
@@ -14,16 +23,8 @@ import com.refinedmods.refinedstorage.api.storage.Storage;
 import com.refinedmods.refinedstorage.api.storage.TransferHelper;
 import com.refinedmods.refinedstorage.api.storage.limited.LimitedStorage;
 
-import java.util.Collection;
-import java.util.LinkedHashSet;
-import java.util.Set;
-import java.util.function.Predicate;
-import java.util.function.ToLongFunction;
-import java.util.function.UnaryOperator;
-
-import org.jetbrains.annotations.Nullable;
-
 public class StorageTransferNetworkNode extends AbstractStorageContainerNetworkNode {
+
     private final Actor actor = new NetworkNodeActor(this);
     private final Filter filter = new Filter();
 
@@ -33,8 +34,8 @@ public class StorageTransferNetworkNode extends AbstractStorageContainerNetworkN
     @Nullable
     private StorageTransferListener listener;
 
-    public StorageTransferNetworkNode(final NetworkNodeType type,
-                                      final long baseEnergyUsage, final long energyUsagePerStorage, final int size) {
+    public StorageTransferNetworkNode(final NetworkNodeType type, final long baseEnergyUsage,
+        final long energyUsagePerStorage, final int size) {
         super(type, baseEnergyUsage, energyUsagePerStorage, size);
     }
 
@@ -101,21 +102,16 @@ public class StorageTransferNetworkNode extends AbstractStorageContainerNetworkN
             networkStorage,
             storage,
             transferQuota,
-            source -> hasNoExtractableResources(source) || storageIsFull(storage)
-        );
+            source -> hasNoExtractableResources(source) || storageIsFull(storage));
     }
 
-    private Result transfer(final Storage source,
-                            final Storage destination,
-                            final long transferQuota,
-                            final Predicate<Storage> readyPredicate) {
+    private Result transfer(final Storage source, final Storage destination, final long transferQuota,
+        final Predicate<Storage> readyPredicate) {
         if (readyPredicate.test(source)) {
             return Result.SUCCESS;
         }
         if (transfer(source, destination, transferQuota)) {
-            return readyPredicate.test(source)
-                ? Result.SUCCESS
-                : Result.PARTIAL;
+            return readyPredicate.test(source) ? Result.SUCCESS : Result.PARTIAL;
         }
         return Result.FAILURE;
     }
@@ -139,12 +135,13 @@ public class StorageTransferNetworkNode extends AbstractStorageContainerNetworkN
     }
 
     private boolean hasNoExtractableResources(final Storage source) {
-        return source.getAll().stream().noneMatch(resourceAmount -> filter.isAllowed(resourceAmount.resource()));
+        return source.getAll()
+            .stream()
+            .noneMatch(resourceAmount -> filter.isAllowed(resourceAmount.resource()));
     }
 
     private boolean storageIsFull(final Storage storage) {
-        return storage instanceof LimitedStorage limitedStorage
-            && limitedStorage.getCapacity() > 0
+        return storage instanceof LimitedStorage limitedStorage && limitedStorage.getCapacity() > 0
             && limitedStorage.getCapacity() == limitedStorage.getStored();
     }
 
@@ -159,6 +156,7 @@ public class StorageTransferNetworkNode extends AbstractStorageContainerNetworkN
     }
 
     private enum Result {
+
         SUCCESS,
         PARTIAL,
         FAILURE;

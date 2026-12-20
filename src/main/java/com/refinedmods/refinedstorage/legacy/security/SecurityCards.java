@@ -35,7 +35,8 @@ final class SecurityCards {
     }
 
     private static NBTTagCompound read(ItemStack stack) {
-        return stack != null && stack.hasTagCompound() ? stack.getTagCompound().getCompoundTag(TAG) : null;
+        return stack != null && stack.hasTagCompound() ? stack.getTagCompound()
+            .getCompoundTag(TAG) : null;
     }
 
     private static NBTTagCompound edit(ItemStack stack) {
@@ -61,7 +62,10 @@ final class SecurityCards {
         UUID id = player.getUniqueID();
         card.setLong(MOST, id.getMostSignificantBits());
         card.setLong(LEAST, id.getLeastSignificantBits());
-        card.setString(NAME, player.getGameProfile().getName());
+        card.setString(
+            NAME,
+            player.getGameProfile()
+                .getName());
     }
 
     static void clear(ItemStack stack) {

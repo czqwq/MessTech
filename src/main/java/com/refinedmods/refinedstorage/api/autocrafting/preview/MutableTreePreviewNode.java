@@ -1,12 +1,13 @@
 package com.refinedmods.refinedstorage.api.autocrafting.preview;
 
-import com.refinedmods.refinedstorage.api.resource.ResourceKey;
-
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
+import com.refinedmods.refinedstorage.api.resource.ResourceKey;
+
 public class MutableTreePreviewNode {
+
     private final ResourceKey resource;
     private final Map<ResourceKey, MutableTreePreviewNode> children = new LinkedHashMap<>();
     private long amount;
@@ -55,11 +56,14 @@ public class MutableTreePreviewNode {
         merged.available(node.available);
         merged.toCraft(node.toCraft);
         merged.missing(node.missing);
-        node.children.values().forEach(merged::merge);
+        node.children.values()
+            .forEach(merged::merge);
     }
 
     private boolean hasMissing() {
-        return missing > 0 || children.values().stream().anyMatch(MutableTreePreviewNode::hasMissing);
+        return missing > 0 || children.values()
+            .stream()
+            .anyMatch(MutableTreePreviewNode::hasMissing);
     }
 
     private PreviewType getType() {
@@ -80,19 +84,26 @@ public class MutableTreePreviewNode {
             toCraft,
             available,
             missing,
-            children.values().stream().map(MutableTreePreviewNode::build).toList()
-        );
+            children.values()
+                .stream()
+                .map(MutableTreePreviewNode::build)
+                .toList());
     }
 
     @Override
     public String toString() {
-        return "MutableTreePreviewNode{"
-            + "resource=" + resource
-            + ", amount=" + amount
-            + ", toCraft=" + toCraft
-            + ", available=" + available
-            + ", missing=" + missing
-            + ", children=" + children.values()
+        return "MutableTreePreviewNode{" + "resource="
+            + resource
+            + ", amount="
+            + amount
+            + ", toCraft="
+            + toCraft
+            + ", available="
+            + available
+            + ", missing="
+            + missing
+            + ", children="
+            + children.values()
             + '}';
     }
 }

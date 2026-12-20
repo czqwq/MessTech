@@ -58,8 +58,11 @@ public final class RSAutomation {
     }
 
     public static void attack(RSNode node, EntityPlayer player) {
-        if (node.is("storage_monitor") && !player.worldObj.isRemote && node.online()
-            && node.filters[0] != null && node.allows(player, Permission.OPEN) && flush(node)) {
+        if (node.is("storage_monitor") && !player.worldObj.isRemote
+            && node.online()
+            && node.filters[0] != null
+            && node.allows(player, Permission.OPEN)
+            && flush(node)) {
             RSStorageMonitor.extract(node, player);
         }
     }
@@ -119,7 +122,8 @@ public final class RSAutomation {
         if (!node.config.getBoolean("fuzzy")) return Collections.singletonList(key);
         List<RSKey> result = new ArrayList<>();
         result.add(key);
-        for (ResourceAmount entry : node.network.storage().getAll()) {
+        for (ResourceAmount entry : node.network.storage()
+            .getAll()) {
             if (entry.resource() instanceof RSKey actual && !key.equals(actual) && key.matches(actual, true)) {
                 result.add(actual);
             }
@@ -128,7 +132,10 @@ public final class RSAutomation {
     }
 
     static long clock(RSNode node) {
-        return node.getWorldObj().getTotalWorldTime() + node.xCoord * 31L + node.yCoord * 17L + node.zCoord * 13L;
+        return node.getWorldObj()
+            .getTotalWorldTime() + node.xCoord * 31L
+            + node.yCoord * 17L
+            + node.zCoord * 13L;
     }
 
     static void request(RSNode node, RSKey key, long shortage, int interval) {
@@ -144,10 +151,11 @@ public final class RSAutomation {
      */
     static long move(RSNode node, RSKey key, long amount, Storage source, Storage destination) {
         if (amount <= 0 || pending(node)) return 0;
-        return TransferHelper.transfer(key, amount, MACHINE, source, destination, (resource, leftover, action, actor) -> {
-            if (action == Action.EXECUTE) refund(node, key, leftover, source, actor);
-            return leftover;
-        });
+        return TransferHelper
+            .transfer(key, amount, MACHINE, source, destination, (resource, leftover, action, actor) -> {
+                if (action == Action.EXECUTE) refund(node, key, leftover, source, actor);
+                return leftover;
+            });
     }
 
     static void refund(RSNode node, RSKey key, long amount, Storage source, Actor actor) {
@@ -175,7 +183,8 @@ public final class RSAutomation {
         RSKey key = RSKey.read(pending.getCompoundTag("Key"));
         long amount = pending.getLong("Amount");
         if (key == null || amount <= 0) return false;
-        long inserted = node.network.storage().insert(key, amount, Action.EXECUTE, MACHINE);
+        long inserted = node.network.storage()
+            .insert(key, amount, Action.EXECUTE, MACHINE);
         if (inserted <= 0) return false;
         if (inserted < amount) pending.setLong("Amount", amount - inserted);
         else node.data.removeTag(PENDING);
@@ -187,16 +196,24 @@ public final class RSAutomation {
     public static void writeDrop(RSNode node, ItemStack stack) {
         if (stack == null) return;
         NBTTagCompound cargo = new NBTTagCompound();
-        if (pending(node)) cargo.setTag(PENDING, node.data.getCompoundTag(PENDING).copy());
+        if (pending(node)) cargo.setTag(
+            PENDING,
+            node.data.getCompoundTag(PENDING)
+                .copy());
         if (node instanceof RSInterfaceNode iface) iface.writeFluids(cargo);
         if (cargo.hasNoTags()) return;
         if (!stack.hasTagCompound()) stack.setTagCompound(new NBTTagCompound());
-        stack.getTagCompound().setTag(DROP, cargo);
+        stack.getTagCompound()
+            .setTag(DROP, cargo);
     }
 
     public static void readDrop(RSNode node, ItemStack stack) {
-        if (stack == null || !stack.hasTagCompound() || !stack.getTagCompound().hasKey(DROP, 10)) return;
-        NBTTagCompound cargo = stack.getTagCompound().getCompoundTag(DROP);
+        if (stack == null || !stack.hasTagCompound()
+            || !stack.getTagCompound()
+                .hasKey(DROP, 10))
+            return;
+        NBTTagCompound cargo = stack.getTagCompound()
+            .getCompoundTag(DROP);
         if (node instanceof RSInterfaceNode iface) iface.readFluids(cargo);
         if (node.is("importer") || node.is("exporter") || node.is("storage_monitor")) {
             NBTTagCompound remainder = cargo.getCompoundTag(PENDING);

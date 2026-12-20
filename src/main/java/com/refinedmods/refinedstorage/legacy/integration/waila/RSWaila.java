@@ -58,7 +58,8 @@ public final class RSWaila {
         @Override
         public ItemStack getWailaStack(IWailaDataAccessor accessor, IWailaConfigHandler config) {
             if (!(accessor.getBlock() instanceof RSBlock block) || !RSContent.colorable(block.id)
-                || !(accessor.getTileEntity() instanceof RSNode node) || !node.is(block.id)
+                || !(accessor.getTileEntity() instanceof RSNode node)
+                || !node.is(block.id)
                 || node.color == RSContent.defaultColor(block.id)) return null;
             ItemStack stack = new ItemStack(block);
             NBTTagCompound color = new NBTTagCompound();
@@ -70,8 +71,11 @@ public final class RSWaila {
         @Override
         public NBTTagCompound getNBTData(EntityPlayerMP player, TileEntity tile, NBTTagCompound tag, World world, int x,
             int y, int z) {
-            if (!(tile instanceof RSNode node) || node.isInvalid() || node.getWorldObj() != world
-                || player == null || player.worldObj != world || world.isRemote) return tag;
+            if (!(tile instanceof RSNode node) || node.isInvalid()
+                || node.getWorldObj() != world
+                || player == null
+                || player.worldObj != world
+                || world.isRemote) return tag;
             // Waila traces from eye level to a face, not to the center of the block.
             double reach = player.theItemInWorldManager.getBlockReachDistance() + 1;
             if (node.getDistanceFrom(player.posX, player.posY + player.getEyeHeight(), player.posZ) > reach * reach)
@@ -90,14 +94,18 @@ public final class RSWaila {
             boolean controller = RSContent.isController(node.id);
             if (!portable) {
                 summary.setBoolean("active", node.online());
-                if (controller && node.network != null) summary.setInteger("controllers", node.network.controllerCount());
+                if (controller && node.network != null)
+                    summary.setInteger("controllers", node.network.controllerCount());
             }
             if ((controller || portable) && RSEnergy.required()) {
                 summary.setLong("charge", RSEnergy.energy(node));
                 summary.setLong("capacity", RSEnergy.capacity(node));
             }
             if (controller && node.network != null) {
-                summary.setInteger("nodes", node.network.nodes().size());
+                summary.setInteger(
+                    "nodes",
+                    node.network.nodes()
+                        .size());
                 if (RSEnergy.required()) summary.setLong("usage", node.network.usage());
             }
             if (node.is("wireless_transmitter")) summary.setInteger("range", RSWireless.range(node));
@@ -175,27 +183,35 @@ public final class RSWaila {
                 tip.add(translateToLocal("refinedstorage.waila.controllers") + " " + data.getInteger("controllers"));
             }
             if (data.hasKey("active")) {
-                tip.add(translateToLocal(data.getBoolean("active") ? "refinedstorage.waila.online"
-                    : "refinedstorage.waila.offline"));
+                tip.add(
+                    translateToLocal(
+                        data.getBoolean("active") ? "refinedstorage.waila.online" : "refinedstorage.waila.offline"));
             }
             if (data.getBoolean("linkError")) tip.add(translateToLocal("refinedstorage.waila.link_error"));
-            if (data.hasKey("nodes"))
-                tip.add(translateToLocalFormatted("refinedstorage.waila.nodes", formatNumber(data.getInteger("nodes"))));
+            if (data.hasKey("nodes")) tip
+                .add(translateToLocalFormatted("refinedstorage.waila.nodes", formatNumber(data.getInteger("nodes"))));
             if (data.hasKey("usage"))
                 tip.add(translateToLocalFormatted("refinedstorage.waila.usage", formatNumber(data.getLong("usage"))));
             // The Thermal Expansion provider adds its own RF display when an IEnergyReceiver is detected.
-            if (data.getLong("capacity") == Long.MAX_VALUE) tip.add(translateToLocal("refinedstorage.energy.unlimited"));
-            else if (data.hasKey("charge") && accessor.getNBTData().getInteger("MaxStorage") <= 0) {
-                tip.add(translateToLocalFormatted("refinedstorage.energy.stored", formatNumber(data.getLong("charge")),
-                    formatNumber(data.getLong("capacity"))));
-            }
+            if (data.getLong("capacity") == Long.MAX_VALUE)
+                tip.add(translateToLocal("refinedstorage.energy.unlimited"));
+            else if (data.hasKey("charge") && accessor.getNBTData()
+                .getInteger("MaxStorage") <= 0) {
+                    tip.add(
+                        translateToLocalFormatted(
+                            "refinedstorage.energy.stored",
+                            formatNumber(data.getLong("charge")),
+                            formatNumber(data.getLong("capacity"))));
+                }
             if (data.hasKey("range")) {
                 int range = data.getInteger("range");
-                tip.add(range == Integer.MAX_VALUE ? translateToLocal("refinedstorage.waila.unlimited_range")
-                    : translateToLocalFormatted("refinedstorage.waila.range", formatNumber(range)));
+                tip.add(
+                    range == Integer.MAX_VALUE ? translateToLocal("refinedstorage.waila.unlimited_range")
+                        : translateToLocalFormatted("refinedstorage.waila.range", formatNumber(range)));
             }
             if (data.hasKey("slots")) {
-                int installed = data.getTagList("disks", NBT.TAG_COMPOUND).tagCount();
+                int installed = data.getTagList("disks", NBT.TAG_COMPOUND)
+                    .tagCount();
                 tip.add(translateToLocalFormatted("refinedstorage.waila.disks", installed, data.getInteger("slots")));
             }
             if (data.getBoolean("unavailable")) tip.add(translateToLocal("refinedstorage.waila.unavailable"));
@@ -207,21 +223,28 @@ public final class RSWaila {
         private static void appendStorage(List<String> tip, boolean fluid, long used, long max) {
             String text = amount(fluid, used, max);
             if (max == Long.MAX_VALUE || max == 0) tip.add(text);
-            else tip.add(SpecialChars.getRenderString("waila.bar", text,
-                Integer.toString(fluid ? 0xFF2D91C1 : 0xFF3DABA3), Integer.toString(fluid ? 0xFF2858A6 : 0xFF246366),
-                Double.toString((double) used / max)));
+            else tip.add(
+                SpecialChars.getRenderString(
+                    "waila.bar",
+                    text,
+                    Integer.toString(fluid ? 0xFF2D91C1 : 0xFF3DABA3),
+                    Integer.toString(fluid ? 0xFF2858A6 : 0xFF246366),
+                    Double.toString((double) used / max)));
         }
 
         private static String amount(boolean fluid, long used, long max) {
-            return translateToLocalFormatted(fluid ? "refinedstorage.waila.fluids" : "refinedstorage.waila.items",
-                formatNumber(used), max == Long.MAX_VALUE ? "∞" : formatNumber(max));
+            return translateToLocalFormatted(
+                fluid ? "refinedstorage.waila.fluids" : "refinedstorage.waila.items",
+                formatNumber(used),
+                max == Long.MAX_VALUE ? "∞" : formatNumber(max));
         }
 
         @Override
         public boolean hasWailaAdvancedBody(ItemStack stack, IWailaDataAccessor accessor, IWailaConfigHandler config) {
             NBTTagCompound data = summary(accessor, config);
-            return data != null && data.getInteger("slots") > 1 && data.getTagList("disks", NBT.TAG_COMPOUND)
-                .tagCount() > 0;
+            return data != null && data.getInteger("slots") > 1
+                && data.getTagList("disks", NBT.TAG_COMPOUND)
+                    .tagCount() > 0;
         }
 
         @Override

@@ -22,7 +22,10 @@ final class DiskInterface {
     static void tick(RSNode node) {
         // UpgradeContainer.ThrottledNetworkNodeTicker. Stagger machines to avoid synchronizing every interface.
         int interval = Math.max(1, 9 - node.upgrades("speed_upgrade") * 2);
-        if ((node.getWorldObj().getTotalWorldTime() + node.xCoord + node.yCoord + node.zCoord) % interval != 0) return;
+        if ((node.getWorldObj()
+            .getTotalWorldTime() + node.xCoord
+            + node.yCoord
+            + node.zCoord) % interval != 0) return;
         for (int slot = 0; slot < INPUTS; slot++) {
             ItemStack stack = node.getStackInSlot(slot);
             String kind = RSContent.id(stack);
@@ -64,8 +67,8 @@ final class DiskInterface {
             if (left == 0) return Result.PARTIAL;
             // The disk is exclusively held. On disk -> network the source can always reaccept any shortfall.
             // In reverse, the destination cannot lose capacity between simulation and execution.
-            long moved = TransferHelper.transfer(
-                key, Math.min(left, entry.amount()), ACTOR, source, destination, intoNetwork ? disk : null);
+            long moved = TransferHelper
+                .transfer(key, Math.min(left, entry.amount()), ACTOR, source, destination, intoNetwork ? disk : null);
             left -= moved;
             if (moved < entry.amount()) complete = false;
             if (!intoNetwork && disk.getStored() == disk.getCapacity()) return Result.COMPLETE;

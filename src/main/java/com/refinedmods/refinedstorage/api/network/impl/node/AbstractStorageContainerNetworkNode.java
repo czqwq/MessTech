@@ -1,13 +1,5 @@
 package com.refinedmods.refinedstorage.api.network.impl.node;
 
-import com.refinedmods.refinedstorage.api.network.node.NetworkNodeDetails;
-import com.refinedmods.refinedstorage.api.network.node.NetworkNodeDetailsProvider;
-import com.refinedmods.refinedstorage.api.network.node.NetworkNodeListener;
-import com.refinedmods.refinedstorage.api.network.node.NetworkNodeType;
-import com.refinedmods.refinedstorage.api.storage.StateTrackedStorage;
-import com.refinedmods.refinedstorage.api.storage.Storage;
-import com.refinedmods.refinedstorage.api.storage.StorageState;
-
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -17,12 +9,21 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
-import org.jetbrains.annotations.Nullable;
-import org.apache.logging.log4j.Logger;
 import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
+import org.jetbrains.annotations.Nullable;
+
+import com.refinedmods.refinedstorage.api.network.node.NetworkNodeDetails;
+import com.refinedmods.refinedstorage.api.network.node.NetworkNodeDetailsProvider;
+import com.refinedmods.refinedstorage.api.network.node.NetworkNodeListener;
+import com.refinedmods.refinedstorage.api.network.node.NetworkNodeType;
+import com.refinedmods.refinedstorage.api.storage.StateTrackedStorage;
+import com.refinedmods.refinedstorage.api.storage.Storage;
+import com.refinedmods.refinedstorage.api.storage.StorageState;
 
 public abstract class AbstractStorageContainerNetworkNode extends AbstractNetworkNode
     implements NetworkNodeDetailsProvider {
+
     private static final Logger LOGGER = LogManager.getLogger(AbstractStorageContainerNetworkNode.class);
 
     @Nullable
@@ -38,10 +39,8 @@ public abstract class AbstractStorageContainerNetworkNode extends AbstractNetwor
     private int activeStorages;
     private long baseEnergyUsage;
 
-    protected AbstractStorageContainerNetworkNode(final NetworkNodeType type,
-                                                  final long baseEnergyUsage,
-                                                  final long energyUsagePerStorage,
-                                                  final int size) {
+    protected AbstractStorageContainerNetworkNode(final NetworkNodeType type, final long baseEnergyUsage,
+        final long energyUsagePerStorage, final int size) {
         this.type = type;
         this.baseEnergyUsage = baseEnergyUsage;
         this.energyUsagePerStorage = energyUsagePerStorage;
@@ -86,7 +85,8 @@ public abstract class AbstractStorageContainerNetworkNode extends AbstractNetwor
     private Set<StorageChange> tryUpdateStorage(final int index) {
         final Set<StorageChange> changes = new HashSet<>();
         final StateTrackedStorage current = storages[index];
-        final Storage resolved = provider != null ? provider.resolve(index).orElse(null) : null;
+        final Storage resolved = provider != null ? provider.resolve(index)
+            .orElse(null) : null;
         if (current == null && resolved == null) {
             return Collections.emptySet();
         }
@@ -115,7 +115,9 @@ public abstract class AbstractStorageContainerNetworkNode extends AbstractNetwor
     }
 
     private void updateActiveStorageCount() {
-        this.activeStorages = (int) Arrays.stream(storages).filter(Objects::nonNull).count();
+        this.activeStorages = (int) Arrays.stream(storages)
+            .filter(Objects::nonNull)
+            .count();
         eventManager.notifyDetailsChanged(getEnergyUsage(), isActive());
     }
 
@@ -166,6 +168,7 @@ public abstract class AbstractStorageContainerNetworkNode extends AbstractNetwor
     }
 
     protected record StorageChange(int index, boolean removed, StateTrackedStorage storage) {
+
         private static StorageChange removedAt(final int index, final StateTrackedStorage storage) {
             return new StorageChange(index, true, storage);
         }
@@ -177,6 +180,7 @@ public abstract class AbstractStorageContainerNetworkNode extends AbstractNetwor
 
     @FunctionalInterface
     public interface Provider {
+
         Optional<Storage> resolve(int index);
     }
 }

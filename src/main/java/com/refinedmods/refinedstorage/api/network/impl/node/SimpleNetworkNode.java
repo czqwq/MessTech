@@ -6,6 +6,7 @@ import com.refinedmods.refinedstorage.api.network.node.NetworkNodeListener;
 import com.refinedmods.refinedstorage.api.network.node.NetworkNodeType;
 
 public class SimpleNetworkNode extends AbstractNetworkNode implements NetworkNodeDetailsProvider {
+
     private final NetworkNodeType type;
     private final NetworkNodeEventManager eventManager = new NetworkNodeEventManager();
     private long energyUsage;

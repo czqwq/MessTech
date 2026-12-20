@@ -1,14 +1,15 @@
 package com.refinedmods.refinedstorage.api.network.impl;
 
+import java.util.Set;
+
 import com.refinedmods.refinedstorage.api.core.component.ComponentMap;
 import com.refinedmods.refinedstorage.api.core.component.ComponentMapFactory;
 import com.refinedmods.refinedstorage.api.network.Network;
 import com.refinedmods.refinedstorage.api.network.NetworkComponent;
 import com.refinedmods.refinedstorage.api.network.node.container.NetworkNodeContainer;
 
-import java.util.Set;
-
 public class NetworkImpl implements Network {
+
     private final ComponentMap<NetworkComponent> componentMap;
 
     public NetworkImpl(final ComponentMapFactory<NetworkComponent, Network> componentMapFactory) {
@@ -17,27 +18,32 @@ public class NetworkImpl implements Network {
 
     @Override
     public void addContainer(final NetworkNodeContainer container) {
-        componentMap.getComponents().forEach(c -> c.onContainerAdded(container));
+        componentMap.getComponents()
+            .forEach(c -> c.onContainerAdded(container));
     }
 
     @Override
     public void removeContainer(final NetworkNodeContainer container) {
-        componentMap.getComponents().forEach(c -> c.onContainerRemoved(container));
+        componentMap.getComponents()
+            .forEach(c -> c.onContainerRemoved(container));
     }
 
     @Override
     public void remove() {
-        componentMap.getComponents().forEach(NetworkComponent::onNetworkRemoved);
+        componentMap.getComponents()
+            .forEach(NetworkComponent::onNetworkRemoved);
     }
 
     @Override
     public void split(final Set<Network> networks) {
-        componentMap.getComponents().forEach(c -> c.onNetworkSplit(networks));
+        componentMap.getComponents()
+            .forEach(c -> c.onNetworkSplit(networks));
     }
 
     @Override
     public void merge(final Network network) {
-        componentMap.getComponents().forEach(c -> c.onNetworkMergedWith(network));
+        componentMap.getComponents()
+            .forEach(c -> c.onNetworkMergedWith(network));
     }
 
     @Override

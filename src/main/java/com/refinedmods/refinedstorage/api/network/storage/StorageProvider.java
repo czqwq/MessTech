@@ -15,6 +15,7 @@ import com.refinedmods.refinedstorage.api.storage.root.RootStorage;
  */
 @FunctionalInterface
 public interface StorageProvider {
+
     /**
      * This method is called when a {@link com.refinedmods.refinedstorage.api.network.node.NetworkNode} is added or
      * removed from a network.

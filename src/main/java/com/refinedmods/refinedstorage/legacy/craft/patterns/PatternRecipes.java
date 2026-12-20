@@ -35,11 +35,13 @@ public final class PatternRecipes {
         }
         Craft craft = recipe.apply(data.inputs());
         // The output in the item tag is a display hint and a stale recipe check. Never execute it directly.
-        if (craft == null || !craft.output().equals(data.outputs()[0])) return null;
+        if (craft == null || !craft.output()
+            .equals(data.outputs()[0])) return null;
         return PatternLayout.internal(ingredients(data, recipe, craft), List.of(craft.output()), craft.returns());
     }
 
-    private static List<Ingredient> ingredients(PatternData data, Function<ResourceAmount[], Craft> recipe, Craft craft) {
+    private static List<Ingredient> ingredients(PatternData data, Function<ResourceAmount[], Craft> recipe,
+        Craft craft) {
         Map<List<ResourceKey>, Long> totals = new LinkedHashMap<>();
         PatternAlternatives alternatives = data.fuzzy() ? new PatternAlternatives(recipe, data.inputs(), craft) : null;
         for (int i = 0; i < data.inputs().length; ++i) {
@@ -85,7 +87,8 @@ public final class PatternRecipes {
             matrix.setInventorySlotContents(i, input.item(1));
         }
         // Includes vanilla repairs, mod recipe ordering, dynamic results and recipes that retain input NBT.
-        ItemStack result = CraftingManager.getInstance().findMatchingRecipe(matrix, world);
+        ItemStack result = CraftingManager.getInstance()
+            .findMatchingRecipe(matrix, world);
         if (result == null || result.stackSize <= 0) return null;
         RSKey output = RSKey.of(result);
         if (!PatternData.safe(output)) return null;
@@ -117,8 +120,10 @@ public final class PatternRecipes {
     static ItemStack remainder(ItemStack input) {
         ItemStack copy = input.copy();
         copy.stackSize = 1;
-        if (!copy.getItem().hasContainerItem(copy)) return null;
-        ItemStack result = copy.getItem().getContainerItem(copy);
+        if (!copy.getItem()
+            .hasContainerItem(copy)) return null;
+        ItemStack result = copy.getItem()
+            .getContainerItem(copy);
         if (result == null || result.stackSize <= 0) return null;
         if (result.isItemStackDamageable() && result.getItemDamage() > result.getMaxDamage()) return null;
         return result.copy();

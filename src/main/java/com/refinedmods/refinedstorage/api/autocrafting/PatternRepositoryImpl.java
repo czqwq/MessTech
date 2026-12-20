@@ -1,8 +1,5 @@
 package com.refinedmods.refinedstorage.api.autocrafting;
 
-import com.refinedmods.refinedstorage.api.resource.ResourceAmount;
-import com.refinedmods.refinedstorage.api.resource.ResourceKey;
-
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -11,7 +8,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import com.refinedmods.refinedstorage.api.resource.ResourceAmount;
+import com.refinedmods.refinedstorage.api.resource.ResourceKey;
+
 public class PatternRepositoryImpl implements PatternRepository {
+
     private final Set<Pattern> patterns = new LinkedHashSet<>();
     private final Set<Pattern> patternsView = Collections.unmodifiableSet(patterns);
     private final Map<ResourceKey, Map<Pattern, Integer>> patternsByOutput = new HashMap<>();
@@ -20,8 +21,10 @@ public class PatternRepositoryImpl implements PatternRepository {
     @Override
     public void add(final Pattern pattern, final int priority) {
         patterns.add(pattern);
-        for (final ResourceAmount output : pattern.layout().outputs()) {
-            patternsByOutput.computeIfAbsent(output.resource(), k -> new LinkedHashMap<>()).put(pattern, priority);
+        for (final ResourceAmount output : pattern.layout()
+            .outputs()) {
+            patternsByOutput.computeIfAbsent(output.resource(), k -> new LinkedHashMap<>())
+                .put(pattern, priority);
         }
     }
 
@@ -35,7 +38,8 @@ public class PatternRepositoryImpl implements PatternRepository {
     @Override
     public void remove(final Pattern pattern) {
         patterns.remove(pattern);
-        for (final ResourceAmount output : pattern.layout().outputs()) {
+        for (final ResourceAmount output : pattern.layout()
+            .outputs()) {
             final Map<Pattern, Integer> holders = patternsByOutput.get(output.resource());
             if (holders == null) {
                 continue;
@@ -54,11 +58,17 @@ public class PatternRepositoryImpl implements PatternRepository {
             return Collections.emptyList();
         }
         if (holders.size() == 1) {
-            return Collections.singletonList(holders.keySet().iterator().next());
+            return Collections.singletonList(
+                holders.keySet()
+                    .iterator()
+                    .next());
         }
         // A heap only guarantees the first choice. Sort every fallback while retaining insertion order on ties.
-        return holders.entrySet().stream()
-            .sorted(Map.Entry.<Pattern, Integer>comparingByValue().reversed())
+        return holders.entrySet()
+            .stream()
+            .sorted(
+                Map.Entry.<Pattern, Integer>comparingByValue()
+                    .reversed())
             .map(Map.Entry::getKey)
             .toList();
     }

@@ -1,10 +1,10 @@
 package com.refinedmods.refinedstorage.api.autocrafting;
 
-import com.refinedmods.refinedstorage.api.core.CoreValidations;
-
 import java.util.UUID;
 
 import org.jetbrains.annotations.Nullable;
+
+import com.refinedmods.refinedstorage.api.core.CoreValidations;
 
 /**
  * Represents a unique pattern, with an ID.
@@ -13,6 +13,7 @@ import org.jetbrains.annotations.Nullable;
  * @param layout the (non-unique) layout
  */
 public record Pattern(UUID id, PatternLayout layout) {
+
     public Pattern {
         CoreValidations.validateNotNull(id, "ID cannot be null");
         CoreValidations.validateNotNull(layout, "Layout cannot be null");
@@ -20,9 +21,10 @@ public record Pattern(UUID id, PatternLayout layout) {
 
     @Override
     public boolean equals(@Nullable final Object obj) {
-        return obj instanceof Pattern other
-            && other.id().equals(id)
-            && other.layout().equals(layout);
+        return obj instanceof Pattern other && other.id()
+            .equals(id)
+            && other.layout()
+                .equals(layout);
     }
 
     @Override

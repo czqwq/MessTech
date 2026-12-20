@@ -30,8 +30,10 @@ public class RSItem extends Item {
         this.id = id;
         setUnlocalizedName(RefinedStorage.MODID + "." + id);
         if (!id.equals("debug_stick")) setCreativeTab(RefinedStorage.TAB);
-        if (RSContent.isDisk(id) || RSContent.isWireless(id) || id.endsWith("_card")
-            || id.equals("wrench") || id.equals("regulator_upgrade")) setMaxStackSize(1);
+        if (RSContent.isDisk(id) || RSContent.isWireless(id)
+            || id.endsWith("_card")
+            || id.equals("wrench")
+            || id.equals("regulator_upgrade")) setMaxStackSize(1);
     }
 
     @Override
@@ -42,7 +44,9 @@ public class RSItem extends Item {
     @Override
     public boolean doesSneakBypassUse(World world, int x, int y, int z, EntityPlayer player) {
         return world.getBlock(x, y, z) instanceof RSBlock && (id.equals("wrench") || id.equals("configuration_card")
-            || id.equals("network_card") || RSContent.isWireless(id) || id.endsWith("_storage_part"));
+            || id.equals("network_card")
+            || RSContent.isWireless(id)
+            || id.endsWith("_storage_part"));
     }
 
     @Override
@@ -70,10 +74,11 @@ public class RSItem extends Item {
     }
 
     static ItemStack disassemble(EntityPlayer player, ItemStack medium, String id) {
-        if (player.worldObj.isRemote || id.startsWith("creative_") || medium.stackSize != 1
+        if (player.worldObj.isRemote || id.startsWith("creative_")
+            || medium.stackSize != 1
             || player.getCurrentEquippedItem() != medium) return medium;
-        if ((medium.hasTagCompound() && medium.getTagCompound().hasKey("CraftRecovery"))
-            || !RSStorage.removeIfEmpty(player.worldObj, medium)) {
+        if ((medium.hasTagCompound() && medium.getTagCompound()
+            .hasKey("CraftRecovery")) || !RSStorage.removeIfEmpty(player.worldObj, medium)) {
             player.addChatMessage(new ChatComponentTranslation("refinedstorage.tool.occupied"));
             return medium;
         }
@@ -95,17 +100,21 @@ public class RSItem extends Item {
             lines.add(StatCollector.translateToLocal("refinedstorage.tool." + id));
         }
         if (id.equals("configuration_card") && stack.hasTagCompound()) {
-            String type = stack.getTagCompound().getString("Device");
-            if (RSContent.block(type) != null) lines.add(StatCollector.translateToLocal("tile.refinedstorage." + type + ".name"));
+            String type = stack.getTagCompound()
+                .getString("Device");
+            if (RSContent.block(type) != null)
+                lines.add(StatCollector.translateToLocal("tile.refinedstorage." + type + ".name"));
         }
     }
 
     @SideOnly(Side.CLIENT)
     static void storageInfo(ItemStack stack, String id, List<String> lines) {
         long capacity = RSStorage.capacity(id);
-        lines.add(StatCollector.translateToLocalFormatted(RSStorage.isFluid(id)
-            ? "refinedstorage.tool.fluids" : "refinedstorage.tool.items", Long.toString(RSStorage.stored(stack)),
-            capacity == Long.MAX_VALUE ? "∞" : Long.toString(capacity)));
+        lines.add(
+            StatCollector.translateToLocalFormatted(
+                RSStorage.isFluid(id) ? "refinedstorage.tool.fluids" : "refinedstorage.tool.items",
+                Long.toString(RSStorage.stored(stack)),
+                capacity == Long.MAX_VALUE ? "∞" : Long.toString(capacity)));
         if (capacity != Long.MAX_VALUE) lines.add(StatCollector.translateToLocal("refinedstorage.tool.disassemble"));
     }
 

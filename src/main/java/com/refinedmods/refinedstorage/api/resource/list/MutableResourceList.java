@@ -1,15 +1,16 @@
 package com.refinedmods.refinedstorage.api.resource.list;
 
+import org.jetbrains.annotations.Nullable;
+
 import com.refinedmods.refinedstorage.api.resource.ResourceAmount;
 import com.refinedmods.refinedstorage.api.resource.ResourceKey;
-
-import org.jetbrains.annotations.Nullable;
 
 /**
  * Mutable variant of {@link ResourceList}.
  * Implementation can be found in {@link MutableResourceListImpl}.
  */
 public interface MutableResourceList extends ResourceList {
+
     /**
      * Adds a given resource to the list.
      *
@@ -72,6 +73,5 @@ public interface MutableResourceList extends ResourceList {
      * @param change    the delta caused by the operation
      * @param available whether this resource is still available in the list, or if it was removed
      */
-    record OperationResult(ResourceKey resource, long amount, long change, boolean available) {
-    }
+    record OperationResult(ResourceKey resource, long amount, long change, boolean available) {}
 }

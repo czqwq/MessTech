@@ -16,8 +16,7 @@ import ic2.api.energy.tile.IEnergySink;
 import ic2.api.energy.tile.IEnergyTile;
 
 /** Only controllers and placed portable grids can receive power. */
-@Optional.InterfaceList({
-    @Optional.Interface(iface = "ic2.api.energy.tile.IEnergySink", modid = "IC2"),
+@Optional.InterfaceList({ @Optional.Interface(iface = "ic2.api.energy.tile.IEnergySink", modid = "IC2"),
     @Optional.Interface(iface = "cofh.api.energy.IEnergyReceiver", modid = "CoFHAPI|energy") })
 public final class RSPoweredNode extends RSNode implements IEnergyReceiver, IEnergySink {
 
@@ -115,8 +114,8 @@ public final class RSPoweredNode extends RSNode implements IEnergyReceiver, IEne
     @Override
     public double getDemandedEnergy() {
         if (!ic2Registered || !canConnectEnergy(ForgeDirection.UNKNOWN)) return 0;
-        return PowerConversion.eu(RSEnergy.capacity(this) - RSEnergy.energy(this) - RSEnergy.remainder(data),
-            RSEnergy.euRatio());
+        return PowerConversion
+            .eu(RSEnergy.capacity(this) - RSEnergy.energy(this) - RSEnergy.remainder(data), RSEnergy.euRatio());
     }
 
     @Override
@@ -124,8 +123,11 @@ public final class RSPoweredNode extends RSNode implements IEnergyReceiver, IEne
         if (!ic2Registered || worldObj == null || worldObj.isRemote || !canConnectEnergy(side)) {
             return amount;
         }
-        PowerConversion.Transfer transfer = PowerConversion.packet(amount, RSEnergy.energy(this) + RSEnergy.remainder(data),
-            RSEnergy.capacity(this), RSEnergy.euRatio());
+        PowerConversion.Transfer transfer = PowerConversion.packet(
+            amount,
+            RSEnergy.energy(this) + RSEnergy.remainder(data),
+            RSEnergy.capacity(this),
+            RSEnergy.euRatio());
         if (transfer.accepted() <= 0) return amount;
         energy = (long) transfer.stored();
         RSEnergy.setRemainder(data, transfer.stored() - energy);

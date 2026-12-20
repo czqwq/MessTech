@@ -1,8 +1,5 @@
 package com.refinedmods.refinedstorage.api.resource.list;
 
-import com.refinedmods.refinedstorage.api.resource.ResourceAmount;
-import com.refinedmods.refinedstorage.api.resource.ResourceKey;
-
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashSet;
@@ -10,17 +7,21 @@ import java.util.Set;
 
 import org.jetbrains.annotations.Nullable;
 
+import com.refinedmods.refinedstorage.api.resource.ResourceAmount;
+import com.refinedmods.refinedstorage.api.resource.ResourceKey;
+
 /**
  * An implementation of a {@link ResourceList} that lazily copies from an original list.
  * Only the entries that are changed are copied.
  */
 public class LazyCopyMutableResourceList implements MutableResourceList {
+
     private final MutableResourceList original;
     private final MutableResourceList updates;
     private final Set<ResourceKey> pulled;
 
     private LazyCopyMutableResourceList(final MutableResourceList original, final MutableResourceList updates,
-                                        final Set<ResourceKey> pulled) {
+        final Set<ResourceKey> pulled) {
         this.original = original;
         this.updates = updates;
         this.pulled = pulled;

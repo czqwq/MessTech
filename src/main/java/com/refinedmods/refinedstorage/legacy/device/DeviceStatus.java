@@ -82,7 +82,10 @@ final class DeviceStatus {
         tag.setLong("usage", network.usage());
         tag.setLong("pooled", network.energy());
         tag.setLong("pooledCapacity", network.capacity());
-        tag.setInteger("nodes", network.nodes().size());
+        tag.setInteger(
+            "nodes",
+            network.nodes()
+                .size());
         if (devices == null || ticks % 20 == 0) {
             Map<String, NBTTagCompound> groups = new TreeMap<>();
             for (RSNode other : network.nodes()) {
@@ -95,7 +98,8 @@ final class DeviceStatus {
                 entry.setLong("cost", add(entry.getLong("cost"), RSEnergy.usage(other)));
             }
             devices = new NBTTagList();
-            groups.values().forEach(devices::appendTag);
+            groups.values()
+                .forEach(devices::appendTag);
         }
         tag.setTag("devices", devices);
     }

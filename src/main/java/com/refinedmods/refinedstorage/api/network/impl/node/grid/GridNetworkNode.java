@@ -1,5 +1,7 @@
 package com.refinedmods.refinedstorage.api.network.impl.node.grid;
 
+import org.jetbrains.annotations.Nullable;
+
 import com.refinedmods.refinedstorage.api.autocrafting.status.TaskStatusProvider;
 import com.refinedmods.refinedstorage.api.network.Network;
 import com.refinedmods.refinedstorage.api.network.autocrafting.AutocraftingNetworkComponent;
@@ -8,9 +10,8 @@ import com.refinedmods.refinedstorage.api.network.node.grid.GridWatcher;
 import com.refinedmods.refinedstorage.api.network.storage.StorageNetworkComponent;
 import com.refinedmods.refinedstorage.api.storage.Actor;
 
-import org.jetbrains.annotations.Nullable;
-
 public class GridNetworkNode extends AbstractNetworkNode {
+
     private final long energyUsage;
     private final GridWatcherManager watchers = new GridWatcherManagerImpl();
 

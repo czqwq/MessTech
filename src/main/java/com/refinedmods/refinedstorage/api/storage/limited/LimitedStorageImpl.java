@@ -15,6 +15,7 @@ import com.refinedmods.refinedstorage.api.storage.StorageImpl;
  * operations will respect this capacity.
  */
 public class LimitedStorageImpl extends AbstractProxyStorage implements LimitedStorage {
+
     private final long capacity;
 
     /**

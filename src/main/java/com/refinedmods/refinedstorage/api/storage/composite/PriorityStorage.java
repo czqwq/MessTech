@@ -4,6 +4,7 @@ import com.refinedmods.refinedstorage.api.storage.AbstractProxyStorage;
 import com.refinedmods.refinedstorage.api.storage.Storage;
 
 public class PriorityStorage extends AbstractProxyStorage implements PriorityProvider {
+
     private int insertPriority;
     private int extractPriority;
 
@@ -35,4 +36,3 @@ public class PriorityStorage extends AbstractProxyStorage implements PriorityPro
         return extractPriority;
     }
 }
-

@@ -6,6 +6,7 @@ import com.refinedmods.refinedstorage.api.core.CoreValidations;
  * A class representing a resource and a corresponding amount.
  */
 public record ResourceAmount(ResourceKey resource, long amount) {
+
     /**
      * @param resource the resource, must be non-null
      * @param amount   the amount, must be larger than 0

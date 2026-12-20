@@ -1,5 +1,7 @@
 package com.refinedmods.refinedstorage.api.network.impl.node.grid;
 
+import java.util.function.ToLongFunction;
+
 import com.refinedmods.refinedstorage.api.network.node.grid.GridExtractMode;
 import com.refinedmods.refinedstorage.api.network.node.grid.GridInsertMode;
 import com.refinedmods.refinedstorage.api.network.node.grid.GridOperations;
@@ -10,9 +12,8 @@ import com.refinedmods.refinedstorage.api.storage.InsertableStorage;
 import com.refinedmods.refinedstorage.api.storage.TransferHelper;
 import com.refinedmods.refinedstorage.api.storage.root.RootStorage;
 
-import java.util.function.ToLongFunction;
-
 public class GridOperationsImpl implements GridOperations {
+
     private final RootStorage rootStorage;
     private final Actor actor;
     private final ToLongFunction<ResourceKey> maxAmountProvider;
@@ -25,10 +26,8 @@ public class GridOperationsImpl implements GridOperations {
      * @param singleAmount      amount that needs to be extracted when using
      *                          {@link GridInsertMode#SINGLE_RESOURCE} or {@link GridExtractMode#SINGLE_RESOURCE}
      */
-    public GridOperationsImpl(final RootStorage rootStorage,
-                              final Actor actor,
-                              final ToLongFunction<ResourceKey> maxAmountProvider,
-                              final long singleAmount) {
+    public GridOperationsImpl(final RootStorage rootStorage, final Actor actor,
+        final ToLongFunction<ResourceKey> maxAmountProvider, final long singleAmount) {
         this.rootStorage = rootStorage;
         this.actor = actor;
         this.maxAmountProvider = maxAmountProvider;
@@ -36,9 +35,8 @@ public class GridOperationsImpl implements GridOperations {
     }
 
     @Override
-    public boolean extract(final ResourceKey resource,
-                           final GridExtractMode extractMode,
-                           final InsertableStorage destination) {
+    public boolean extract(final ResourceKey resource, final GridExtractMode extractMode,
+        final InsertableStorage destination) {
         final long amount = getExtractableAmount(resource, extractMode);
         if (amount == 0) {
             return false;
@@ -58,7 +56,7 @@ public class GridOperationsImpl implements GridOperations {
     }
 
     private long adjustExtractableAmountAccordingToExtractMode(final GridExtractMode extractMode,
-                                                               final long extractableAmount) {
+        final long extractableAmount) {
         return switch (extractMode) {
             case ENTIRE_RESOURCE -> extractableAmount;
             case HALF_RESOURCE -> extractableAmount == 1 ? 1 : extractableAmount / 2;
@@ -67,9 +65,8 @@ public class GridOperationsImpl implements GridOperations {
     }
 
     @Override
-    public boolean insert(final ResourceKey resource,
-                          final GridInsertMode insertMode,
-                          final ExtractableStorage source) {
+    public boolean insert(final ResourceKey resource, final GridInsertMode insertMode,
+        final ExtractableStorage source) {
         final long amount = switch (insertMode) {
             case ENTIRE_RESOURCE -> maxAmountProvider.applyAsLong(resource);
             case SINGLE_RESOURCE -> singleAmount;

@@ -47,19 +47,26 @@ public class PatternRecipesTest {
     @Test
     public void preservesHolesAndRejectsChangedRecipesOrUntrustedOutputCounts() {
         PatternData pattern = crafted();
-        NBTTagCompound tag = pattern.write().getCompoundTag(PatternData.TAG);
+        NBTTagCompound tag = pattern.write()
+            .getCompoundTag(PatternData.TAG);
         PatternData decoded = read(tag);
         assertEquals(pattern.id(), decoded.id());
         assertArrayEquals(pattern.inputs(), decoded.inputs());
         assertNull(PatternRecipes.resolveWith(decoded, inputs -> null));
         assertNull(PatternRecipes.resolveWith(decoded, inputs -> new PatternRecipes.Craft(input, List.of())));
         ResourceAmount bucket = new ResourceAmount(sampleItem("example:bucket"), 1);
-        PatternLayout actual = PatternRecipes.resolveWith(decoded,
-            inputs -> new PatternRecipes.Craft(output, List.of(bucket)));
+        PatternLayout actual = PatternRecipes
+            .resolveWith(decoded, inputs -> new PatternRecipes.Craft(output, List.of(bucket)));
         assertEquals(PatternType.INTERNAL, actual.type());
-        assertEquals(2L, actual.ingredients().get(0).amount());
+        assertEquals(
+            2L,
+            actual.ingredients()
+                .get(0)
+                .amount());
         assertEquals(List.of(bucket), actual.byproducts());
-        tag.getTagList("outputs", NBT.TAG_COMPOUND).getCompoundTagAt(0).setLong("amount", 64);
+        tag.getTagList("outputs", NBT.TAG_COMPOUND)
+            .getCompoundTagAt(0)
+            .setLong("amount", 64);
         assertNull(PatternRecipes.resolveWith(read(tag), inputs -> recipe));
     }
 
@@ -70,21 +77,32 @@ public class PatternRecipesTest {
         inputs[0] = inputs[80] = new ResourceAmount(ingot, 64);
         outputs[1] = outputs[79] = output;
         PatternData pattern = new PatternData(UUID.randomUUID(), true, false, inputs, outputs);
-        PatternData decoded = read(pattern.write().getCompoundTag(PatternData.TAG));
+        PatternData decoded = read(
+            pattern.write()
+                .getCompoundTag(PatternData.TAG));
         assertArrayEquals(inputs, decoded.inputs());
         assertArrayEquals(outputs, decoded.outputs());
-        PatternLayout layout = PatternRecipes.resolveWith(decoded, ignored -> {
-            throw new AssertionError("A processing recipe must wait for actual output from the machine");
-        });
+        PatternLayout layout = PatternRecipes.resolveWith(
+            decoded,
+            ignored -> {
+                throw new AssertionError("A processing recipe must wait for actual output from the machine");
+            });
         assertEquals(PatternType.EXTERNAL, layout.type());
         assertEquals(List.of(new ResourceAmount(plate, 2)), layout.outputs());
-        assertTrue(layout.byproducts().isEmpty());
-        assertEquals(128L, layout.ingredients().get(0).amount());
+        assertTrue(
+            layout.byproducts()
+                .isEmpty());
+        assertEquals(
+            128L,
+            layout.ingredients()
+                .get(0)
+                .amount());
     }
 
     @Test
     public void rejectsDuplicateSlotsUnknownResourcesBadAmountsAndFlags() {
-        NBTTagCompound tag = crafted().write().getCompoundTag(PatternData.TAG);
+        NBTTagCompound tag = crafted().write()
+            .getCompoundTag(PatternData.TAG);
         NBTTagList inputs = tag.getTagList("inputs", NBT.TAG_COMPOUND);
         NBTTagCompound first = inputs.getCompoundTagAt(0);
         first.setByte("slot", (byte) 8);
@@ -114,8 +132,13 @@ public class PatternRecipesTest {
         RSKey other = sampleItem("example:other");
         RSKey changedContainer = sampleItem("example:other_container");
         PatternAlternatives alternatives = new PatternAlternatives(slots -> {
-            if (slots[2].resource().equals(changedContainer)) return new PatternRecipes.Craft(output, List.of(input));
-            if (slots[2].resource().equals(other) && slots[8].resource().equals(other)) return null;
+            if (slots[2].resource()
+                .equals(changedContainer)) return new PatternRecipes.Craft(output, List.of(input));
+            if (slots[2].resource()
+                .equals(other)
+                && slots[8].resource()
+                    .equals(other))
+                return null;
             return recipe;
         }, crafted().inputs(), recipe);
         assertEquals(List.of(ingot, other), alternatives.filter(2, List.of(changedContainer, other)));
@@ -152,7 +175,8 @@ public class PatternRecipesTest {
             @Override
             public ItemStack getContainerItem(ItemStack stack) {
                 stack.setItemDamage(stack.getItemDamage() + 1);
-                stack.getTagCompound().setBoolean("used", true);
+                stack.getTagCompound()
+                    .setBoolean("used", true);
                 return stack;
             }
         }.setMaxDamage(4);
@@ -161,10 +185,14 @@ public class PatternRecipesTest {
         ItemStack returned = PatternRecipes.remainder(original);
         assertEquals(1, returned.stackSize);
         assertEquals(4, returned.getItemDamage());
-        assertTrue(returned.getTagCompound().getBoolean("used"));
+        assertTrue(
+            returned.getTagCompound()
+                .getBoolean("used"));
         assertEquals(2, original.stackSize);
         assertEquals(3, original.getItemDamage());
-        assertTrue(original.getTagCompound().hasNoTags());
+        assertTrue(
+            original.getTagCompound()
+                .hasNoTags());
         assertNull(PatternRecipes.remainder(returned));
         assertNull(PatternRecipes.remainder(new ItemStack(new Item())));
     }

@@ -1,11 +1,12 @@
 package com.refinedmods.refinedstorage.api.network.impl.node.task;
 
-import com.refinedmods.refinedstorage.api.network.node.SchedulingMode;
-
 import java.util.ArrayList;
 import java.util.List;
 
+import com.refinedmods.refinedstorage.api.network.node.SchedulingMode;
+
 public class RandomSchedulingMode implements SchedulingMode {
+
     private final Randomizer randomizer;
 
     public RandomSchedulingMode(final Randomizer randomizer) {
@@ -27,6 +28,7 @@ public class RandomSchedulingMode implements SchedulingMode {
     }
 
     public interface Randomizer {
+
         void shuffle(List<ScheduledTask> list);
     }
 }

@@ -19,12 +19,15 @@ final class DiskUpgrade {
     private DiskUpgrade() {}
 
     static boolean inDrive(RSNode node, EntityPlayer player, ItemStack held, DiskMount mount) {
-        if (!node.is("disk_drive") || !player.isSneaking() || !RSContent.id(held).endsWith("_storage_part")) {
+        if (!node.is("disk_drive") || !player.isSneaking()
+            || !RSContent.id(held)
+                .endsWith("_storage_part")) {
             return false;
         }
         if (player.worldObj.isRemote || player.getCurrentEquippedItem() != held || held.stackSize < 1) return true;
         if (!node.allows(player, Permission.CONFIGURE) || !node.allows(player, Permission.INSERT)
-            || !node.allows(player, Permission.EXTRACT) || !node.allows(player, Permission.OPEN)) return true;
+            || !node.allows(player, Permission.EXTRACT)
+            || !node.allows(player, Permission.OPEN)) return true;
         int selected = -1;
         for (int i = 0; i < node.slots(); i++) {
             ItemStack medium = node.getStackInSlot(i);
@@ -49,7 +52,9 @@ final class DiskUpgrade {
     }
 
     static ItemStack inHotbar(EntityPlayer player, ItemStack held) {
-        if (!player.isSneaking() || player.worldObj.isRemote || held == null || held.stackSize < 1
+        if (!player.isSneaking() || player.worldObj.isRemote
+            || held == null
+            || held.stackSize < 1
             || player.getCurrentEquippedItem() != held) return held;
         int next = (player.inventory.currentItem + 1) % InventoryPlayer.getHotbarSize();
         ItemStack target = player.inventory.getStackInSlot(next);
@@ -64,7 +69,8 @@ final class DiskUpgrade {
 
     static boolean canUpgrade(String kind, String part) {
         return (RSContent.isDisk(kind) || RSContent.isStorageBlock(kind)) && part.endsWith("_storage_part")
-            && RSStorage.isFluid(kind) == RSStorage.isFluid(part) && RSStorage.capacity(kind) > 0
+            && RSStorage.isFluid(kind) == RSStorage.isFluid(part)
+            && RSStorage.capacity(kind) > 0
             && RSStorage.capacity(part) > RSStorage.capacity(kind);
     }
 
@@ -78,7 +84,9 @@ final class DiskUpgrade {
         ItemStack replacement = RSContent.stack(newKind, 1);
         ItemStack refund = RSContent.stack(current.substring(0, current.lastIndexOf('_') + 1) + "part", 1);
         if (drive != null && !drive.isItemValidForSlot(slot, replacement)) return null;
-        if (medium.hasTagCompound()) replacement.setTagCompound((NBTTagCompound) medium.getTagCompound().copy());
+        if (medium.hasTagCompound()) replacement.setTagCompound(
+            (NBTTagCompound) medium.getTagCompound()
+                .copy());
         if (!RSStorage.empty(medium)) {
             RSStorageData data = RSStorageData.get(player.worldObj);
             StorageDisk contents = data == null ? null : data.resolve(medium.getTagCompound(), current);
@@ -87,7 +95,8 @@ final class DiskUpgrade {
                 player.addChatMessage(new ChatComponentTranslation("refinedstorage.storage.unavailable"));
                 return null;
             }
-            replacement.getTagCompound().setLong(RSStorageData.USED, contents.getStored());
+            replacement.getTagCompound()
+                .setLong(RSStorageData.USED, contents.getStored());
         }
         if (drive == null) player.inventory.setInventorySlotContents(slot, replacement);
         else drive.setInventorySlotContents(slot, replacement);

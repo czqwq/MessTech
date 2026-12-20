@@ -5,6 +5,7 @@ package com.refinedmods.refinedstorage.api.network.node;
  */
 @FunctionalInterface
 public interface NetworkNodeListener {
+
     /**
      * Called when something has changed in the node that is being listened to.
      * The type of the event depends on the node that is being listened to.

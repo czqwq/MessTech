@@ -1,10 +1,11 @@
 package com.refinedmods.refinedstorage.api.network.impl.autocrafting;
 
-import com.refinedmods.refinedstorage.api.autocrafting.calculation.CancellationToken;
-
 import java.util.concurrent.atomic.AtomicBoolean;
 
+import com.refinedmods.refinedstorage.api.autocrafting.calculation.CancellationToken;
+
 public class TimeoutableCancellationToken implements CancellationToken {
+
     private static final long TIMEOUT_MS = 5000;
 
     private final long createdAt = System.currentTimeMillis();
