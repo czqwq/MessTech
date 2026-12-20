@@ -1,0 +1,6 @@
+{
+  "wrench": {
+    "category": "block",
+    "sounds": ["refinedstorage:wrench"]
+  }
+}

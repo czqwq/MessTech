@@ -41,6 +41,7 @@ public final class MTNetwork {
             MTSteamGogglesPacket.class,
             nextPacketId++,
             Side.CLIENT);
+        NETWORK.registerMessage(OmegaFieldPacket.Handler.class, OmegaFieldPacket.class, nextPacketId++, Side.CLIENT);
     }
 
     public static <T extends ServerboundPacket> void registerServerbound(Class<T> packet) {

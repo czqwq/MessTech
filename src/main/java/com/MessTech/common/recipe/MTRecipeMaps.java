@@ -373,7 +373,7 @@ public final class MTRecipeMaps {
         .of("mt.recipe.nanoscale.assemblymatrix")
         .maxIO(16, 1, 4, 0)
         .minInputs(0, 0)
-        .frontend(AssemblyLineFrontend::new)
+        .frontend(NanoScaleMatrixFrontend::new)
         .neiHandlerInfo(
             builder -> builder.setDisplayStack(ItemList.NanoChipModule_AssemblyMatrix.get(1))
                 .setHeight(110))
@@ -1075,7 +1075,7 @@ public final class MTRecipeMaps {
     private static GTRecipe flattenAssemblyToOneStepPool(GTRecipe assembly) {
         if (assembly == null || assembly.mOutputs == null || assembly.mOutputs.length == 0) return null;
 
-        CircuitComponent outputComponent = getNACComponent(assembly.mOutputs[0]);
+        CircuitComponent outputComponent = MTNACComponentItems.getPacketComponent(assembly.mOutputs[0]);
         if (outputComponent == null || outputComponent.realComponent == null) return null;
 
         // Keep every Assembly Matrix product: the special independent chains (Pico/Quantum/Planck/Raw Manifold Bud)
@@ -1174,7 +1174,7 @@ public final class MTRecipeMaps {
         if (recipe.mInputs != null) {
             for (ItemStack input : recipe.mInputs) {
                 if (input == null || input.stackSize <= 0) continue;
-                CircuitComponent cc = getNACComponent(input);
+                CircuitComponent cc = MTNACComponentItems.getPacketComponent(input);
                 long amount = Math.multiplyExact((long) input.stackSize, runs);
                 if (cc != null) {
                     componentNeeds.merge(cc, amount, Math::addExact);
@@ -1206,6 +1206,8 @@ public final class MTRecipeMaps {
         Set<Integer> visiting) {
         if (component == null || amount <= 0) return true;
 
+        amount = ctx.stock.take(component, amount);
+        if (amount == 0) return true;
         Producer producer = findNACProducer(component, ctx);
         if (producer == null) {
             // No module/Assembly recipe produces this component: it is raw, so use its real item form directly.
@@ -1217,8 +1219,7 @@ public final class MTRecipeMaps {
         }
 
         GTRecipe producerRecipe = producer.recipe;
-        int outputAmount = producer.outputAmount;
-        long runs = amount / outputAmount + (amount % outputAmount == 0 ? 0 : 1);
+        long runs = OneStepStock.runsFor(amount, producer.outputAmount);
 
         // Guard against recursive cycles (for example Assembly Matrix feeding earlier circuit tiers).
         if (!visiting.add(component.metaId)) {
@@ -1230,7 +1231,17 @@ public final class MTRecipeMaps {
         }
 
         try {
-            return expandRecipeInto(producerRecipe, producer.map, runs, ctx, visiting);
+            // Credit only after paying the inputs, so a cycle cannot supply itself. One spool split pays
+            // for all three strands, and making a Pico rack also supplies compression residue.
+            if (!expandRecipeInto(producerRecipe, producer.map, runs, ctx, visiting)) return false;
+            for (int i = 0; i < producerRecipe.mOutputs.length; i++) {
+                ItemStack output = producerRecipe.mOutputs[i];
+                CircuitComponent product = MTNACComponentItems.getPacketComponent(output);
+                if (product == null || output.stackSize <= 0) continue;
+                if (producerRecipe.getOutputChance(i) < 10000) continue;
+                ctx.stock.credit(product, output.stackSize, runs);
+            }
+            return ctx.stock.take(component, amount) == 0;
         } finally {
             visiting.remove(component.metaId);
         }
@@ -1249,9 +1260,11 @@ public final class MTRecipeMaps {
                     continue;
                 if (recipe.mOutputs == null || recipe.mOutputs.length == 0) continue;
                 for (int slot = 0; slot < recipe.mOutputs.length; slot++) {
+                    if (recipe.getOutputChance(slot) < 10000) continue;
                     ItemStack output = recipe.mOutputs[slot];
-                    if (output == null || getNACComponent(output) != component) continue;
-                    Producer producer = new Producer(recipe, map, Math.max(1, output.stackSize));
+                    if (output == null || output.stackSize <= 0
+                        || MTNACComponentItems.getPacketComponent(output) != component) continue;
+                    Producer producer = new Producer(recipe, map, output.stackSize);
                     ctx.producerCache.put(component, producer);
                     return producer;
                 }
@@ -1262,14 +1275,6 @@ public final class MTRecipeMaps {
 
     private static boolean isBoardProcessorMap(RecipeMap<?> map) {
         return map == RecipeMaps.nanochipBoardProcessorRecipes;
-    }
-
-    private static CircuitComponent getNACComponent(ItemStack stack) {
-        if (stack == null) return null;
-        if (stack.getItem() != CircuitComponentFakeItem.INSTANCE && stack.getItem() != MTNACComponentItem.INSTANCE) {
-            return null;
-        }
-        return CircuitComponent.tryGetFromFakeStack(stack);
     }
 
     private static ItemStack[] mergeSameItem(ItemStack[] stacks) {
@@ -1354,6 +1359,7 @@ public final class MTRecipeMaps {
     private static final class FlattenContext {
 
         private final Map<CircuitComponent, Producer> producerCache = new HashMap<>();
+        private final OneStepStock<CircuitComponent> stock = new OneStepStock<>();
         private final ArrayList<ItemStack> items = new ArrayList<>();
         private final ArrayList<FluidStack> fluids = new ArrayList<>();
         private long duration = 0;

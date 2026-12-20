@@ -1,0 +1,30 @@
+OpenComputers II virtual machine runtime
+
+The SHA-256 values below identify the original Maven Central source archives.
+The installed classes include the local changes described here. Both projects
+are distributed under the MIT license. Their full notices are in the parent
+directory.
+
+Sedna 5.4.1
+  li.cil.sedna:sedna:5.4.1:sources
+  https://github.com/fnuecke/sedna/tree/5.4.1
+  sedna-5.4.1-sources.jar
+  0d48e1e66c6c3e377e1f6e93935ed01458775d893bd5e6f49e6863f9ae05b5fc
+  See LICENSE-sedna.txt.
+
+  The port uses the generated RISC-V and Z80 cores, device emulation, and
+  the 9P server. It omits host file system adapters, the remote debugger,
+  and build-time tools. CPU target descriptions are in the gdb directory.
+  Changes cover Java 8 compatibility, device and memory lifetime, UTF-8
+  guest file names, and validation of I/O sizes and restored device state.
+
+Ceres 0.0.7
+  li.cil.ceres:ceres:0.0.7:sources
+  https://github.com/fnuecke/ceres/tree/0.0.7
+  ceres-0.0.7-sources.jar
+  dbcd9633c8442c56256b3f2530703245c9139ed439dd5d170653137436b31360
+  See LICENSE-ceres.txt.
+
+  The port uses the reflection serializer on every JVM. The ASM backend
+  that generates hidden classes is omitted. Binary reads check array sizes
+  against device limits and reject mismatched fixed fields in snapshots.

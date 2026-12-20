@@ -157,8 +157,11 @@ public class MTMachinePatternInput extends MTEHatchCraftingInputME implements Ma
                 && machine.mDualInputHatches.contains(this)
                 && machine.getBaseMetaTileEntity() != null
                 && !machine.getBaseMetaTileEntity()
-                    .isDead())
-                return machine.getRecipeMap();
+                    .isDead()) {
+                return machine instanceof MachinePatternMetadata.PoolSelector selector
+                    ? selector.getPatternRecipeMap(configuredCircuit())
+                    : machine.getRecipeMap();
+            }
         }
         return null;
     }

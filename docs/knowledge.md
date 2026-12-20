@@ -159,8 +159,8 @@ MTMultiMachineBase<T>
   only if all hatch results succeeded and no stop was requested during that window. Failure removes only new tasks;
   previously paid worker tasks survive stopped, including tasks waiting for output. Ordinary stops outside input
   settlement preserve workers too. This is a controller-state safeguard, not an inventory rollback.
-- Worker outputs always use protection: `finishTask` simulates both item and fluid transactions, commits only if
-  both fit, then calls `onTaskFinished`. A completed task that cannot output stays held without running EU/t.
+- Workers protect outputs. The default implementation checks capacity for the full batch. Nano-Scale Foundry
+  overrides `canOutputTask` and `finishTask` to commit partial deliveries. A blocked worker waits without using EU.
   EU/t totals saturate at `Long.MAX_VALUE` rather than wrapping negative. Equal-priority workers rotate their first
   scheduling position each controller cycle, preventing an always-busy early pool from monopolizing new-start power.
 
@@ -1061,26 +1061,27 @@ waiting. Saving again during this window keeps the tiers absent so the next load
   the 32x64x32 structure (width x height x depth).
 - 11 threads/circuits 1-11 = the 11 normal NAC pools (`getMaxThreadCount()` = 11); the old 12th thread is gone - the
   former "24" pool is **machine mode 1**.
-- **Modes** (`totalMachineMode()` = 2, mode 0 default): an Astral Array consumed from an input bus
-  (`consumeAstralArrayFromBuses()`, NBT-persisted) unlocks mode 1 (`supportsMachineModeSwitch()` ->
-  `astralArrayUnlocked`); `getGui()` adds the MUI2 mode icons only then, the screwdriver (`onScrewdriverRightClick`)
-  switches too. Both refuse while **active** (`isMachineActive()` = `IGregTechTileEntity#isActive`, from
-  `mMaxProgresstime > 0`; mode 0's one-second cycle keeps it active when on); `setMachineMode` refuses mode 1 without
-  the array. Entering mode 1 **pauses and retains** held worker tasks; switching back resumes them. The switch is only
-  reachable while inactive. Silent GUI refusal (icon, `gt.interact.desc.mb.mode`, Waila running-mode line),
-  `machine.nanoscale.*` chat line from the screwdriver.
+- The default mode runs all 11 workers. Both sides build the same MUI2 controls. The server synchronizes
+  `isAstralArrayUnlocked()` to enable the mode button after an input bus supplies an Astral Array. The button
+  requests a switch and displays the mode accepted by the server. The screwdriver observes the same checks.
+  Mode changes require an inactive controller. Mode 1 also requires the saved array unlock. Switching pauses
+  existing workers and preserves their progress, reserves and outputs until mode 0 resumes.
 - Mode 1 disables every thread, delegates to `super.checkProcessing()` -> the **main thread** runs one recipe through
   the shared GT pipeline (`mMaxProgresstime` / `mOutputItems` / `lEUt`); `getRecipeMap()` = the one-step pool,
   `canUseControllerSlotForRecipe()` false -> selector from an input bus circuit slot like an independent machine;
   `shouldDisplayCheckRecipeResult()` only true here.
 - Mode 1 GUI/Waila: per-thread rows and Waila list hidden; `usesThreadedProcessing()` disables the `mtThreads`
   payload, and `getExtraWailaBody` reads the standard `machineMode` tag to add `machine.nanoscale.status.mainthread`
-  ("机器主线程运行" / "Machine main thread running") after GT's progress and running-mode lines.
+  ("机器主线程运行" / "Machine main thread running") only while the main recipe is active.
 - `onWireCutterRightClick` refuses to remove the Astral Array while mode 1 runs; a successful extraction drops back to
   mode 0.
 - Mode 0 binds **per input source**: an input bus by the circuit GT exposes for it, a programmable hatch's pattern
   buffer by its carried circuit; no machine-wide selector (the controller slot selects nothing) - several pools at
-  once, items never cross.
+  once. `getRecipeMap()` returns null in mode 0 and the one-step map in mode 1. A switch refreshes regular
+  bus and hatch filters immediately. Machine pattern inputs call `getPatternRecipeMap(configuredCircuit())`
+  for a source-specific map. Only circuits 1–9 can select the one-step pool.
+- Circuit routing is indexed once per processing window. The index holds live stacks and is cleared at both
+  ends of the window, including a failed settlement.
 - **Programmable hatches** (`IDualInputHatch`, e.g. Programmable-Hatches' pattern hatches) go into
   `mDualInputHatches`, **never** `mInputBusses` - the scheduler must read both or the hatch is invisible. Each
   `IDualInputInventory` is its own source (`DualInputBinding`): one buffer per AE pattern with its own unwrapped circuit
@@ -1109,7 +1110,23 @@ waiting. Saving again during this window keeps the tiers absent so the next load
   catalysts and input chances. There is no second custom renamed-item matcher or extra `removeResource` call.
   Assembly Matrix checks its metadata tier; other pools check recipe EU tier before starting. Chance outputs use
   `ParallelHelper` and split long quantities instead of clamping totals to an int.
-- Each thread runs one active recipe at a time.
+- Each thread runs one active recipe and uses the power panel's `getTrueParallel()` limit independently.
+  Running tasks reduce the common available power. The one-step pool also uses the panel supplier with the
+  shared GT under-one-tick and batch rules, including the optional one-batch calculator.
+- Enabling the recipe lock binds the first successfully settled recipe in each worker and a separate recipe
+  in the one-step pool. Mode changes retain bindings. Disabling the lock clears them all. `nsfRecipeLocks`
+  stores GT recipe identities, including the bath and assembly tier. Inputs still use live GT matching and
+  consumption. Legacy `mSingleRecipeCheck` entries migrate without their cached costs. Resolution retries
+  after late registration. If the recipe changed, that pool waits and GUI/Waila prompt the player to
+  check the recipe and toggle the lock. Other pools can continue.
+- `NanoScaleOutput.deliver` commits the amounts accepted by protected GT output transactions. `nsfTasks`
+  persists remaining item and fluid stacks. Only after both are empty does the task finish. Board tasks
+  keep their original `producedItems` for the single impurity update. Old saves contain whole batches.
+- Assembly Matrix applies `CircuitComponent.xorResult` after GT scales and splits output quantities. Optical
+  Processor, Assembly, Computer and Mainframe each have 5000 successful rolls out of 10000. The other 5000
+  yield the corresponding rework packet at the same quantity. Each resulting stack gets one roll at start.
+  Output retries, reloads, Optical Organizer rework and one-step recipes never reroll. NEI shows the alternate
+  result in the tooltip and badge of one slot so pattern import cannot request both results together.
 - **ME settlement failures**: GT's `MTEMultiBlockBase#checkRecipe` calls `endRecipeProcessing` after
   `checkProcessing`. `MTEHatchInputBusME` / `MTEHatchInputME` extract each changed slot sequentially, and a missing
   grid or short extraction reports failure and stops the controller. Programmable Hatches'
@@ -1126,27 +1143,29 @@ waiting. Saving again during this window keeps the tiers absent so the next load
   materials. Restarting after repair makes a fresh recipe/resource attempt; this does not promise lossless recovery
   from partially committed ME extraction. Existing completed worker outputs and tank flushes remain valid and are
   not recreated or undone when an unrelated input settlement fails.
-- `onTaskTick` consumes auxiliary fluids at progress 0, 20, 40, ... inside its own processing window. Optical Organizer
-  retains two distinct chosen waters per task (`opticalWaters` NBT): grade 3/4/5/6/7/8 base costs are
+- `onTaskTick` charges auxiliary fluids before progress ticks 0, 20, 40, etc. Optical Organizer retains
+  two distinct chosen waters per task (`opticalWaters` NBT). Grade 3/4/5/6/7/8 base costs are
   1000/800/800/600/600/400 L per 20 progress ticks (`OPTICAL_WATER_AMOUNTS`); only the chosen pair contributes bonuses.
   Superconductor Splitter needs 1000 L Super Coolant at each boundary. All requested fluids are checked before any
   stack is changed. A short settlement stops the machine and leaves that task's boundary tick unadvanced; resuming
   retries the full boundary payment, with the partial-extraction limitation above. Power was already supplied for
   the attempted tick; earlier workers may already have advanced their own successfully supplied tick.
-- Each task saves its original fluid-source colors (`inputColors` in `nsfTasks`), so consuming the last item from a
-  programmable buffer, or changing a bus selector, does not make a running Optical/Superconductor task lose its
-  external fluid route. Old saves infer this once from currently bound sources. Pattern buffer fluids still have to
-  be available from that pool's current exposed buffers; no emptied buffer is recreated by the controller.
+- `NanoScaleAuxiliary` reserves up to ceil(duration / 20) discounted payments from the starting buffer
+  after recipe consumption, once per task regardless of parallel count. Its exposed live stacks may include
+  shared resources provided by the hatch. Per-fluid `auxRemaining0/1` long balances survive saves. They are
+  spent only on a paid progress tick. Full reserves need no input processing window. Any shortfall comes
+  exclusively from unpainted and originally matching external hatches (`inputColors`), never a later pattern
+  buffer. Tasks without saved reserves use those hatches and infer missing colors once.
 - Board Processor uses per-thread internal immersion tanks (`BoardTankState`), not recipe fluid depletion: one per legal
   fluid, **five** since GT5U 5.09.54.183 added UU-Matter (`MTEBoardProcessorModule#LEGAL_FLUIDS`; its impurity is
   UU-Amplifier). Type list, fluid and resulting impurity live in `MTNanoScaleFoundry`'s `BOARD_TANK_FLUIDS` /
   `boardTankFluid` / `boardTankImpurity`; GUI tank grid and Waila read `getBoardTankTypeCount()`, so a new fluid is one
   table entry plus a GUI row. Tanks fill from fluid hatches and from the Board pool's pattern buffers.
-- `onPostTick` fills tanks every 20 server ticks only while formed, enabled and in mode 0, always in an explicit input
-  window. Fill actually consumes live fluid stacks; the internal amount changes only after settlement. A failed
+- `onPostTick` checks tanks every 20 server ticks while formed, enabled and in mode 0. It opens an input
+  window only for refillable baths. Live fluid debits update internal amounts after settlement. A failed
   settlement disables the controller, so automatic filling does not keep retrying while stopped. `pendingFlush`
   persists unexported impurity; output blockage prevents refilling/processing until the pending flush is fully emitted.
-  `onTaskFinished` adds processed Board outputs once after both output transactions commit; `processedItemsLong`
+  `onTaskFinished` counts the original Board batch once after the last delivery. `processedItemsLong`
   retains counts with fallback to old integer saves, `boardType` retains the task's chamber, and old tasks infer the
   chamber from their output. Saves without `nsfBoardTanks` still initialize the default chambers. GUI impurity uses
   synced doubles, not a stale server-field closure.
@@ -1184,14 +1203,14 @@ waiting. Saving again during this window keeps the tiers absent so the next load
   | Circuit | Pool | Additional start/run conditions |
   |---|---|---|
   | 1 | Conversion | Zero-EU conversion remains zero-EU |
-  | 2 | Assembly Matrix | Metadata tier instead of EU-derived tier |
+  | 2 | Assembly Matrix | Metadata tier and a 50/50 whole-stack optical rework roll |
   | 3 | Part Processor | Native item/fluid ingredients and input/output chances |
   | 4 | Board Processor | Matching bath type, >=50% liquid, below flush threshold; impurity affects duration |
   | 5 | Etching Array | Hatch tier/amperage modifiers; fluid-only inputs are no longer rejected before lookup |
   | 6 | Cutting Chamber | Native recipe fluid input required |
-  | 7 | Wire Tracer | Multiple item outputs retained and emitted together |
-  | 8 | Superconductor Splitter | 1000 L Super Coolant per 20 progress ticks |
-  | 9 | Optical Organizer | Two selected waters and periodic debit; selected bonuses persist per task |
+  | 7 | Wire Tracer | All output stacks retained, including partially delivered stacks |
+  | 8 | Superconductor Splitter | 1000 L Super Coolant per 20 progress ticks, using the task reserve first |
+  | 9 | Optical Organizer | Two water reserves with separate shortfalls and persistent pair bonuses |
   | 10 | Encasement Wrapper | Native multi-item/fluid match |
   | 11 | Biological Coordinator | Native medium inputs; no NAC calibration unlock is assumed |
 
@@ -1234,6 +1253,10 @@ waiting. Saving again during this window keeps the tiers absent so the next load
   protection, ME buses and consumption stay GT's. `findRecipeQuery` never sees them.
 - Mode 1 supplies one synthetic, zero-sized selector for the selected source group. `validateRecipe` rechecks both
   enabled state and actual input match, so recipe locking cannot bypass the current buffer/bus selector.
+- Each flattened recipe has a separate `OneStepStock`. It spends leftovers before rounding up the missing
+  amount and credits all guaranteed component outputs only after paying for their inputs. The quantum
+  circuit's four Bundled Unity Wires need four spool splits. The 1:2:1 strands come from the same splits
+  and making one Pico Circuit Rack supplies the four Compression Residues. Surplus stays within this page.
 - `populateOneStepCircuitPoolRecipes()` recursively flattens every original Assembly Matrix recipe through Assembly
   Matrix + all module pools down to `CircuitComponent.realComponent` real inputs; keeps the Crystal/Wetware/Bio/Optical
   line (Processor/Assembly/Supercomputer/Mainframe) plus the special Pico/Quantum/Planck/Raw Manifold Bud products;

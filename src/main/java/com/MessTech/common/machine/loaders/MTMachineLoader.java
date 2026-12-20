@@ -32,6 +32,7 @@ import com.MessTech.common.machine.MTLargeEssentiaGenerator;
 import com.MessTech.common.machine.MTLargeProcessingFactory;
 import com.MessTech.common.machine.MTNQDAFReactor;
 import com.MessTech.common.machine.MTNanoScaleFoundry;
+import com.MessTech.common.machine.MTOmegaHadronCollider;
 import com.MessTech.common.machine.MTProtocolCore;
 import com.MessTech.common.machine.MTReactor;
 import com.MessTech.common.machine.MTSmallEssentiaSmeltery;
@@ -242,6 +243,14 @@ public class MTMachineLoader {
                 "MTWirelessBeamlineAdvancedOutput",
                 translateToLocal("machine.wirelessbeamline.advanced.name")).getStackForm(1L));
         AuthorDynamic.registerOn(AuthorDynamic.author_czqwq(), MTItemList.MTWirelessBeamlineAdvancedOutput.get(1));
+
+        MTItemList.MTOmegaHadronCollider.set(
+            new MTOmegaHadronCollider(MT_ID + 98, "MTOmegaHadronCollider", translateToLocal("machine.omega.name"))
+                .getStackForm(1L));
+        AuthorDynamic.registerOn(AuthorDynamic.author_czqwq(), MTItemList.MTOmegaHadronCollider.get(1));
+        MTAnimatedTooltipHandler.addItemTooltip(
+            MTItemList.MTOmegaAutoReturnUpgrade.get(1),
+            () -> translateToLocal("item.messtech.omegaAutoReturnUpgrade.tooltip"));
 
         MTItemList.MTNanoScaleFoundry.set(
             new MTNanoScaleFoundry(MT_ID + 11, "Nano-Scale Foundry", translateToLocal("machine.nanoscale.name"))

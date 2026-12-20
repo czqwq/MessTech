@@ -1,0 +1,746 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ω 强子对撞机 · MessTech 结构预览</title>
+<style>
+:root{color-scheme:dark;--sky:#7ee6fa;--gold:#ffbf75;--text:#eef5ff;--muted:#a1b3c9;--line:#b8d5ff24;--base:#0c1421;--mono:Consolas,monospace}
+*{box-sizing:border-box}
+body{margin:0;color:var(--text);background:var(--base);font:14px/1.6 "Segoe UI","Microsoft YaHei UI",sans-serif}
+button,input{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}
+button{border:0;background:none;padding:0;white-space:nowrap;display:inline-flex;align-items:center;justify-content:center;gap:7px}
+button:hover{color:white;background:#b8dcff12}
+button:focus-visible,input:focus-visible{outline:2px solid var(--sky);outline-offset:2px}
+button:disabled{opacity:.42;pointer-events:none}
+[hidden]{display:none!important}
+svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
+main{height:100dvh;display:grid;grid-template-columns:1fr clamp(310px,24vw,390px);grid-template-rows:80px minmax(0,1fr);overflow:hidden}
+header,.group,.row,.identity,.views,.tools,.stat,.mode,.specs,.legend{display:flex;align-items:center}
+header{grid-column:1/-1;justify-content:space-between;padding:0 30px;background:#0e1725;border-bottom:1px solid var(--line);position:relative;z-index:3}
+.identity{gap:15px}
+.logo{width:46px;height:46px;color:var(--sky)}
+h1,h2,h3,p{margin:0}
+h1{font-size:21px;letter-spacing:1px;line-height:1.4;font-weight:650}
+small,.small{font-size:12px;color:var(--muted)}
+.identity small{letter-spacing:1.1px}
+.group{background:#080f1ba8;border:1px solid var(--line);gap:3px;padding:4px;border-radius:9px;color:var(--muted)}
+.group button,.outline{padding:7px 15px;border-radius:6px}
+.group button[aria-pressed=true]{color:var(--text);background:#293c51;box-shadow:0 0 0 1px #bdeaff25 inset}
+#models{position:absolute;left:50%;transform:translateX(-50%)}
+#models button{min-width:118px}
+#models button[aria-pressed=true]{background:var(--sky);color:#082336;font-weight:650}
+.outline{border:1px solid var(--line);color:#d2e0ee}
+#stage{min-width:0;position:relative;overflow:hidden;background:radial-gradient(ellipse at 48% 46%,#243950 0%,#15253a 49%,#0a1321 93%);isolation:isolate;user-select:none}
+#scene,#overlay{position:absolute;height:100%;width:100%;top:0;left:0;touch-action:none;cursor:grab}
+#scene:active{cursor:grabbing}
+#overlay{pointer-events:none}
+.stageTop,.stageBottom{position:absolute;left:26px;right:26px;display:flex;align-items:center;justify-content:space-between;pointer-events:none;gap:10px}
+.stageTop{top:21px;align-items:flex-start}
+.stageBottom{bottom:22px}
+.stageTop button,.stageBottom .group,.stageBottom input{pointer-events:auto}
+.stat{gap:11px;flex-wrap:wrap;font-size:13px;color:var(--muted);text-shadow:0 2px 6px #030917}
+.stat strong{font:600 17px var(--mono);color:var(--text)}
+.stat em{height:14px;border-left:1px solid var(--line)}
+#viewNote{margin-top:4px;font-size:12px;color:var(--muted)}
+.tools button{padding:8px 9px}
+.tools .divider{height:17px;border-left:1px solid var(--line)}
+.tools #scale{min-width:52px;font:13px var(--mono);padding-inline:1px}
+.views button{padding:7px 12px;font-size:13px}
+#markers[aria-pressed=true]{color:var(--sky);background:#152a3a}
+#markers{background:#101b2bcc;font-size:13px;padding:6px 12px}
+#layer{position:absolute;bottom:86px;left:26px;background:#101b2be8;border:1px solid var(--line);border-radius:8px;display:flex;gap:12px;align-items:center;padding:11px 14px;font-size:13px}
+input[type=range]{width:min(30vw,250px);accent-color:var(--sky)}
+output{min-width:50px;text-align:right;font-family:var(--mono)}
+#hint{position:absolute;bottom:83px;left:0;width:100%;text-align:center;pointer-events:none;font-size:12px;color:var(--muted)}
+aside{z-index:1;overflow:auto;background:#101b2b;border-left:1px solid var(--line);padding:clamp(20px,2vw,34px);scrollbar-width:thin}
+.row{justify-content:space-between;gap:8px}
+h2{font-size:17px;font-weight:600}
+h3{font-size:15px;font-weight:600}
+.section{padding:22px 0;border-bottom:1px solid var(--line)}
+.section:first-child{padding-top:0}
+.section:last-child{border:0;padding-bottom:0}
+.mode{margin-top:15px}
+.mode button{flex:1;font-size:13px;padding:8px 3px}
+.mode button[aria-pressed=true]{color:var(--gold);background:#493524}
+.mode #auto[aria-pressed=true]{color:var(--sky);background:#183747}
+.mode b{font:600 13px var(--mono)}
+#modeText,#oldText{color:#bbcadc;line-height:1.8;font-size:13px;margin-top:12px}
+.route{margin:19px 0 4px;display:grid;grid-template-columns:auto 1fr auto;align-items:center;text-align:center;gap:8px;font-size:12px}
+.route i,.module i,.legend i{display:inline-block;background-image:var(--atlas);image-rendering:pixelated;background-size:100% 2400%;background-position:0 calc(var(--n) * 100% / 23);width:32px;height:32px;vertical-align:middle}
+.route i{display:block;margin:0 auto 6px}
+.route div:nth-child(2){color:var(--gold);align-self:start;margin-top:-3px;font:600 15px/1.8 var(--mono)}
+.route div:nth-child(2)::after{content:'';display:block;background:currentColor;height:9px;clip-path:polygon(0 42%,94% 42%,94% 0,100% 50%,94% 100%,94% 57%,0 57%)}
+.route.internal div:nth-child(2){color:var(--sky)}
+#modules{margin:12px -8px -6px}
+.module{width:100%;padding:7px 8px;gap:12px;border-radius:6px;color:#dfeafa;justify-content:flex-start}
+.module[aria-pressed=true]{background:#26384d}
+.module i{width:27px;height:27px}
+.module b{font:600 15px var(--mono);min-width:48px;text-align:left}
+.module span{font-size:13px;color:#bacbdf}
+.module svg{margin-left:auto;width:15px;color:var(--muted)}
+.specs{margin-top:14px;justify-content:space-between;gap:8px}
+.specs b{display:block;font:600 22px/1.3 var(--mono);color:var(--sky)}
+.specs small{white-space:nowrap}
+#specNote{font-size:12px;color:var(--muted);margin-top:12px}
+#notice{position:absolute;left:50%;top:46%;width:80%;text-align:center;transform:translate(-50%,-50%);background:var(--base);padding:16px;border:1px solid var(--line)}
+dialog{background:#121f30;color:var(--text);border:1px solid #485d78;border-radius:12px;width:min(720px,94vw);max-height:86dvh;padding:0;scrollbar-width:thin}
+dialog::backdrop{background:#040916c9;backdrop-filter:blur(4px)}
+dialog .row{padding:16px 25px;background:#152437;position:sticky;top:0;border-bottom:1px solid var(--line)}
+dialog button{width:34px;height:34px;border-radius:5px}
+article{padding:20px 26px 26px;line-height:1.85;color:#c7d6e8}
+article h3{margin:18px 0 5px;color:var(--sky)}
+article h3:first-child{margin-top:0}
+article p+p{margin-top:9px}
+code{font:13px var(--mono);overflow-wrap:anywhere}
+table{width:100%;border-collapse:collapse;font-size:13px;margin:12px 0}
+th,td{text-align:left;border-bottom:1px solid var(--line);padding:7px}
+th{color:var(--text)}
+.legend{gap:9px;flex-wrap:wrap;font-size:13px}
+.legend i{height:23px;width:23px}
+@media(min-width:901px) and (max-height:810px){
+ main{grid-template-rows:68px minmax(0,1fr)}aside{padding:18px 22px}.section{padding:14px 0}.module{padding:5px 8px}
+ .mode,.specs,#modules{margin-top:9px}.route{margin-top:12px}.route i{width:26px;height:26px}
+ #modeText,#specNote{margin-top:8px}#hint{bottom:72px}.stageBottom{bottom:17px}
+}
+@media(max-width:1100px){
+ .stageTop,.stageBottom{left:15px;right:15px}.views button{padding:7px 9px}.tools button{padding:8px 6px}
+ header{padding:0 18px}.views svg{display:none}
+}
+@media(max-width:900px){
+ main{display:block;overflow:auto;scrollbar-width:thin}
+ header{height:66px}.logo{width:36px}.identity{gap:8px}h1{font-size:17px}
+ #stage{height:clamp(430px,68dvh,830px)}
+ aside{display:grid;grid-template-columns:1fr 1fr;gap:24px;padding:20px 25px;border:0;border-top:1px solid var(--line)}
+ .section{border:0;padding:0}#performance{grid-column:1/-1;border-top:1px solid var(--line);padding-top:14px}
+ .specs{justify-content:flex-start;gap:50px}
+}
+@media(max-width:680px){
+ header{height:106px;align-items:flex-start;padding:11px 14px}.identity small{font-size:10px}
+ #models{bottom:7px;width:calc(100% - 28px)}#models button{flex:1;padding:4px 8px}
+ header .outline{font-size:12px;padding:5px 9px;margin-top:4px}
+ #stage{height:clamp(360px,53dvh,600px)}.stageTop{top:12px}.stageBottom{bottom:10px;justify-content:center}
+ .stat{font-size:11px;gap:7px}.stat strong{font-size:14px}.stat em{display:none}
+ #viewNote{font-size:11px}#markers{font-size:0;padding:7px;gap:0}
+ .views{flex:1;justify-content:space-between}.views button{padding:6px 8px;font-size:12px;flex:1}
+ .tools{position:absolute;right:0;bottom:51px;flex-direction:column}.tools .divider,.tools #scale,#hint{display:none}
+ #layer{bottom:60px;left:14px;padding:4px 8px;font-size:12px}
+ aside{display:block;padding:18px}.section{padding:16px 0;border-bottom:1px solid var(--line)}#performance{border:0}
+ .route{margin-top:12px}.specs{justify-content:space-between;gap:8px}article{padding:16px}
+}
+</style>
+</head>
+<body>
+<main>
+<header>
+ <div class="identity">
+  <svg class="logo" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="20" stroke-opacity=".35"/><ellipse cx="24" cy="24" rx="24" ry="8" transform="rotate(-32 24 24)"/><path d="M12 34h9c-10-6-8-21 3-21s13 15 3 21h9" stroke-width="3"/><circle cx="40" cy="10" r="2.6" fill="currentColor" stroke="none"/></svg>
+  <div><h1>Ω 强子对撞机</h1><small>MessTech · 多方块结构预览</small></div>
+ </div>
+ <div id="models" class="group" role="group" aria-label="同尺度对照"><button id="omega" aria-pressed="true">Ω 对撞机</button><button id="original" aria-pressed="false">原版 LHC</button></div>
+ <button class="outline" id="details"><svg viewBox="0 0 24 24"><path d="M5 3h10l4 4v14H5zM14 3v5h5M9 12h6m-6 4h6"/></svg>配方与使用</button>
+</header>
+<section id="stage" aria-label="交互式结构模型">
+ <canvas id="floor" style="position:absolute;width:100%;height:100%;pointer-events:none"></canvas><canvas id="scene" aria-label="拖动旋转，滚轮或双指缩放，右键平移"></canvas><canvas id="overlay" aria-hidden="true"></canvas>
+ <div class="stageTop">
+  <div><div class="stat"><strong id="dims"></strong><em></em><span id="count"></span></div><div id="viewNote"></div></div>
+  <button class="outline" id="markers" aria-pressed="true" aria-label="显示标注"><svg viewBox="0 0 24 24"><path d="M12 21s7-6.7 7-12a7 7 0 1 0-14 0c0 5.3 7 12 7 12z"/><circle cx="12" cy="9" r="2.5"/></svg>标注</button>
+ </div>
+ <div id="notice">正在构建方块模型…</div>
+ <div id="hint">拖动旋转　·　滚轮缩放　·　右键平移</div>
+ <div id="layer" hidden><label for="cut">显示至</label><input id="cut" type="range" min="1"><output id="level" for="cut"></output></div>
+ <div class="stageBottom">
+  <nav class="group views" aria-label="观察位置">
+   <button data-view="full"><svg viewBox="0 0 24 24"><path d="m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5m-9 5v10"/></svg>全景</button>
+   <button data-view="top">俯视</button><button data-view="core">靶室</button><button data-view="front">主控</button>
+   <button id="slice" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="m2 8 10-5 10 5-10 5zM2 12l10 5 10-5M2 16l10 5 10-5"/></svg>切层</button>
+  </nav>
+  <div class="group tools">
+   <button id="minus" aria-label="缩小"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button><button id="scale" title="恢复当前视角比例">100%</button>
+   <button id="plus" aria-label="放大"><svg viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></svg></button><span class="divider"></span>
+   <button id="reset" title="复位全景" aria-label="复位全景"><svg viewBox="0 0 24 24"><path d="M4 10a8 8 0 1 1 2 8M4 4v6h6"/></svg></button>
+  </div>
+ </div>
+</section>
+<aside>
+ <section class="section" id="routing">
+  <div class="row"><h2>粒子回流</h2><small id="channels">8 路独立输出</small></div>
+  <div class="group mode" role="group" aria-label="回流方式"><button id="wired" aria-pressed="true"><b>UEV</b> 外接</button><button id="auto" aria-pressed="false"><b>UIV</b> 自动</button></div>
+  <div class="route"><div><i style="--n:18"></i>过滤输出</div><div id="length"></div><div><i style="--n:19"></i>靶室接收</div></div>
+  <p id="modeText"></p>
+ </section>
+ <section class="section" id="reference" hidden><h2>大型强子对撞机</h2><p id="oldText">按 GT5U 5.09.54.264 结构数组还原，已装齐四个探测模块。中央留空，束流需送往独立的束流合成器。<br><br>提示尺寸为 109 × 13 × 122。上方尺寸按所有模块拼装后的最外侧方块计算。</p></section>
+ <section class="section">
+  <div class="row"><h2>探测模块</h2><small>点击定位</small></div>
+  <div id="modules"></div>
+ </section>
+ <section class="section" id="performance">
+  <div class="row"><h2 id="specTitle">运行参数</h2><small id="specHint">UEV 主机</small></div>
+  <div class="specs" id="numbers"></div><p id="specNote"></p>
+ </section>
+</aside>
+</main>
+<dialog id="doc" aria-labelledby="docTitle">
+ <div class="row"><h2 id="docTitle">Ω 强子对撞机 · 配方与使用</h2><button id="close" aria-label="关闭"><svg viewBox="0 0 24 24"><path d="M5 5l14 14m0-14L5 19"/></svg></button></div>
+ <article>
+ <h3>研究站与装配线</h3>
+ <p>先在研究站研究样品，再用装配线制作。每条配方占用 16 个物品输入和 4 个流体输入。下表列出部分耗材，工时按单线、20 TPS、无超频计算。</p>
+ <table><thead><tr><th>产物</th><th>研究样品</th><th>单次装配用料节选</th><th>工时</th></tr></thead><tbody>
+ <tr><td>Ω 对撞单元</td><td>大型强子对撞机</td><td>大型强子对撞机 4 台，束流合成器、束流分流器、束流稳定器各 16 台</td><td>UEV<br>15 分钟</td></tr>
+ <tr><td>Ω 强子对撞机</td><td>Ω 对撞单元</td><td>Ω 对撞单元 64 个，另加上述四种设备各 64 台</td><td>UEV<br>1 小时</td></tr>
+ <tr><td>Ω 自动回流升级</td><td>无线过滤式束流输出仓</td><td>Ω 对撞单元 32 个，定域视界曲率约束机械方块 64 个及多组 UIV 部件</td><td>UIV<br>2 小时</td></tr></tbody></table>
+ <p>展开 64 个 Ω 对撞单元后，单台主控共需 <strong>320 台大型强子对撞机</strong>，另需束流合成器、束流分流器、束流稳定器各 1,088 台，以及 2,112 个力场发生器（UEV）等。单线合计 17 小时，研究、前置加工及结构用料另计。</p>
+ <h3>双环与中央靶室</h3>
+ <p>UEV 主机保留 LHC 加速、对撞两种工作状态。外环加速，内环对撞，四座探测模块各有两个朝内的过滤式束流输出仓。南侧主控旁的束流输入仓单独接入初始粒子。中央四臂共用一座合成靶室，运行束流合成器（Beam Craft）配方。</p>
+ <p>以主控朝南、环心底面为原点，向东为 +X，向南为 +Z。四组出口沿各自轴距中心 97 格，入口距中心 14 格。每组横向偏移 ±5 格，均在 Y = 12。主控位于 (0, 12, 129)，初始束流入口在 (8, 12, 129)。从环心面向模块时，左侧为 A，右侧为 B。</p>
+ <table><thead><tr><th>模块</th><th>方位</th><th>作用力</th><th>回流方向</th></tr></thead>
+ <tbody><tr><td>CMS</td><td>北</td><td>电磁</td><td>向南</td></tr><tr><td>ATLAS</td><td>南</td><td>弱</td><td>向北</td></tr><tr><td>ALICE</td><td>西</td><td>强</td><td>向东</td></tr><tr><td>LHCb</td><td>东</td><td>引力</td><td>向西</td></tr></tbody></table>
+ <p>LHCb 引力模块的 2,745 个专属位置可混用 UEV螺线管超导线圈与定域视界曲率约束机械方块。UEV 阶段可全部使用前者，UIV 升级配方仍要求后者。蓝色灯带可用量子操纵者线圈方块或无尽线圈方块。</p>
+ <p>主控同侧面板至少安装一个能源仓或动力仓。请保持双环、四座模块、主控、中央靶室及外接管线所在区块加载。若因结构区块卸载而停机，区块恢复后请确认结构已成型，必要时手动开机。</p>
+ <h3>UEV 外接与 UIV 自动回流</h3>
+ <p>UEV 可自由外供，或把任意一路接回中央靶室。全接需 8 × 82 = 656 根束流管，均在单段 128 根限制内。可选用现有无线束流仓一对一配对。预览中琥珀色线表示外接路径，管道不计入结构方块数。</p>
+ <p>将 Ω 自动回流升级放入主控物品槽，在「粒子回流设置」中逐路选择外供或自动。自动线路先补合成任务的粒子缺口，再补同种粒子库存，余量从原仓外送。青色虚线表示内部回流，八对接口仍需保留。</p>
+ <h3>运行参数与消耗</h3>
+ <table><thead><tr><th>项目</th><th>GT5U 基准</th><th>Ω 强子对撞机</th></tr></thead><tbody>
+ <tr><td>每路有效包粒子数</td><td>R</td><td>3.5 R</td></tr>
+ <tr><td>对撞结算间隔</td><td>20 tick</td><td>20 tick</td></tr>
+ <tr><td>加速能量上限</td><td>1 TeV</td><td>10 TeV</td></tr>
+ <tr><td>对撞能量上限</td><td>2 TeV</td><td>20 TeV</td></tr>
+ <tr><td>束流耗电（EU/t）</td><td colspan="2">V[UV] × (n + 1)² × R</td></tr>
+ <tr><td>启用增压时每周期耗液</td><td colspan="2">R₀ L</td></tr>
+ <tr><td>合成并行上限</td><td>单台束流合成器 1,024</td><td>4 线程 × 4,096</td></tr></tbody></table>
+ <p>在「加速与合成设置」中输入目标能量和循环数。10 TeV 对应 10,000,000,000,000 eV。达到目标后，剩余加速循环提高通量。循环用尽就切换到对撞。选择夸克胶子等离子体或磁物质增压时，首次锁束即达 10 TeV。</p>
+ <p>束流耗电和增压用量沿用原版 LHC 公式。按每周期开始时的通量 R₀ 预付增压流体，按该周期结束时的加速循环数 n 和通量 R 计算功率。首次锁束时 n 为 0，对撞期间按锁定的循环数和通量持续扣电。</p>
+ <p>对撞沿用原版粒子质量阈值和权重，抽中过滤禁用项时该仓无产出。有效输出包的数量为对撞通量的 3.5 倍，半粒余数按输出仓和粒子种类累积。UIV 升级保持相同倍率。</p>
+ <p>四条线程可独立运行配方，合计最多 16,384 并行。各线程共享粒子库存，每种上限 20 亿。未染色输入由各线程共享，黑、红、绿、棕分别指定线程 1、2、3、4。某线程的并行上限设为 0 后，该线程停止接新任务。</p>
+ <h3>供电与停机</h3>
+ <p>新任务只按单份配方 EU/t 检查机器输入能力，不为束流或其他线程预留电力。每条进行中的线程按原配方 EU/t 耗电，等待粒子时照常扣电，成品堵塞时该线程暂停耗电。</p>
+ <p>GT 每 tick 统一扣除束流和各线程的合计耗电。能源仓实际储能不足时，扣完可用电量后停机（POWER_LOSS）。增压液不足或锁束后换入不同束流也会触发停机。停机和手动关机都会清除环内束流。重新开机后，束流重新锁定和加速，已投料的合成任务继续执行。</p>
+ <h3>模型与来源</h3>
+ <div class="legend"><i style="--n:0"></i>对撞机机械方块<i style="--n:1"></i>加速器屏蔽机械方块<i style="--n:2"></i>加速器屏蔽玻璃</div>
+ <p>Ω 的方块布局对应 <code>OmegaShape</code>，配方取自 <code>OmegaColliderRecipes</code>，运行参数取自 <code>OmegaAccelerator</code> 和 <code>MTOmegaHadronCollider</code>。预览中每个位置只展示一种贴图，实际可选用料见游戏内结构提示。</p>
+ <p>GT5U 对照模型取自 5.09.54.264 的 <code>LHCStructureString</code> 及 <code>MTELargeHadronCollider.construct</code>，重合坐标只计一次。贴图内嵌自同版本 gregtech 与 gtnhlanth，动画取首帧，玻璃简化着色，原版 Chisel 霓虹石位置用 GT5U 发光贴图代示。</p>
+ <p>数值依据见 <code>MTELargeHadronCollider.checkProcessing / outputPacketAfterRecipe / perCyclePowerCost</code>、<code>MTEBeamCrafter.MAX_PARALLEL / MAX_BUFFER</code> 及 <code>MTEHatchOutputBeamline.moveAround</code>。基准合成数据来自独立束流合成器。</p>
+ </article>
+</dialog>
+<script>
+'use strict';
+// BEGIN DATA
+// GT5-Unofficial 5.09.54.264, assets/{gregtech/textures/blocks/iconsets,gtnhlanth/textures/blocks}. First frames, overlays on COLLIDER_CASING.
+const names=["COLLIDER_CASING", "casing.shielded_accelerator", "casing.shielded_accelerator_glass", "CMS_CASING", "ATLAS_CASING", "ALICE_CASING", "LHCB_CASING", "MACHINE_CASING_QFT_COIL", "MACHINE_CASING_IRIDIUM", "MACHINE_CASING_VENT_T2", "MACHINE_CASING_GEARBOX_TUNGSTENSTEEL", "MACHINE_COIL_INFINITY", "MACHINE_COIL_AWAKENEDDRACONIUM", "MACHINE_CASING_FUSION", "MACHINE_CASING_FUSION_GLASS", "MACHINE_CASING_FUSION_GLASS_YELLOW", "OVERLAY_FRONT_LHC_COLLIDER", "OVERLAY_FRONT_BEAMCRAFTER_ACTIVE", "OVERLAY_BO_ACTIVE", "OVERLAY_BI_ACTIVE", "OVERLAY_ENERGY_IN_UEV", "MACHINE_UEV_SIDE", "MACHINE_COIL_SUPERCONDUCTOR", "MACHINE_CASING_FUSION_COIL"],
+ atlasURL='data:image/png;base64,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';
+// LHCStructureString, MAIN + EM + WEAK + STRONG + GRAV, offsets from MTELargeHadronCollider.construct. Each run = [x,y,z,length,element].
+const lhcRuns=[[-7,0,50,15,"C"],[-7,0,48,15,"C"],[-7,0,47,15,"C"],[-7,0,46,15,"C"],[-7,0,44,15,"C"],[-55,0,2,1,"C"],[-53,0,2,3,"C"],[-49,0,2,1,"C"],[49,0,2,1,"C"],[51,0,2,3,"C"],[55,0,2,1,"C"],[-55,0,1,1,"C"],[-53,0,1,3,"C"],[-49,0,1,1,"C"],[49,0,1,1,"C"],[51,0,1,3,"C"],[55,0,1,1,"C"],[-55,0,0,1,"C"],[-53,0,0,3,"C"],[-49,0,0,1,"C"],[49,0,0,1,"C"],[51,0,0,3,"C"],[55,0,0,1,"C"],[-55,0,-1,1,"C"],[-53,0,-1,3,"C"],[-49,0,-1,1,"C"],[49,0,-1,1,"C"],[51,0,-1,3,"C"],[55,0,-1,1,"C"],[-55,0,-2,1,"C"],[-53,0,-2,3,"C"],[-49,0,-2,1,"C"],[49,0,-2,1,"C"],[51,0,-2,3,"C"],[55,0,-2,1,"C"],[-55,0,-3,1,"C"],[-53,0,-3,3,"C"],[-49,0,-3,1,"C"],[49,0,-3,1,"C"],[51,0,-3,3,"C"],[55,0,-3,1,"C"],[-55,0,-4,1,"C"],[-53,0,-4,3,"C"],[-49,0,-4,1,"C"],[49,0,-4,1,"C"],[51,0,-4,3,"C"],[55,0,-4,1,"C"],[-55,0,-5,1,"C"],[-53,0,-5,3,"C"],[-49,0,-5,1,"C"],[49,0,-5,1,"C"],[51,0,-5,3,"C"],[55,0,-5,1,"C"],[-55,0,-6,1,"C"],[-53,0,-6,3,"C"],[-49,0,-6,1,"C"],[49,0,-6,1,"C"],[51,0,-6,3,"C"],[55,0,-6,1,"C"],[-55,0,-7,1,"C"],[-53,0,-7,3,"C"],[-49,0,-7,1,"C"],[49,0,-7,1,"C"],[51,0,-7,3,"C"],[55,0,-7,1,"C"],[-55,0,-8,1,"C"],[-53,0,-8,3,"C"],[-49,0,-8,1,"C"],[49,0,-8,1,"C"],[51,0,-8,3,"C"],[55,0,-8,1,"C"],[-55,0,-9,1,"C"],[-53,0,-9,3,"C"],[-49,0,-9,1,"C"],[49,0,-9,1,"C"],[51,0,-9,3,"C"],[55,0,-9,1,"C"],[-55,0,-10,1,"C"],[-53,0,-10,3,"C"],[-49,0,-10,1,"C"],[49,0,-10,1,"C"],[51,0,-10,3,"C"],[55,0,-10,1,"C"],[-55,0,-11,1,"C"],[-53,0,-11,3,"C"],[-49,0,-11,1,"C"],[49,0,-11,1,"C"],[51,0,-11,3,"C"],[55,0,-11,1,"C"],[-55,0,-12,1,"C"],[-53,0,-12,3,"C"],[-49,0,-12,1,"C"],[49,0,-12,1,"C"],[51,0,-12,3,"C"],[55,0,-12,1,"C"],[-7,0,-54,15,"C"],[-7,0,-56,15,"C"],[-7,0,-57,15,"C"],[-7,0,-58,15,"C"],[-7,0,-60,15,"C"],[-7,1,51,3,"C"],[-4,1,51,9,"K"],[5,1,51,3,"C"],[-7,1,50,3,"C"],[-4,1,50,1,"D"],[4,1,50,1,"D"],[5,1,50,3,"C"],[-7,1,49,15,"C"],[-4,1,48,1,"D"],[4,1,48,1,"D"],[-4,1,47,1,"D"],[4,1,47,1,"D"],[-4,1,46,1,"D"],[4,1,46,1,"D"],[-7,1,45,15,"C"],[-7,1,44,3,"C"],[-4,1,44,1,"D"],[4,1,44,1,"D"],[5,1,44,3,"C"],[-7,1,43,4,"C"],[-3,1,43,7,"K"],[4,1,43,4,"C"],[-56,1,2,3,"C"],[-50,1,2,3,"C"],[48,1,2,3,"C"],[54,1,2,3,"C"],[-56,1,1,3,"C"],[-50,1,1,3,"C"],[48,1,1,3,"C"],[54,1,1,3,"C"],[-56,1,0,3,"C"],[-50,1,0,3,"C"],[48,1,0,3,"C"],[54,1,0,3,"C"],[-56,1,-1,1,"I"],[-55,1,-1,1,"D"],[-54,1,-1,1,"C"],[-53,1,-1,3,"D"],[-50,1,-1,1,"C"],[-49,1,-1,1,"D"],[-48,1,-1,1,"C"],[48,1,-1,1,"C"],[49,1,-1,1,"D"],[50,1,-1,1,"C"],[51,1,-1,3,"D"],[54,1,-1,1,"C"],[55,1,-1,1,"D"],[56,1,-1,1,"O"],[-56,1,-2,2,"I"],[-54,1,-2,1,"C"],[-50,1,-2,1,"C"],[-49,1,-2,1,"I"],[-48,1,-2,1,"D"],[48,1,-2,2,"O"],[50,1,-2,1,"C"],[51,1,-2,3,"O"],[54,1,-2,1,"C"],[55,1,-2,2,"O"],[-56,1,-3,2,"I"],[-54,1,-3,1,"C"],[-53,1,-3,3,"I"],[-50,1,-3,1,"C"],[-49,1,-3,1,"I"],[-48,1,-3,1,"D"],[48,1,-3,1,"O"],[50,1,-3,1,"C"],[54,1,-3,1,"C"],[56,1,-3,1,"O"],[-56,1,-4,2,"I"],[-54,1,-4,1,"C"],[-53,1,-4,3,"I"],[-50,1,-4,1,"C"],[-49,1,-4,1,"I"],[-48,1,-4,1,"D"],[48,1,-4,1,"O"],[50,1,-4,1,"C"],[54,1,-4,1,"C"],[56,1,-4,1,"O"],[-56,1,-5,2,"I"],[-54,1,-5,1,"C"],[-53,1,-5,3,"I"],[-50,1,-5,1,"C"],[-49,1,-5,1,"I"],[-48,1,-5,1,"D"],[48,1,-5,1,"O"],[50,1,-5,1,"C"],[54,1,-5,1,"C"],[56,1,-5,1,"O"],[-56,1,-6,2,"I"],[-54,1,-6,1,"C"],[-53,1,-6,3,"I"],[-50,1,-6,1,"C"],[-49,1,-6,1,"I"],[-48,1,-6,1,"D"],[48,1,-6,1,"O"],[50,1,-6,1,"C"],[54,1,-6,1,"C"],[56,1,-6,1,"O"],[-56,1,-7,2,"I"],[-54,1,-7,1,"C"],[-53,1,-7,3,"I"],[-50,1,-7,1,"C"],[-49,1,-7,1,"I"],[-48,1,-7,1,"D"],[48,1,-7,1,"O"],[50,1,-7,1,"C"],[54,1,-7,1,"C"],[56,1,-7,1,"O"],[-56,1,-8,2,"I"],[-54,1,-8,1,"C"],[-50,1,-8,1,"C"],[-49,1,-8,1,"I"],[-48,1,-8,1,"D"],[48,1,-8,2,"O"],[50,1,-8,1,"C"],[51,1,-8,3,"O"],[54,1,-8,1,"C"],[55,1,-8,2,"O"],[-56,1,-9,1,"I"],[-55,1,-9,1,"D"],[-54,1,-9,1,"C"],[-53,1,-9,3,"D"],[-50,1,-9,1,"C"],[-49,1,-9,1,"D"],[-48,1,-9,1,"C"],[48,1,-9,1,"C"],[49,1,-9,1,"D"],[50,1,-9,1,"C"],[51,1,-9,3,"D"],[54,1,-9,1,"C"],[55,1,-9,1,"D"],[56,1,-9,1,"O"],[-56,1,-10,3,"C"],[-50,1,-10,3,"C"],[48,1,-10,3,"C"],[54,1,-10,3,"C"],[-56,1,-11,3,"C"],[-50,1,-11,3,"C"],[48,1,-11,3,"C"],[54,1,-11,3,"C"],[-56,1,-12,3,"C"],[-50,1,-12,3,"C"],[48,1,-12,3,"C"],[54,1,-12,3,"C"],[-7,1,-53,4,"C"],[-3,1,-53,7,"B"],[4,1,-53,4,"C"],[-7,1,-54,3,"C"],[-4,1,-54,1,"D"],[-3,1,-54,1,"B"],[0,1,-54,1,"B"],[3,1,-54,1,"B"],[4,1,-54,1,"D"],[5,1,-54,3,"C"],[-7,1,-55,15,"C"],[-4,1,-56,1,"D"],[-3,1,-56,1,"B"],[0,1,-56,1,"B"],[3,1,-56,1,"B"],[4,1,-56,1,"D"],[-4,1,-57,1,"D"],[-3,1,-57,1,"B"],[0,1,-57,1,"B"],[3,1,-57,1,"B"],[4,1,-57,1,"D"],[-4,1,-58,1,"D"],[-3,1,-58,1,"B"],[0,1,-58,1,"B"],[3,1,-58,1,"B"],[4,1,-58,1,"D"],[-7,1,-59,15,"C"],[-7,1,-60,3,"C"],[-4,1,-60,1,"D"],[-3,1,-60,1,"B"],[0,1,-60,1,"B"],[3,1,-60,1,"B"],[4,1,-60,1,"D"],[5,1,-60,3,"C"],[-7,1,-61,3,"C"],[-4,1,-61,9,"B"],[5,1,-61,3,"C"],[-7,2,52,15,"C"],[-7,2,51,3,"C"],[-4,2,51,1,"D"],[4,2,51,1,"D"],[5,2,51,3,"C"],[-4,2,50,1,"D"],[4,2,50,1,"D"],[-4,2,49,1,"D"],[4,2,49,1,"D"],[-4,2,48,1,"D"],[-3,2,48,7,"K"],[4,2,48,1,"D"],[-4,2,47,1,"D"],[-3,2,47,7,"K"],[4,2,47,1,"D"],[-4,2,46,1,"D"],[-3,2,46,7,"K"],[4,2,46,1,"D"],[-4,2,45,1,"D"],[4,2,45,1,"D"],[-4,2,44,1,"D"],[4,2,44,1,"D"],[-7,2,43,3,"C"],[-4,2,43,1,"D"],[4,2,43,1,"D"],[5,2,43,3,"C"],[-7,2,42,15,"C"],[-57,2,2,2,"C"],[-48,2,2,2,"C"],[47,2,2,2,"C"],[56,2,2,2,"C"],[-57,2,1,2,"C"],[-48,2,1,2,"C"],[47,2,1,2,"C"],[56,2,1,2,"C"],[-57,2,0,2,"C"],[-48,2,0,2,"C"],[47,2,0,2,"C"],[56,2,0,2,"C"],[-57,2,-1,1,"C"],[-56,2,-1,9,"D"],[-47,2,-1,1,"C"],[47,2,-1,1,"C"],[48,2,-1,9,"D"],[57,2,-1,1,"C"],[-57,2,-2,1,"C"],[-56,2,-2,1,"I"],[-48,2,-2,1,"I"],[-47,2,-2,1,"C"],[47,2,-2,1,"C"],[48,2,-2,9,"O"],[57,2,-2,1,"C"],[-57,2,-3,1,"C"],[-56,2,-3,1,"I"],[-48,2,-3,1,"I"],[-47,2,-3,1,"C"],[47,2,-3,1,"C"],[57,2,-3,1,"C"],[-57,2,-4,1,"C"],[-56,2,-4,1,"I"],[-48,2,-4,1,"I"],[-47,2,-4,1,"C"],[47,2,-4,1,"C"],[57,2,-4,1,"C"],[-57,2,-5,1,"C"],[-56,2,-5,1,"I"],[-48,2,-5,1,"I"],[-47,2,-5,1,"C"],[47,2,-5,1,"C"],[57,2,-5,1,"C"],[-57,2,-6,1,"C"],[-56,2,-6,1,"I"],[-48,2,-6,1,"I"],[-47,2,-6,1,"C"],[47,2,-6,1,"C"],[57,2,-6,1,"C"],[-57,2,-7,1,"C"],[-56,2,-7,1,"I"],[-48,2,-7,1,"I"],[-47,2,-7,1,"C"],[47,2,-7,1,"C"],[57,2,-7,1,"C"],[-57,2,-8,1,"C"],[-56,2,-8,1,"I"],[-48,2,-8,1,"I"],[-47,2,-8,1,"C"],[47,2,-8,1,"C"],[48,2,-8,9,"O"],[57,2,-8,1,"C"],[-57,2,-9,1,"C"],[-56,2,-9,9,"D"],[-47,2,-9,1,"C"],[47,2,-9,1,"C"],[48,2,-9,9,"D"],[57,2,-9,1,"C"],[-57,2,-10,2,"C"],[-48,2,-10,2,"C"],[47,2,-10,2,"C"],[56,2,-10,2,"C"],[-57,2,-11,2,"C"],[-48,2,-11,2,"C"],[47,2,-11,2,"C"],[56,2,-11,2,"C"],[-57,2,-12,2,"C"],[-48,2,-12,2,"C"],[47,2,-12,2,"C"],[56,2,-12,2,"C"],[-7,2,-52,15,"C"],[-7,2,-53,3,"C"],[-4,2,-53,1,"D"],[-3,2,-53,1,"B"],[0,2,-53,1,"B"],[3,2,-53,1,"B"],[4,2,-53,1,"D"],[5,2,-53,3,"C"],[-4,2,-54,1,"D"],[-3,2,-54,1,"B"],[0,2,-54,1,"B"],[3,2,-54,1,"B"],[4,2,-54,1,"D"],[-4,2,-55,1,"D"],[4,2,-55,1,"D"],[-4,2,-56,1,"D"],[4,2,-56,1,"D"],[-4,2,-57,1,"D"],[-3,2,-57,1,"B"],[0,2,-57,1,"B"],[3,2,-57,1,"B"],[4,2,-57,1,"D"],[-4,2,-58,1,"D"],[4,2,-58,1,"D"],[-4,2,-59,1,"D"],[4,2,-59,1,"D"],[-4,2,-60,1,"D"],[-3,2,-60,1,"B"],[0,2,-60,1,"B"],[3,2,-60,1,"B"],[4,2,-60,1,"D"],[-7,2,-61,3,"C"],[-4,2,-61,1,"D"],[-3,2,-61,1,"B"],[0,2,-61,1,"B"],[3,2,-61,1,"B"],[4,2,-61,1,"D"],[5,2,-61,3,"C"],[-7,2,-62,15,"C"],[-7,3,52,3,"C"],[-4,3,52,9,"D"],[5,3,52,3,"C"],[-7,3,51,15,"C"],[-4,3,50,1,"D"],[4,3,50,1,"D"],[-4,3,49,1,"D"],[-3,3,49,7,"K"],[4,3,49,1,"D"],[-7,3,48,15,"C"],[-12,3,47,25,"C"],[-16,3,46,33,"C"],[-19,3,45,12,"C"],[-4,3,45,1,"D"],[-3,3,45,7,"K"],[4,3,45,1,"D"],[8,3,45,12,"C"],[-21,3,44,9,"C"],[-4,3,44,1,"D"],[4,3,44,1,"D"],[13,3,44,9,"C"],[-23,3,43,8,"C"],[-7,3,43,15,"C"],[16,3,43,8,"C"],[-25,3,42,7,"C"],[-7,3,42,4,"C"],[-3,3,42,3,"D"],[0,3,42,1,"C"],[1,3,42,3,"D"],[4,3,42,4,"C"],[19,3,42,7,"C"],[-27,3,41,7,"C"],[21,3,41,7,"C"],[-29,3,40,7,"C"],[23,3,40,7,"C"],[-30,3,39,6,"C"],[25,3,39,6,"C"],[-32,3,38,6,"C"],[27,3,38,6,"C"],[-33,3,37,5,"C"],[29,3,37,5,"C"],[-34,3,36,5,"C"],[30,3,36,5,"C"],[-35,3,35,5,"C"],[31,3,35,5,"C"],[-37,3,34,5,"C"],[33,3,34,5,"C"],[-38,3,33,5,"C"],[34,3,33,5,"C"],[-39,3,32,5,"C"],[35,3,32,5,"C"],[-39,3,31,4,"C"],[36,3,31,4,"C"],[-40,3,30,4,"C"],[37,3,30,4,"C"],[-41,3,29,4,"C"],[38,3,29,4,"C"],[-42,3,28,4,"C"],[39,3,28,4,"C"],[-43,3,27,4,"C"],[40,3,27,4,"C"],[-43,3,26,4,"C"],[40,3,26,4,"C"],[-44,3,25,4,"C"],[41,3,25,4,"C"],[-45,3,24,4,"C"],[42,3,24,4,"C"],[-45,3,23,3,"C"],[43,3,23,3,"C"],[-46,3,22,4,"C"],[43,3,22,4,"C"],[-46,3,21,3,"C"],[44,3,21,3,"C"],[-47,3,20,4,"C"],[44,3,20,4,"C"],[-47,3,19,3,"C"],[45,3,19,3,"C"],[-48,3,18,4,"C"],[45,3,18,4,"C"],[-48,3,17,3,"C"],[46,3,17,3,"C"],[-49,3,16,4,"C"],[46,3,16,4,"C"],[-49,3,15,3,"C"],[47,3,15,3,"C"],[-50,3,14,4,"C"],[47,3,14,4,"C"],[-50,3,13,3,"C"],[48,3,13,3,"C"],[-50,3,12,3,"C"],[48,3,12,3,"C"],[-51,3,11,4,"C"],[48,3,11,4,"C"],[-51,3,10,3,"C"],[49,3,10,3,"C"],[-51,3,9,3,"C"],[49,3,9,3,"C"],[-51,3,8,3,"C"],[49,3,8,3,"C"],[-52,3,7,3,"C"],[50,3,7,3,"C"],[-52,3,6,3,"C"],[50,3,6,3,"C"],[-52,3,5,3,"C"],[50,3,5,3,"C"],[-52,3,4,3,"C"],[50,3,4,3,"C"],[-52,3,3,3,"C"],[50,3,3,3,"C"],[-57,3,2,2,"C"],[-53,3,2,3,"C"],[-48,3,2,2,"C"],[47,3,2,2,"C"],[51,3,2,3,"C"],[56,3,2,2,"C"],[-57,3,1,2,"C"],[-53,3,1,3,"C"],[-48,3,1,2,"C"],[47,3,1,2,"C"],[51,3,1,3,"C"],[56,3,1,2,"C"],[-57,3,0,2,"C"],[-53,3,0,3,"C"],[-48,3,0,2,"C"],[47,3,0,2,"C"],[51,3,0,3,"C"],[56,3,0,2,"C"],[-57,3,-1,1,"D"],[-56,3,-1,1,"C"],[-55,3,-1,2,"D"],[-53,3,-1,3,"C"],[-50,3,-1,2,"D"],[-48,3,-1,2,"C"],[47,3,-1,2,"C"],[49,3,-1,2,"D"],[51,3,-1,3,"C"],[54,3,-1,2,"D"],[56,3,-1,1,"C"],[57,3,-1,1,"D"],[-57,3,-2,1,"D"],[-56,3,-2,1,"C"],[-54,3,-2,1,"I"],[-53,3,-2,3,"C"],[-50,3,-2,1,"I"],[-48,3,-2,1,"C"],[-47,3,-2,1,"D"],[47,3,-2,1,"D"],[48,3,-2,1,"C"],[49,3,-2,2,"O"],[51,3,-2,3,"C"],[54,3,-2,2,"O"],[56,3,-2,1,"C"],[57,3,-2,1,"D"],[-57,3,-3,1,"D"],[-56,3,-3,1,"C"],[-54,3,-3,1,"I"],[-53,3,-3,3,"C"],[-50,3,-3,1,"I"],[-48,3,-3,1,"C"],[-47,3,-3,1,"D"],[47,3,-3,1,"D"],[48,3,-3,1,"C"],[51,3,-3,3,"C"],[56,3,-3,1,"C"],[57,3,-3,1,"D"],[-57,3,-4,1,"D"],[-56,3,-4,1,"C"],[-54,3,-4,1,"I"],[-53,3,-4,3,"C"],[-50,3,-4,1,"I"],[-48,3,-4,1,"C"],[-47,3,-4,1,"D"],[47,3,-4,1,"D"],[48,3,-4,1,"C"],[51,3,-4,3,"C"],[56,3,-4,1,"C"],[57,3,-4,1,"D"],[-57,3,-5,1,"D"],[-56,3,-5,1,"C"],[-54,3,-5,1,"I"],[-53,3,-5,3,"C"],[-50,3,-5,1,"I"],[-48,3,-5,2,"C"],[47,3,-5,2,"C"],[51,3,-5,3,"C"],[56,3,-5,1,"C"],[57,3,-5,1,"D"],[-57,3,-6,1,"D"],[-56,3,-6,1,"C"],[-54,3,-6,1,"I"],[-53,3,-6,3,"C"],[-50,3,-6,1,"I"],[-48,3,-6,1,"C"],[-47,3,-6,1,"D"],[47,3,-6,1,"D"],[48,3,-6,1,"C"],[51,3,-6,3,"C"],[56,3,-6,1,"C"],[57,3,-6,1,"D"],[-57,3,-7,1,"D"],[-56,3,-7,1,"C"],[-54,3,-7,1,"I"],[-53,3,-7,3,"C"],[-50,3,-7,1,"I"],[-48,3,-7,1,"C"],[-47,3,-7,1,"D"],[47,3,-7,1,"D"],[48,3,-7,1,"C"],[51,3,-7,3,"C"],[56,3,-7,1,"C"],[57,3,-7,1,"D"],[-57,3,-8,1,"D"],[-56,3,-8,1,"C"],[-54,3,-8,1,"I"],[-53,3,-8,3,"C"],[-50,3,-8,1,"I"],[-48,3,-8,1,"C"],[-47,3,-8,1,"D"],[47,3,-8,1,"D"],[48,3,-8,1,"C"],[49,3,-8,2,"O"],[51,3,-8,3,"C"],[54,3,-8,2,"O"],[56,3,-8,1,"C"],[57,3,-8,1,"D"],[-57,3,-9,1,"D"],[-56,3,-9,1,"C"],[-55,3,-9,2,"D"],[-53,3,-9,3,"C"],[-50,3,-9,2,"D"],[-48,3,-9,2,"C"],[47,3,-9,2,"C"],[49,3,-9,2,"D"],[51,3,-9,3,"C"],[54,3,-9,2,"D"],[56,3,-9,1,"C"],[57,3,-9,1,"D"],[-57,3,-10,2,"C"],[-53,3,-10,3,"C"],[-48,3,-10,2,"C"],[47,3,-10,2,"C"],[51,3,-10,3,"C"],[56,3,-10,2,"C"],[-57,3,-11,2,"C"],[-53,3,-11,3,"C"],[-48,3,-11,2,"C"],[47,3,-11,2,"C"],[51,3,-11,3,"C"],[56,3,-11,2,"C"],[-57,3,-12,2,"C"],[-53,3,-12,3,"C"],[-48,3,-12,2,"C"],[47,3,-12,2,"C"],[51,3,-12,3,"C"],[56,3,-12,2,"C"],[-52,3,-13,3,"C"],[50,3,-13,3,"C"],[-52,3,-14,3,"C"],[50,3,-14,3,"C"],[-52,3,-15,3,"C"],[50,3,-15,3,"C"],[-52,3,-16,3,"C"],[50,3,-16,3,"C"],[-52,3,-17,3,"C"],[50,3,-17,3,"C"],[-51,3,-18,3,"C"],[49,3,-18,3,"C"],[-51,3,-19,3,"C"],[49,3,-19,3,"C"],[-51,3,-20,3,"C"],[49,3,-20,3,"C"],[-51,3,-21,4,"C"],[48,3,-21,4,"C"],[-50,3,-22,3,"C"],[48,3,-22,3,"C"],[-50,3,-23,3,"C"],[48,3,-23,3,"C"],[-50,3,-24,4,"C"],[47,3,-24,4,"C"],[-49,3,-25,3,"C"],[47,3,-25,3,"C"],[-49,3,-26,4,"C"],[46,3,-26,4,"C"],[-48,3,-27,3,"C"],[46,3,-27,3,"C"],[-48,3,-28,4,"C"],[45,3,-28,4,"C"],[-47,3,-29,3,"C"],[45,3,-29,3,"C"],[-47,3,-30,4,"C"],[44,3,-30,4,"C"],[-46,3,-31,3,"C"],[44,3,-31,3,"C"],[-46,3,-32,4,"C"],[43,3,-32,4,"C"],[-45,3,-33,3,"C"],[43,3,-33,3,"C"],[-45,3,-34,4,"C"],[42,3,-34,4,"C"],[-44,3,-35,4,"C"],[41,3,-35,4,"C"],[-43,3,-36,4,"C"],[40,3,-36,4,"C"],[-43,3,-37,4,"C"],[40,3,-37,4,"C"],[-42,3,-38,4,"C"],[39,3,-38,4,"C"],[-41,3,-39,4,"C"],[38,3,-39,4,"C"],[-40,3,-40,4,"C"],[37,3,-40,4,"C"],[-39,3,-41,4,"C"],[36,3,-41,4,"C"],[-39,3,-42,5,"C"],[35,3,-42,5,"C"],[-38,3,-43,5,"C"],[34,3,-43,5,"C"],[-37,3,-44,5,"C"],[33,3,-44,5,"C"],[-35,3,-45,5,"C"],[31,3,-45,5,"C"],[-34,3,-46,5,"C"],[30,3,-46,5,"C"],[-33,3,-47,5,"C"],[29,3,-47,5,"C"],[-32,3,-48,6,"C"],[27,3,-48,6,"C"],[-30,3,-49,6,"C"],[25,3,-49,6,"C"],[-29,3,-50,7,"C"],[23,3,-50,7,"C"],[-27,3,-51,7,"C"],[21,3,-51,7,"C"],[-25,3,-52,7,"C"],[-7,3,-52,4,"C"],[-3,3,-52,3,"D"],[0,3,-52,1,"C"],[1,3,-52,3,"D"],[4,3,-52,4,"C"],[19,3,-52,7,"C"],[-23,3,-53,8,"C"],[-7,3,-53,15,"C"],[16,3,-53,8,"C"],[-21,3,-54,9,"C"],[-4,3,-54,1,"D"],[4,3,-54,1,"D"],[13,3,-54,9,"C"],[-19,3,-55,12,"C"],[-4,3,-55,1,"D"],[-3,3,-55,1,"B"],[0,3,-55,1,"B"],[3,3,-55,1,"B"],[4,3,-55,1,"D"],[8,3,-55,12,"C"],[-16,3,-56,33,"C"],[-12,3,-57,25,"C"],[-7,3,-58,15,"C"],[-4,3,-59,1,"D"],[-3,3,-59,1,"B"],[0,3,-59,1,"B"],[3,3,-59,1,"B"],[4,3,-59,1,"D"],[-4,3,-60,1,"D"],[4,3,-60,1,"D"],[-7,3,-61,15,"C"],[-7,3,-62,3,"C"],[-4,3,-62,9,"D"],[5,3,-62,3,"C"],[-7,4,52,15,"C"],[-4,4,51,1,"D"],[4,4,51,1,"D"],[-4,4,50,1,"D"],[-3,4,50,7,"K"],[4,4,50,1,"D"],[-7,4,49,15,"C"],[-12,4,48,5,"C"],[8,4,48,5,"C"],[-16,4,47,4,"C"],[13,4,47,4,"C"],[-19,4,46,3,"C"],[17,4,46,3,"C"],[-21,4,45,2,"C"],[-7,4,45,15,"C"],[20,4,45,2,"C"],[-23,4,44,2,"C"],[-12,4,44,5,"C"],[-4,4,44,1,"D"],[-3,4,44,7,"K"],[4,4,44,1,"D"],[8,4,44,5,"C"],[22,4,44,2,"C"],[-25,4,43,2,"C"],[-15,4,43,3,"C"],[-4,4,43,1,"D"],[4,4,43,1,"D"],[13,4,43,3,"C"],[24,4,43,2,"C"],[-27,4,42,2,"C"],[-18,4,42,3,"C"],[-7,4,42,3,"C"],[-4,4,42,1,"K"],[-3,4,42,7,"C"],[4,4,42,1,"K"],[5,4,42,3,"C"],[16,4,42,3,"C"],[26,4,42,2,"C"],[-30,4,41,3,"C"],[-20,4,41,2,"C"],[19,4,41,2,"C"],[28,4,41,2,"C"],[-31,4,40,2,"C"],[-22,4,40,2,"C"],[21,4,40,2,"C"],[30,4,40,1,"C"],[-32,4,39,2,"C"],[-24,4,39,2,"C"],[23,4,39,2,"C"],[31,4,39,2,"C"],[-33,4,38,1,"C"],[-26,4,38,2,"C"],[25,4,38,2,"C"],[33,4,38,1,"C"],[-34,4,37,1,"C"],[-28,4,37,2,"C"],[27,4,37,2,"C"],[34,4,37,1,"C"],[-35,4,36,1,"C"],[-29,4,36,1,"C"],[29,4,36,1,"C"],[35,4,36,1,"C"],[-37,4,35,2,"C"],[-30,4,35,1,"C"],[30,4,35,1,"C"],[36,4,35,2,"C"],[-38,4,34,1,"C"],[-32,4,34,2,"C"],[31,4,34,2,"C"],[38,4,34,1,"C"],[-39,4,33,1,"C"],[-33,4,33,1,"C"],[33,4,33,1,"C"],[39,4,33,1,"C"],[-40,4,32,1,"C"],[-34,4,32,1,"C"],[34,4,32,1,"C"],[40,4,32,1,"C"],[-40,4,31,1,"C"],[-35,4,31,1,"C"],[35,4,31,1,"C"],[40,4,31,1,"C"],[-41,4,30,1,"C"],[-36,4,30,1,"C"],[36,4,30,1,"C"],[41,4,30,1,"C"],[-42,4,29,1,"C"],[-37,4,29,1,"C"],[36,4,29,2,"C"],[42,4,29,1,"C"],[-43,4,28,1,"C"],[-38,4,28,1,"C"],[38,4,28,1,"C"],[43,4,28,1,"C"],[-44,4,27,1,"C"],[-39,4,27,1,"C"],[39,4,27,1,"C"],[44,4,27,1,"C"],[-44,4,26,1,"C"],[-39,4,26,1,"C"],[39,4,26,1,"C"],[44,4,26,1,"C"],[-45,4,25,1,"C"],[-40,4,25,1,"C"],[40,4,25,1,"C"],[45,4,25,1,"C"],[-46,4,24,1,"C"],[-41,4,24,1,"C"],[41,4,24,1,"C"],[46,4,24,1,"C"],[-46,4,23,1,"C"],[-42,4,23,1,"C"],[42,4,23,1,"C"],[46,4,23,1,"C"],[-47,4,22,1,"C"],[-42,4,22,1,"C"],[42,4,22,1,"C"],[47,4,22,1,"C"],[-47,4,21,1,"C"],[-43,4,21,1,"C"],[43,4,21,1,"C"],[47,4,21,1,"C"],[-48,4,20,1,"C"],[-43,4,20,1,"C"],[43,4,20,1,"C"],[48,4,20,1,"C"],[-48,4,19,1,"C"],[-44,4,19,1,"C"],[44,4,19,1,"C"],[48,4,19,1,"C"],[-49,4,18,1,"C"],[-44,4,18,1,"C"],[44,4,18,1,"C"],[49,4,18,1,"C"],[-49,4,17,1,"C"],[-45,4,17,1,"C"],[45,4,17,1,"C"],[49,4,17,1,"C"],[-50,4,16,1,"C"],[-45,4,16,1,"C"],[45,4,16,1,"C"],[50,4,16,1,"C"],[-50,4,15,1,"C"],[-46,4,15,1,"C"],[46,4,15,1,"C"],[50,4,15,1,"C"],[-51,4,14,1,"C"],[-46,4,14,1,"C"],[46,4,14,1,"C"],[51,4,14,1,"C"],[-51,4,13,1,"C"],[-47,4,13,1,"C"],[47,4,13,1,"C"],[51,4,13,1,"C"],[-51,4,12,1,"C"],[-47,4,12,1,"C"],[47,4,12,1,"C"],[51,4,12,1,"C"],[-52,4,11,1,"C"],[-47,4,11,1,"C"],[47,4,11,1,"C"],[52,4,11,1,"C"],[-52,4,10,1,"C"],[-48,4,10,1,"C"],[48,4,10,1,"C"],[52,4,10,1,"C"],[-52,4,9,1,"C"],[-48,4,9,1,"C"],[48,4,9,1,"C"],[52,4,9,1,"C"],[-52,4,8,1,"C"],[-48,4,8,1,"C"],[48,4,8,1,"C"],[52,4,8,1,"C"],[-53,4,7,1,"C"],[-49,4,7,1,"C"],[49,4,7,1,"C"],[53,4,7,1,"C"],[-53,4,6,1,"C"],[-49,4,6,1,"C"],[49,4,6,1,"C"],[53,4,6,1,"C"],[-53,4,5,1,"C"],[-49,4,5,1,"C"],[49,4,5,1,"C"],[53,4,5,1,"C"],[-53,4,4,1,"C"],[-49,4,4,1,"C"],[49,4,4,1,"C"],[53,4,4,1,"C"],[-53,4,3,1,"C"],[-49,4,3,1,"C"],[49,4,3,1,"C"],[53,4,3,1,"C"],[-57,4,2,1,"C"],[-54,4,2,1,"C"],[-50,4,2,1,"C"],[-47,4,2,1,"C"],[47,4,2,1,"C"],[50,4,2,1,"C"],[54,4,2,1,"C"],[57,4,2,1,"C"],[-57,4,1,1,"C"],[-54,4,1,1,"C"],[-50,4,1,1,"C"],[-47,4,1,1,"C"],[47,4,1,1,"C"],[50,4,1,1,"C"],[54,4,1,1,"C"],[57,4,1,1,"C"],[-57,4,0,1,"C"],[-54,4,0,1,"C"],[-50,4,0,1,"C"],[-47,4,0,1,"C"],[47,4,0,1,"C"],[50,4,0,1,"C"],[54,4,0,1,"C"],[57,4,0,1,"C"],[-57,4,-1,1,"C"],[-56,4,-1,2,"D"],[-54,4,-1,1,"C"],[-50,4,-1,1,"C"],[-49,4,-1,2,"D"],[-47,4,-1,1,"I"],[47,4,-1,1,"O"],[48,4,-1,2,"D"],[50,4,-1,1,"C"],[54,4,-1,1,"C"],[55,4,-1,2,"D"],[57,4,-1,1,"C"],[-57,4,-2,1,"C"],[-54,4,-2,1,"C"],[-50,4,-2,1,"C"],[-47,4,-2,1,"C"],[47,4,-2,1,"C"],[48,4,-2,2,"O"],[50,4,-2,1,"C"],[54,4,-2,1,"C"],[55,4,-2,2,"O"],[57,4,-2,1,"C"],[-57,4,-3,1,"C"],[-54,4,-3,1,"C"],[-50,4,-3,1,"C"],[-47,4,-3,1,"C"],[47,4,-3,1,"C"],[50,4,-3,1,"C"],[54,4,-3,1,"C"],[57,4,-3,1,"C"],[-57,4,-4,1,"C"],[-54,4,-4,1,"C"],[-50,4,-4,1,"C"],[-47,4,-4,1,"C"],[47,4,-4,1,"C"],[50,4,-4,1,"C"],[54,4,-4,1,"C"],[57,4,-4,1,"C"],[-57,4,-5,1,"C"],[-54,4,-5,1,"C"],[-50,4,-5,1,"C"],[-47,4,-5,1,"C"],[47,4,-5,1,"C"],[50,4,-5,1,"C"],[54,4,-5,1,"C"],[57,4,-5,1,"C"],[-57,4,-6,1,"C"],[-54,4,-6,1,"C"],[-50,4,-6,1,"C"],[-47,4,-6,1,"C"],[47,4,-6,1,"C"],[50,4,-6,1,"C"],[54,4,-6,1,"C"],[57,4,-6,1,"C"],[-57,4,-7,1,"C"],[-54,4,-7,1,"C"],[-50,4,-7,1,"C"],[-47,4,-7,1,"C"],[47,4,-7,1,"C"],[50,4,-7,1,"C"],[54,4,-7,1,"C"],[57,4,-7,1,"C"],[-57,4,-8,1,"C"],[-54,4,-8,1,"C"],[-50,4,-8,1,"C"],[-47,4,-8,1,"C"],[47,4,-8,1,"C"],[48,4,-8,2,"O"],[50,4,-8,1,"C"],[54,4,-8,1,"C"],[55,4,-8,2,"O"],[57,4,-8,1,"C"],[-57,4,-9,1,"C"],[-56,4,-9,2,"D"],[-54,4,-9,1,"C"],[-50,4,-9,1,"C"],[-49,4,-9,2,"D"],[-47,4,-9,1,"I"],[47,4,-9,1,"O"],[48,4,-9,2,"D"],[50,4,-9,1,"C"],[54,4,-9,1,"C"],[55,4,-9,2,"D"],[57,4,-9,1,"C"],[-57,4,-10,1,"C"],[-54,4,-10,1,"C"],[-50,4,-10,1,"C"],[-47,4,-10,1,"C"],[47,4,-10,1,"C"],[50,4,-10,1,"C"],[54,4,-10,1,"C"],[57,4,-10,1,"C"],[-57,4,-11,1,"C"],[-54,4,-11,1,"C"],[-50,4,-11,1,"C"],[-47,4,-11,1,"C"],[47,4,-11,1,"C"],[50,4,-11,1,"C"],[54,4,-11,1,"C"],[57,4,-11,1,"C"],[-57,4,-12,1,"C"],[-54,4,-12,1,"C"],[-50,4,-12,1,"C"],[-47,4,-12,1,"C"],[47,4,-12,1,"C"],[50,4,-12,1,"C"],[54,4,-12,1,"C"],[57,4,-12,1,"C"],[-53,4,-13,1,"C"],[-49,4,-13,1,"C"],[49,4,-13,1,"C"],[53,4,-13,1,"C"],[-53,4,-14,1,"C"],[-49,4,-14,1,"C"],[49,4,-14,1,"C"],[53,4,-14,1,"C"],[-53,4,-15,1,"C"],[-49,4,-15,1,"C"],[49,4,-15,1,"C"],[53,4,-15,1,"C"],[-53,4,-16,1,"C"],[-49,4,-16,1,"C"],[49,4,-16,1,"C"],[53,4,-16,1,"C"],[-53,4,-17,1,"C"],[-49,4,-17,1,"C"],[49,4,-17,1,"C"],[53,4,-17,1,"C"],[-52,4,-18,1,"C"],[-48,4,-18,1,"C"],[48,4,-18,1,"C"],[52,4,-18,1,"C"],[-52,4,-19,1,"C"],[-48,4,-19,1,"C"],[48,4,-19,1,"C"],[52,4,-19,1,"C"],[-52,4,-20,1,"C"],[-48,4,-20,1,"C"],[48,4,-20,1,"C"],[52,4,-20,1,"C"],[-52,4,-21,1,"C"],[-47,4,-21,1,"C"],[47,4,-21,1,"C"],[52,4,-21,1,"C"],[-51,4,-22,1,"C"],[-47,4,-22,1,"C"],[47,4,-22,1,"C"],[51,4,-22,1,"C"],[-51,4,-23,1,"C"],[-47,4,-23,1,"C"],[47,4,-23,1,"C"],[51,4,-23,1,"C"],[-51,4,-24,1,"C"],[-46,4,-24,1,"C"],[46,4,-24,1,"C"],[51,4,-24,1,"C"],[-50,4,-25,1,"C"],[-46,4,-25,1,"C"],[46,4,-25,1,"C"],[50,4,-25,1,"C"],[-50,4,-26,1,"C"],[-45,4,-26,1,"C"],[45,4,-26,1,"C"],[50,4,-26,1,"C"],[-49,4,-27,1,"C"],[-45,4,-27,1,"C"],[45,4,-27,1,"C"],[49,4,-27,1,"C"],[-49,4,-28,1,"C"],[-44,4,-28,1,"C"],[44,4,-28,1,"C"],[49,4,-28,1,"C"],[-48,4,-29,1,"C"],[-44,4,-29,1,"C"],[44,4,-29,1,"C"],[48,4,-29,1,"C"],[-48,4,-30,1,"C"],[-43,4,-30,1,"C"],[43,4,-30,1,"C"],[48,4,-30,1,"C"],[-47,4,-31,1,"C"],[-43,4,-31,1,"C"],[43,4,-31,1,"C"],[47,4,-31,1,"C"],[-47,4,-32,1,"C"],[-42,4,-32,1,"C"],[42,4,-32,1,"C"],[47,4,-32,1,"C"],[-46,4,-33,1,"C"],[-42,4,-33,1,"C"],[42,4,-33,1,"C"],[46,4,-33,1,"C"],[-46,4,-34,1,"C"],[-41,4,-34,1,"C"],[41,4,-34,1,"C"],[46,4,-34,1,"C"],[-45,4,-35,1,"C"],[-40,4,-35,1,"C"],[40,4,-35,1,"C"],[45,4,-35,1,"C"],[-44,4,-36,1,"C"],[-39,4,-36,1,"C"],[39,4,-36,1,"C"],[44,4,-36,1,"C"],[-44,4,-37,1,"C"],[-39,4,-37,1,"C"],[39,4,-37,1,"C"],[44,4,-37,1,"C"],[-43,4,-38,1,"C"],[-38,4,-38,1,"C"],[38,4,-38,1,"C"],[43,4,-38,1,"C"],[-42,4,-39,1,"C"],[-37,4,-39,1,"C"],[37,4,-39,1,"C"],[42,4,-39,1,"C"],[-41,4,-40,1,"C"],[-36,4,-40,1,"C"],[36,4,-40,1,"C"],[41,4,-40,1,"C"],[-40,4,-41,1,"C"],[-35,4,-41,1,"C"],[35,4,-41,1,"C"],[40,4,-41,1,"C"],[-40,4,-42,1,"C"],[-34,4,-42,1,"C"],[34,4,-42,1,"C"],[40,4,-42,1,"C"],[-39,4,-43,1,"C"],[-33,4,-43,1,"C"],[33,4,-43,1,"C"],[39,4,-43,1,"C"],[-38,4,-44,1,"C"],[-32,4,-44,2,"C"],[31,4,-44,2,"C"],[38,4,-44,1,"C"],[-37,4,-45,2,"C"],[-30,4,-45,1,"C"],[30,4,-45,1,"C"],[36,4,-45,2,"C"],[-35,4,-46,1,"C"],[-29,4,-46,1,"C"],[29,4,-46,1,"C"],[35,4,-46,1,"C"],[-34,4,-47,1,"C"],[-28,4,-47,2,"C"],[27,4,-47,2,"C"],[34,4,-47,1,"C"],[-33,4,-48,1,"C"],[-26,4,-48,2,"C"],[25,4,-48,2,"C"],[33,4,-48,1,"C"],[-32,4,-49,2,"C"],[-24,4,-49,2,"C"],[23,4,-49,2,"C"],[31,4,-49,2,"C"],[-30,4,-50,1,"C"],[-22,4,-50,2,"C"],[21,4,-50,2,"C"],[30,4,-50,1,"C"],[-29,4,-51,2,"C"],[-20,4,-51,2,"C"],[19,4,-51,2,"C"],[28,4,-51,2,"C"],[-27,4,-52,2,"C"],[-18,4,-52,3,"C"],[-7,4,-52,3,"C"],[-4,4,-52,1,"B"],[-3,4,-52,7,"C"],[4,4,-52,1,"B"],[5,4,-52,3,"C"],[16,4,-52,3,"C"],[26,4,-52,2,"C"],[-25,4,-53,2,"C"],[-15,4,-53,3,"C"],[-4,4,-53,1,"D"],[-3,4,-53,1,"B"],[0,4,-53,1,"B"],[3,4,-53,1,"B"],[4,4,-53,1,"D"],[13,4,-53,3,"C"],[24,4,-53,2,"C"],[-23,4,-54,2,"C"],[-12,4,-54,5,"C"],[-4,4,-54,1,"D"],[4,4,-54,1,"D"],[8,4,-54,5,"C"],[22,4,-54,2,"C"],[-21,4,-55,2,"C"],[-7,4,-55,15,"C"],[20,4,-55,2,"C"],[-19,4,-56,3,"C"],[17,4,-56,3,"C"],[-16,4,-57,4,"C"],[13,4,-57,4,"C"],[-12,4,-58,5,"C"],[8,4,-58,5,"C"],[-7,4,-59,15,"C"],[-4,4,-60,1,"D"],[4,4,-60,1,"D"],[-4,4,-61,1,"D"],[-3,4,-61,1,"B"],[0,4,-61,1,"B"],[3,4,-61,1,"B"],[4,4,-61,1,"D"],[-7,4,-62,15,"C"],[-7,5,52,15,"C"],[-4,5,51,1,"D"],[4,5,51,1,"D"],[-4,5,50,1,"D"],[-3,5,50,7,"K"],[4,5,50,1,"D"],[-7,5,49,15,"C"],[-12,5,48,5,"C"],[8,5,48,5,"C"],[-16,5,47,4,"C"],[13,5,47,4,"C"],[-19,5,46,3,"C"],[17,5,46,3,"C"],[-21,5,45,2,"C"],[-7,5,45,15,"C"],[20,5,45,2,"C"],[-26,5,44,5,"C"],[-12,5,44,5,"C"],[-4,5,44,1,"D"],[-3,5,44,7,"K"],[4,5,44,1,"D"],[8,5,44,5,"C"],[22,5,44,2,"C"],[-27,5,43,2,"C"],[-15,5,43,3,"C"],[-4,5,43,1,"D"],[4,5,43,1,"D"],[13,5,43,3,"C"],[24,5,43,2,"C"],[-28,5,42,1,"C"],[-18,5,42,3,"C"],[-7,5,42,1,"C"],[-6,5,42,1,"2"],[-5,5,42,1,"C"],[-4,5,42,1,"K"],[-3,5,42,7,"C"],[4,5,42,1,"K"],[5,5,42,1,"C"],[6,5,42,1,"2"],[7,5,42,1,"C"],[16,5,42,3,"C"],[26,5,42,2,"C"],[-30,5,41,2,"C"],[-20,5,41,2,"C"],[19,5,41,2,"C"],[28,5,41,2,"C"],[-31,5,40,2,"C"],[-22,5,40,2,"C"],[21,5,40,2,"C"],[30,5,40,1,"C"],[-32,5,39,2,"C"],[-24,5,39,2,"C"],[23,5,39,2,"C"],[31,5,39,2,"C"],[-33,5,38,1,"C"],[-26,5,38,2,"C"],[25,5,38,2,"C"],[33,5,38,1,"C"],[-34,5,37,1,"C"],[-28,5,37,2,"C"],[27,5,37,2,"C"],[34,5,37,1,"C"],[-35,5,36,1,"C"],[-29,5,36,1,"C"],[29,5,36,1,"C"],[35,5,36,1,"C"],[-37,5,35,2,"C"],[-30,5,35,1,"C"],[30,5,35,1,"C"],[36,5,35,2,"C"],[-38,5,34,1,"C"],[-32,5,34,2,"C"],[31,5,34,1,"C"],[38,5,34,1,"C"],[-39,5,33,1,"C"],[-33,5,33,1,"C"],[31,5,33,3,"C"],[39,5,33,1,"C"],[-40,5,32,1,"C"],[-34,5,32,1,"C"],[34,5,32,1,"C"],[40,5,32,1,"C"],[-40,5,31,1,"C"],[-35,5,31,1,"C"],[35,5,31,1,"C"],[40,5,31,1,"C"],[-41,5,30,1,"C"],[-36,5,30,1,"C"],[36,5,30,1,"C"],[41,5,30,1,"C"],[-42,5,29,1,"C"],[-37,5,29,1,"C"],[36,5,29,2,"C"],[42,5,29,1,"C"],[-43,5,28,1,"C"],[-38,5,28,1,"C"],[38,5,28,1,"C"],[43,5,28,1,"C"],[-44,5,27,1,"C"],[-39,5,27,1,"C"],[39,5,27,1,"C"],[44,5,27,1,"C"],[-44,5,26,1,"C"],[-39,5,26,1,"C"],[39,5,26,1,"C"],[44,5,26,1,"C"],[-45,5,25,1,"C"],[-40,5,25,1,"C"],[40,5,25,1,"C"],[45,5,25,1,"C"],[-46,5,24,1,"C"],[-41,5,24,1,"C"],[41,5,24,1,"C"],[46,5,24,1,"C"],[-46,5,23,1,"C"],[-42,5,23,1,"C"],[42,5,23,1,"C"],[46,5,23,1,"C"],[-47,5,22,1,"C"],[-42,5,22,1,"C"],[42,5,22,1,"C"],[47,5,22,1,"C"],[-47,5,21,1,"C"],[-43,5,21,1,"C"],[43,5,21,1,"C"],[47,5,21,1,"C"],[-48,5,20,1,"C"],[-43,5,20,1,"C"],[43,5,20,1,"C"],[48,5,20,1,"C"],[-48,5,19,1,"C"],[-44,5,19,1,"C"],[44,5,19,1,"C"],[48,5,19,1,"C"],[-49,5,18,1,"C"],[-44,5,18,1,"C"],[44,5,18,1,"C"],[49,5,18,1,"C"],[-49,5,17,1,"C"],[-45,5,17,1,"C"],[45,5,17,1,"C"],[49,5,17,1,"C"],[-50,5,16,1,"C"],[-45,5,16,1,"C"],[45,5,16,1,"C"],[50,5,16,1,"C"],[-50,5,15,1,"C"],[-46,5,15,1,"C"],[46,5,15,1,"C"],[50,5,15,1,"C"],[-51,5,14,1,"C"],[-46,5,14,1,"C"],[46,5,14,1,"C"],[51,5,14,1,"C"],[-51,5,13,1,"C"],[-47,5,13,1,"C"],[47,5,13,1,"C"],[51,5,13,1,"C"],[-51,5,12,1,"C"],[-47,5,12,1,"C"],[47,5,12,1,"C"],[51,5,12,1,"C"],[-52,5,11,1,"C"],[-47,5,11,1,"C"],[47,5,11,1,"C"],[52,5,11,1,"C"],[-52,5,10,1,"C"],[-48,5,10,1,"C"],[48,5,10,1,"C"],[52,5,10,1,"C"],[-52,5,9,1,"C"],[-48,5,9,1,"C"],[48,5,9,1,"C"],[52,5,9,1,"C"],[-52,5,8,1,"C"],[-48,5,8,1,"C"],[48,5,8,1,"C"],[52,5,8,1,"C"],[-53,5,7,1,"C"],[-49,5,7,1,"C"],[49,5,7,1,"C"],[53,5,7,1,"C"],[-53,5,6,1,"C"],[-49,5,6,1,"C"],[49,5,6,1,"C"],[53,5,6,1,"C"],[-53,5,5,1,"C"],[-49,5,5,1,"C"],[49,5,5,1,"C"],[53,5,5,1,"C"],[-53,5,4,1,"C"],[-49,5,4,1,"C"],[49,5,4,1,"C"],[53,5,4,1,"C"],[-53,5,3,1,"C"],[-49,5,3,1,"C"],[49,5,3,1,"C"],[53,5,3,1,"C"],[-57,5,2,1,"C"],[-54,5,2,1,"C"],[-50,5,2,1,"C"],[-47,5,2,1,"C"],[47,5,2,1,"C"],[50,5,2,1,"C"],[54,5,2,1,"C"],[57,5,2,1,"C"],[-57,5,1,1,"C"],[-54,5,1,1,"C"],[-50,5,1,1,"C"],[-47,5,1,1,"3"],[47,5,1,1,"4"],[50,5,1,1,"C"],[54,5,1,1,"C"],[57,5,1,1,"C"],[-57,5,0,1,"C"],[-54,5,0,1,"C"],[-50,5,0,1,"C"],[-47,5,0,1,"C"],[47,5,0,1,"C"],[50,5,0,1,"C"],[54,5,0,1,"C"],[57,5,0,1,"C"],[-57,5,-1,1,"C"],[-56,5,-1,2,"D"],[-54,5,-1,1,"C"],[-50,5,-1,1,"C"],[-49,5,-1,2,"D"],[-47,5,-1,1,"I"],[47,5,-1,1,"O"],[48,5,-1,2,"D"],[50,5,-1,1,"C"],[54,5,-1,1,"C"],[55,5,-1,2,"D"],[57,5,-1,1,"C"],[-57,5,-2,1,"C"],[-54,5,-2,1,"C"],[-50,5,-2,1,"C"],[-47,5,-2,1,"C"],[47,5,-2,1,"C"],[48,5,-2,2,"O"],[50,5,-2,1,"C"],[54,5,-2,1,"C"],[55,5,-2,2,"O"],[57,5,-2,1,"C"],[-57,5,-3,1,"C"],[-54,5,-3,1,"C"],[-50,5,-3,1,"C"],[-47,5,-3,1,"C"],[47,5,-3,1,"C"],[50,5,-3,1,"C"],[54,5,-3,1,"C"],[57,5,-3,1,"C"],[-57,5,-4,1,"C"],[-54,5,-4,1,"C"],[-50,5,-4,1,"C"],[-47,5,-4,1,"C"],[47,5,-4,1,"C"],[50,5,-4,1,"C"],[54,5,-4,1,"C"],[57,5,-4,1,"C"],[-57,5,-5,1,"C"],[-54,5,-5,1,"C"],[-50,5,-5,1,"C"],[-47,5,-5,1,"C"],[47,5,-5,1,"C"],[50,5,-5,1,"C"],[54,5,-5,1,"C"],[57,5,-5,1,"C"],[-57,5,-6,1,"C"],[-54,5,-6,1,"C"],[-50,5,-6,1,"C"],[-47,5,-6,1,"C"],[47,5,-6,1,"C"],[50,5,-6,1,"C"],[54,5,-6,1,"C"],[57,5,-6,1,"C"],[-57,5,-7,1,"C"],[-54,5,-7,1,"C"],[-50,5,-7,1,"C"],[-47,5,-7,1,"C"],[47,5,-7,1,"C"],[50,5,-7,1,"C"],[54,5,-7,1,"C"],[57,5,-7,1,"C"],[-57,5,-8,1,"C"],[-54,5,-8,1,"C"],[-50,5,-8,1,"C"],[-47,5,-8,1,"C"],[47,5,-8,1,"C"],[48,5,-8,2,"O"],[50,5,-8,1,"C"],[54,5,-8,1,"C"],[55,5,-8,2,"O"],[57,5,-8,1,"C"],[-57,5,-9,1,"C"],[-56,5,-9,2,"D"],[-54,5,-9,1,"C"],[-50,5,-9,1,"C"],[-49,5,-9,2,"D"],[-47,5,-9,1,"I"],[47,5,-9,1,"O"],[48,5,-9,2,"D"],[50,5,-9,1,"C"],[54,5,-9,1,"C"],[55,5,-9,2,"D"],[57,5,-9,1,"C"],[-57,5,-10,1,"C"],[-54,5,-10,1,"C"],[-50,5,-10,1,"C"],[-47,5,-10,1,"C"],[47,5,-10,1,"C"],[50,5,-10,1,"C"],[54,5,-10,1,"C"],[57,5,-10,1,"C"],[-57,5,-11,1,"C"],[-54,5,-11,1,"C"],[-50,5,-11,1,"C"],[-47,5,-11,1,"3"],[47,5,-11,1,"4"],[50,5,-11,1,"C"],[54,5,-11,1,"C"],[57,5,-11,1,"C"],[-57,5,-12,1,"C"],[-54,5,-12,1,"C"],[-50,5,-12,1,"C"],[-47,5,-12,1,"C"],[47,5,-12,1,"C"],[50,5,-12,1,"C"],[54,5,-12,1,"C"],[57,5,-12,1,"C"],[-53,5,-13,1,"C"],[-49,5,-13,1,"C"],[49,5,-13,1,"C"],[53,5,-13,1,"C"],[-53,5,-14,1,"C"],[-49,5,-14,1,"C"],[49,5,-14,1,"C"],[53,5,-14,1,"C"],[-53,5,-15,1,"C"],[-49,5,-15,1,"C"],[49,5,-15,1,"C"],[53,5,-15,1,"C"],[-53,5,-16,1,"C"],[-49,5,-16,1,"C"],[49,5,-16,1,"C"],[53,5,-16,1,"C"],[-53,5,-17,1,"C"],[-49,5,-17,1,"C"],[49,5,-17,1,"C"],[53,5,-17,1,"C"],[-52,5,-18,1,"C"],[-48,5,-18,1,"C"],[48,5,-18,1,"C"],[52,5,-18,1,"C"],[-52,5,-19,1,"C"],[-48,5,-19,1,"C"],[48,5,-19,1,"C"],[52,5,-19,1,"C"],[-52,5,-20,1,"C"],[-48,5,-20,1,"C"],[48,5,-20,1,"C"],[52,5,-20,1,"C"],[-52,5,-21,1,"C"],[-47,5,-21,1,"C"],[47,5,-21,1,"C"],[52,5,-21,1,"C"],[-51,5,-22,1,"C"],[-47,5,-22,1,"C"],[47,5,-22,1,"C"],[51,5,-22,1,"C"],[-51,5,-23,1,"C"],[-47,5,-23,1,"C"],[47,5,-23,1,"C"],[51,5,-23,1,"C"],[-51,5,-24,1,"C"],[-46,5,-24,1,"C"],[46,5,-24,1,"C"],[51,5,-24,1,"C"],[-50,5,-25,1,"C"],[-46,5,-25,1,"C"],[46,5,-25,1,"C"],[50,5,-25,1,"C"],[-50,5,-26,1,"C"],[-45,5,-26,1,"C"],[45,5,-26,1,"C"],[50,5,-26,1,"C"],[-49,5,-27,1,"C"],[-45,5,-27,1,"C"],[45,5,-27,1,"C"],[49,5,-27,1,"C"],[-49,5,-28,1,"C"],[-44,5,-28,1,"C"],[44,5,-28,1,"C"],[49,5,-28,1,"C"],[-48,5,-29,1,"C"],[-44,5,-29,1,"C"],[44,5,-29,1,"C"],[48,5,-29,1,"C"],[-48,5,-30,1,"C"],[-43,5,-30,1,"C"],[43,5,-30,1,"C"],[48,5,-30,1,"C"],[-47,5,-31,1,"C"],[-43,5,-31,1,"C"],[43,5,-31,1,"C"],[47,5,-31,1,"C"],[-47,5,-32,1,"C"],[-42,5,-32,1,"C"],[42,5,-32,1,"C"],[47,5,-32,1,"C"],[-46,5,-33,1,"C"],[-42,5,-33,1,"C"],[42,5,-33,1,"C"],[46,5,-33,1,"C"],[-46,5,-34,1,"C"],[-41,5,-34,1,"C"],[41,5,-34,1,"C"],[46,5,-34,1,"C"],[-45,5,-35,1,"C"],[-40,5,-35,1,"C"],[40,5,-35,1,"C"],[45,5,-35,1,"C"],[-44,5,-36,1,"C"],[-39,5,-36,1,"C"],[39,5,-36,1,"C"],[44,5,-36,1,"C"],[-44,5,-37,1,"C"],[-39,5,-37,1,"C"],[39,5,-37,1,"C"],[44,5,-37,1,"C"],[-43,5,-38,1,"C"],[-38,5,-38,1,"C"],[38,5,-38,1,"C"],[43,5,-38,1,"C"],[-42,5,-39,1,"C"],[-37,5,-39,1,"C"],[37,5,-39,1,"C"],[42,5,-39,1,"C"],[-41,5,-40,1,"C"],[-36,5,-40,1,"C"],[36,5,-40,1,"C"],[41,5,-40,1,"C"],[-40,5,-41,1,"C"],[-35,5,-41,1,"C"],[35,5,-41,1,"C"],[40,5,-41,1,"C"],[-40,5,-42,1,"C"],[-34,5,-42,1,"C"],[34,5,-42,1,"C"],[40,5,-42,1,"C"],[-39,5,-43,1,"C"],[-33,5,-43,1,"C"],[33,5,-43,1,"C"],[39,5,-43,1,"C"],[-38,5,-44,1,"C"],[-32,5,-44,2,"C"],[31,5,-44,2,"C"],[38,5,-44,1,"C"],[-37,5,-45,2,"C"],[-30,5,-45,1,"C"],[30,5,-45,1,"C"],[36,5,-45,2,"C"],[-35,5,-46,1,"C"],[-29,5,-46,1,"C"],[29,5,-46,1,"C"],[35,5,-46,1,"C"],[-34,5,-47,1,"C"],[-28,5,-47,2,"C"],[27,5,-47,2,"C"],[34,5,-47,1,"C"],[-33,5,-48,1,"C"],[-26,5,-48,2,"C"],[25,5,-48,2,"C"],[33,5,-48,1,"C"],[-32,5,-49,2,"C"],[-24,5,-49,2,"C"],[23,5,-49,2,"C"],[31,5,-49,2,"C"],[-30,5,-50,1,"C"],[-22,5,-50,2,"C"],[21,5,-50,2,"C"],[30,5,-50,1,"C"],[-29,5,-51,2,"C"],[-20,5,-51,2,"C"],[19,5,-51,2,"C"],[28,5,-51,2,"C"],[-27,5,-52,2,"C"],[-18,5,-52,3,"C"],[-7,5,-52,1,"C"],[-6,5,-52,1,"1"],[-5,5,-52,1,"C"],[-4,5,-52,1,"B"],[-3,5,-52,7,"C"],[4,5,-52,1,"B"],[5,5,-52,1,"C"],[6,5,-52,1,"1"],[7,5,-52,1,"C"],[16,5,-52,3,"C"],[26,5,-52,2,"C"],[-25,5,-53,2,"C"],[-15,5,-53,3,"C"],[-4,5,-53,1,"D"],[-3,5,-53,1,"B"],[0,5,-53,1,"B"],[3,5,-53,1,"B"],[4,5,-53,1,"D"],[13,5,-53,3,"C"],[24,5,-53,2,"C"],[-23,5,-54,2,"C"],[-12,5,-54,5,"C"],[-4,5,-54,1,"D"],[-3,5,-54,1,"B"],[0,5,-54,1,"B"],[3,5,-54,1,"B"],[4,5,-54,1,"D"],[8,5,-54,5,"C"],[22,5,-54,2,"C"],[-21,5,-55,2,"C"],[-7,5,-55,15,"C"],[20,5,-55,2,"C"],[-19,5,-56,3,"C"],[17,5,-56,3,"C"],[-16,5,-57,4,"C"],[13,5,-57,4,"C"],[-12,5,-58,5,"C"],[8,5,-58,5,"C"],[-7,5,-59,15,"C"],[-4,5,-60,1,"D"],[-3,5,-60,1,"B"],[0,5,-60,1,"B"],[3,5,-60,1,"B"],[4,5,-60,1,"D"],[-4,5,-61,1,"D"],[-3,5,-61,1,"B"],[0,5,-61,1,"B"],[3,5,-61,1,"B"],[4,5,-61,1,"D"],[-7,5,-62,15,"C"],[-7,6,52,15,"C"],[-4,6,51,1,"D"],[4,6,51,1,"D"],[-4,6,50,1,"D"],[-3,6,50,7,"K"],[4,6,50,1,"D"],[-7,6,49,15,"C"],[-12,6,48,5,"C"],[8,6,48,5,"C"],[-16,6,47,4,"C"],[13,6,47,4,"C"],[-24,6,46,4,"C"],[-19,6,46,3,"C"],[17,6,46,3,"C"],[-26,6,45,7,"C"],[-7,6,45,15,"C"],[20,6,45,2,"C"],[-27,6,44,1,"C"],[-22,6,44,1,"C"],[-12,6,44,5,"C"],[-4,6,44,1,"D"],[-3,6,44,7,"K"],[4,6,44,1,"D"],[8,6,44,5,"C"],[22,6,44,2,"C"],[-28,6,43,1,"C"],[-15,6,43,3,"C"],[-4,6,43,1,"D"],[4,6,43,1,"D"],[13,6,43,3,"C"],[24,6,43,2,"C"],[-29,6,42,1,"C"],[-18,6,42,3,"C"],[-7,6,42,3,"C"],[-4,6,42,1,"K"],[-3,6,42,7,"C"],[4,6,42,1,"K"],[5,6,42,3,"C"],[16,6,42,3,"C"],[26,6,42,2,"C"],[-30,6,41,2,"C"],[-20,6,41,2,"C"],[19,6,41,2,"C"],[28,6,41,2,"C"],[-31,6,40,2,"C"],[-22,6,40,2,"C"],[21,6,40,2,"C"],[30,6,40,1,"C"],[-32,6,39,2,"C"],[-24,6,39,2,"C"],[23,6,39,2,"C"],[31,6,39,2,"C"],[-33,6,38,1,"C"],[-26,6,38,2,"C"],[25,6,38,2,"C"],[33,6,38,1,"C"],[-34,6,37,1,"C"],[-28,6,37,2,"C"],[27,6,37,2,"C"],[34,6,37,1,"C"],[-35,6,36,1,"C"],[-29,6,36,1,"C"],[29,6,36,1,"C"],[35,6,36,1,"C"],[-37,6,35,2,"C"],[-30,6,35,1,"C"],[29,6,35,1,"C"],[36,6,35,2,"C"],[-38,6,34,1,"C"],[-32,6,34,2,"C"],[29,6,34,2,"C"],[38,6,34,1,"C"],[-39,6,33,1,"C"],[-33,6,33,1,"C"],[29,6,33,2,"C"],[33,6,33,1,"C"],[39,6,33,1,"C"],[-40,6,32,1,"C"],[-34,6,32,1,"C"],[31,6,32,4,"C"],[40,6,32,1,"C"],[-40,6,31,1,"C"],[-35,6,31,1,"C"],[35,6,31,1,"C"],[40,6,31,1,"C"],[-41,6,30,1,"C"],[-36,6,30,1,"C"],[36,6,30,1,"C"],[41,6,30,1,"C"],[-42,6,29,1,"C"],[-37,6,29,1,"C"],[36,6,29,2,"C"],[42,6,29,1,"C"],[-43,6,28,1,"C"],[-38,6,28,1,"C"],[38,6,28,1,"C"],[43,6,28,1,"C"],[-44,6,27,1,"C"],[-39,6,27,1,"C"],[39,6,27,1,"C"],[44,6,27,1,"C"],[-44,6,26,1,"C"],[-39,6,26,1,"C"],[39,6,26,1,"C"],[44,6,26,1,"C"],[-45,6,25,1,"C"],[-40,6,25,1,"C"],[40,6,25,1,"C"],[45,6,25,1,"C"],[-46,6,24,1,"C"],[-41,6,24,1,"C"],[41,6,24,1,"C"],[46,6,24,1,"C"],[-46,6,23,1,"C"],[-42,6,23,1,"C"],[42,6,23,1,"C"],[46,6,23,1,"C"],[-47,6,22,1,"C"],[-42,6,22,1,"C"],[42,6,22,1,"C"],[47,6,22,1,"C"],[-47,6,21,1,"C"],[-43,6,21,1,"C"],[43,6,21,1,"C"],[47,6,21,1,"C"],[-48,6,20,1,"C"],[-43,6,20,1,"C"],[43,6,20,1,"C"],[48,6,20,1,"C"],[-48,6,19,1,"C"],[-44,6,19,1,"C"],[44,6,19,1,"C"],[48,6,19,1,"C"],[-49,6,18,1,"C"],[-44,6,18,1,"C"],[44,6,18,1,"C"],[49,6,18,1,"C"],[-49,6,17,1,"C"],[-45,6,17,1,"C"],[45,6,17,1,"C"],[49,6,17,1,"C"],[-50,6,16,1,"C"],[-45,6,16,1,"C"],[45,6,16,1,"C"],[50,6,16,1,"C"],[-50,6,15,1,"C"],[-46,6,15,1,"C"],[46,6,15,1,"C"],[50,6,15,1,"C"],[-51,6,14,1,"C"],[-46,6,14,1,"C"],[46,6,14,1,"C"],[51,6,14,1,"C"],[-51,6,13,1,"C"],[-47,6,13,1,"C"],[47,6,13,1,"C"],[51,6,13,1,"C"],[-51,6,12,1,"C"],[-47,6,12,1,"C"],[47,6,12,1,"C"],[51,6,12,1,"C"],[-52,6,11,1,"C"],[-47,6,11,1,"C"],[47,6,11,1,"C"],[52,6,11,1,"C"],[-52,6,10,1,"C"],[-48,6,10,1,"C"],[48,6,10,1,"C"],[52,6,10,1,"C"],[-52,6,9,1,"C"],[-48,6,9,1,"C"],[48,6,9,1,"C"],[52,6,9,1,"C"],[-52,6,8,1,"C"],[-48,6,8,1,"C"],[48,6,8,1,"C"],[52,6,8,1,"C"],[-53,6,7,1,"C"],[-49,6,7,1,"C"],[49,6,7,1,"C"],[53,6,7,1,"C"],[-53,6,6,1,"C"],[-49,6,6,1,"C"],[49,6,6,1,"C"],[53,6,6,1,"C"],[-53,6,5,1,"C"],[-49,6,5,1,"C"],[49,6,5,1,"C"],[53,6,5,1,"C"],[-53,6,4,1,"C"],[-49,6,4,1,"C"],[49,6,4,1,"C"],[53,6,4,1,"C"],[-53,6,3,1,"C"],[-49,6,3,1,"C"],[49,6,3,1,"C"],[53,6,3,1,"C"],[-57,6,2,1,"C"],[-54,6,2,1,"C"],[-50,6,2,1,"C"],[-47,6,2,1,"C"],[47,6,2,1,"C"],[50,6,2,1,"C"],[54,6,2,1,"C"],[57,6,2,1,"C"],[-57,6,1,1,"C"],[-54,6,1,1,"C"],[-50,6,1,1,"C"],[-47,6,1,1,"C"],[47,6,1,1,"C"],[50,6,1,1,"C"],[54,6,1,1,"C"],[57,6,1,1,"C"],[-57,6,0,1,"C"],[-54,6,0,1,"C"],[-50,6,0,1,"C"],[-47,6,0,1,"C"],[47,6,0,1,"C"],[50,6,0,1,"C"],[54,6,0,1,"C"],[57,6,0,1,"C"],[-57,6,-1,1,"C"],[-56,6,-1,2,"D"],[-54,6,-1,1,"C"],[-50,6,-1,1,"C"],[-49,6,-1,2,"D"],[-47,6,-1,1,"I"],[47,6,-1,1,"O"],[48,6,-1,2,"D"],[50,6,-1,1,"C"],[54,6,-1,1,"C"],[55,6,-1,2,"D"],[57,6,-1,1,"C"],[-57,6,-2,1,"C"],[-54,6,-2,1,"C"],[-50,6,-2,1,"C"],[-47,6,-2,1,"C"],[47,6,-2,1,"C"],[48,6,-2,2,"O"],[50,6,-2,1,"C"],[54,6,-2,1,"C"],[55,6,-2,2,"O"],[57,6,-2,1,"C"],[-57,6,-3,1,"C"],[-54,6,-3,1,"C"],[-50,6,-3,1,"C"],[-47,6,-3,1,"C"],[47,6,-3,1,"C"],[50,6,-3,1,"C"],[54,6,-3,1,"C"],[57,6,-3,1,"C"],[-57,6,-4,1,"C"],[-54,6,-4,1,"C"],[-50,6,-4,1,"C"],[-47,6,-4,1,"C"],[47,6,-4,1,"C"],[50,6,-4,1,"C"],[54,6,-4,1,"C"],[57,6,-4,1,"C"],[-57,6,-5,1,"C"],[-54,6,-5,1,"C"],[-50,6,-5,1,"C"],[-47,6,-5,1,"C"],[47,6,-5,1,"C"],[50,6,-5,1,"C"],[54,6,-5,1,"C"],[57,6,-5,1,"C"],[-57,6,-6,1,"C"],[-54,6,-6,1,"C"],[-50,6,-6,1,"C"],[-47,6,-6,1,"C"],[47,6,-6,1,"C"],[50,6,-6,1,"C"],[54,6,-6,1,"C"],[57,6,-6,1,"C"],[-57,6,-7,1,"C"],[-54,6,-7,1,"C"],[-50,6,-7,1,"C"],[-47,6,-7,1,"C"],[47,6,-7,1,"C"],[50,6,-7,1,"C"],[54,6,-7,1,"C"],[57,6,-7,1,"C"],[-57,6,-8,1,"C"],[-54,6,-8,1,"C"],[-50,6,-8,1,"C"],[-47,6,-8,1,"C"],[47,6,-8,1,"C"],[48,6,-8,2,"O"],[50,6,-8,1,"C"],[54,6,-8,1,"C"],[55,6,-8,2,"O"],[57,6,-8,1,"C"],[-57,6,-9,1,"C"],[-56,6,-9,2,"D"],[-54,6,-9,1,"C"],[-50,6,-9,1,"C"],[-49,6,-9,2,"D"],[-47,6,-9,1,"I"],[47,6,-9,1,"O"],[48,6,-9,2,"D"],[50,6,-9,1,"C"],[54,6,-9,1,"C"],[55,6,-9,2,"D"],[57,6,-9,1,"C"],[-57,6,-10,1,"C"],[-54,6,-10,1,"C"],[-50,6,-10,1,"C"],[-47,6,-10,1,"C"],[47,6,-10,1,"C"],[50,6,-10,1,"C"],[54,6,-10,1,"C"],[57,6,-10,1,"C"],[-57,6,-11,1,"C"],[-54,6,-11,1,"C"],[-50,6,-11,1,"C"],[-47,6,-11,1,"C"],[47,6,-11,1,"C"],[50,6,-11,1,"C"],[54,6,-11,1,"C"],[57,6,-11,1,"C"],[-57,6,-12,1,"C"],[-54,6,-12,1,"C"],[-50,6,-12,1,"C"],[-47,6,-12,1,"C"],[47,6,-12,1,"C"],[50,6,-12,1,"C"],[54,6,-12,1,"C"],[57,6,-12,1,"C"],[-53,6,-13,1,"C"],[-49,6,-13,1,"C"],[49,6,-13,1,"C"],[53,6,-13,1,"C"],[-53,6,-14,1,"C"],[-49,6,-14,1,"C"],[49,6,-14,1,"C"],[53,6,-14,1,"C"],[-53,6,-15,1,"C"],[-49,6,-15,1,"C"],[49,6,-15,1,"C"],[53,6,-15,1,"C"],[-53,6,-16,1,"C"],[-49,6,-16,1,"C"],[49,6,-16,1,"C"],[53,6,-16,1,"C"],[-53,6,-17,1,"C"],[-49,6,-17,1,"C"],[49,6,-17,1,"C"],[53,6,-17,1,"C"],[-52,6,-18,1,"C"],[-48,6,-18,1,"C"],[48,6,-18,1,"C"],[52,6,-18,1,"C"],[-52,6,-19,1,"C"],[-48,6,-19,1,"C"],[48,6,-19,1,"C"],[52,6,-19,1,"C"],[-52,6,-20,1,"C"],[-48,6,-20,1,"C"],[48,6,-20,1,"C"],[52,6,-20,1,"C"],[-52,6,-21,1,"C"],[-47,6,-21,1,"C"],[47,6,-21,1,"C"],[52,6,-21,1,"C"],[-51,6,-22,1,"C"],[-47,6,-22,1,"C"],[47,6,-22,1,"C"],[51,6,-22,1,"C"],[-51,6,-23,1,"C"],[-47,6,-23,1,"C"],[47,6,-23,1,"C"],[51,6,-23,1,"C"],[-51,6,-24,1,"C"],[-46,6,-24,1,"C"],[46,6,-24,1,"C"],[51,6,-24,1,"C"],[-50,6,-25,1,"C"],[-46,6,-25,1,"C"],[46,6,-25,1,"C"],[50,6,-25,1,"C"],[-50,6,-26,1,"C"],[-45,6,-26,1,"C"],[45,6,-26,1,"C"],[50,6,-26,1,"C"],[-49,6,-27,1,"C"],[-45,6,-27,1,"C"],[45,6,-27,1,"C"],[49,6,-27,1,"C"],[-49,6,-28,1,"C"],[-44,6,-28,1,"C"],[44,6,-28,1,"C"],[49,6,-28,1,"C"],[-48,6,-29,1,"C"],[-44,6,-29,1,"C"],[44,6,-29,1,"C"],[48,6,-29,1,"C"],[-48,6,-30,1,"C"],[-43,6,-30,1,"C"],[43,6,-30,1,"C"],[48,6,-30,1,"C"],[-47,6,-31,1,"C"],[-43,6,-31,1,"C"],[43,6,-31,1,"C"],[47,6,-31,1,"C"],[-47,6,-32,1,"C"],[-42,6,-32,1,"C"],[42,6,-32,1,"C"],[47,6,-32,1,"C"],[-46,6,-33,1,"C"],[-42,6,-33,1,"C"],[42,6,-33,1,"C"],[46,6,-33,1,"C"],[-46,6,-34,1,"C"],[-41,6,-34,1,"C"],[41,6,-34,1,"C"],[46,6,-34,1,"C"],[-45,6,-35,1,"C"],[-40,6,-35,1,"C"],[40,6,-35,1,"C"],[45,6,-35,1,"C"],[-44,6,-36,1,"C"],[-39,6,-36,1,"C"],[39,6,-36,1,"C"],[44,6,-36,1,"C"],[-44,6,-37,1,"C"],[-39,6,-37,1,"C"],[39,6,-37,1,"C"],[44,6,-37,1,"C"],[-43,6,-38,1,"C"],[-38,6,-38,1,"C"],[38,6,-38,1,"C"],[43,6,-38,1,"C"],[-42,6,-39,1,"C"],[-37,6,-39,1,"C"],[37,6,-39,1,"C"],[42,6,-39,1,"C"],[-41,6,-40,1,"C"],[-36,6,-40,1,"C"],[36,6,-40,1,"C"],[41,6,-40,1,"C"],[-40,6,-41,1,"C"],[-35,6,-41,1,"C"],[35,6,-41,1,"C"],[40,6,-41,1,"C"],[-40,6,-42,1,"C"],[-34,6,-42,1,"C"],[34,6,-42,1,"C"],[40,6,-42,1,"C"],[-39,6,-43,1,"C"],[-33,6,-43,1,"C"],[33,6,-43,1,"C"],[39,6,-43,1,"C"],[-38,6,-44,1,"C"],[-32,6,-44,2,"C"],[31,6,-44,2,"C"],[38,6,-44,1,"C"],[-37,6,-45,2,"C"],[-30,6,-45,1,"C"],[30,6,-45,1,"C"],[36,6,-45,2,"C"],[-35,6,-46,1,"C"],[-29,6,-46,1,"C"],[29,6,-46,1,"C"],[35,6,-46,1,"C"],[-34,6,-47,1,"C"],[-28,6,-47,2,"C"],[27,6,-47,2,"C"],[34,6,-47,1,"C"],[-33,6,-48,1,"C"],[-26,6,-48,2,"C"],[25,6,-48,2,"C"],[33,6,-48,1,"C"],[-32,6,-49,2,"C"],[-24,6,-49,2,"C"],[23,6,-49,2,"C"],[31,6,-49,2,"C"],[-30,6,-50,1,"C"],[-22,6,-50,2,"C"],[21,6,-50,2,"C"],[30,6,-50,1,"C"],[-29,6,-51,2,"C"],[-20,6,-51,2,"C"],[19,6,-51,2,"C"],[28,6,-51,2,"C"],[-27,6,-52,2,"C"],[-18,6,-52,3,"C"],[-7,6,-52,3,"C"],[-4,6,-52,1,"B"],[-3,6,-52,7,"C"],[4,6,-52,1,"B"],[5,6,-52,3,"C"],[16,6,-52,3,"C"],[26,6,-52,2,"C"],[-25,6,-53,2,"C"],[-15,6,-53,3,"C"],[-4,6,-53,1,"D"],[-3,6,-53,1,"B"],[0,6,-53,1,"B"],[3,6,-53,1,"B"],[4,6,-53,1,"D"],[13,6,-53,3,"C"],[24,6,-53,2,"C"],[-23,6,-54,2,"C"],[-12,6,-54,5,"C"],[-4,6,-54,1,"D"],[4,6,-54,1,"D"],[8,6,-54,5,"C"],[22,6,-54,2,"C"],[-21,6,-55,2,"C"],[-7,6,-55,15,"C"],[20,6,-55,2,"C"],[-19,6,-56,3,"C"],[17,6,-56,3,"C"],[-16,6,-57,4,"C"],[13,6,-57,4,"C"],[-12,6,-58,5,"C"],[8,6,-58,5,"C"],[-7,6,-59,15,"C"],[-4,6,-60,1,"D"],[4,6,-60,1,"D"],[-4,6,-61,1,"D"],[-3,6,-61,1,"B"],[0,6,-61,1,"B"],[3,6,-61,1,"B"],[4,6,-61,1,"D"],[-7,6,-62,15,"C"],[6,7,59,14,"C"],[6,7,58,14,"C"],[6,7,57,14,"C"],[-7,7,52,3,"C"],[-4,7,52,9,"D"],[5,7,52,3,"C"],[-7,7,51,15,"C"],[-4,7,50,1,"D"],[4,7,50,1,"D"],[-4,7,49,1,"D"],[-3,7,49,7,"K"],[4,7,49,1,"D"],[-7,7,48,15,"C"],[-24,7,47,4,"C"],[-12,7,47,25,"C"],[-25,7,46,1,"C"],[-20,7,46,1,"C"],[-16,7,46,33,"C"],[-26,7,45,1,"C"],[-20,7,45,13,"C"],[-4,7,45,1,"D"],[-3,7,45,7,"K"],[4,7,45,1,"D"],[8,7,45,12,"C"],[-27,7,44,1,"C"],[-22,7,44,10,"C"],[-4,7,44,1,"D"],[4,7,44,1,"D"],[13,7,44,9,"C"],[-28,7,43,1,"C"],[-22,7,43,7,"C"],[-7,7,43,15,"C"],[16,7,43,8,"C"],[-29,7,42,1,"C"],[-23,7,42,5,"C"],[-7,7,42,4,"C"],[-3,7,42,3,"D"],[0,7,42,1,"C"],[1,7,42,3,"D"],[4,7,42,4,"C"],[19,7,42,7,"C"],[-30,7,41,2,"C"],[-24,7,41,4,"C"],[21,7,41,7,"C"],[-31,7,40,2,"C"],[-25,7,40,3,"C"],[23,7,40,7,"C"],[-31,7,39,2,"C"],[-26,7,39,2,"C"],[25,7,39,6,"C"],[-32,7,38,3,"C"],[-27,7,38,1,"C"],[27,7,38,6,"C"],[-33,7,37,6,"C"],[29,7,37,5,"C"],[-34,7,36,5,"C"],[28,7,36,3,"C"],[33,7,36,3,"C"],[-35,7,35,5,"C"],[28,7,35,1,"C"],[34,7,35,3,"C"],[-37,7,34,5,"C"],[26,7,34,3,"C"],[33,7,34,5,"C"],[-38,7,33,5,"C"],[25,7,33,4,"C"],[33,7,33,6,"C"],[-39,7,32,5,"C"],[25,7,32,2,"C"],[29,7,32,11,"C"],[-39,7,31,4,"C"],[34,7,31,6,"C"],[-40,7,30,4,"C"],[36,7,30,5,"C"],[-41,7,29,4,"C"],[38,7,29,4,"C"],[-42,7,28,4,"C"],[39,7,28,4,"C"],[-43,7,27,4,"C"],[40,7,27,4,"C"],[-43,7,26,4,"C"],[40,7,26,4,"C"],[-44,7,25,4,"C"],[41,7,25,4,"C"],[-45,7,24,4,"C"],[42,7,24,4,"C"],[-45,7,23,3,"C"],[43,7,23,3,"C"],[-46,7,22,4,"C"],[43,7,22,4,"C"],[-46,7,21,3,"C"],[44,7,21,3,"C"],[-47,7,20,4,"C"],[44,7,20,4,"C"],[-47,7,19,3,"C"],[45,7,19,3,"C"],[-48,7,18,4,"C"],[45,7,18,4,"C"],[-48,7,17,3,"C"],[46,7,17,3,"C"],[-49,7,16,4,"C"],[46,7,16,4,"C"],[-49,7,15,3,"C"],[47,7,15,3,"C"],[-50,7,14,4,"C"],[47,7,14,4,"C"],[-50,7,13,3,"C"],[48,7,13,3,"C"],[-50,7,12,3,"C"],[48,7,12,3,"C"],[-51,7,11,4,"C"],[48,7,11,4,"C"],[-51,7,10,3,"C"],[49,7,10,3,"C"],[-51,7,9,3,"C"],[49,7,9,3,"C"],[-51,7,8,3,"C"],[49,7,8,3,"C"],[-52,7,7,3,"C"],[50,7,7,3,"C"],[-52,7,6,3,"C"],[50,7,6,3,"C"],[-52,7,5,3,"C"],[50,7,5,3,"C"],[-52,7,4,3,"C"],[50,7,4,3,"C"],[-52,7,3,3,"C"],[50,7,3,3,"C"],[-57,7,2,2,"C"],[-53,7,2,3,"C"],[-48,7,2,2,"C"],[47,7,2,2,"C"],[51,7,2,3,"C"],[56,7,2,2,"C"],[-57,7,1,2,"C"],[-53,7,1,3,"C"],[-48,7,1,2,"C"],[47,7,1,2,"C"],[51,7,1,3,"C"],[56,7,1,2,"C"],[-57,7,0,2,"C"],[-53,7,0,3,"C"],[-48,7,0,2,"C"],[47,7,0,2,"C"],[51,7,0,3,"C"],[56,7,0,2,"C"],[-57,7,-1,1,"D"],[-56,7,-1,1,"C"],[-55,7,-1,2,"D"],[-53,7,-1,3,"C"],[-50,7,-1,2,"D"],[-48,7,-1,2,"C"],[47,7,-1,2,"C"],[49,7,-1,2,"D"],[51,7,-1,3,"C"],[54,7,-1,2,"D"],[56,7,-1,1,"C"],[57,7,-1,1,"D"],[-57,7,-2,1,"D"],[-56,7,-2,1,"C"],[-54,7,-2,1,"I"],[-53,7,-2,3,"C"],[-50,7,-2,1,"I"],[-48,7,-2,1,"C"],[-47,7,-2,1,"D"],[47,7,-2,1,"D"],[48,7,-2,1,"C"],[49,7,-2,2,"O"],[51,7,-2,3,"C"],[54,7,-2,2,"O"],[56,7,-2,1,"C"],[57,7,-2,1,"D"],[-57,7,-3,1,"D"],[-56,7,-3,1,"C"],[-54,7,-3,1,"I"],[-53,7,-3,3,"C"],[-50,7,-3,1,"I"],[-48,7,-3,1,"C"],[-47,7,-3,1,"D"],[47,7,-3,1,"D"],[48,7,-3,1,"C"],[51,7,-3,3,"C"],[56,7,-3,1,"C"],[57,7,-3,1,"D"],[-57,7,-4,1,"D"],[-56,7,-4,1,"C"],[-54,7,-4,1,"I"],[-53,7,-4,3,"C"],[-50,7,-4,1,"I"],[-48,7,-4,1,"C"],[-47,7,-4,1,"D"],[47,7,-4,1,"D"],[48,7,-4,1,"C"],[51,7,-4,3,"C"],[56,7,-4,1,"C"],[57,7,-4,1,"D"],[-57,7,-5,1,"D"],[-56,7,-5,1,"C"],[-54,7,-5,1,"I"],[-53,7,-5,3,"C"],[-50,7,-5,1,"I"],[-48,7,-5,2,"C"],[47,7,-5,2,"C"],[51,7,-5,3,"C"],[56,7,-5,1,"C"],[57,7,-5,1,"D"],[-57,7,-6,1,"D"],[-56,7,-6,1,"C"],[-54,7,-6,1,"I"],[-53,7,-6,3,"C"],[-50,7,-6,1,"I"],[-48,7,-6,1,"C"],[-47,7,-6,1,"D"],[47,7,-6,1,"D"],[48,7,-6,1,"C"],[51,7,-6,3,"C"],[56,7,-6,1,"C"],[57,7,-6,1,"D"],[-57,7,-7,1,"D"],[-56,7,-7,1,"C"],[-54,7,-7,1,"I"],[-53,7,-7,3,"C"],[-50,7,-7,1,"I"],[-48,7,-7,1,"C"],[-47,7,-7,1,"D"],[47,7,-7,1,"D"],[48,7,-7,1,"C"],[51,7,-7,3,"C"],[56,7,-7,1,"C"],[57,7,-7,1,"D"],[-57,7,-8,1,"D"],[-56,7,-8,1,"C"],[-54,7,-8,1,"I"],[-53,7,-8,3,"C"],[-50,7,-8,1,"I"],[-48,7,-8,1,"C"],[-47,7,-8,1,"D"],[47,7,-8,1,"D"],[48,7,-8,1,"C"],[49,7,-8,2,"O"],[51,7,-8,3,"C"],[54,7,-8,2,"O"],[56,7,-8,1,"C"],[57,7,-8,1,"D"],[-57,7,-9,1,"D"],[-56,7,-9,1,"C"],[-55,7,-9,2,"D"],[-53,7,-9,3,"C"],[-50,7,-9,2,"D"],[-48,7,-9,2,"C"],[47,7,-9,2,"C"],[49,7,-9,2,"D"],[51,7,-9,3,"C"],[54,7,-9,2,"D"],[56,7,-9,1,"C"],[57,7,-9,1,"D"],[-57,7,-10,2,"C"],[-53,7,-10,3,"C"],[-48,7,-10,2,"C"],[47,7,-10,2,"C"],[51,7,-10,3,"C"],[56,7,-10,2,"C"],[-57,7,-11,2,"C"],[-53,7,-11,3,"C"],[-48,7,-11,2,"C"],[47,7,-11,2,"C"],[51,7,-11,3,"C"],[56,7,-11,2,"C"],[-57,7,-12,2,"C"],[-53,7,-12,3,"C"],[-48,7,-12,2,"C"],[47,7,-12,2,"C"],[51,7,-12,3,"C"],[56,7,-12,2,"C"],[-52,7,-13,3,"C"],[50,7,-13,3,"C"],[-52,7,-14,3,"C"],[50,7,-14,3,"C"],[-52,7,-15,3,"C"],[50,7,-15,3,"C"],[-52,7,-16,3,"C"],[50,7,-16,3,"C"],[-52,7,-17,3,"C"],[50,7,-17,3,"C"],[-51,7,-18,3,"C"],[49,7,-18,3,"C"],[-51,7,-19,3,"C"],[49,7,-19,3,"C"],[-51,7,-20,3,"C"],[49,7,-20,3,"C"],[-51,7,-21,4,"C"],[48,7,-21,4,"C"],[-50,7,-22,3,"C"],[48,7,-22,3,"C"],[-50,7,-23,3,"C"],[48,7,-23,3,"C"],[-50,7,-24,4,"C"],[47,7,-24,4,"C"],[-49,7,-25,3,"C"],[47,7,-25,3,"C"],[-49,7,-26,4,"C"],[46,7,-26,4,"C"],[-48,7,-27,3,"C"],[46,7,-27,3,"C"],[-48,7,-28,4,"C"],[45,7,-28,4,"C"],[-47,7,-29,3,"C"],[45,7,-29,3,"C"],[-47,7,-30,4,"C"],[44,7,-30,4,"C"],[-46,7,-31,3,"C"],[44,7,-31,3,"C"],[-46,7,-32,4,"C"],[43,7,-32,4,"C"],[-45,7,-33,3,"C"],[43,7,-33,3,"C"],[-45,7,-34,4,"C"],[42,7,-34,4,"C"],[-44,7,-35,4,"C"],[41,7,-35,4,"C"],[-43,7,-36,4,"C"],[40,7,-36,4,"C"],[-43,7,-37,4,"C"],[40,7,-37,4,"C"],[-42,7,-38,4,"C"],[39,7,-38,4,"C"],[-41,7,-39,4,"C"],[38,7,-39,4,"C"],[-40,7,-40,4,"C"],[37,7,-40,4,"C"],[-39,7,-41,4,"C"],[36,7,-41,4,"C"],[-39,7,-42,5,"C"],[35,7,-42,5,"C"],[-38,7,-43,5,"C"],[34,7,-43,5,"C"],[-37,7,-44,5,"C"],[33,7,-44,5,"C"],[-35,7,-45,5,"C"],[31,7,-45,5,"C"],[-34,7,-46,5,"C"],[30,7,-46,5,"C"],[-33,7,-47,5,"C"],[29,7,-47,5,"C"],[-32,7,-48,6,"C"],[27,7,-48,6,"C"],[-30,7,-49,6,"C"],[25,7,-49,6,"C"],[-29,7,-50,7,"C"],[23,7,-50,7,"C"],[-27,7,-51,7,"C"],[21,7,-51,7,"C"],[-25,7,-52,7,"C"],[-7,7,-52,4,"C"],[-3,7,-52,3,"D"],[0,7,-52,1,"C"],[1,7,-52,3,"D"],[4,7,-52,4,"C"],[19,7,-52,7,"C"],[-23,7,-53,8,"C"],[-7,7,-53,15,"C"],[16,7,-53,8,"C"],[-21,7,-54,9,"C"],[-4,7,-54,1,"D"],[4,7,-54,1,"D"],[13,7,-54,9,"C"],[-19,7,-55,12,"C"],[-4,7,-55,1,"D"],[-3,7,-55,1,"B"],[0,7,-55,1,"B"],[3,7,-55,1,"B"],[4,7,-55,1,"D"],[8,7,-55,12,"C"],[-16,7,-56,33,"C"],[-12,7,-57,25,"C"],[-7,7,-58,15,"C"],[-4,7,-59,1,"D"],[-3,7,-59,1,"B"],[0,7,-59,1,"B"],[3,7,-59,1,"B"],[4,7,-59,1,"D"],[-4,7,-60,1,"D"],[4,7,-60,1,"D"],[-7,7,-61,15,"C"],[-7,7,-62,3,"C"],[-4,7,-62,9,"D"],[5,7,-62,3,"C"],[5,8,60,15,"C"],[5,8,59,13,"C"],[18,8,59,1,"A"],[5,8,58,13,"C"],[18,8,58,1,"A"],[5,8,57,13,"C"],[18,8,57,1,"A"],[6,8,56,14,"C"],[-7,8,52,15,"C"],[-7,8,51,3,"C"],[-4,8,51,1,"D"],[4,8,51,1,"D"],[5,8,51,3,"C"],[-4,8,50,1,"D"],[4,8,50,1,"D"],[-4,8,49,1,"D"],[4,8,49,1,"D"],[-23,8,48,4,"C"],[-4,8,48,1,"D"],[-3,8,48,7,"K"],[4,8,48,1,"D"],[-24,8,47,1,"C"],[-20,8,47,1,"C"],[-4,8,47,1,"D"],[-3,8,47,7,"K"],[4,8,47,1,"D"],[-25,8,46,1,"C"],[-20,8,46,1,"C"],[-4,8,46,1,"D"],[-3,8,46,7,"K"],[4,8,46,1,"D"],[-26,8,45,1,"C"],[-20,8,45,1,"C"],[-4,8,45,1,"D"],[4,8,45,1,"D"],[-27,8,44,1,"C"],[-22,8,44,2,"C"],[-4,8,44,1,"D"],[4,8,44,1,"D"],[-28,8,43,1,"C"],[-23,8,43,1,"C"],[-7,8,43,3,"C"],[-4,8,43,1,"D"],[4,8,43,1,"D"],[5,8,43,3,"C"],[-29,8,42,1,"C"],[-24,8,42,2,"C"],[-7,8,42,15,"C"],[-29,8,41,1,"C"],[-25,8,41,3,"C"],[-30,8,40,3,"C"],[-25,8,40,1,"C"],[-30,8,39,5,"C"],[-29,8,38,2,"C"],[28,8,36,5,"C"],[26,8,35,2,"C"],[33,8,35,2,"C"],[24,8,34,2,"C"],[33,8,34,3,"C"],[23,8,33,3,"C"],[33,8,33,3,"C"],[23,8,32,12,"C"],[24,8,31,3,"C"],[-57,8,2,2,"C"],[-48,8,2,2,"C"],[47,8,2,2,"C"],[56,8,2,2,"C"],[-57,8,1,2,"C"],[-48,8,1,2,"C"],[47,8,1,2,"C"],[56,8,1,2,"C"],[-57,8,0,2,"C"],[-48,8,0,2,"C"],[47,8,0,2,"C"],[56,8,0,2,"C"],[-57,8,-1,1,"C"],[-56,8,-1,9,"D"],[-47,8,-1,1,"C"],[47,8,-1,1,"C"],[48,8,-1,9,"D"],[57,8,-1,1,"C"],[-57,8,-2,1,"C"],[-56,8,-2,1,"I"],[-48,8,-2,1,"I"],[-47,8,-2,1,"C"],[47,8,-2,1,"C"],[48,8,-2,9,"O"],[57,8,-2,1,"C"],[-57,8,-3,1,"C"],[-56,8,-3,1,"I"],[-48,8,-3,1,"I"],[-47,8,-3,1,"C"],[47,8,-3,1,"C"],[57,8,-3,1,"C"],[-57,8,-4,1,"C"],[-56,8,-4,1,"I"],[-48,8,-4,1,"I"],[-47,8,-4,1,"C"],[47,8,-4,1,"C"],[57,8,-4,1,"C"],[-57,8,-5,1,"C"],[-56,8,-5,1,"I"],[-48,8,-5,1,"I"],[-47,8,-5,1,"C"],[47,8,-5,1,"C"],[57,8,-5,1,"C"],[-57,8,-6,1,"C"],[-56,8,-6,1,"I"],[-48,8,-6,1,"I"],[-47,8,-6,1,"C"],[47,8,-6,1,"C"],[57,8,-6,1,"C"],[-57,8,-7,1,"C"],[-56,8,-7,1,"I"],[-48,8,-7,1,"I"],[-47,8,-7,1,"C"],[47,8,-7,1,"C"],[57,8,-7,1,"C"],[-57,8,-8,1,"C"],[-56,8,-8,1,"I"],[-48,8,-8,1,"I"],[-47,8,-8,1,"C"],[47,8,-8,1,"C"],[48,8,-8,9,"O"],[57,8,-8,1,"C"],[-57,8,-9,1,"C"],[-56,8,-9,9,"D"],[-47,8,-9,1,"C"],[47,8,-9,1,"C"],[48,8,-9,9,"D"],[57,8,-9,1,"C"],[-57,8,-10,2,"C"],[-48,8,-10,2,"C"],[47,8,-10,2,"C"],[56,8,-10,2,"C"],[-57,8,-11,2,"C"],[-48,8,-11,2,"C"],[47,8,-11,2,"C"],[56,8,-11,2,"C"],[-57,8,-12,2,"C"],[-48,8,-12,2,"C"],[47,8,-12,2,"C"],[56,8,-12,2,"C"],[-7,8,-52,15,"C"],[-7,8,-53,3,"C"],[-4,8,-53,1,"D"],[-3,8,-53,1,"B"],[0,8,-53,1,"B"],[3,8,-53,1,"B"],[4,8,-53,1,"D"],[5,8,-53,3,"C"],[-4,8,-54,1,"D"],[-3,8,-54,1,"B"],[0,8,-54,1,"B"],[3,8,-54,1,"B"],[4,8,-54,1,"D"],[-4,8,-55,1,"D"],[4,8,-55,1,"D"],[-4,8,-56,1,"D"],[4,8,-56,1,"D"],[-4,8,-57,1,"D"],[-3,8,-57,1,"B"],[0,8,-57,1,"B"],[3,8,-57,1,"B"],[4,8,-57,1,"D"],[-4,8,-58,1,"D"],[4,8,-58,1,"D"],[-4,8,-59,1,"D"],[4,8,-59,1,"D"],[-4,8,-60,1,"D"],[-3,8,-60,1,"B"],[0,8,-60,1,"B"],[3,8,-60,1,"B"],[4,8,-60,1,"D"],[-7,8,-61,3,"C"],[-4,8,-61,1,"D"],[-3,8,-61,1,"B"],[0,8,-61,1,"B"],[3,8,-61,1,"B"],[4,8,-61,1,"D"],[5,8,-61,3,"C"],[-7,8,-62,15,"C"],[5,9,61,15,"C"],[-4,9,60,10,"C"],[18,9,60,1,"A"],[-8,9,59,17,"C"],[18,9,59,1,"D"],[-10,9,58,6,"C"],[3,9,58,8,"C"],[18,9,58,1,"D"],[-12,9,57,5,"C"],[4,9,57,2,"C"],[8,9,57,5,"C"],[18,9,57,1,"D"],[-13,9,56,4,"C"],[5,9,56,1,"C"],[10,9,56,4,"C"],[18,9,56,1,"A"],[-15,9,55,4,"C"],[6,9,55,14,"C"],[-16,9,54,4,"C"],[13,9,54,4,"C"],[-17,9,53,4,"C"],[14,9,53,4,"C"],[-17,9,52,3,"C"],[15,9,52,3,"C"],[-18,9,51,3,"C"],[-7,9,51,3,"C"],[-4,9,51,9,"K"],[5,9,51,3,"C"],[16,9,51,3,"C"],[-19,9,50,3,"C"],[-7,9,50,3,"C"],[-4,9,50,1,"D"],[4,9,50,1,"D"],[5,9,50,3,"C"],[17,9,50,3,"C"],[-22,9,49,5,"C"],[-7,9,49,5,"C"],[3,9,49,5,"C"],[18,9,49,2,"C"],[-23,9,48,1,"C"],[-20,9,48,3,"C"],[-4,9,48,1,"D"],[4,9,48,1,"D"],[18,9,48,3,"C"],[-24,9,47,1,"C"],[-19,9,47,1,"C"],[-4,9,47,1,"D"],[4,9,47,1,"D"],[19,9,47,2,"C"],[-25,9,46,1,"C"],[-19,9,46,1,"C"],[-4,9,46,1,"D"],[4,9,46,1,"D"],[19,9,46,3,"C"],[-26,9,45,1,"C"],[-20,9,45,1,"C"],[-7,9,45,5,"C"],[3,9,45,5,"C"],[20,9,45,2,"C"],[-27,9,44,2,"C"],[-21,9,44,2,"C"],[-7,9,44,3,"C"],[-4,9,44,1,"D"],[4,9,44,1,"D"],[5,9,44,3,"C"],[20,9,44,2,"C"],[-27,9,43,2,"C"],[-23,9,43,4,"C"],[-7,9,43,4,"C"],[-3,9,43,7,"K"],[4,9,43,4,"C"],[20,9,43,2,"C"],[-28,9,42,8,"C"],[21,9,42,2,"C"],[-28,9,41,8,"C"],[21,9,41,2,"C"],[-27,9,40,2,"C"],[-22,9,40,2,"C"],[21,9,40,2,"C"],[-22,9,39,2,"C"],[21,9,39,2,"C"],[-22,9,38,2,"C"],[21,9,38,2,"C"],[-22,9,37,2,"C"],[21,9,37,2,"C"],[-22,9,36,2,"C"],[21,9,36,2,"C"],[28,9,36,3,"C"],[-22,9,35,2,"C"],[21,9,35,2,"C"],[26,9,35,2,"C"],[30,9,35,3,"C"],[-22,9,34,2,"C"],[21,9,34,5,"C"],[31,9,34,2,"C"],[-21,9,33,2,"C"],[20,9,33,3,"C"],[31,9,33,2,"C"],[-21,9,32,2,"C"],[20,9,32,3,"C"],[27,9,32,4,"C"],[-21,9,31,2,"C"],[20,9,31,8,"C"],[-21,9,30,3,"C"],[19,9,30,3,"C"],[-20,9,29,2,"C"],[19,9,29,2,"C"],[-20,9,28,3,"C"],[18,9,28,3,"C"],[-19,9,27,2,"C"],[18,9,27,2,"C"],[-19,9,26,3,"C"],[17,9,26,3,"C"],[-18,9,25,3,"C"],[16,9,25,3,"C"],[-17,9,24,3,"C"],[15,9,24,3,"C"],[-17,9,23,4,"C"],[14,9,23,4,"C"],[-16,9,22,4,"C"],[13,9,22,4,"C"],[-15,9,21,4,"C"],[12,9,21,4,"C"],[-13,9,20,4,"C"],[10,9,20,4,"C"],[-12,9,19,5,"C"],[8,9,19,5,"C"],[-10,9,18,6,"C"],[5,9,18,6,"C"],[-8,9,17,17,"C"],[-4,9,16,9,"C"],[-56,9,2,3,"C"],[-50,9,2,3,"C"],[48,9,2,3,"C"],[54,9,2,3,"C"],[-56,9,1,3,"C"],[-50,9,1,3,"C"],[48,9,1,3,"C"],[54,9,1,3,"C"],[-56,9,0,3,"C"],[-50,9,0,3,"C"],[48,9,0,3,"C"],[54,9,0,3,"C"],[-56,9,-1,1,"I"],[-55,9,-1,1,"D"],[-54,9,-1,1,"C"],[-53,9,-1,3,"D"],[-50,9,-1,1,"C"],[-49,9,-1,1,"D"],[-48,9,-1,1,"C"],[48,9,-1,1,"C"],[49,9,-1,1,"D"],[50,9,-1,1,"C"],[51,9,-1,3,"D"],[54,9,-1,1,"C"],[55,9,-1,1,"D"],[56,9,-1,1,"O"],[-56,9,-2,2,"I"],[-54,9,-2,1,"C"],[-50,9,-2,1,"C"],[-49,9,-2,1,"I"],[-48,9,-2,1,"D"],[48,9,-2,2,"O"],[50,9,-2,1,"C"],[51,9,-2,3,"O"],[54,9,-2,1,"C"],[55,9,-2,2,"O"],[-56,9,-3,8,"I"],[-48,9,-3,1,"D"],[48,9,-3,1,"O"],[56,9,-3,1,"O"],[-56,9,-4,8,"I"],[-48,9,-4,1,"D"],[48,9,-4,1,"O"],[56,9,-4,1,"O"],[-56,9,-5,8,"I"],[-48,9,-5,1,"D"],[48,9,-5,1,"O"],[56,9,-5,1,"O"],[-56,9,-6,8,"I"],[-48,9,-6,1,"D"],[48,9,-6,1,"O"],[56,9,-6,1,"O"],[-56,9,-7,8,"I"],[-48,9,-7,1,"D"],[48,9,-7,1,"O"],[56,9,-7,1,"O"],[-56,9,-8,2,"I"],[-54,9,-8,1,"C"],[-50,9,-8,1,"C"],[-49,9,-8,1,"I"],[-48,9,-8,1,"D"],[48,9,-8,2,"O"],[50,9,-8,1,"C"],[51,9,-8,3,"O"],[54,9,-8,1,"C"],[55,9,-8,2,"O"],[-56,9,-9,1,"I"],[-55,9,-9,1,"D"],[-54,9,-9,1,"C"],[-53,9,-9,3,"D"],[-50,9,-9,1,"C"],[-49,9,-9,1,"D"],[-48,9,-9,1,"C"],[48,9,-9,1,"C"],[49,9,-9,1,"D"],[50,9,-9,1,"C"],[51,9,-9,3,"D"],[54,9,-9,1,"C"],[55,9,-9,1,"D"],[56,9,-9,1,"O"],[-56,9,-10,3,"C"],[-50,9,-10,3,"C"],[48,9,-10,3,"C"],[54,9,-10,3,"C"],[-56,9,-11,3,"C"],[-50,9,-11,3,"C"],[48,9,-11,3,"C"],[54,9,-11,3,"C"],[-56,9,-12,3,"C"],[-50,9,-12,3,"C"],[48,9,-12,3,"C"],[54,9,-12,3,"C"],[-7,9,-53,4,"C"],[-3,9,-53,7,"B"],[4,9,-53,4,"C"],[-7,9,-54,3,"C"],[-4,9,-54,1,"D"],[-3,9,-54,1,"B"],[0,9,-54,1,"B"],[3,9,-54,1,"B"],[4,9,-54,1,"D"],[5,9,-54,3,"C"],[-7,9,-55,15,"C"],[-4,9,-56,1,"D"],[-3,9,-56,1,"B"],[0,9,-56,1,"B"],[3,9,-56,1,"B"],[4,9,-56,1,"D"],[-4,9,-57,1,"D"],[-3,9,-57,1,"B"],[0,9,-57,1,"B"],[3,9,-57,1,"B"],[4,9,-57,1,"D"],[-4,9,-58,1,"D"],[-3,9,-58,1,"B"],[0,9,-58,1,"B"],[3,9,-58,1,"B"],[4,9,-58,1,"D"],[-7,9,-59,15,"C"],[-7,9,-60,3,"C"],[-4,9,-60,1,"D"],[-3,9,-60,1,"B"],[0,9,-60,1,"B"],[3,9,-60,1,"B"],[4,9,-60,1,"D"],[5,9,-60,3,"C"],[-7,9,-61,3,"C"],[-4,9,-61,9,"B"],[5,9,-61,3,"C"],[5,10,62,15,"C"],[-4,10,61,22,"C"],[18,10,61,1,"A"],[-8,10,60,4,"C"],[5,10,60,4,"C"],[18,10,60,1,"D"],[-10,10,59,2,"C"],[9,10,59,2,"C"],[18,10,59,1,"D"],[-12,10,58,2,"C"],[-4,10,58,9,"C"],[11,10,58,2,"C"],[18,10,58,1,"D"],[-13,10,57,1,"C"],[-7,10,57,3,"C"],[2,10,57,2,"C"],[5,10,57,3,"C"],[13,10,57,1,"C"],[18,10,57,1,"D"],[-15,10,56,2,"C"],[-9,10,56,2,"C"],[4,10,56,2,"C"],[8,10,56,2,"C"],[14,10,56,3,"C"],[18,10,56,1,"D"],[-16,10,55,1,"C"],[-11,10,55,2,"C"],[6,10,55,6,"C"],[16,10,55,2,"C"],[18,10,55,1,"A"],[-17,10,54,1,"C"],[-12,10,54,1,"C"],[12,10,54,1,"C"],[17,10,54,3,"C"],[-18,10,53,1,"C"],[-13,10,53,1,"C"],[13,10,53,1,"C"],[18,10,53,1,"C"],[-19,10,52,2,"C"],[-14,10,52,1,"C"],[14,10,52,1,"C"],[18,10,52,1,"C"],[-20,10,51,2,"C"],[-15,10,51,1,"C"],[15,10,51,1,"C"],[19,10,51,1,"C"],[-21,10,50,2,"C"],[-16,10,50,1,"C"],[-7,10,50,15,"C"],[16,10,50,1,"C"],[20,10,50,1,"C"],[-22,10,49,1,"C"],[-20,10,49,1,"C"],[-17,10,49,1,"C"],[-7,10,49,3,"C"],[-4,10,49,1,"K"],[-3,10,49,1,"C"],[-2,10,49,1,"E"],[-1,10,49,3,"C"],[2,10,49,1,"E"],[3,10,49,1,"C"],[4,10,49,1,"K"],[5,10,49,3,"C"],[17,10,49,1,"C"],[20,10,49,1,"C"],[-23,10,48,1,"C"],[-21,10,48,1,"C"],[-17,10,48,1,"C"],[-7,10,48,3,"C"],[-4,10,48,1,"K"],[-3,10,48,1,"C"],[-2,10,48,1,"E"],[-1,10,48,1,"C"],[0,10,48,1,"E"],[1,10,48,1,"C"],[2,10,48,1,"E"],[3,10,48,1,"C"],[4,10,48,1,"K"],[5,10,48,3,"C"],[17,10,48,1,"C"],[21,10,48,1,"C"],[-24,10,47,1,"C"],[-18,10,47,1,"C"],[-7,10,47,3,"C"],[-4,10,47,1,"K"],[-3,10,47,1,"C"],[-2,10,47,1,"E"],[-1,10,47,1,"C"],[0,10,47,1,"E"],[1,10,47,1,"C"],[2,10,47,1,"E"],[3,10,47,1,"C"],[4,10,47,1,"K"],[5,10,47,3,"C"],[18,10,47,1,"C"],[21,10,47,1,"C"],[-25,10,46,1,"C"],[-18,10,46,1,"C"],[-7,10,46,3,"C"],[-4,10,46,1,"K"],[-3,10,46,1,"C"],[-2,10,46,1,"E"],[-1,10,46,1,"C"],[0,10,46,1,"E"],[1,10,46,1,"C"],[2,10,46,1,"E"],[3,10,46,1,"C"],[4,10,46,1,"K"],[5,10,46,3,"C"],[18,10,46,1,"C"],[22,10,46,1,"C"],[-25,10,45,1,"C"],[-19,10,45,1,"C"],[-7,10,45,3,"C"],[-4,10,45,1,"K"],[-3,10,45,2,"C"],[-1,10,45,1,"E"],[0,10,45,1,"C"],[1,10,45,1,"E"],[2,10,45,2,"C"],[4,10,45,1,"K"],[5,10,45,3,"C"],[19,10,45,1,"C"],[22,10,45,1,"C"],[-25,10,44,1,"C"],[-19,10,44,1,"C"],[-7,10,44,15,"C"],[19,10,44,1,"C"],[22,10,44,1,"C"],[-25,10,43,1,"C"],[-23,10,43,1,"C"],[-19,10,43,1,"C"],[19,10,43,1,"C"],[22,10,43,1,"C"],[-25,10,42,3,"C"],[-20,10,42,1,"C"],[20,10,42,1,"C"],[23,10,42,1,"C"],[-23,10,41,1,"C"],[-20,10,41,1,"C"],[20,10,41,1,"C"],[23,10,41,1,"C"],[-23,10,40,1,"C"],[-20,10,40,1,"C"],[20,10,40,1,"C"],[23,10,40,1,"C"],[-23,10,39,1,"C"],[-20,10,39,1,"C"],[20,10,39,1,"C"],[23,10,39,1,"C"],[-23,10,38,1,"C"],[-20,10,38,1,"C"],[20,10,38,1,"C"],[23,10,38,1,"C"],[-23,10,37,1,"C"],[-20,10,37,1,"C"],[20,10,37,1,"C"],[23,10,37,1,"C"],[-23,10,36,1,"C"],[-20,10,36,1,"C"],[20,10,36,1,"C"],[23,10,36,1,"C"],[-23,10,35,1,"C"],[-20,10,35,1,"C"],[20,10,35,1,"C"],[23,10,35,1,"C"],[26,10,35,4,"C"],[-23,10,34,1,"C"],[-20,10,34,1,"C"],[20,10,34,1,"C"],[23,10,34,3,"C"],[29,10,34,2,"C"],[-22,10,33,1,"C"],[-19,10,33,1,"C"],[19,10,33,1,"C"],[29,10,33,2,"C"],[-22,10,32,1,"C"],[-19,10,32,1,"C"],[19,10,32,1,"C"],[27,10,32,2,"C"],[-22,10,31,1,"C"],[-19,10,31,1,"C"],[19,10,31,1,"C"],[25,10,31,3,"C"],[-22,10,30,1,"C"],[-18,10,30,1,"C"],[18,10,30,1,"C"],[22,10,30,3,"C"],[-21,10,29,1,"C"],[-18,10,29,1,"C"],[18,10,29,1,"C"],[21,10,29,2,"C"],[-21,10,28,1,"C"],[-17,10,28,1,"C"],[17,10,28,1,"C"],[21,10,28,1,"C"],[-20,10,27,1,"C"],[-17,10,27,1,"C"],[17,10,27,1,"C"],[20,10,27,1,"C"],[-20,10,26,1,"C"],[-16,10,26,1,"C"],[16,10,26,1,"C"],[20,10,26,1,"C"],[-19,10,25,1,"C"],[-15,10,25,1,"C"],[15,10,25,1,"C"],[19,10,25,1,"C"],[-18,10,24,1,"C"],[-14,10,24,1,"C"],[14,10,24,1,"C"],[18,10,24,1,"C"],[-18,10,23,1,"C"],[-13,10,23,1,"C"],[13,10,23,1,"C"],[18,10,23,1,"C"],[-17,10,22,1,"C"],[-12,10,22,1,"C"],[12,10,22,1,"C"],[17,10,22,1,"C"],[-16,10,21,1,"C"],[-11,10,21,2,"C"],[10,10,21,2,"C"],[16,10,21,1,"C"],[-15,10,20,2,"C"],[-9,10,20,2,"C"],[8,10,20,2,"C"],[14,10,20,2,"C"],[-13,10,19,1,"C"],[-7,10,19,3,"C"],[5,10,19,3,"C"],[13,10,19,1,"C"],[-12,10,18,2,"C"],[-4,10,18,9,"C"],[11,10,18,2,"C"],[-10,10,17,2,"C"],[9,10,17,2,"C"],[-8,10,16,4,"C"],[5,10,16,4,"C"],[-4,10,15,9,"C"],[-55,10,2,7,"C"],[49,10,2,7,"C"],[-55,10,1,7,"C"],[49,10,1,7,"C"],[-55,10,0,7,"C"],[49,10,0,7,"C"],[-55,10,-1,1,"C"],[-54,10,-1,5,"I"],[-49,10,-1,1,"C"],[49,10,-1,1,"C"],[50,10,-1,5,"O"],[55,10,-1,1,"C"],[-55,10,-2,7,"C"],[49,10,-2,7,"C"],[-55,10,-3,7,"C"],[49,10,-3,1,"C"],[50,10,-3,3,"E"],[53,10,-3,1,"C"],[54,10,-3,1,"E"],[55,10,-3,1,"C"],[-55,10,-4,1,"C"],[-54,10,-4,3,"E"],[-51,10,-4,1,"C"],[-50,10,-4,1,"E"],[-49,10,-4,1,"C"],[49,10,-4,1,"C"],[50,10,-4,1,"E"],[51,10,-4,1,"C"],[52,10,-4,1,"E"],[53,10,-4,1,"C"],[54,10,-4,1,"E"],[55,10,-4,1,"C"],[-55,10,-5,1,"C"],[-54,10,-5,1,"E"],[-53,10,-5,1,"C"],[-52,10,-5,1,"E"],[-51,10,-5,1,"C"],[-50,10,-5,1,"E"],[-49,10,-5,1,"C"],[49,10,-5,1,"C"],[50,10,-5,1,"E"],[51,10,-5,1,"C"],[52,10,-5,1,"E"],[53,10,-5,1,"C"],[54,10,-5,1,"E"],[55,10,-5,1,"C"],[-55,10,-6,1,"C"],[-54,10,-6,1,"E"],[-53,10,-6,1,"C"],[-52,10,-6,3,"E"],[-49,10,-6,1,"C"],[49,10,-6,1,"C"],[50,10,-6,1,"E"],[51,10,-6,3,"C"],[54,10,-6,1,"E"],[55,10,-6,1,"C"],[-55,10,-7,7,"C"],[49,10,-7,1,"C"],[50,10,-7,5,"E"],[55,10,-7,1,"C"],[-55,10,-8,7,"C"],[49,10,-8,7,"C"],[-55,10,-9,1,"C"],[-54,10,-9,5,"I"],[-49,10,-9,1,"C"],[49,10,-9,1,"C"],[50,10,-9,5,"O"],[55,10,-9,1,"C"],[-55,10,-10,7,"C"],[49,10,-10,7,"C"],[-55,10,-11,7,"C"],[49,10,-11,7,"C"],[-55,10,-12,7,"C"],[49,10,-12,7,"C"],[-7,10,-54,15,"C"],[-7,10,-55,3,"C"],[-4,10,-55,2,"B"],[-2,10,-55,1,"C"],[-1,10,-55,3,"E"],[2,10,-55,1,"C"],[3,10,-55,2,"B"],[5,10,-55,3,"C"],[-7,10,-56,3,"C"],[-4,10,-56,1,"B"],[-3,10,-56,2,"C"],[-1,10,-56,1,"E"],[0,10,-56,4,"C"],[4,10,-56,1,"B"],[5,10,-56,3,"C"],[-7,10,-57,3,"C"],[-4,10,-57,1,"B"],[-3,10,-57,2,"C"],[-1,10,-57,3,"E"],[2,10,-57,2,"C"],[4,10,-57,1,"B"],[5,10,-57,3,"C"],[-7,10,-58,3,"C"],[-4,10,-58,1,"B"],[-3,10,-58,2,"C"],[-1,10,-58,1,"E"],[0,10,-58,4,"C"],[4,10,-58,1,"B"],[5,10,-58,3,"C"],[-7,10,-59,3,"C"],[-4,10,-59,2,"B"],[-2,10,-59,1,"C"],[-1,10,-59,3,"E"],[2,10,-59,1,"C"],[3,10,-59,2,"B"],[5,10,-59,3,"C"],[-7,10,-60,15,"C"],[5,11,62,3,"C"],[8,11,62,3,"E"],[11,11,62,1,"C"],[12,11,62,3,"E"],[15,11,62,1,"C"],[16,11,62,3,"E"],[19,11,62,1,"C"],[-4,11,61,1,"C"],[-3,11,61,3,"E"],[0,11,61,1,"~"],[1,11,61,3,"E"],[4,11,61,14,"C"],[18,11,61,1,"A"],[-8,11,60,4,"C"],[5,11,60,4,"C"],[18,11,60,1,"D"],[-10,11,59,2,"C"],[9,11,59,2,"C"],[18,11,59,1,"D"],[-12,11,58,2,"C"],[-4,11,58,1,"C"],[-3,11,58,4,"E"],[1,11,58,4,"C"],[11,11,58,2,"C"],[18,11,58,1,"F"],[-13,11,57,1,"C"],[-7,11,57,3,"C"],[2,11,57,2,"C"],[5,11,57,3,"C"],[13,11,57,1,"C"],[18,11,57,1,"D"],[-15,11,56,2,"C"],[-9,11,56,2,"C"],[4,11,56,2,"C"],[8,11,56,2,"C"],[14,11,56,3,"C"],[18,11,56,1,"D"],[-16,11,55,1,"C"],[-11,11,55,2,"C"],[6,11,55,2,"C"],[8,11,55,3,"E"],[11,11,55,1,"C"],[16,11,55,2,"C"],[18,11,55,1,"A"],[-17,11,54,1,"C"],[-12,11,54,1,"C"],[12,11,54,1,"C"],[17,11,54,3,"C"],[-18,11,53,1,"C"],[-13,11,53,1,"C"],[13,11,53,1,"C"],[18,11,53,1,"C"],[-19,11,52,2,"C"],[-14,11,52,1,"C"],[14,11,52,1,"C"],[18,11,52,1,"C"],[-20,11,51,2,"C"],[-15,11,51,1,"C"],[15,11,51,1,"C"],[19,11,51,1,"C"],[-21,11,50,2,"C"],[-16,11,50,1,"C"],[16,11,50,1,"C"],[20,11,50,1,"C"],[-22,11,49,1,"C"],[-20,11,49,1,"C"],[-17,11,49,1,"C"],[17,11,49,1,"C"],[20,11,49,1,"C"],[-23,11,48,3,"C"],[-17,11,48,1,"C"],[17,11,48,1,"C"],[21,11,48,1,"C"],[-23,11,47,2,"C"],[-18,11,47,1,"C"],[18,11,47,1,"C"],[21,11,47,1,"C"],[-24,11,46,2,"C"],[-18,11,46,1,"C"],[18,11,46,1,"C"],[22,11,46,1,"C"],[-24,11,45,1,"C"],[-19,11,45,1,"C"],[19,11,45,1,"C"],[22,11,45,1,"C"],[-24,11,44,1,"C"],[-19,11,44,1,"C"],[19,11,44,1,"C"],[22,11,44,1,"C"],[-24,11,43,2,"C"],[-19,11,43,1,"C"],[19,11,43,1,"C"],[22,11,43,1,"C"],[-23,11,42,1,"C"],[-20,11,42,1,"C"],[20,11,42,1,"C"],[23,11,42,1,"C"],[-23,11,41,1,"E"],[-20,11,41,1,"E"],[20,11,41,1,"E"],[23,11,41,1,"E"],[-23,11,40,1,"E"],[-20,11,40,1,"E"],[20,11,40,1,"E"],[23,11,40,1,"E"],[-23,11,39,1,"E"],[-20,11,39,1,"E"],[20,11,39,1,"E"],[23,11,39,1,"E"],[-23,11,38,1,"E"],[-20,11,38,1,"E"],[20,11,38,1,"E"],[23,11,38,1,"E"],[-23,11,37,1,"E"],[-20,11,37,1,"E"],[20,11,37,1,"E"],[23,11,37,1,"E"],[-23,11,36,1,"E"],[-20,11,36,1,"E"],[20,11,36,1,"E"],[23,11,36,1,"E"],[-23,11,35,1,"E"],[-20,11,35,1,"E"],[20,11,35,1,"E"],[23,11,35,1,"E"],[-23,11,34,1,"C"],[-20,11,34,1,"C"],[20,11,34,1,"C"],[23,11,34,6,"C"],[-22,11,33,1,"C"],[-19,11,33,1,"C"],[19,11,33,1,"C"],[26,11,33,3,"C"],[-22,11,32,1,"C"],[-19,11,32,1,"C"],[19,11,32,1,"C"],[26,11,32,2,"C"],[-22,11,31,1,"C"],[-19,11,31,1,"C"],[19,11,31,1,"C"],[25,11,31,2,"C"],[-22,11,30,1,"C"],[-18,11,30,1,"C"],[18,11,30,1,"C"],[22,11,30,3,"C"],[-21,11,29,1,"C"],[-18,11,29,1,"C"],[18,11,29,1,"C"],[21,11,29,2,"C"],[-21,11,28,1,"C"],[-17,11,28,1,"C"],[17,11,28,1,"C"],[21,11,28,1,"C"],[-20,11,27,1,"C"],[-17,11,27,1,"C"],[17,11,27,1,"C"],[20,11,27,1,"C"],[-20,11,26,1,"C"],[-16,11,26,1,"C"],[16,11,26,1,"C"],[20,11,26,1,"C"],[-19,11,25,1,"C"],[-15,11,25,1,"C"],[15,11,25,1,"C"],[19,11,25,1,"C"],[-18,11,24,1,"C"],[-14,11,24,1,"C"],[14,11,24,1,"C"],[18,11,24,1,"C"],[-18,11,23,1,"C"],[-13,11,23,1,"C"],[13,11,23,1,"C"],[18,11,23,1,"C"],[-17,11,22,1,"C"],[-12,11,22,1,"C"],[12,11,22,1,"C"],[17,11,22,1,"C"],[-16,11,21,1,"C"],[-11,11,21,2,"C"],[10,11,21,2,"C"],[16,11,21,1,"C"],[-15,11,20,2,"C"],[-9,11,20,2,"C"],[8,11,20,2,"C"],[14,11,20,2,"C"],[-13,11,19,1,"C"],[-7,11,19,3,"C"],[5,11,19,3,"C"],[13,11,19,1,"C"],[-12,11,18,2,"C"],[-4,11,18,1,"C"],[-3,11,18,7,"E"],[4,11,18,1,"C"],[11,11,18,2,"C"],[-10,11,17,2,"C"],[9,11,17,2,"C"],[-8,11,16,4,"C"],[5,11,16,4,"C"],[-4,11,15,1,"C"],[-3,11,15,7,"E"],[4,11,15,1,"C"],[5,12,62,15,"C"],[-4,12,61,22,"C"],[18,12,61,1,"A"],[-8,12,60,4,"C"],[5,12,60,4,"C"],[18,12,60,1,"D"],[-10,12,59,2,"C"],[9,12,59,2,"C"],[18,12,59,1,"D"],[-12,12,58,2,"C"],[-4,12,58,9,"C"],[11,12,58,2,"C"],[18,12,58,1,"D"],[-13,12,57,1,"C"],[-7,12,57,3,"C"],[2,12,57,2,"C"],[5,12,57,3,"C"],[13,12,57,1,"C"],[18,12,57,1,"D"],[-15,12,56,2,"C"],[-9,12,56,2,"C"],[4,12,56,2,"C"],[8,12,56,2,"C"],[14,12,56,3,"C"],[18,12,56,1,"D"],[-16,12,55,1,"C"],[-11,12,55,2,"C"],[6,12,55,6,"C"],[16,12,55,2,"C"],[18,12,55,1,"A"],[-17,12,54,1,"C"],[-12,12,54,1,"C"],[12,12,54,1,"C"],[17,12,54,3,"C"],[-18,12,53,1,"C"],[-13,12,53,1,"C"],[13,12,53,1,"C"],[18,12,53,1,"C"],[-19,12,52,2,"C"],[-14,12,52,1,"C"],[14,12,52,1,"C"],[18,12,52,1,"C"],[-20,12,51,2,"C"],[-15,12,51,1,"C"],[15,12,51,1,"C"],[19,12,51,1,"C"],[-21,12,50,2,"C"],[-16,12,50,1,"C"],[16,12,50,1,"C"],[20,12,50,1,"C"],[-21,12,49,2,"C"],[-17,12,49,1,"C"],[17,12,49,1,"C"],[20,12,49,1,"C"],[-22,12,48,2,"C"],[-17,12,48,1,"C"],[17,12,48,1,"C"],[21,12,48,1,"C"],[-22,12,47,1,"C"],[-18,12,47,1,"C"],[18,12,47,1,"C"],[21,12,47,1,"C"],[-22,12,46,1,"C"],[-18,12,46,1,"C"],[18,12,46,1,"C"],[22,12,46,1,"C"],[-23,12,45,2,"C"],[-19,12,45,1,"C"],[19,12,45,1,"C"],[22,12,45,1,"C"],[-23,12,44,1,"C"],[-19,12,44,1,"C"],[19,12,44,1,"C"],[22,12,44,1,"C"],[-23,12,43,1,"C"],[-19,12,43,1,"C"],[19,12,43,1,"C"],[22,12,43,1,"C"],[-23,12,42,1,"C"],[-20,12,42,1,"C"],[20,12,42,1,"C"],[23,12,42,1,"C"],[-23,12,41,1,"C"],[-20,12,41,1,"C"],[20,12,41,1,"C"],[23,12,41,1,"C"],[-23,12,40,1,"C"],[-20,12,40,1,"C"],[20,12,40,1,"C"],[23,12,40,1,"C"],[-23,12,39,1,"C"],[-20,12,39,1,"C"],[20,12,39,1,"C"],[23,12,39,1,"C"],[-23,12,38,1,"C"],[-20,12,38,1,"C"],[20,12,38,1,"C"],[23,12,38,1,"C"],[-23,12,37,1,"C"],[-20,12,37,1,"C"],[20,12,37,1,"C"],[23,12,37,1,"C"],[-23,12,36,1,"C"],[-20,12,36,1,"C"],[20,12,36,1,"C"],[23,12,36,1,"C"],[-23,12,35,1,"C"],[-20,12,35,1,"C"],[20,12,35,1,"C"],[23,12,35,1,"C"],[-23,12,34,1,"C"],[-20,12,34,1,"C"],[20,12,34,1,"C"],[23,12,34,1,"C"],[-22,12,33,1,"C"],[-19,12,33,1,"C"],[19,12,33,1,"C"],[24,12,33,2,"C"],[-22,12,32,1,"C"],[-19,12,32,1,"C"],[19,12,32,1,"C"],[24,12,32,2,"C"],[-22,12,31,1,"C"],[-19,12,31,1,"C"],[19,12,31,1,"C"],[24,12,31,1,"C"],[-22,12,30,1,"C"],[-18,12,30,1,"C"],[18,12,30,1,"C"],[22,12,30,2,"C"],[-21,12,29,1,"C"],[-18,12,29,1,"C"],[18,12,29,1,"C"],[21,12,29,2,"C"],[-21,12,28,1,"C"],[-17,12,28,1,"C"],[17,12,28,1,"C"],[21,12,28,1,"C"],[-20,12,27,1,"C"],[-17,12,27,1,"C"],[17,12,27,1,"C"],[20,12,27,1,"C"],[-20,12,26,1,"C"],[-16,12,26,1,"C"],[16,12,26,1,"C"],[20,12,26,1,"C"],[-19,12,25,1,"C"],[-15,12,25,1,"C"],[15,12,25,1,"C"],[19,12,25,1,"C"],[-18,12,24,1,"C"],[-14,12,24,1,"C"],[14,12,24,1,"C"],[18,12,24,1,"C"],[-18,12,23,1,"C"],[-13,12,23,1,"C"],[13,12,23,1,"C"],[18,12,23,1,"C"],[-17,12,22,1,"C"],[-12,12,22,1,"C"],[12,12,22,1,"C"],[17,12,22,1,"C"],[-16,12,21,1,"C"],[-11,12,21,2,"C"],[10,12,21,2,"C"],[16,12,21,1,"C"],[-15,12,20,2,"C"],[-9,12,20,2,"C"],[8,12,20,2,"C"],[14,12,20,2,"C"],[-13,12,19,1,"C"],[-7,12,19,3,"C"],[5,12,19,3,"C"],[13,12,19,1,"C"],[-12,12,18,2,"C"],[-4,12,18,9,"C"],[11,12,18,2,"C"],[-10,12,17,2,"C"],[9,12,17,2,"C"],[-8,12,16,4,"C"],[5,12,16,4,"C"],[-4,12,15,9,"C"],[5,13,61,15,"C"],[-4,13,60,10,"C"],[18,13,60,1,"A"],[-8,13,59,17,"C"],[18,13,59,1,"D"],[-10,13,58,6,"C"],[3,13,58,8,"C"],[18,13,58,1,"D"],[-12,13,57,5,"C"],[4,13,57,2,"C"],[8,13,57,5,"C"],[18,13,57,1,"D"],[-13,13,56,4,"C"],[5,13,56,1,"C"],[10,13,56,4,"C"],[18,13,56,1,"A"],[-15,13,55,4,"C"],[6,13,55,14,"C"],[-16,13,54,4,"C"],[13,13,54,4,"C"],[-17,13,53,4,"C"],[14,13,53,4,"C"],[-17,13,52,3,"C"],[15,13,52,3,"C"],[-18,13,51,3,"C"],[16,13,51,3,"C"],[-19,13,50,3,"C"],[17,13,50,3,"C"],[-19,13,49,2,"C"],[18,13,49,2,"C"],[-20,13,48,3,"C"],[18,13,48,3,"C"],[-21,13,47,3,"C"],[19,13,47,2,"C"],[-21,13,46,3,"C"],[19,13,46,3,"C"],[-21,13,45,2,"C"],[20,13,45,2,"C"],[-22,13,44,3,"C"],[20,13,44,2,"C"],[-22,13,43,3,"C"],[20,13,43,2,"C"],[-22,13,42,2,"C"],[21,13,42,2,"C"],[-22,13,41,2,"C"],[21,13,41,2,"C"],[-22,13,40,2,"C"],[21,13,40,2,"C"],[-22,13,39,2,"C"],[21,13,39,2,"C"],[-22,13,38,2,"C"],[21,13,38,2,"C"],[-22,13,37,2,"C"],[21,13,37,2,"C"],[-22,13,36,2,"C"],[21,13,36,2,"C"],[-22,13,35,2,"C"],[21,13,35,2,"C"],[-22,13,34,2,"C"],[21,13,34,2,"C"],[-21,13,33,2,"C"],[20,13,33,4,"C"],[-21,13,32,2,"C"],[20,13,32,4,"C"],[-21,13,31,2,"C"],[20,13,31,4,"C"],[-21,13,30,3,"C"],[19,13,30,4,"C"],[-20,13,29,2,"C"],[19,13,29,2,"C"],[-20,13,28,3,"C"],[18,13,28,3,"C"],[-19,13,27,2,"C"],[18,13,27,2,"C"],[-19,13,26,3,"C"],[17,13,26,3,"C"],[-18,13,25,3,"C"],[16,13,25,3,"C"],[-17,13,24,3,"C"],[15,13,24,3,"C"],[-17,13,23,4,"C"],[14,13,23,4,"C"],[-16,13,22,4,"C"],[13,13,22,4,"C"],[-15,13,21,4,"C"],[12,13,21,4,"C"],[-13,13,20,4,"C"],[10,13,20,4,"C"],[-12,13,19,5,"C"],[8,13,19,5,"C"],[-10,13,18,6,"C"],[5,13,18,6,"C"],[-8,13,17,17,"C"],[-4,13,16,9,"C"],[6,14,60,14,"C"],[5,14,59,13,"C"],[18,14,59,1,"A"],[5,14,58,13,"C"],[18,14,58,1,"A"],[5,14,57,13,"C"],[18,14,57,1,"A"],[6,14,56,14,"C"],[7,15,59,13,"C"],[7,15,58,1,"C"],[8,15,58,3,"E"],[11,15,58,1,"C"],[12,15,58,3,"E"],[15,15,58,1,"C"],[16,15,58,3,"E"],[19,15,58,1,"C"],[7,15,57,13,"C"]];
+// END DATA
+const $=id=>document.getElementById(id), all=q=>[...document.querySelectorAll(q)];
+const press=(el,on)=>el.setAttribute('aria-pressed',String(on));
+const pi=Math.PI, clamp=(x,a,b)=>Math.max(a,Math.min(x,b));
+const modules=[
+ ['CMS','电磁相互作用',0,-1,'B'],['ATLAS','弱相互作用',0,1,'K'],
+ ['ALICE','强相互作用',-1,0,'I'],['LHCb','引力相互作用',1,0,'O']
+];
+// Tangential offset u, height y, radial distance r. North is -Z.
+function xyz(i,u,y,r){
+ const [,,x,z]=modules[i];
+ return [x*r+z*u,y,z*r-x*u];
+}
+const W=269, S=W*W, origin=134*W+134, index=(x,y,z)=>origin+x+z*W+y*S;
+const C=0,A=1,G=2,blue=7,steel=8,vent=9,gear=10,amber=12,plate=13,
+ lens=14,gold=15,controller=16,crafter=17,out=18,input=19,energy=20,coil=22;
+function build(old){
+ const cells=new Uint8Array(S*38), pos=[];
+ function put(x,y,z,t){
+  const k=index(x,y,z);
+  if(!cells[k])pos.push(k);
+  cells[k]=t+1;
+ }
+ if(old){
+  const map={C,A,D:G,E:blue,B:3,K:4,I:5,O:6,'~':controller,F:input,1:out,2:out,3:out,4:out};
+  for(const [x,y,z,n,m] of lhcRuns)for(let j=0;j<n;j++)put(x+j,y,z,map[m]);
+ }else{
+  // Nested beam tunnels. Each rib is a sector of the actual voxel shell.
+  for(let x=-126;x<=126;x++)for(let z=-126;z<=126;z++){
+   const r=Math.hypot(x,z);
+   if(r<98||r>126)continue;
+   const turns=Math.atan2(z,x)/(2*pi)+1;
+   const band=n=>Math.abs(turns*n-Math.round(turns*n));
+   const rib=band(64)<.115,brace=band(16)<.065;
+   const outer=r>=113, d=r-(outer?120:106),v=outer?blue:amber;
+   const y0=outer?13:10;
+   // Radial ties span the two vacuum tubes.
+   if(brace && r>105 && r<121){
+    for(let y=6;y<10;y++)put(x,y,z,y===9?plate:C);
+    if(band(16)<.022)put(x,10,z,blue);
+   }
+   for(let h=-6;h<=6;h++){
+    const a=Math.abs(d), b=Math.abs(h), edge=Math.max(a,b,(a+b)*.635);
+    const radius=brace?5.8:rib?4.9:3.85;
+    if(edge>radius||edge<2.35)continue;
+    let t=C;
+    if(rib||brace)t=band(64)<.043?C:steel;
+    else if(b===3&&a<1.6||a>2.7&&b<=1)t=v;
+    else if(b===3&&a>1.6||a>3&&b===2)t=plate;
+    else if(edge<3)t=A;
+    if(brace&&h===5&&a<1.7)t=vent;
+    put(x,y0+h,z,t);
+   }
+   if(brace&&Math.abs(d)<4.4){
+    for(let y=0;y<y0-3;y++)if(y<3||Math.abs(d)<2.6)
+     put(x,y,z,y===2?steel:Math.abs(d)>1.5?A:C);
+   }
+  }
+  for(let i=0;i<4;i++){
+   const place=(u,y,r,t)=>put(...xyz(i,u,y,r),t), hue=i+3;
+   // Transverse detector barrels, raised gantries and paired extraction nozzles.
+   for(let u=-19;u<=19;u++){
+    const a=Math.abs(u), hoop=[8,9,15,16,19].includes(a);
+    for(let r=98;r<=128;r++)for(let y=0;y<=26;y++){
+     const e=Math.hypot(r-113,y-12);
+     const radius=a>=17?10.3:hoop?13.5:a<=6?12.5:11.5;
+     if(e>radius||e<7.5&&a!==16&&a!==8)continue;
+     let t=hoop?(a===8||a===16?steel:C):hue;
+     if(!hoop&&a<8)t=a<=1?blue:a===6?steel:Math.abs(r-113)<3?vent:G;
+     if(a===19)t=e<9?plate:C;
+     place(u,y,r,t);
+    }
+    if(a<=16)for(let r=99;r<=127;r++){
+     if(a>=12||r<104||r>122)for(let y=0;y<5;y++)place(u,y,r,y===4?plate:C);
+     if(a>=12&&(r<104||r>122))for(let y=5;y<19;y++)
+      place(u,y,r,y===16?hue:a===16?steel:C);
+    }
+    if(a<=10)for(let r=108;r<=118;r++)for(let y=24;y<=27;y++){
+     if(a+Math.abs(r-113)>12)continue;
+     place(u,y,r,y===27?(a<=6&&Math.abs(r-113)<3?hue:steel):y===25?blue:C);
+    }
+    for(const dir of [-1,1])if(a<=11){
+     for(let v=12;v<=16;v++)for(let y=7;y<=17;y++){
+      const b=Math.abs(y-12);
+      if(a+b>14)continue;
+      let t=b===5||a===11?steel:b===4?A:C;
+      if(a>=3&&a<=7&&b<=2)t=dir>0?vent:a===5&&b===0&&v===16?out:b===2||a===3||a===7?amber:gear;
+      if(a<=1&&b<=3)t=blue;
+      place(u,y,113+dir*v,t);
+     }
+    }
+   }
+   // Octagonal service stations at the 45-degree points.
+   for(let u=68;u<=92;u++)for(let r=68;r<=92;r++){
+    const d=Math.hypot(u-80,r-80);
+    if(d>11)continue;
+    for(let y=0;y<=23;y++){
+     if(y<5&&d<9||y>=5&&y<17&&d<8)continue;
+     if(y>19&&d>8.5||y>21&&d>6)continue;
+     let t=y===18||y===5?steel:y===15||y===20?blue:C;
+     if(y>=19&&d<5)t=d<2.5?blue:d<4?vent:plate;
+     if(y===19&&d>8)t=steel;
+     if(y<18&&Math.min(Math.abs(u-80),Math.abs(r-80))<=1)t=plate;
+     place(u,y,r,t);
+    }
+   }
+   // Beam Craft arms. The space r=15..96 on both lines must stay free.
+   for(let r=7;r<=14;r++)for(let u=-7;u<=7;u++)for(let y=1;y<=18;y++){
+    const a=Math.abs(u), b=Math.abs(y-12);
+    if(y<6&&a<5||a+b>12)continue;
+    let t=a===7||b===6?plate:C;
+    if(a>=3&&b<=2)t=a===5&&b===0&&r===14?input:b===2||a===3||a===7?blue:gear;
+    if(a<=1&&b<3)t=r===14&&a===0&&!b?crafter:vent;
+    if(y===18)t=a===4?amber:a===0?steel:C;
+    place(u,y,r,t);
+   }
+   // Four high-field pylons, clear of the straight return corridors.
+   for(let u=8;u<=12;u++)for(let r=8;r<=12;r++)for(let y=0;y<=29;y++){
+    const d=Math.max(Math.abs(u-10),Math.abs(r-10));
+    if(y>26&&d>1)continue;
+    place(u,y,r,y>=27?blue:y%7===4?steel:y%7===3?plate:u===10||r===10?amber:C);
+   }
+  }
+  for(let x=-15;x<=15;x++)for(let z=-15;z<=15;z++){
+   const d=Math.hypot(x,z);
+   for(let y=0;y<=34;y++){
+    const flange=[4,5,17,18,22,23,28,29].includes(y);
+    let radius=y<4?15.3:y<19?10.8:y<25?9.5:y<30?8.2:y<33?6:4.3;
+    if(d>radius||d<radius-2.2&&!flange&&y>3&&y<34)continue;
+    let t=y<3?C:y===3?steel:flange?d>radius-1.3?steel:C:y<17?G:y<30?blue:amber;
+    if(y>=19&&y<28&&!flange&&Math.min(Math.abs(x),Math.abs(z))<1.5)t=coil;
+    if(y===34)t=d<2.6?gold:C;
+    put(x,y,z,t);
+   }
+  }
+  for(let x=-9;x<=9;x++)for(let y=9;y<=15;y++){
+   let t=y===9||y===15||Math.abs(x)===9?steel:C;
+   if(y===12)t=x===0?controller:x===8?input:x===-8?energy:Math.abs(x)<=2?blue:A;
+   put(x,y,129,t);
+  }
+ }
+ const lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity];
+ function coord(k){return [k%W-134,Math.floor(k/S),Math.floor(k/W)%W-134]}
+ for(const k of pos)coord(k).forEach((v,j)=>{lo[j]=Math.min(lo[j],v);hi[j]=Math.max(hi[j],v)});
+ return {cells,pos,coord,dims:hi.map((v,j)=>v-lo[j]+1)};
+}
+
+// One instanced quad per exposed voxel face. The atlas is a texture array so
+// distant mip levels cannot bleed light bands into neighboring casing tiles.
+const scene=$('scene'),ctx=$('overlay').getContext('2d'),floor=$('floor').getContext('2d');
+const gl=scene.getContext('webgl2',{alpha:true,antialias:true,preserveDrawingBuffer:true});
+const shadow=document.createElement('canvas');
+shadow.width=shadow.height=W;
+let gpu,buffer,faces=0,model,old=false,automatic=false,marked=true,view='full',slice=false;
+let yaw=-.56,pitch=.63,zoom=1,pan=[0,0],target=[0,11,0],width,height,unit,ratio,right,up,front;
+let queued=false,frame=0,lastPaint=0;
+const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+function initGPU(image){
+ if(!gl)throw Error('无法启用 WebGL 2。请在支持硬件加速的浏览器中打开此文件。');
+ gpu=gl.createProgram();
+ function attach(type,source){
+  const shader=gl.createShader(type);
+  gl.shaderSource(shader,source);gl.compileShader(shader);
+  if(!gl.getShaderParameter(shader,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(shader));
+  gl.attachShader(gpu,shader);
+ }
+ attach(gl.VERTEX_SHADER,`#version 300 es
+ layout(location=0) in vec3 center;
+ layout(location=1) in float face;
+ layout(location=2) in float tile;
+ layout(location=3) in float ao;
+ uniform vec3 target,rt,up,front;
+ uniform vec2 shift;
+ out vec3 tex;
+ out float shade;
+ void main(){
+   vec3 n=face<2.?vec3(1,0,0):face<4.?vec3(0,1,0):vec3(0,0,1);
+   vec3 u=face<2.?vec3(0,0,-1):vec3(1,0,0);
+   vec3 v=face>=2.&&face<4.?vec3(0,0,-1):vec3(0,1,0);
+   n*=mod(face,2.)<.5?1.:-1.;
+   vec2 st=vec2(gl_VertexID%2,gl_VertexID/2);
+   vec3 p=center-target+.5*n+(st.x-.5)*u+(st.y-.5)*v;
+   gl_Position=vec4(vec2(dot(p,rt),dot(p,up))+shift,-dot(p,front)/500.,1.);
+   if(dot(n,front)<0.)gl_Position=vec4(2.,2.,2.,1.);
+   tex=vec3(st.x,1.-st.y,tile);
+   shade=(.80+.19*n.y-.10*n.x+.035*n.z)*ao;
+ }`);
+ attach(gl.FRAGMENT_SHADER,`#version 300 es
+ precision highp float;
+ uniform highp sampler2DArray tiles;
+ in vec3 tex;
+ in float shade;
+ out vec4 color;
+ void main(){
+   vec4 raw=texture(tiles,tex);
+   float t=tex.z;
+   vec3 rgb=mix(vec3(.16,.27,.36),raw.rgb,raw.a);
+   if(t==0.)rgb=rgb*1.48+vec3(.014,.028,.04);
+   if(t==2.)rgb=rgb*vec3(.91,1.1,1.19);
+   if(t>=3.&&t<=6.)rgb*=1.24;
+   vec3 lit=rgb*shade;
+   if(t==7.)lit=rgb*vec3(.91,1.14,1.19);
+   if(t==12.)lit=rgb*vec3(1.19,1.34,1.)+vec3(0.,.04,.08);
+   if(t==15.)lit=rgb*1.18;
+   color=vec4(lit,1);
+ }`);
+ gl.linkProgram(gpu);
+ if(!gl.getProgramParameter(gpu,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(gpu));
+ gl.useProgram(gpu);gl.enable(gl.DEPTH_TEST);
+ buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
+ for(const [loc,n,offset] of [[0,3,0],[1,1,6],[2,1,8],[3,1,10]]){
+  gl.enableVertexAttribArray(loc);
+  gl.vertexAttribPointer(loc,n,gl.SHORT,loc===3,12,offset);gl.vertexAttribDivisor(loc,1);
+ }
+ const texture=gl.createTexture(),type=gl.TEXTURE_2D_ARRAY;
+ gl.bindTexture(type,texture);
+ gl.texImage3D(type,0,gl.RGBA8,16,16,names.length,0,gl.RGBA,gl.UNSIGNED_BYTE,image);
+ for(const [param,value] of [[gl.TEXTURE_MAG_FILTER,gl.NEAREST],[gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR],
+  [gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(type,param,value);
+ gl.generateMipmap(type);
+}
+function mesh(){
+ const {cells,pos,coord,dims}=model;
+ const cap=slice?+$('cut').value:dims[1], max=cap*S;
+ const offsets=[1,-1,S,-S,W,-W];
+ let data=new Int16Array(pos.length*9),n=0,total=0;
+ const shadowCtx=shadow.getContext('2d'),mask=shadowCtx.createImageData(W,W);
+ for(const k of pos){
+  if(k>=max)continue;
+  const [x,y,z]=coord(k),t=cells[k]-1;
+  total++;
+  mask.data[(k%S)*4+3]=225;
+  for(let f=0;f<6;f++){
+   const j=k+offsets[f];
+   if(j<max&&cells[j])continue;
+   if(n+6>data.length){
+    const bigger=new Int16Array(data.length*2);bigger.set(data);data=bigger;
+   }
+   let shade=1;
+   for(let b=0;b<6;b++){
+    if((b>>1)===(f>>1))continue;
+    const c=j+offsets[b];
+    if(c<max&&cells[c])shade-=.092;
+   }
+   data[n++]=x;data[n++]=y;data[n++]=z;data[n++]=f;data[n++]=t;data[n++]=shade*32767;
+  }
+ }
+ shadowCtx.putImageData(mask,0,0);
+ gl.bufferData(gl.ARRAY_BUFFER,data.subarray(0,n),gl.STATIC_DRAW);
+ faces=n/6;
+ $('dims').textContent=dims.join(' × ');
+ $('count').textContent=total.toLocaleString('en-US')+' 方块'+(slice?' · 已显示':'');
+ $('level').textContent=cap+' / '+dims[1];
+ draw();
+}
+function project(p){
+ const d=p.map((v,i)=>v-target[i]);
+ return [width/2+pan[0]+unit*dot(d,right),height/2+pan[1]-unit*dot(d,up)];
+}
+function line(c,a,b){
+ c.beginPath();c.moveTo(...a);c.lineTo(...b);c.stroke();
+}
+function ground(){
+ floor.clearRect(0,0,width,height);
+ const size=clamp(Math.ceil(Math.max(width,height)/unit/16)*16,160,400);
+ const fade=floor.createRadialGradient(width*.5,height*.48,0,width*.5,height*.48,Math.max(width,height)*.58);
+ fade.addColorStop(0,'#a8def428');fade.addColorStop(.63,'#9cc6ec14');fade.addColorStop(1,'#7293ba00');
+ floor.strokeStyle=fade;floor.lineWidth=.85;
+ for(let a=-size;a<=size;a+=16){
+  line(floor,project([-size,-.6,a]),project([size,-.6,a]));
+  line(floor,project([a,-.6,-size]),project([a,-.6,size]));
+ }
+ floor.save();
+ const o=project([-134.5,-.51,-134.5]);
+ floor.transform(unit*right[0],-unit*up[0],unit*right[2],-unit*up[2],...o);
+ floor.filter='blur('+Math.min(16,unit*1.4)*ratio+'px)';floor.globalAlpha=.72;
+ floor.drawImage(shadow,0,0);floor.restore();
+}
+function draw(){
+ if(!queued){queued=true;requestAnimationFrame(()=>{queued=false;render()})}
+}
+function render(){
+ if(!model)return;
+ width=scene.clientWidth;height=scene.clientHeight;
+ if(!width||!height)return;
+ ratio=Math.min(2,window.devicePixelRatio||1);
+ for(const canvas of [scene,$('overlay'),$('floor')]){
+  const w=Math.round(width*ratio),h=Math.round(height*ratio);
+  if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}
+ }
+ for(const c of [ctx,floor])c.setTransform(ratio,0,0,ratio,0,0);
+ const s=Math.sin(yaw),c=Math.cos(yaw),a=Math.sin(pitch),b=Math.cos(pitch);
+ right=[c,0,-s];up=[-s*a,b,-c*a];front=[s*b,a,c*b];
+ const full=view==='full'||view==='top';
+ const span=full?262:view==='core'?61:old?32:58;
+ const room=height-(width<550?112:145)-(slice?58:0);
+ unit=zoom*Math.min((width-(width<550?40:48))/span,Math.max(80,room)/(full?span*a+36*b:span*.82));
+ $('scale').textContent=Math.round(zoom*100)+'%';
+ ground();
+ gl.viewport(0,0,scene.width,scene.height);
+ gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+ const uniform=k=>gl.getUniformLocation(gpu,k);
+ gl.uniform3fv(uniform('target'),target);
+ gl.uniform3fv(uniform('rt'),right.map(x=>2*x*unit/width));
+ gl.uniform3fv(uniform('up'),up.map(x=>2*x*unit/height));
+ gl.uniform3fv(uniform('front'),front);
+ gl.uniform2f(uniform('shift'),2*pan[0]/width,-2*pan[1]/height);
+ gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,faces);
+ if(!old&&full&&!slice)tracePaths();
+ paint(performance.now());
+}
+// Project the eight straight pipes only where a ray toward the camera clears
+// the voxel field. Reuse these intervals while animating the direction arrows.
+const paths=[];
+function tracePaths(){
+ paths.length=0;
+ const [dx,dy,dz]=front;
+ function visible([x,y,z]){
+  for(let d=.25;y+d*dy<35;d+=.5){
+   const a=Math.round(x+d*dx),b=Math.round(z+d*dz);
+   if(Math.abs(a)>129||Math.abs(b)>129)break;
+   if(model.cells[index(a,Math.round(y+d*dy),b)])return false;
+  }
+  return true;
+ }
+ for(let i=0;i<4;i++)for(const u of [-5,5]){
+  let start=-1;
+  for(let j=0;j<=164;j++){
+   const clear=j<164&&visible(xyz(i,u,12,96.25-j*.5));
+   if(clear&&start<0)start=j;
+   if(!clear&&start>=0){
+    const at=k=>project(xyz(i,u,12,96.5-k*.5));
+    paths.push({a:at(start),b:at(j),from:start/164,to:j/164,phase:i*.21+(u>0?.5:0)});
+    start=-1;
+   }
+  }
+ }
+}
+function label(p,txt,dx,dy,color){
+ const [x,y]=project(p);
+ if(x<0||x>width||y<0||y>height)return;
+ const small=width<570;
+ ctx.font=(small?'11':'13')+'px "Segoe UI","Microsoft YaHei UI",sans-serif';
+ const w=ctx.measureText(txt).width+20,h=small?24:29;
+ const left=clamp(x+(small?.64:1)*dx-(dx<0?w:0),6,width-w-6);
+ const top=clamp(y+(small?.7:1)*dy-h*.5,small?57:68,height-h-70);
+ ctx.strokeStyle=color;ctx.lineWidth=1;
+ ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(dx<0?left+w:left,top+h/2);ctx.stroke();
+ ctx.fillStyle=color;ctx.beginPath();ctx.arc(x,y,3,0,2*pi);ctx.fill();
+ ctx.beginPath();ctx.roundRect(left,top,w,h,4);
+ ctx.fillStyle='#0a1626ee';ctx.fill();ctx.strokeStyle=color+'85';ctx.stroke();
+ ctx.fillStyle=color;ctx.textBaseline='middle';ctx.fillText(txt,left+10,top+h*.5);
+}
+const ice='#85edff',warm='#ffbf73',white='#e1ecfa';
+const motion=matchMedia('(prefers-reduced-motion: reduce)');
+function paint(time){
+ cancelAnimationFrame(frame);
+ ctx.clearRect(0,0,width,height);
+ const focus=typeof view==='number';
+ if(slice)return;
+ if(!old&&(view==='full'||view==='top')){
+  ctx.save();
+  const color=automatic?ice:warm;
+  ctx.strokeStyle=color;ctx.fillStyle=color;
+  for(const {a,b,from,to,phase} of paths){
+   ctx.setLineDash(automatic?[5,6]:[]);
+   ctx.lineWidth=clamp(unit*.6,1,3);
+   ctx.globalAlpha=automatic?.7:.83;
+   line(ctx,a,b);
+   ctx.globalAlpha=1;
+   const progress=motion.matches?.52:(time/3400+phase)%1;
+   if(progress<from||progress>to)continue;
+   const t=(progress-from)/(to-from);
+   ctx.save();ctx.translate(a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t);
+   ctx.rotate(Math.atan2(b[1]-a[1],b[0]-a[0]));
+   ctx.beginPath();ctx.moveTo(5,0);ctx.lineTo(-4,-3);ctx.lineTo(-4,3);ctx.fill();ctx.restore();
+  }
+  ctx.restore();
+  if(!motion.matches&&!document.hidden)frame=requestAnimationFrame(t=>{if(t-lastPaint>=40){lastPaint=t;paint(t)}else frame=requestAnimationFrame(paint)});
+ }
+ if(!marked)return;
+ if(focus){
+  const r=old?47:97, y=old?5:12, u=old?6:5;
+  for(const sign of [-1,1]){
+   const p=xyz(view,-u*sign,y,r);if(old)p[2]-=5;
+   label(p,sign<0?'过滤输出 A':'过滤输出 B',sign*43,54,warm);
+  }
+ }else if(view==='front'){
+  label(old?[0,11,61]:[0,12,129],'主控制器',-40,50,white);
+  label(old?[18,11,58]:[8,12,129],'初始束流输入',42,-49,ice);
+ }else if(view==='core'){
+  label([0,34,0],'合成靶室',55,0,ice);
+  for(const sign of [-1,1])label([sign*5,12,14],'束流输入',sign*48,52,warm);
+ }else if(!old){
+  label([0,view==='top'?12:31,0],'合成靶室',39,-42,ice);
+  const facing=Math.abs(front[2])>=Math.abs(front[0])?(front[2]>=0?0:1):(front[0]>=0?2:3);
+  const port=xyz(facing,-5,12,97);
+  label(port,'过滤输出',project(port)[0]<width/2?-38:38,view==='top'?44:49,warm);
+  if(width>550)label([0,12,129],'主控',45,30,white);
+ }else{
+  label([0,11,61],'主控',40,36,white);
+  label([6,5,-52],'过滤输出',35,33,warm);
+ }
+}
+
+function route(on){
+ automatic=on;
+ press($('wired'),!on);press($('auto'),on);
+ $('length').textContent=on?'内部调度':'82 格 / 路';
+ document.querySelector('.route').classList.toggle('internal',on);
+ $('modeText').textContent=on?'按四条线程的配方缺口分配粒子，余量可外送。虚线表示内部回流，无需铺管。':'四座模块各引出两路，直连中央合成靶室。全接需 656 根束流管，也可留出部分线路对外供束。';
+ draw();
+}
+function setView(next,keep=false){
+ view=next;
+ if(!keep){zoom=1;pan=[0,0]}
+ yaw=-.56;pitch=.63;target=[0,old?7:11,0];
+ let note=old?'原版完整结构 · 与 Ω 同尺度':'宽 × 高 × 深　·　不含外接束流管';
+ if(view==='top'){yaw=0;pitch=pi/2;note='正北朝上　·　每格网线间隔 16 方块'}
+ if(view==='core'){target=[0,16,0];yaw=-.48;pitch=.5;note='中央合成靶室　·　四臂共用粒子缓存'}
+ if(view==='front'){target=old?[8,10,57]:[0,12,122];pitch=.39;yaw=-.21;note='主控与初始束流输入　·　南侧'}
+ if(typeof view==='number'){
+  const [name,force,x,z]=modules[view];
+  target=xyz(view,0,old?5:13,old?52:110);
+  if(old)target[2]-=5;
+  yaw=Math.atan2(-x,-z)+.27;pitch=.34;
+  note=name+'　·　'+force+'　·　朝向环心';
+ }
+ $('viewNote').textContent=note;
+ all('[data-view]').forEach(b=>press(b,b.dataset.view===view));
+ all('.module').forEach((b,i)=>press(b,view===i));
+ draw();
+}
+function setSlice(on){
+ slice=on;press($('slice'),slice);$('layer').hidden=!slice;$('hint').hidden=slice;
+ if(on)$('cut').value=old?6:13;
+ mesh();
+}
+const cache=[];
+function select(reference){
+ old=reference;
+ model=cache[+old]??=build(old);
+ $('cut').max=model.dims[1];
+ $('routing').hidden=old;$('reference').hidden=!old;
+ press($('original'),old);press($('omega'),!old);
+ document.querySelector('[data-view=core]').disabled=old;
+ $('specTitle').textContent=old?'原版基准':'运行参数';
+ $('specHint').textContent=old?'GT5U 5.09.54.264':'UEV 主机';
+ $('numbers').innerHTML=(old?[['1×','单包粒子数'],['8','输出仓'],['1 TeV','加速上限']]:
+ [['10 TeV','加速上限'],['4','合成线程'],['4096','每线程并行']]).map(([a,b])=>'<div><b>'+a+'</b><small>'+b+'</small></div>').join('');
+ $('specNote').textContent=old?'每 20 tick 对撞结算一次。原版 LHC 不含合成靶室。':'对撞能量最高 20 TeV。同通量下，每个有效包产出原版 3.5 倍的粒子。四线程共享库存。';
+ setSlice(false);setView(view==='top'?'top':'full');
+}
+function magnify(f,x=width/2,y=height/2){
+ const next=clamp(zoom*f,.25,28),k=next/zoom;
+ pan=[pan[0]*k+(x-width/2)*(1-k),pan[1]*k+(y-height/2)*(1-k)];
+ zoom=next;draw();
+}
+function controls(){
+ $('modules').innerHTML=modules.map(([name,force],i)=>
+  '<button class="module" aria-pressed="false"><i style="--n:'+(i+3)+'"></i><b>'+name+'</b><span>'+force+'</span><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>').join('');
+ all('.module').forEach((el,i)=>el.onclick=()=>{if(slice)setSlice(false);setView(view===i?'full':i)});
+ all('[data-view]').forEach(el=>el.onclick=()=>{if(slice&&['front','core'].includes(el.dataset.view))setSlice(false);setView(el.dataset.view)});
+ $('markers').onclick=()=>{marked=!marked;press($('markers'),marked);draw()};
+ $('omega').onclick=()=>select(false);$('original').onclick=()=>select(true);
+ for(const id of ['wired','auto'])$(id).onclick=()=>{route(id==='auto');if(slice)setSlice(false);if(view!=='top')setView('full')};
+ $('plus').onclick=()=>magnify(1.3);$('minus').onclick=()=>magnify(1/1.3);
+ $('scale').onclick=()=>setView(view);
+ $('reset').onclick=()=>{if(slice)setSlice(false);setView('full')};
+ $('slice').onclick=()=>setSlice(!slice);
+ $('cut').oninput=mesh;
+ const points=new Map();
+ function distance(){
+  const [a,b]=points.values();
+  return Math.hypot(a.x-b.x,a.y-b.y);
+ }
+ scene.oncontextmenu=e=>e.preventDefault();
+ scene.onpointerdown=e=>{
+  scene.setPointerCapture(e.pointerId);points.set(e.pointerId,e);
+ };
+ scene.onpointermove=e=>{
+  const p=points.get(e.pointerId);
+  if(!p)return;
+  const before=points.size===2?distance():0;
+  points.set(e.pointerId,e);
+  const x=e.x-p.x,y=e.y-p.y;
+  if(before){magnify(distance()/before);pan[0]+=x/2;pan[1]+=y/2}
+  else if(e.buttons===2||e.shiftKey||e.buttons===4){pan[0]+=x;pan[1]+=y}
+  else{yaw-=x*.008;pitch=clamp(pitch+y*.007,.08,pi/2)}
+  draw();
+ };
+ scene.onlostpointercapture=scene.onpointerup=scene.onpointercancel=e=>points.delete(e.pointerId);
+ scene.onwheel=e=>{e.preventDefault();magnify(Math.exp(-clamp(e.deltaY,-150,150)*.0016),e.offsetX,e.offsetY)};
+ new ResizeObserver(draw).observe(scene);
+ document.addEventListener('visibilitychange',draw);
+ motion.addEventListener('change',draw);
+}
+$('details').onclick=()=>$('doc').showModal();
+$('close').onclick=()=>$('doc').close();
+$('doc').onclick=e=>{if(e.target===$('doc'))$('doc').close()};
+async function start(){
+ document.documentElement.style.setProperty('--atlas','url('+atlasURL+')');
+ const image=new Image();
+ await new Promise((ok,fail)=>{
+  image.onload=ok;image.onerror=()=>fail(Error('GT5U 贴图读取失败'));image.src=atlasURL;
+ });
+ initGPU(image);controls();route(false);select(false);
+ $('notice').hidden=true;
+}
+start().catch(e=>{$('notice').textContent=e.message;console.error(e)});
+</script>
+</body>
+</html>

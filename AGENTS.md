@@ -7,6 +7,7 @@ Process rules for anyone working in this repo - human or agent. The detailed, pe
 
 ## Docs index
 
+- [docs/omega-lhc/README.md](docs/omega-lhc/README.md) - Ω 强子对撞机：双环结构与仓位、UEV 造价、UIV 回流、四线程束流合成与区块加载。
 - docs/machine-pattern-integration.md - 样板集成核心、机器样板输入总成／总线：NEI 配方池标记、AE 直发、催化剂与连接 GUI。
 
 - docs/aic-industrial-modules.md - AIC 精密成形／连续化工／相分离／粒子捕获模块：配方模式、批量折扣、稳态、概率余量、束流替代与预付事务。

@@ -1,0 +1,31 @@
+Refined Storage for MessTech on Minecraft 1.7.10
+
+This is an unofficial Forge port of Refined Storage by Refined Mods.
+Copyright © 2020 - 2026 Refined Mods. See LICENSE.md in this directory
+for the upstream MIT license.
+
+The source is the refinedmods/refinedstorage2 develop snapshot supplied
+in tmp/refinedstorage2-develop. Its CHANGELOG.md includes unreleased
+changes after 3.2.1. The supplied snapshot has no Git revision metadata.
+
+The following modules retain their original Java packages under
+com.refinedmods.refinedstorage.
+
+  refinedstorage-core-api            api.core
+  refinedstorage-resource-api        api.resource
+  refinedstorage-storage-api         api.storage
+  refinedstorage-network-api         api.network
+  refinedstorage-network             api.network
+  refinedstorage-autocrafting-api    api.autocrafting
+  refinedstorage-query-parser        query
+
+The port adapts logging, nullability annotations and Java library calls
+for the legacy build. It omits API Guardian annotations and package
+descriptors used only for JSpecify nullability defaults. Local changes
+include overflow handling across storage sources, stable pattern ordering,
+bounded crafting recursion and processing task recovery across world saves.
+The source tree includes JUnit 4 tests adapted from upstream scenarios.
+
+The legacy package provides the Minecraft and Forge integration. The port
+also uses artwork and models from refinedstorage-common, the upstream logo
+and English and Simplified Chinese translations adapted for 1.7.10.

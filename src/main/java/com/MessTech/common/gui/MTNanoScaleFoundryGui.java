@@ -11,6 +11,7 @@ import com.MessTech.common.machine.MTNanoScaleFoundry;
 import com.cleanroommc.modularui.api.IPanelHandler;
 import com.cleanroommc.modularui.api.drawable.IKey;
 import com.cleanroommc.modularui.api.widget.IWidget;
+import com.cleanroommc.modularui.drawable.DynamicDrawable;
 import com.cleanroommc.modularui.screen.ModularPanel;
 import com.cleanroommc.modularui.utils.Alignment;
 import com.cleanroommc.modularui.value.sync.BooleanSyncValue;
@@ -49,6 +50,12 @@ public class MTNanoScaleFoundryGui extends MTMultiThreadMachineGui<MTNanoScaleFo
     @Override
     public void registerSyncValues(PanelSyncManager syncManager) {
         super.registerSyncValues(syncManager);
+        syncManager.syncValue("astralArray", new BooleanSyncValue(multiblock::isAstralArrayUnlocked));
+        syncManager.syncValue("missingLock", new BooleanSyncValue(multiblock::hasMissingRecipeLock));
+        syncManager.registerSyncedAction(
+            "switchFoundryMode",
+            Side.SERVER,
+            ignored -> multiblock.setMachineMode(multiblock.nextMachineMode()));
 
         for (int type = 1; type <= multiblock.getBoardTankTypeCount(); type++) {
             final int tankType = type;
@@ -95,8 +102,24 @@ public class MTNanoScaleFoundryGui extends MTMultiThreadMachineGui<MTNanoScaleFo
     }
 
     @Override
+    protected IWidget createModeSwitchButton(PanelSyncManager syncManager) {
+        BooleanSyncValue unlocked = syncManager.findSyncHandler("astralArray", BooleanSyncValue.class);
+        IntSyncValue mode = syncManager.findSyncHandler("machineMode", IntSyncValue.class);
+        // Keep the displayed mode unchanged until the server accepts the switch.
+        return new ButtonWidget<>().size(18)
+            .overlay(new DynamicDrawable(() -> getMachineModeIcon(mode.getIntValue())))
+            .tooltipBuilder(this::createModeSwitchTooltip)
+            .onMousePressed(button -> {
+                syncManager.callSyncedAction("switchFoundryMode", ignored -> {});
+                return true;
+            })
+            .setEnabledIf(w -> unlocked.getBoolValue());
+    }
+
+    @Override
     protected IWidget createThreadStatusWidget(PanelSyncManager syncManager) {
         IntSyncValue machineModeSync = syncManager.findSyncHandler("machineMode", IntSyncValue.class);
+        BooleanSyncValue machineActive = syncManager.findSyncHandler("machineActive", BooleanSyncValue.class);
 
         Flow column = Flow.column()
             .fullWidth()
@@ -104,6 +127,12 @@ public class MTNanoScaleFoundryGui extends MTMultiThreadMachineGui<MTNanoScaleFo
             .collapseDisabledChild()
             .childPadding(3)
             .marginTop(2);
+
+        BooleanSyncValue missingLock = syncManager.findSyncHandler("missingLock", BooleanSyncValue.class);
+        column.child(
+            new TextWidget<>(IKey.lang("machine.nanoscale.status.missing_lock")).fullWidth()
+                .scale(0.7f)
+                .setEnabledIf(w -> missingLock.getBoolValue()));
 
         // Mode 1 switches every thread off and runs one recipe on the machine's main thread: the per-thread rows are
         // hidden and this one line takes their place. The check is live - the mode button sits right next to them.
@@ -114,7 +143,7 @@ public class MTNanoScaleFoundryGui extends MTMultiThreadMachineGui<MTNanoScaleFo
                         + StatCollector.translateToLocal("machine.nanoscale.status.mainthread")
                         + EnumChatFormatting.RESET)).fullWidth()
                             .scale(0.7f)
-                            .setEnabledIf(w -> isMainThreadMode(machineModeSync)));
+                            .setEnabledIf(w -> isMainThreadMode(machineModeSync) && machineActive.getBoolValue()));
 
         int count = multiblock.getThreadCount();
         for (int i = 0; i < count; i++) {

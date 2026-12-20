@@ -1,0 +1,366 @@
+# OpenComputers II (CC0), adapted from the upstream 1.21.1 translations.
+itemGroup.oc2.common=OpenComputers II
+
+block.oc2.computer=Computer
+block.oc2.computer.desc=Runs firmware from flash memory and software from disk.
+block.oc2.computer.preconfigured=Preconfigured Computer
+block.oc2.bus_cable=Bus Cable
+block.oc2.bus_cable.desc=Connects Bus Interfaces.
+block.oc2.network_connector=Network Connector
+block.oc2.network_connector.desc=Transmits network packets via Network Cables.
+block.oc2.internet_gateway=Internet Gateway
+block.oc2.internet_gateway.desc=Connects the network to destinations allowed by the server.
+block.oc2.network_hub=Network Hub
+block.oc2.network_hub.desc=Distributes network packets among all attached Network Connectors.
+block.oc2.redstone_interface=Redstone Interface
+block.oc2.redstone_interface.desc=Emits and reads redstone signals.
+block.oc2.transposer=Transposer
+block.oc2.transposer.desc=Moves items and fluids between adjacent inventories and tanks.
+block.oc2.disk_drive=Disk Drive
+block.oc2.disk_drive.desc=Reads and writes floppy disks.
+block.oc2.flash_drive=Flash Drive
+block.oc2.flash_drive.desc=Provides access to flash memory.
+block.oc2.terminal=Terminal
+block.oc2.terminal.desc=Sends keyboard input and displays output over a serial connection.
+block.oc2.charger=Charger
+block.oc2.charger.desc=Charges robots and items in containers above it.
+block.oc2.creative_energy=Infinite Energy Cube
+block.oc2.creative_energy.desc=Provides unlimited energy to adjacent blocks. Intended for testing.
+block.oc2.projector=Projector
+block.oc2.projector.desc=Projects the computer display onto a surface in front of it.
+block.oc2.keyboard=Keyboard
+block.oc2.keyboard.desc=Sends keystrokes to a computer using a projector.
+
+item.oc2.wrench=Scrench
+item.oc2.wrench.desc=Configures devices. Sneak to dismantle them.
+item.oc2.manual=The Computerist's Handbook
+item.oc2.manual.desc=Explains how to build, use and program computers and robots.
+item.oc2.bus_interface=Bus Interface
+item.oc2.bus_interface.desc=Connects external devices to Computers.
+item.oc2.network_cable=Network Cable
+item.oc2.network_cable.desc=Connects Network Connectors.
+item.oc2.memory=Memory
+item.oc2.memory.desc=Provides working memory for computers and robots.
+item.oc2.hard_drive=Hard Drive
+item.oc2.hard_drive.desc=Stores operating systems, programs and data.
+item.oc2.floppy=Floppy Disk
+item.oc2.floppy.desc=Portable storage used to transfer data between Computers.
+item.oc2.flash_memory=Flash Memory
+item.oc2.flash_memory.desc=Stores the firmware used to start a computer or robot.
+item.oc2.cpu_z80=Z80 Processor
+item.oc2.cpu_z80.desc=An 8-bit processor that runs CP/M.
+item.oc2.cpu_riscv=RISC-V Processor
+item.oc2.cpu_riscv.desc=A 64-bit processor that runs OpenOS II and Linux.
+item.oc2.cpu_creative=Creative RISC-V Processor
+item.oc2.cpu_creative.desc=A high-speed 64-bit processor for testing OpenOS II and Linux.
+item.oc2.redstone_interface_card=Redstone Interface Card
+item.oc2.redstone_interface_card.desc=Emits and reads redstone signals through the Computer.
+item.oc2.network_interface_card=Network Interface Card
+item.oc2.network_interface_card.desc=Sends and receives packets through attached network connectors.
+item.oc2.sided_device.is_configured=Has connectivity configuration.
+item.oc2.serial_interface_card=Serial Interface Card
+item.oc2.serial_interface_card.desc=Sends and receives serial data through attached network connectors.
+item.oc2.serial_interface_card.configuration=Address: %s
+item.oc2.network_tunnel_card=Network Tunnel Card
+item.oc2.network_tunnel_card.desc=Sends and receives network packets to a linked device.
+item.oc2.file_import_export_card=File Import/Export Card
+item.oc2.file_import_export_card.desc=Transfers files between the computer and your client with your approval.
+item.oc2.robot=Robot
+item.oc2.robot.desc=A mobile computer. Sneak and use a scrench to pick it up.
+item.oc2.robot.preconfigured=Preconfigured Robot
+item.oc2.crafting_module=Crafting Module
+item.oc2.crafting_module.desc=Crafts items in the Robot's inventory.
+item.oc2.inventory_operations_module=Inventory Operations Module
+item.oc2.inventory_operations_module.desc=Moves items into, out of and within the robot's inventory.
+item.oc2.tank_operations_module=Tank Operations Module
+item.oc2.tank_operations_module.desc=Moves fluids into and out of the Robot's tank.
+item.oc2.block_operations_module=Block Operations Module
+item.oc2.block_operations_module.desc=Lets a robot break and place blocks.
+item.oc2.scanner_module=Scanner Module
+item.oc2.scanner_module.desc=Identifies adjacent blocks and measures the hardness of nearby ones.
+item.oc2.sound_card=Sound Card
+item.oc2.sound_card.desc=Allows a computer to play audio.
+item.oc2.network_tunnel_module=Network Tunnel Module
+item.oc2.network_tunnel_module.desc=Sends and receives network packets to a linked device.
+
+item.oc2.transistor=Transistor
+item.oc2.transistor.desc=Crafting material.
+item.oc2.circuit_board=Circuit Board
+item.oc2.circuit_board.desc=Crafting material.
+
+entity.oc2.robot=Robot
+
+tag.item.oc2.devices=Devices
+tag.item.oc2.devices.cpu=Processors
+tag.item.oc2.devices.memory=Memory
+tag.item.oc2.devices.hard_drive=Hard Drives
+tag.item.oc2.devices.flash_memory=Flash Memory
+tag.item.oc2.devices.floppy=Floppy Disks
+tag.item.oc2.devices.card=Cards
+tag.item.oc2.devices.robot_module=Robot Modules
+tag.item.oc2.devices.network_tunnel=Network Tunnels
+tag.item.oc2.cables=Cables
+tag.item.oc2.wrenches=Wrenches
+tag.item.oc2.configurable=Configurable Devices
+tag.item.oc2.device_needs_reboot=Devices Requiring Reboot
+
+gui.oc2.computer.error.unknown=Unknown Error
+gui.oc2.computer.error.missing_cpu=Missing Processor
+gui.oc2.computer.error.missing_firmware=Missing Firmware
+gui.oc2.computer.error.device_does_not_fit=Device Does Not Fit This Processor
+gui.oc2.computer.error.insufficient_memory=Insufficient Memory
+gui.oc2.computer.error.storage_corrupted=Drive Data Corrupted
+gui.oc2.computer.error.storage_full=Global Storage Limit Reached
+gui.oc2.computer.error.memory_corrupted=Memory Corrupted
+gui.oc2.computer.error.state_lost=Machine State Lost
+gui.oc2.computer.error.storage_inconsistent=Drive Data Unverified
+gui.oc2.computer.error.halted=Halted
+gui.oc2.computer.bus_state.incomplete=Bus Incomplete
+gui.oc2.computer.bus_state.too_complex=Bus Too Complex
+gui.oc2.computer.bus_state.multiple_controllers=Multiple Bus Controllers
+gui.oc2.computer.error.not_enough_energy=Not Enough Energy
+
+gui.oc2.computer.capture_input.capt=Capture Input
+gui.oc2.computer.capture_input.desc=Hover over the terminal to send all keystrokes, including Esc.
+gui.oc2.computer.power.on=Power on
+gui.oc2.computer.power.shutdown=Shutdown
+gui.oc2.computer.power.reboot=Shift: Reboot
+gui.oc2.computer.power.power_off=Ctrl: Power off
+
+gui.oc2.machine.open_inventory.capt=Open Inventory
+gui.oc2.machine.open_terminal.capt=Open Terminal
+
+gui.oc2.device_type.cpu=Processor
+gui.oc2.device_type.memory=Memory
+gui.oc2.device_type.hard_drive=Hard Drive
+gui.oc2.device_type.flash_memory=Flash Memory
+gui.oc2.device_type.floppy=Floppy
+gui.oc2.device_type.card=Card
+
+gui.oc2.file_chooser.title.load=Open file
+gui.oc2.file_chooser.title.save=Save file
+gui.oc2.file_chooser.text_field.filename=File name
+gui.oc2.file_chooser.confirm_button.load=Open
+gui.oc2.file_chooser.confirm_button.save=Save
+gui.oc2.file_chooser.confirm_button.overwrite=Overwrite
+gui.oc2.file_chooser.cancel_button=Cancel
+
+gui.oc2.sided_device.side_state=Connectivity: %s
+gui.oc2.sided_device.connectivity.enabled=Enabled
+gui.oc2.sided_device.connectivity.disabled=Disabled
+gui.oc2.sided_device.help=Click a side to toggle its connection.
+
+gui.oc2.terminal.address=Address
+gui.oc2.terminal.baud_rate=Baud Rate
+
+gui.oc2.serial_interface_card.address=Address
+gui.oc2.bus_interface.name=Name
+
+gui.oc2.keyboard.close_info=Right click to close.
+
+gui.oc2.network_tunnel.link=Link
+
+gui.oc2.open_configuration.capt=Settings
+
+gui.oc2.internet_gateway.mode=Internet Mode
+gui.oc2.internet_gateway.address=Address
+gui.oc2.internet_gateway.peer=VXLAN Remote Peer
+gui.oc2.internet_gateway.port=VXLAN Port
+gui.oc2.internet_gateway.vni=VXLAN VNI
+gui.oc2.internet_gateway.nat=NAT
+gui.oc2.internet_gateway.vxlan=VXLAN
+
+manual.oc2.home=Home
+manual.oc2.blocks=Blocks
+manual.oc2.items=Items
+manual.oc2.api=API
+
+manual.oc2.serial_protocols.serial_interface=OpenComputers II Serial Interface
+
+message.oc2.connector.error.full=Cannot attach more cables.
+message.oc2.connector.error.too_far=The network connectors are too far apart.
+message.oc2.connector.error.obstructed=A block is in the way between the network connectors.
+message.oc2.import_file.file_too_large=File is too large.
+message.oc2.invalid_facade_block=This block cannot be used as a facade.
+
+tooltip.oc2.device_needs_reboot=Requires reboot
+tooltip.oc2.can_be_configured=Can be configured
+tooltip.oc2.device_required=Missing %s. Required to boot.
+tooltip.oc2.device_suggested=Missing %s. Usually needed to boot.
+tooltip.oc2.energy=Energy: %s
+tooltip.oc2.energyConsumption=Energy Consumption: %s/t
+tooltip.oc2.fluid=%1$s: %2$s
+tooltip.oc2.fluid_empty=Empty
+tooltip.oc2.data_corrupted=Data Corrupted
+tooltip.oc2.data_corrupted.hint=Craft with a scrench to reformat the device. This erases its data.
+tooltip.oc2.data_inconsistent=Data Unverified
+tooltip.oc2.data_inconsistent.hint=The data was saved but may be damaged. Craft with a scrench to keep the data and use the device again.
+tooltip.oc2.internet_disabled=Internet access is disabled
+tooltip.oc2.confirm=Confirm
+tooltip.oc2.cancel=Cancel
+tooltip.oc2.network_tunnel_id=Tunnel: %s
+
+subtitles.oc2.computer=Computer fans running
+subtitles.oc2.floppy=Floppy access
+subtitles.oc2.floppy_eject=Floppy ejected
+subtitles.oc2.floppy_insert=Floppy inserted
+subtitles.oc2.flash_eject=Flash Memory ejected
+subtitles.oc2.flash_insert=Flash Memory inserted
+subtitles.oc2.hdd=Hard drive access
+
+# Forge 1.7.10 registry names
+itemGroup.oc2=OpenComputers II
+entity.oc2.robot.name=Robot
+tile.oc2.bus_cable.name=Bus Cable
+tile.oc2.charger.name=Charger
+tile.oc2.computer.name=Computer
+tile.oc2.creative_energy.name=Infinite Energy Cube
+tile.oc2.disk_drive.name=Disk Drive
+tile.oc2.flash_drive.name=Flash Drive
+tile.oc2.keyboard.name=Keyboard
+tile.oc2.network_connector.name=Network Connector
+tile.oc2.network_hub.name=Network Hub
+tile.oc2.internet_gateway.name=Internet Gateway
+tile.oc2.projector.name=Projector
+tile.oc2.redstone_interface.name=Redstone Interface
+tile.oc2.terminal.name=Terminal
+tile.oc2.transposer.name=Transposer
+item.oc2.bus_interface.name=Bus Interface
+item.oc2.wrench.name=Scrench
+item.oc2.manual.name=The Computerist's Handbook
+item.oc2.robot.name=Robot
+item.oc2.network_cable.name=Network Cable
+item.oc2.cpu_riscv.name=RISC-V Processor
+item.oc2.cpu_z80.name=Z80 Processor
+item.oc2.cpu_creative.name=Creative RISC-V Processor
+item.oc2.memory_small=Memory
+item.oc2.memory_small.desc=Provides working memory for computers and robots.
+item.oc2.memory_small.name=Memory
+item.oc2.memory_medium=Memory
+item.oc2.memory_medium.desc=Provides working memory for computers and robots.
+item.oc2.memory_medium.name=Memory
+item.oc2.memory_large=Memory
+item.oc2.memory_large.desc=Provides working memory for computers and robots.
+item.oc2.memory_large.name=Memory
+item.oc2.hard_drive_small=Hard Drive
+item.oc2.hard_drive_small.desc=Stores operating systems, programs and data.
+item.oc2.hard_drive_small.name=Hard Drive
+item.oc2.hard_drive_medium=Hard Drive
+item.oc2.hard_drive_medium.desc=Stores operating systems, programs and data.
+item.oc2.hard_drive_medium.name=Hard Drive
+item.oc2.hard_drive_large=Hard Drive
+item.oc2.hard_drive_large.desc=Stores operating systems, programs and data.
+item.oc2.hard_drive_large.name=Hard Drive
+item.oc2.flash_memory.name=Flash Memory
+item.oc2.floppy.name=Floppy Disk
+item.oc2.file_import_export_card.name=File Import/Export Card
+item.oc2.network_interface_card.name=Network Interface Card
+item.oc2.network_tunnel_card.name=Network Tunnel Card
+item.oc2.redstone_interface_card.name=Redstone Interface Card
+item.oc2.serial_interface_card.name=Serial Interface Card
+item.oc2.sound_card.name=Sound Card
+item.oc2.block_operations_module.name=Block Operations Module
+item.oc2.crafting_module.name=Crafting Module
+item.oc2.inventory_operations_module.name=Inventory Operations Module
+item.oc2.network_tunnel_module.name=Network Tunnel Module
+item.oc2.scanner_module.name=Scanner Module
+item.oc2.tank_operations_module.name=Tank Operations Module
+item.oc2.circuit_board.name=Circuit Board
+item.oc2.transistor.name=Transistor
+
+gui.oc2.bus_interface.ascii=Up to 32 printable ASCII characters
+
+gui.oc2.transfer.upload=Send a file to this server?
+gui.oc2.transfer.download=Save a file from this server?
+gui.oc2.transfer.privacy=The server and its users may read an uploaded file. Only share content you trust them to see.
+gui.oc2.transfer.source=Game folder / oc2 / import /
+gui.oc2.transfer.limit=Put a file of up to 512 KiB in this folder. Select a file and confirm before sending.
+gui.oc2.transfer.empty=No eligible files. Add a regular file up to 512 KiB to oc2/import/ and refresh.
+gui.oc2.transfer.first=Showing the first %s eligible files.
+gui.oc2.transfer.refresh=Refresh
+gui.oc2.transfer.review=Review file
+gui.oc2.transfer.back=Back
+gui.oc2.transfer.send=Send to server
+gui.oc2.transfer.browse=Choose file
+gui.oc2.transfer.trust=Only save files from a trusted source. Check the name and extension before saving.
+gui.oc2.transfer.target=Game folder / oc2 / export /   (%s B)
+gui.oc2.transfer.keep=Choose a new file name. Existing files are kept.
+gui.oc2.transfer.exists=That name is in use. Choose another name.
+gui.oc2.transfer.invalid_name=Use a short, visible file name without paths, reserved names or special characters.
+gui.oc2.transfer.save=Save new file
+gui.oc2.transfer.close=Close
+gui.oc2.transfer.cancel=Cancel
+gui.oc2.transfer.wait=Accessing the local file…
+gui.oc2.transfer.progress=Transferred %s / %s bytes
+gui.oc2.transfer.sent=File sent to the server.
+gui.oc2.transfer.saved=File saved in oc2/export/ in your game folder.
+gui.oc2.transfer.canceled=Transfer canceled or expired.
+gui.oc2.transfer.read_failed=Cannot read file. Refresh and try again.
+gui.oc2.transfer.write_failed=Cannot save. Check the folder and try a new file name.
+
+gui.oc2.internet_gateway.title=Internet Gateway · NAT
+gui.oc2.internet_gateway.online=Online · Server allow list applies
+gui.oc2.internet_gateway.disabled=Internet access disabled by server
+gui.oc2.internet_gateway.unavailable=No permitted destination available
+gui.oc2.internet_gateway.power=Not enough energy
+gui.oc2.internet_gateway.energy=Energy   %s / %s RF
+gui.oc2.internet_gateway.lan=Virtual gateway address
+gui.oc2.internet_gateway.hint=Use this address as your Linux gateway.
+gui.oc2.internet_gateway.invalid=Use a private IPv4 address (host 1–254).
+gui.oc2.internet_gateway.saving=Saving address…
+gui.oc2.internet_gateway.retry=Address unchanged. Try again shortly.
+
+gui.oc2.device_type.robot_module=Robot Module
+gui.oc2.machine.connecting=Connecting…
+gui.oc2.machine.off=Powered off
+gui.oc2.machine.starting=Starting…
+gui.oc2.machine.running=Running
+gui.oc2.machine.locked=Hardware locked
+gui.oc2.machine.locked_hint=Power off the machine before changing hardware.
+gui.oc2.keyboard.disconnected=Keyboard not connected.
+gui.oc2.terminal.connected=Connected · Address %s · %s baud
+gui.oc2.terminal.disconnected=Disconnected · Address %s · %s baud
+gui.oc2.terminal.address_range=Address 0–254
+gui.oc2.terminal.rate_hint=Left-click or right-click to cycle through baud rates.
+
+gui.oc2.manual.locale=en_us
+gui.oc2.manual.title=OC2  /  Computerist's Handbook
+gui.oc2.manual.home=Home
+gui.oc2.manual.search=Search  /
+gui.oc2.manual.empty=No matches
+gui.oc2.manual.topics=Topics  %s
+gui.oc2.manual.hint=Right-click to go back
+gui.oc2.manual.follow=Open topic
+gui.oc2.manual.copy=Copy line
+gui.oc2.manual.copied=Line copied
+gui.oc2.manual.missing=Handbook pages are missing. Check the OC2 resources in your active packs.
+
+gui.oc2.network.down=Bottom
+gui.oc2.network.up=Top
+gui.oc2.network.back=Back
+gui.oc2.network.front=Front
+gui.oc2.network.left=Left
+gui.oc2.network.right=Right
+gui.oc2.network.side_hint=Click a face to toggle its connection.
+gui.oc2.network.pick=Select a second tunnel card or module.
+gui.oc2.network.replace=Linking replaces both previous links.
+gui.oc2.network.paired=These devices are linked.
+gui.oc2.network.relink=Relink
+message.oc2.connector.selected=Select the other network connector.
+message.oc2.connector.error.denied=You cannot change this connector.
+message.oc2.connector.error.unloaded=Load the chunks along the cable first.
+message.oc2.connector.error.changed=The first connector changed. Select it again.
+message.oc2.connector.error.exists=These connectors are already linked.
+
+tooltip.oc2.linux_unavailable=§eThe server needs a Linux disk image before you can write this disk.
+
+message.oc2.robot.too_large=This robot carries too much item data to pick up safely. Remove some cargo or hardware and try again.
+
+gui.oc2.serial_card.automatic=Automatic address on first use
+
+gui.oc2.computer.error.hardware_changed=Hardware changed. Power on again to detect devices.
+
+tooltip.oc2.unknown_image=§eDisk image unavailable on this server (%s).
+tooltip.oc2.case_controls=Right-click for the terminal. Use a wrench to install hardware.
+message.oc2.case_invalid=A hardware item is missing or incompatible. This computer cannot be placed.
+message.oc2.access_denied=Only the owner or a server administrator can use this device.

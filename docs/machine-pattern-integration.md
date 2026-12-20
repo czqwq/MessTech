@@ -12,7 +12,7 @@
 - AE 节点设置 REQUIRE_CHANNEL，消耗一个频道；剪线钳切换正面／所有面连接。继承仓室 GUI 基类，接入现有无线 ME 页签与绑定工具。
 - 闪存左键核心写入坐标与实例 UUID，再右键机器仓室建立绑定。重新绑定会让旧核心停止公布该仓室。绑定在 NBT 持久化，查询不会加载区块；同坐标替换的方块不能继承旧实例绑定。
 - 核心只调用 helper.addCraftingOption(hatch.medium(), details)。AE CPU 直接向所登记仓室调用 pushPattern，核心不收取、暂存或转发材料；多个同配方池仓室全部登记，由 AE 自行选择。
-- 核心与目标必须在线并属于同一 AE 网格。currentMap() 查询已成型并实际包含该仓室的 GT 控制器当前 getRecipeMap()，不自动切换机器模式。配方池、网络与启停变化每 20 tick 重新公布。
+- 核心与目标必须在线并属于同一 AE 网格。currentMap() 只查询已成型且实际包含该仓室的 GT 控制器。普通机器使用 getRecipeMap()。实现 MachinePatternMetadata.PoolSelector 的纳米铸造厂按仓室自己的电路选择配方池，多线程模式接受 1–11，单步模式接受 1–9。仓室不会自动切换机器模式。配方池、网络与启停变化每 20 tick 重新公布。
 - 接受时再次核验核心、样板、网格、配方池、支持的材料种类和工作开关，防止 AE 缓存中的旧发配目标继续接收。
 - `MTMachinePatternInput.supportsInput` 同时用于公布本地和核心样板、核对编码输入和接收实际发配。总线只接受 AE 物品，总成另接受 AE 流体。源质等其他类型不会被公布。
 

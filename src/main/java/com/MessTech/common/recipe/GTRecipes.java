@@ -124,6 +124,7 @@ public class GTRecipes {
         // AIC exotic module recipe pool, converted from every plasmaizable material.
         AICExoticRecipes.load();
         MTAssemblyModuleRecipes.load();
+        OmegaColliderRecipes.register();
         MTSteamRecipes.load();
         GTValues.RA.stdBuilder()
             .itemInputs(

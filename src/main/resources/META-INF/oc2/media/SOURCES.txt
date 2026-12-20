@@ -1,0 +1,40 @@
+OpenComputers II guest media
+
+The files below are distributed as gzip streams. Each SHA-256 covers the
+uncompressed content, before any player changes or optional CP/M file additions.
+All source paths are relative to the named upstream Maven artifact.
+
+OpenOS II 0.1.0
+https://fnuecke.github.io/maven/li/cil/oc2/oc-openos2/0.1.0/oc-openos2-0.1.0.jar
+  generated/oc-openos2/disk.img -> assets/oc2/media/openos2.img.gz
+  fcf30617a0463cb2608d85abbfbb7c395b8cf93bc6e7650cd7b4f9f1afdf39b9
+  See OPENOS2-LICENSE.txt, OPENOS2-NOTICES.txt and OPENOS2-KEYMAPS-COPYING.txt.
+  The original keyboard notices are also in /usr/share/keymaps/COPYING.
+
+Sedna firmware 1.0 from sedna-buildroot 0.2.12
+https://fnuecke.github.io/maven/li/cil/sedna/sedna-buildroot/0.2.12/sedna-buildroot-0.2.12.jar
+  generated/firmware.bin -> assets/oc2/media/riscv.bin.gz
+  9dd9f160b68102e14554a3f3548aec1c7b853a4621ef8dc0e59545e69aafb930
+  https://github.com/fnuecke/buildroot/tree/0.2.12/boot/sedna-fw
+  The MIT license for this freestanding component is declared in sedna-fw.mk
+  and via SPDX tags on its source files. See SEDNA-FW-LICENSE.txt.
+  The Buildroot Linux root filesystem is not distributed in this mod.
+
+Sedna CP/M 0.4.0
+https://fnuecke.github.io/maven/li/cil/sedna/sedna-cpm/0.4.0/sedna-cpm-0.4.0.jar
+  generated/bootrom.bin -> assets/oc2/media/z80.bin.gz
+  47303f1315087d1a97f4a99451941b36019e9f41c21a70521ff5c9737a3766da
+  generated/cpm.img -> assets/oc2/media/cpm.img.gz
+  cd303d69cec18cb31b1e2860e4bb34532bce5e51093e685413585cfa55ec216f
+  https://github.com/fnuecke/sedna-cpm/tree/0.4.0
+  See SEDNA-CPM-LICENSE.txt for the original board support and utilities.
+  See CPM22-LICENSE.txt for Digital Research CP/M CCP and BDOS.
+  https://github.com/brouhaha/cpm22/blob/01018abbccce0bdf4874b0b2ed1a048c5fcc2987/LICENSE.txt
+  See CPM22-UTILS-LICENSE.txt for Digital Research ED and STAT.
+  https://github.com/ivop/cpm22-from-source/blob/1f1767dad466674f267beeb5aa00b9dbe4eaca52/LICENSE
+  See HAWLEY-LICENSE.txt for Al Hawley's ZMAC and ZML.
+  https://github.com/fnuecke/sedna-cpm/blob/0.4.0/vendor/hawley/README.md
+
+The CP/M files ocapi.inc, redstn.z80, redwait.z80 and serchat.z80 in
+assets/oc2/media/cpm come from OpenComputers II for Minecraft 1.21.1,
+common/src/main/resources/data/oc2/cpm. See META-INF/oc2/LICENSE-oc2.txt.

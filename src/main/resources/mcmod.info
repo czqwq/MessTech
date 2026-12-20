@@ -18,6 +18,29 @@
 		"dependants": [],
 		"useDependencyInformation": false
 	}, {
+		"modid": "oc2",
+		"name": "OpenComputers II",
+		"description": "Programmable RISC-V and Z80 computers, robots and peripherals for Minecraft 1.7.10.",
+		"version": "1.0.0-mc1.7.10",
+		"mcversion": "1.7.10",
+		"url": "https://github.com/fnuecke/oc2",
+		"authorList": ["Sangar", "MessTech contributors"],
+		"credits": "Independent Forge port of OpenComputers II. Includes Sedna and Ceres by Florian Nücke. See META-INF/oc2 for notices.",
+		"parent": "",
+		"useDependencyInformation": false
+	}, {
+		"modid": "refinedstorage",
+		"name": "Refined Storage",
+		"description": "Networked item and fluid storage, crafting and automation for GTNH.",
+		"version": "3.2.1-dev-mc1.7.10",
+		"mcversion": "1.7.10",
+		"url": "https://github.com/refinedmods/refinedstorage2",
+		"authorList": ["Refined Mods", "MessTech contributors"],
+		"credits": "Independent Forge 1.7.10 port of Refined Storage 2. Original code and assets by Refined Mods (MIT). See META-INF/refinedstorage.",
+		"logoFile": "assets/refinedstorage/logo.png",
+		"parent": "",
+		"useDependencyInformation": false
+	}, {
 		"modid": "gtleisure",
 		"name": "GTLeisure",
 		"description": "Wireless ME network content for GregTech: New Horizons, registered under its own mod id.",

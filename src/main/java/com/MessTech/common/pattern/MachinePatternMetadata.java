@@ -17,6 +17,12 @@ public final class MachinePatternMetadata {
 
     private MachinePatternMetadata() {}
 
+    /** Controllers which bind each pattern hatch to its own recipe pool. */
+    public interface PoolSelector {
+
+        RecipeMap<?> getPatternRecipeMap(int circuit);
+    }
+
     public interface Terminal {
 
         void messtech$setRecipe(NBTTagCompound recipe);

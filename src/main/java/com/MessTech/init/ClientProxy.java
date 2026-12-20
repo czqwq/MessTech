@@ -16,6 +16,7 @@ import com.MessTech.client.command.MTTextEffectCommand;
 import com.MessTech.client.command.alias.MTClientCommandAliasRegistry;
 import com.MessTech.client.recipe.MTClientRecipePools;
 import com.MessTech.client.render.MTAngelWingsRenderer;
+import com.MessTech.client.render.MTOmegaColliderRenderer;
 import com.MessTech.client.text.EffectTextRenderer;
 import com.MessTech.client.text.effect.BuiltinTextEffects;
 import com.MessTech.common.entity.MTEntityPiggy;
@@ -90,6 +91,7 @@ public class ClientProxy extends CommonProxy {
         // (MTMagicCircleRenderer; the
         // trail particles are MTVoidstarFx's).
         MTMagicCircleRenderer.init();
+        MTOmegaColliderRenderer.init();
         // 集成工业系统的协议核心：隐形方块上的 TESR（等离子核心球 + 三道旋转绕组环）。
         ClientRegistry.bindTileEntitySpecialRenderer(TileEntityAICCore.class, new RenderAICCore());
         // 动态环用方块贴图烘焙显示列表，资源包重载后必须重新生成。

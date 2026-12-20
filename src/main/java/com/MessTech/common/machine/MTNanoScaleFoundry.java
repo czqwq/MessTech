@@ -26,12 +26,15 @@ import java.util.stream.Stream;
 import javax.annotation.Nullable;
 
 import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagList;
+import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.ChatComponentText;
 import net.minecraft.util.EnumChatFormatting;
 import net.minecraft.util.StatCollector;
+import net.minecraft.world.World;
 import net.minecraftforge.common.util.ForgeDirection;
 import net.minecraftforge.fluids.Fluid;
 import net.minecraftforge.fluids.FluidRegistry;
@@ -40,8 +43,10 @@ import net.minecraftforge.fluids.FluidStack;
 import org.jetbrains.annotations.NotNull;
 
 import com.MessTech.common.gui.MTNanoScaleFoundryGui;
+import com.MessTech.common.items.MTNACComponentItems;
 import com.MessTech.common.machine.Base.MTMultiThreadMachineBase;
 import com.MessTech.common.machine.Base.MTProcessingLogic;
+import com.MessTech.common.pattern.MachinePatternMetadata;
 import com.MessTech.common.recipe.MTRecipeMaps;
 import com.gtnewhorizon.structurelib.alignment.constructable.ISurvivalConstructable;
 import com.gtnewhorizon.structurelib.structure.IStructureDefinition;
@@ -69,6 +74,7 @@ import gregtech.api.modularui2.GTGuiTextures;
 import gregtech.api.recipe.RecipeMap;
 import gregtech.api.recipe.check.CheckRecipeResult;
 import gregtech.api.recipe.check.CheckRecipeResultRegistry;
+import gregtech.api.recipe.check.SingleRecipeCheck;
 import gregtech.api.recipe.metadata.BoardProcessingModuleFluidKey;
 import gregtech.api.recipe.metadata.NanochipAssemblyMatrixTierKey;
 import gregtech.api.render.TextureFactory;
@@ -77,6 +83,7 @@ import gregtech.api.util.FluidEjectionHelper;
 import gregtech.api.util.GTRecipe;
 import gregtech.api.util.GTUtility;
 import gregtech.api.util.HatchElementBuilder;
+import gregtech.api.util.ItemEjectionHelper;
 import gregtech.api.util.MultiblockTooltipBuilder;
 import gregtech.api.util.ParallelHelper;
 import gregtech.api.util.shutdown.ShutDownReasonRegistry;
@@ -95,16 +102,19 @@ import tectech.thing.CustomItemList;
  * Nano-Scale Foundry: AIO machine that aggregates all NAC processing in one multiblock.
  */
 public class MTNanoScaleFoundry extends MTMultiThreadMachineBase<MTNanoScaleFoundry>
-    implements ISurvivalConstructable, RecipeMapWorkable {
+    implements ISurvivalConstructable, RecipeMapWorkable, MachinePatternMetadata.PoolSelector {
 
     private final Map<String, BoardTankState> boardTanks = new HashMap<>();
+    private final Map<String, NanoScaleRecipeLock> recipeLocks = new HashMap<>();
+    // Only the routing is cached. Stack references stay live until GT settles this window.
+    private Map<Integer, ArrayList<DualInputBinding>> buffersByCircuit;
+    private Map<Integer, ArrayList<MTEHatchInputBus>> busesByCircuit;
     private final Map<IGrid, Map<GTUtility.ItemId, ItemStack>> meItemSnapshots = new IdentityHashMap<>();
     private final Map<IGrid, Map<GTUtility.FluidId, FluidStack>> meFluidSnapshots = new IdentityHashMap<>();
 
     @Override
     public void startRecipeProcessing() {
-        meItemSnapshots.clear();
-        meFluidSnapshots.clear();
+        clearInputRoutes();
         super.startRecipeProcessing();
     }
 
@@ -113,9 +123,15 @@ public class MTNanoScaleFoundry extends MTMultiThreadMachineBase<MTNanoScaleFoun
         try {
             super.endRecipeProcessing();
         } finally {
-            meItemSnapshots.clear();
-            meFluidSnapshots.clear();
+            clearInputRoutes();
         }
+    }
+
+    private void clearInputRoutes() {
+        buffersByCircuit = null;
+        busesByCircuit = null;
+        meItemSnapshots.clear();
+        meFluidSnapshots.clear();
     }
 
     /** Whether an Astral Array Fabricator has been consumed to unlock the one-step circuit pool mode. */
@@ -256,18 +272,13 @@ public class MTNanoScaleFoundry extends MTMultiThreadMachineBase<MTNanoScaleFoun
         initThreads();
     }
 
-    /**
-     * The mode switch button exists only while the Astral Array is unlocked (the MUI2 GUI takes its mode icons from
-     * the machine instance); {@link #onScrewdriverRightClick} is gated the same way.
-     */
+    /** Both sides must build the same widgets before the server sends the unlock state. */
     @Override
     protected MTNanoScaleFoundryGui getGui() {
         MTNanoScaleFoundryGui gui = new MTNanoScaleFoundryGui(this);
-        if (astralArrayUnlocked) {
-            gui.withMachineModeIcons(
-                GTGuiTextures.OVERLAY_BUTTON_MACHINEMODE_SEPARATOR,
-                GTGuiTextures.OVERLAY_BUTTON_MACHINEMODE_SINGULARITY);
-        }
+        gui.withMachineModeIcons(
+            GTGuiTextures.OVERLAY_BUTTON_MACHINEMODE_SEPARATOR,
+            GTGuiTextures.OVERLAY_BUTTON_MACHINEMODE_SINGULARITY);
         return gui;
     }
 
@@ -344,10 +355,14 @@ public class MTNanoScaleFoundry extends MTMultiThreadMachineBase<MTNanoScaleFoun
             : StatCollector.translateToLocal("machine.nanoscale.mode.threads");
     }
 
-    /** The second mode only exists while an Astral Array is unlocked; without it there is nothing to switch to. */
-    @Override
-    public boolean supportsMachineModeSwitch() {
+    /** GT also uses supportsMachineModeSwitch() while building the terminal, before the first sync. */
+    public boolean isAstralArrayUnlocked() {
         return astralArrayUnlocked;
+    }
+
+    @Override
+    public boolean canButtonSwitchMode() {
+        return astralArrayUnlocked && !isMachineActive();
     }
 
     /**
@@ -356,10 +371,19 @@ public class MTNanoScaleFoundry extends MTMultiThreadMachineBase<MTNanoScaleFoun
      */
     @Override
     public void setMachineMode(int index) {
-        if (index == machineMode) return;
+        if (index == machineMode || index < 0 || index >= totalMachineMode()) return;
+        // The client receives the accepted index from GT's machineMode sync, even while already active.
+        if (getBaseMetaTileEntity() != null && getBaseMetaTileEntity().isClientSide()) {
+            machineMode = index;
+            return;
+        }
         if (index == MODE_ONE_STEP_CIRCUIT_POOL && !astralArrayUnlocked) return;
         if (isMachineActive()) return;
         super.setMachineMode(index);
+        // Hatches cache their filters, including across chunk reloads. Refresh them even when the machine is idle.
+        for (MTEHatchInputBus bus : GTUtility.filterValidMTEs(mInputBusses)) bus.mRecipeMap = getRecipeMap();
+        for (MTEHatchInput hatch : GTUtility.filterValidMTEs(mInputHatches)) setHatchRecipeMap(hatch);
+        markDirty();
     }
 
     /**
@@ -417,38 +441,25 @@ public class MTNanoScaleFoundry extends MTMultiThreadMachineBase<MTNanoScaleFoun
 
     @Override
     public RecipeMap<?> getRecipeMap() {
-        if (machineMode == MODE_ONE_STEP_CIRCUIT_POOL) {
-            // Mode 1 is one pool whose selector comes from an input bus circuit slot (1-9), like a standalone
-            // machine's.
-            return MTRecipeMaps.oneStepCircuitPoolRecipes;
-        }
-
-        ItemStack circuit = getStackInSlot(1);
-        if (circuit == null || !circuit.getUnlocalizedName()
-            .startsWith("gt.integrated_circuit")) {
-            return null;
-        }
-
-        return switch (circuit.getItemDamage()) {
-            case 1 -> MTRecipeMaps.nanoScaleFoundryConversionRecipes;
-            case 2 -> MTRecipeMaps.nanoScaleFoundryAssemblyMatrixRecipes;
-            case 3 -> MTRecipeMaps.nanoScaleFoundrySMDProcessorRecipes;
-            case 4 -> MTRecipeMaps.nanoScaleFoundryBoardProcessorRecipes;
-            case 5 -> MTRecipeMaps.nanoScaleFoundryEtchingArrayRecipes;
-            case 6 -> MTRecipeMaps.nanoScaleFoundryCuttingChamberRecipes;
-            case 7 -> MTRecipeMaps.nanoScaleFoundryWireTracerRecipes;
-            case 8 -> MTRecipeMaps.nanoScaleFoundrySuperconductorSplitterRecipes;
-            case 9 -> MTRecipeMaps.nanoScaleFoundryOpticalOrganizerRecipes;
-            case 10 -> MTRecipeMaps.nanoScaleFoundryEncasementWrapperRecipes;
-            case 11 -> MTRecipeMaps.nanoScaleFoundryBiologicalCoordinatorRecipes;
-            default -> null;
-        };
+        // There is no controller-wide pool in threaded mode. A global map also filters unrelated GT input buses.
+        return machineMode == MODE_ONE_STEP_CIRCUIT_POOL ? MTRecipeMaps.oneStepCircuitPoolRecipes : null;
     }
 
-    /** Mode 1 reads its circuit from an input bus, so the controller slot is not a recipe input there. */
+    @Override
+    public RecipeMap<?> getPatternRecipeMap(int circuit) {
+        if (machineMode == MODE_ONE_STEP_CIRCUIT_POOL) {
+            return circuit >= 1 && circuit <= 9 ? MTRecipeMaps.oneStepCircuitPoolRecipes : null;
+        }
+        for (WorkThread thread : getThreads()) {
+            if (thread.getCircuitNumber() == circuit) return thread.getRecipeMap();
+        }
+        return null;
+    }
+
+    /** Both modes use the selected input source's circuit, never the controller slot. */
     @Override
     protected boolean canUseControllerSlotForRecipe() {
-        return machineMode != MODE_ONE_STEP_CIRCUIT_POOL;
+        return false;
     }
 
     @Override
@@ -529,6 +540,49 @@ public class MTNanoScaleFoundry extends MTMultiThreadMachineBase<MTNanoScaleFoun
         return CheckRecipeResultRegistry.SUCCESSFUL;
     }
 
+    @Override
+    public void setRecipeLocking(boolean enabled) {
+        super.setRecipeLocking(enabled);
+        if (!enabled) recipeLocks.clear();
+        if (getBaseMetaTileEntity() != null && getBaseMetaTileEntity().isServerSide()) markDirty();
+    }
+
+    private NanoScaleRecipeLock lockFor(RecipeMap<?> map) {
+        return isRecipeLockingEnabled() ? recipeLocks.get(map.unlocalizedName) : null;
+    }
+
+    public boolean hasMissingRecipeLock() {
+        if (!isRecipeLockingEnabled() || recipeLocks.isEmpty()) return false;
+        if (machineMode == MODE_ONE_STEP_CIRCUIT_POOL) return missingLock(MTRecipeMaps.oneStepCircuitPoolRecipes);
+        for (WorkThread thread : getThreads()) {
+            if (missingLock(thread.getRecipeMap())) return true;
+        }
+        return false;
+    }
+
+    private boolean missingLock(RecipeMap<?> map) {
+        NanoScaleRecipeLock lock = lockFor(map);
+        if (lock == null) return false;
+        GTRecipe recipe = lock.resolve(map);
+        return recipe == null || !recipe.mEnabled;
+    }
+
+    private void bindOnSettlement(RecipeMap<?> map, GTRecipe recipe) {
+        if (!isRecipeLockingEnabled() || lockFor(map) != null) return;
+        afterInputSettlement(() -> {
+            recipeLocks.put(map.unlocalizedName, new NanoScaleRecipeLock(map, recipe));
+            markDirty();
+        });
+    }
+
+    @Override
+    protected void setupProcessingLogic(ProcessingLogic logic) {
+        super.setupProcessingLogic(logic);
+        // Our lock selects a recipe, leaving the full GT matcher and debit path in charge of the actual inputs.
+        // GT's single global cost snapshot cannot represent ten other workers or reload a fake page.
+        logic.setRecipeLocking(this, false);
+    }
+
     /**
      * Mode 1's recipe source. The pool holds <b>fake</b> recipes (NEI pages first; GT's lookup skips fakes on purpose -
      * indexing up to 54 item + 54 fluid inputs per page would bloat {@code GTRecipeLookup}), so mode 1 resolves the
@@ -544,27 +598,38 @@ public class MTNanoScaleFoundry extends MTMultiThreadMachineBase<MTNanoScaleFoun
             @Override
             protected @NotNull Stream<GTRecipe> findRecipeMatches(@Nullable RecipeMap<?> map) {
                 if (machineMode != MODE_ONE_STEP_CIRCUIT_POOL) return super.findRecipeMatches(map);
-                return MTRecipeMaps.oneStepCircuitPoolRecipes.getAllRecipes()
-                    .stream()
-                    .filter(recipe -> recipe.mEnabled)
+                RecipeMap<?> pool = MTRecipeMaps.oneStepCircuitPoolRecipes;
+                NanoScaleRecipeLock lock = lockFor(pool);
+                Stream<GTRecipe> candidates = lock == null ? pool.getAllRecipes()
+                    .stream() : Stream.ofNullable(lock.resolve(pool));
+                return candidates.filter(recipe -> recipe.mEnabled)
                     .filter(recipe -> recipe.isRecipeInputEqual(false, false, inputFluids, inputItems));
             }
 
             @Override
             protected @NotNull CheckRecipeResult validateRecipe(@NotNull GTRecipe recipe) {
-                // A locked recipe bypasses findRecipeMatches, so validate its selector against this source too.
-                if (machineMode == MODE_ONE_STEP_CIRCUIT_POOL && (!recipe.mEnabled
-                    || !recipe.isRecipeInputEqual(false, false, matchingFluids(recipe, inputFluids), inputItems))) {
-                    return CheckRecipeResultRegistry.NO_RECIPE;
+                if (machineMode == MODE_ONE_STEP_CIRCUIT_POOL) {
+                    RecipeMap<?> pool = MTRecipeMaps.oneStepCircuitPoolRecipes;
+                    NanoScaleRecipeLock lock = lockFor(pool);
+                    if (!recipe.mEnabled || (lock != null && lock.resolve(pool) != recipe)
+                        || !recipe.isRecipeInputEqual(false, false, matchingFluids(recipe, inputFluids), inputItems)) {
+                        return CheckRecipeResultRegistry.NO_RECIPE;
+                    }
                 }
                 return super.validateRecipe(recipe);
             }
 
             @Override
             protected @NotNull ParallelHelper createParallelHelper(@NotNull GTRecipe recipe) {
-                // Keep the full input list for the next candidate. Even the locked fast path must only see
-                // the live stacks with the right tags for this recipe.
+                // Only expose live stacks with the right tags, retaining all other inputs for later candidates.
                 return super.createParallelHelper(recipe).setFluidInputs(matchingFluids(recipe, inputFluids));
+            }
+
+            @Override
+            protected @NotNull CheckRecipeResult onRecipeStart(@NotNull GTRecipe recipe) {
+                CheckRecipeResult result = super.onRecipeStart(recipe);
+                if (result.wasSuccessful()) bindOnSettlement(MTRecipeMaps.oneStepCircuitPoolRecipes, recipe);
+                return result;
             }
 
             @Override
@@ -574,7 +639,7 @@ public class MTNanoScaleFoundry extends MTMultiThreadMachineBase<MTNanoScaleFoun
                 setOverclock(isEnablePerfectOverclock() ? 4 : 2, 4);
                 return super.process();
             }
-        }.setMaxParallelSupplier(this::getLimitedMaxParallel);
+        }.setMaxParallelSupplier(this::getTrueParallel);
     }
 
     @Override
@@ -613,8 +678,8 @@ public class MTNanoScaleFoundry extends MTMultiThreadMachineBase<MTNanoScaleFoun
 
     @Override
     protected int getMaxParallelForThread(WorkThread thread) {
-        // Foundry lets each thread run as much as inputs and remaining power allow, up to int max.
-        return Integer.MAX_VALUE;
+        // The panel limits each pool independently. All pools still share the remaining power budget.
+        return getTrueParallel();
     }
 
     @Override
@@ -686,7 +751,7 @@ public class MTNanoScaleFoundry extends MTMultiThreadMachineBase<MTNanoScaleFoun
             items.addAll(binding.items);
         }
         Set<ItemStack> seenItems = Collections.newSetFromMap(new IdentityHashMap<>());
-        items.removeIf(stack -> !seenItems.add(stack));
+        items.removeIf(stack -> stack.stackSize <= 0 || !seenItems.add(stack));
         return items;
     }
 
@@ -702,10 +767,14 @@ public class MTNanoScaleFoundry extends MTMultiThreadMachineBase<MTNanoScaleFoun
 
         ItemStack[] itemInputs = items.toArray(new ItemStack[0]);
         FluidStack[] offered = fluidStacks.toArray(new FluidStack[0]);
+        NanoScaleRecipeLock lock = lockFor(recipeMap);
+        GTRecipe locked = lock == null ? null : lock.resolve(recipeMap);
+        if (lock != null && locked == null) return CheckRecipeResultRegistry.NO_RECIPE;
         GTRecipe recipe = recipeMap.findRecipeQuery()
             .items(itemInputs)
             .fluids(offered)
             .filter(candidate -> {
+                if (locked != null && candidate != locked) return false;
                 if (thread.getCircuitNumber() == 4
                     && (getBoardTank(thread) == null || !getBoardTank(thread).canProcess(candidate))) return false;
                 return candidate.isRecipeInputEqual(false, false, matchingFluids(candidate, offered), itemInputs);
@@ -763,17 +832,23 @@ public class MTNanoScaleFoundry extends MTMultiThreadMachineBase<MTNanoScaleFoun
             return CheckRecipeResultRegistry.NO_RECIPE;
         }
         ItemStack[] outputItems = calculateOutputItems(recipe, parallel);
+        if (thread.getCircuitNumber() == 2) MTNACComponentItems.rollMatrixOutputs(outputItems);
         FluidStack[] outputFluids = calculateOutputFluids(recipe, parallel);
         recipe.consumeInput(parallel, fluidInputs, itemInputs);
 
         RecipeTask task = thread.start(duration, recipeMap, outputItems, outputFluids);
+        bindOnSettlement(recipeMap, recipe);
         task.setEUt(perUnitEUt * parallel);
         task.setParallel(parallel);
         task.setInputColors(new byte[] { color });
-        if (thread.getCircuitNumber() == 9) {
-            task.setModuleData(optical);
+        if (thread.getCircuitNumber() == 8 || thread.getCircuitNumber() == 9) {
+            NanoScaleAuxiliary auxiliary = auxiliaryFor(optical);
+            // checkSources admits just one dual buffer. Use the same live stacks as the initial match.
+            if (!dualInputs.isEmpty()) auxiliary.reserve(dualInputs.get(0).fluids, duration);
+            task.setModuleData(auxiliary);
         } else if (thread.getCircuitNumber() == 4) {
-            task.setModuleData(recipe.getMetadataOrDefault(BoardProcessingModuleFluidKey.INSTANCE, 1));
+            int type = recipe.getMetadataOrDefault(BoardProcessingModuleFluidKey.INSTANCE, 1);
+            task.setModuleData(new BoardTaskData(type, countOutputs(task)));
         }
         return CheckRecipeResultRegistry.SUCCESSFUL;
     }
@@ -810,27 +885,33 @@ public class MTNanoScaleFoundry extends MTMultiThreadMachineBase<MTNanoScaleFoun
 
     /** The input buses bound to {@code circuit} by the circuit GT exposes for them. */
     private ArrayList<MTEHatchInputBus> getThreadInputBuses(int circuit) {
-        ArrayList<MTEHatchInputBus> result = new ArrayList<>();
-        for (MTEHatchInputBus bus : GTUtility.filterValidMTEs(mInputBusses)) {
-            if (bus == null) continue;
-            if (bus instanceof MTEHatchCraftingInputME) continue;
-            if (getBusCircuitNumber(bus) == circuit) {
-                result.add(bus);
+        if (busesByCircuit == null) {
+            busesByCircuit = new HashMap<>();
+            for (MTEHatchInputBus bus : GTUtility.filterValidMTEs(mInputBusses)) {
+                if (bus == null || bus instanceof MTEHatchCraftingInputME) continue;
+                int selector = getBusCircuitNumber(bus);
+                if (selector > 0) busesByCircuit.computeIfAbsent(selector, ignored -> new ArrayList<>())
+                    .add(bus);
             }
         }
-        return result;
+        return busesByCircuit.computeIfAbsent(circuit, ignored -> new ArrayList<>());
     }
 
     /** One pattern buffer plus the live stacks the hatch handed out; decrementing them is the consumption. */
     private static final class DualInputBinding {
 
-        private final IDualInputInventory inventory;
+        private final List<FluidStack> fluids = new ArrayList<>();
         private final byte color;
         /** Live buffer stacks, not copies. */
         private final ArrayList<ItemStack> items;
 
         private DualInputBinding(IDualInputHatch hatch, IDualInputInventory inventory, ArrayList<ItemStack> items) {
-            this.inventory = inventory;
+            FluidStack[] stored = inventory.getFluidInputs();
+            if (stored != null) {
+                for (FluidStack fluid : stored) {
+                    if (fluid != null && fluid.amount > 0) fluids.add(fluid);
+                }
+            }
             this.items = items;
             this.color = hatch instanceof MetaTileEntity mte ? mte.getColor() : -1;
         }
@@ -838,7 +919,8 @@ public class MTNanoScaleFoundry extends MTMultiThreadMachineBase<MTNanoScaleFoun
 
     /** The programmable hatch buffers bound to {@code circuit} by the circuit they carry. */
     private ArrayList<DualInputBinding> getThreadDualInputs(int circuit) {
-        return getDualInputsForCircuit(circuit);
+        if (buffersByCircuit == null) buffersByCircuit = indexDualInputs();
+        return buffersByCircuit.computeIfAbsent(circuit, ignored -> new ArrayList<>());
     }
 
     private void appendBusItems(ArrayList<ItemStack> items, MTEHatchInputBus bus) {
@@ -937,7 +1019,7 @@ public class MTNanoScaleFoundry extends MTMultiThreadMachineBase<MTNanoScaleFoun
                 fluids.add(hatch.getFillableStack());
             }
         }
-        for (DualInputBinding binding : dualInputs) fluids.addAll(getDualFluids(binding));
+        for (DualInputBinding binding : dualInputs) fluids.addAll(binding.fluids);
         Set<FluidStack> seen = Collections.newSetFromMap(new IdentityHashMap<>());
         fluids.removeIf(fluid -> fluid == null || fluid.amount <= 0 || !seen.add(fluid));
         return fluids;
@@ -981,8 +1063,7 @@ public class MTNanoScaleFoundry extends MTMultiThreadMachineBase<MTNanoScaleFoun
     }
 
     /** The shared ghost circuit is the only hatch-wide fallback. Other patterns have independent selectors. */
-    private int getDualHatchCircuitNumber(IDualInputHatch hatch) {
-        ItemStack[] shared = hatch.getSharedItems();
+    private static int getDualHatchCircuitNumber(ItemStack[] shared) {
         if (shared != null) {
             for (ItemStack stack : shared) {
                 if (GTUtility.isAnyIntegratedCircuit(stack)) return stack.getItemDamage();
@@ -991,9 +1072,7 @@ public class MTNanoScaleFoundry extends MTMultiThreadMachineBase<MTNanoScaleFoun
         return -1;
     }
 
-    private static int getDualInventoryCircuitNumber(IDualInputInventory inventory) {
-        if (inventory == null) return -1;
-        ItemStack[] inputs = inventory.getItemInputs();
+    private static int getDualInventoryCircuitNumber(ItemStack[] inputs) {
         if (inputs == null) return -1;
         for (ItemStack stack : inputs) {
             if (stack != null && stack.stackSize <= 0 && GTUtility.isAnyIntegratedCircuit(stack)) {
@@ -1006,53 +1085,34 @@ public class MTNanoScaleFoundry extends MTMultiThreadMachineBase<MTNanoScaleFoun
         return -1;
     }
 
-    private static ArrayList<FluidStack> getDualFluids(DualInputBinding binding) {
-        ArrayList<FluidStack> fluids = new ArrayList<>();
-        if (binding == null || binding.inventory == null) return fluids;
-        FluidStack[] stored = binding.inventory.getFluidInputs();
-        if (stored == null) return fluids;
-        for (FluidStack fluid : stored) {
-            if (fluid != null && fluid.amount > 0) fluids.add(fluid);
-        }
-        return fluids;
-    }
-
-    /** Every dual-input inventory whose circuit feeds {@code circuit}'s pool, regardless of its items. */
-    private ArrayList<DualInputBinding> getDualInputsForCircuit(int circuit) {
-        ArrayList<DualInputBinding> result = new ArrayList<>();
+    /** Classify each live buffer once per settlement window, including buffers containing only fluids. */
+    private Map<Integer, ArrayList<DualInputBinding>> indexDualInputs() {
+        Map<Integer, ArrayList<DualInputBinding>> result = new HashMap<>();
         for (IDualInputHatch hatch : validDualInputHatches()) {
-            int hatchCircuit = getDualHatchCircuitNumber(hatch);
+            ItemStack[] shared = hatch.getSharedItems();
+            int hatchCircuit = getDualHatchCircuitNumber(shared);
             for (Iterator<? extends IDualInputInventory> it = hatch.inventories(); it.hasNext();) {
                 IDualInputInventory inventory = it.next();
                 if (inventory == null) continue;
-                int inventoryCircuit = getDualInventoryCircuitNumber(inventory);
-                int bindingCircuit = inventoryCircuit >= 0 ? inventoryCircuit : hatchCircuit;
-                if (bindingCircuit != circuit) continue;
-                ArrayList<ItemStack> items = getDualItems(inventory);
-                ItemStack[] shared = hatch.getSharedItems();
-                if (shared != null) {
-                    for (ItemStack stack : shared) {
-                        if (stack != null && stack.stackSize > 0 && !GTUtility.isAnyIntegratedCircuit(stack))
-                            items.add(stack);
-                    }
-                }
-                result.add(new DualInputBinding(hatch, inventory, items));
+                ItemStack[] inputs = inventory.getItemInputs();
+                int inventoryCircuit = getDualInventoryCircuitNumber(inputs);
+                int selector = inventoryCircuit >= 0 ? inventoryCircuit : hatchCircuit;
+                if (selector <= 0 || selector > getMaxThreadCount()) continue;
+                ArrayList<ItemStack> items = new ArrayList<>();
+                appendDualItems(items, inputs);
+                appendDualItems(items, shared);
+                result.computeIfAbsent(selector, ignored -> new ArrayList<>())
+                    .add(new DualInputBinding(hatch, inventory, items));
             }
         }
         return result;
     }
 
-    /** A buffer's consumable items: its live stacks minus zero-sized circuit markers. */
-    private static ArrayList<ItemStack> getDualItems(IDualInputInventory inventory) {
-        ArrayList<ItemStack> items = new ArrayList<>();
-        if (inventory == null) return items;
-        ItemStack[] inputs = inventory.getItemInputs();
-        if (inputs == null) return items;
+    private static void appendDualItems(List<ItemStack> items, ItemStack[] inputs) {
+        if (inputs == null) return;
         for (ItemStack stack : inputs) {
-            if (stack == null || stack.stackSize <= 0 || GTUtility.isAnyIntegratedCircuit(stack)) continue;
-            items.add(stack);
+            if (stack != null && stack.stackSize > 0 && !GTUtility.isAnyIntegratedCircuit(stack)) items.add(stack);
         }
-        return items;
     }
 
     /** Bound Board sources, or unpainted fluid hatches while no Board item source is currently available. */
@@ -1310,7 +1370,7 @@ public class MTNanoScaleFoundry extends MTMultiThreadMachineBase<MTNanoScaleFoun
         if (outputs == null || outputs.length == 0) return "";
         StringBuilder sb = new StringBuilder();
         for (ItemStack output : outputs) {
-            if (output == null) continue;
+            if (output == null || output.stackSize <= 0) continue;
             if (sb.length() > 0) sb.append('\n');
             sb.append("  ")
                 .append(output.getDisplayName())
@@ -1360,35 +1420,49 @@ public class MTNanoScaleFoundry extends MTMultiThreadMachineBase<MTNanoScaleFoun
         return sb.toString();
     }
 
+    private static NanoScaleAuxiliary auxiliaryFor(@Nullable OpticalTaskData optical) {
+        return optical == null
+            ? new NanoScaleAuxiliary(Collections.singletonList(Materials.SuperCoolant.getFluid(1000)), 1.0F)
+            : new NanoScaleAuxiliary(optical.waters, optical.waterDiscount);
+    }
+
     @Override
     protected boolean onTaskTick(WorkThread thread, RecipeTask task) {
         if (task.getProgressTime() % 20 != 0) return true;
         if (thread.getCircuitNumber() != 8 && thread.getCircuitNumber() != 9) return true;
+        NanoScaleAuxiliary auxiliary = (NanoScaleAuxiliary) task.getModuleData();
+        List<FluidStack> requests = auxiliary == null ? null : auxiliary.due();
+        if (requests != null && requests.isEmpty()) {
+            auxiliary.paid();
+            return true;
+        }
+
         startRecipeProcessing();
         try {
-            ArrayList<MTEHatchInputBus> buses = getThreadInputBuses(thread.getCircuitNumber());
-            ArrayList<DualInputBinding> buffers = getThreadDualInputs(thread.getCircuitNumber());
-            if (task.getInputColors() == null) task.setInputColors(toColorArray(getThreadColors(buses, buffers)));
+            if (task.getInputColors() == null) {
+                // Very old saves lack a color. Infer it once, without borrowing another pattern's fluids.
+                int circuit = thread.getCircuitNumber();
+                Set<Byte> inferred = getThreadColors(getThreadInputBuses(circuit), getThreadDualInputs(circuit));
+                task.setInputColors(toColorArray(inferred));
+            }
             Set<Byte> colors = new HashSet<>();
             for (byte color : task.getInputColors()) colors.add(color);
-            buffers.removeIf(binding -> !colors.isEmpty() && binding.color != -1 && !colors.contains(binding.color));
-            ArrayList<FluidStack> inputs = getThreadFluidStacks(buffers, getThreadFluidHatches(colors));
-            List<FluidStack> requests;
-            if (thread.getCircuitNumber() == 8) {
-                requests = Collections.singletonList(Materials.SuperCoolant.getFluid(1000));
-            } else {
-                // Older saves did not retain the chosen water pair. Rebuild it once before resuming the task.
-                if (!(task.getModuleData() instanceof OpticalTaskData)) {
-                    OpticalTaskData restored = createOpticalTaskData(inputs);
-                    if (restored == null) {
-                        stopMachine(ShutDownReasonRegistry.outOfFluid(OPTICAL_WATERS[0].getFluid(1000)));
-                        return false;
-                    }
-                    task.setModuleData(restored);
+            if (colors.isEmpty()) colors.add((byte) -1);
+            ArrayList<FluidStack> inputs = getThreadFluidStacks(
+                new ArrayList<DualInputBinding>(),
+                getThreadFluidHatches(colors));
+            if (auxiliary == null) {
+                // Older Optical tasks may have no saved water pair. Select it from the external supply once.
+                OpticalTaskData restored = createOpticalTaskData(inputs);
+                if (restored == null) {
+                    stopMachine(ShutDownReasonRegistry.outOfFluid(OPTICAL_WATERS[0].getFluid(1000)));
+                    return false;
                 }
-                requests = ((OpticalTaskData) task.getModuleData()).getConsumption();
+                auxiliary = auxiliaryFor(restored);
+                task.setModuleData(auxiliary);
+                requests = auxiliary.due();
             }
-            // Validate every request first so a missing second water cannot consume the first one repeatedly.
+            // Validate both waters before touching either external balance.
             for (FluidStack request : requests) {
                 if (!hasFluid(inputs, request)) {
                     stopMachine(ShutDownReasonRegistry.outOfFluid(request));
@@ -1408,31 +1482,52 @@ public class MTNanoScaleFoundry extends MTMultiThreadMachineBase<MTNanoScaleFoun
         } finally {
             endRecipeProcessing();
         }
-        return wasLastInputSettlementSuccessful() && getBaseMetaTileEntity().isAllowedToWork();
+        if (!wasLastInputSettlementSuccessful() || !getBaseMetaTileEntity().isAllowedToWork()) return false;
+        auxiliary.paid();
+        return true;
     }
 
     @Override
     protected void writeTaskData(WorkThread thread, RecipeTask task, NBTTagCompound entry) {
-        if (task.getModuleData() instanceof Integer type) entry.setInteger("boardType", type);
-        if (task.getModuleData() instanceof OpticalTaskData optical) {
-            NBTTagList waters = new NBTTagList();
-            for (FluidStack water : optical.waters) waters.appendTag(water.writeToNBT(new NBTTagCompound()));
-            entry.setTag("opticalWaters", waters);
+        if (task.getModuleData() instanceof BoardTaskData board) {
+            entry.setInteger("boardType", board.type);
+            entry.setLong("producedItems", board.producedItems);
         }
+        if (task.getModuleData() instanceof NanoScaleAuxiliary auxiliary) auxiliary.save(entry);
     }
 
     @Override
     protected void readTaskData(WorkThread thread, RecipeTask task, NBTTagCompound entry) {
         if (thread.getCircuitNumber() == 4) {
             int type = entry.hasKey("boardType") ? entry.getInteger("boardType") : getSavedBoardType(task);
-            task.setModuleData(type);
+            long produced = entry.hasKey("producedItems") ? entry.getLong("producedItems") : countOutputs(task);
+            task.setModuleData(new BoardTaskData(type, produced));
         }
-        NBTTagList waters = entry.getTagList("opticalWaters", 10);
-        if (thread.getCircuitNumber() == 9 && waters.tagCount() == 2) {
+        if (thread.getCircuitNumber() != 8 && thread.getCircuitNumber() != 9) return;
+        OpticalTaskData optical = null;
+        if (thread.getCircuitNumber() == 9) {
+            NBTTagList waters = entry.getTagList("opticalWaters", 10);
+            if (waters.tagCount() != 2) return;
             FluidStack first = FluidStack.loadFluidStackFromNBT(waters.getCompoundTagAt(0));
             FluidStack second = FluidStack.loadFluidStackFromNBT(waters.getCompoundTagAt(1));
-            if (first != null && second != null) task.setModuleData(new OpticalTaskData(first, second));
+            if (first == null || second == null || first.isFluidEqual(second)) return;
+            optical = new OpticalTaskData(first, second);
         }
+        NanoScaleAuxiliary auxiliary = auxiliaryFor(optical);
+        auxiliary.load(entry, task.getMaxProgressTime(), task.getProgressTime());
+        task.setModuleData(auxiliary);
+    }
+
+    private record BoardTaskData(int type, long producedItems) {}
+
+    private long countOutputs(RecipeTask task) {
+        long count = 0;
+        if (task.getOutputItems() != null) {
+            for (ItemStack stack : task.getOutputItems()) {
+                if (stack != null && stack.stackSize > 0) count += stack.stackSize;
+            }
+        }
+        return count;
     }
 
     private int getSavedBoardType(RecipeTask task) {
@@ -1447,18 +1542,43 @@ public class MTNanoScaleFoundry extends MTMultiThreadMachineBase<MTNanoScaleFoun
         return 1;
     }
 
+    /** Large batches may exceed the entire bus capacity. The protected transactions in finishTask take what fits. */
+    @Override
+    protected boolean canOutputTask(RecipeTask task) {
+        return true;
+    }
+
+    /** Eject what fits, retaining the already rolled remainder across retries and chunk reloads. */
+    @Override
+    protected boolean finishTask(WorkThread thread, RecipeTask task) {
+        boolean complete = true;
+        if (task.getOutputItems() != null && task.getOutputItems().length > 0) {
+            ItemEjectionHelper items = new ItemEjectionHelper(getOutputBusses(), true);
+            complete = NanoScaleOutput
+                .deliver(task.getOutputItems(), stack -> stack.stackSize, items::ejectStack, () -> {
+                    items.commit();
+                    markDirty();
+                });
+        }
+        if (task.getOutputFluids() != null && task.getOutputFluids().length > 0) {
+            FluidEjectionHelper fluids = new FluidEjectionHelper(getOutputHatches(task.getOutputFluids()), true);
+            complete &= NanoScaleOutput
+                .deliver(task.getOutputFluids(), stack -> stack.amount, fluids::ejectStack, () -> {
+                    fluids.commit();
+                    markDirty();
+                });
+        }
+        if (!complete) return false;
+        onTaskFinished(thread, task);
+        return true;
+    }
+
     @Override
     protected void onTaskFinished(WorkThread thread, RecipeTask task) {
         if (thread.getCircuitNumber() == 4) {
             BoardTankState tank = getBoardTank(thread);
-            ItemStack[] outputs = task.getOutputItems();
-            if (tank != null && outputs != null) {
-                long processed = 0;
-                for (ItemStack output : outputs) {
-                    if (output != null) processed += output.stackSize;
-                }
-                int type = task.getModuleData() instanceof Integer integer ? integer : 1;
-                tank.addProcessed(type, processed);
+            if (tank != null && task.getModuleData() instanceof BoardTaskData board) {
+                tank.addProcessed(board.type, board.producedItems);
             }
         }
     }
@@ -1466,6 +1586,12 @@ public class MTNanoScaleFoundry extends MTMultiThreadMachineBase<MTNanoScaleFoun
     @Override
     public void saveNBTData(NBTTagCompound aNBT) {
         super.saveNBTData(aNBT);
+        aNBT.removeTag("mSingleRecipeCheck");
+        NBTTagList locks = new NBTTagList();
+        if (isRecipeLockingEnabled()) {
+            for (NanoScaleRecipeLock lock : recipeLocks.values()) locks.appendTag(lock.save());
+        }
+        aNBT.setTag("nsfRecipeLocks", locks);
         aNBT.setBoolean("nsfAstralArray", astralArrayUnlocked);
         NBTTagList tankList = new NBTTagList();
         for (Map.Entry<String, BoardTankState> entry : boardTanks.entrySet()) {
@@ -1480,7 +1606,27 @@ public class MTNanoScaleFoundry extends MTMultiThreadMachineBase<MTNanoScaleFoun
 
     @Override
     public void loadNBTData(NBTTagCompound aNBT) {
+        // Old one-step locks need to be removed from GT's normal lookup before it can disable the machine.
+        NBTTagCompound legacy = aNBT.getCompoundTag("mSingleRecipeCheck");
+        if (!legacy.hasNoTags()) {
+            aNBT = (NBTTagCompound) aNBT.copy();
+            aNBT.removeTag("mSingleRecipeCheck");
+        }
         super.loadNBTData(aNBT);
+        recipeLocks.clear();
+        if (isRecipeLockingEnabled()) {
+            if (!legacy.hasNoTags()) {
+                String name = MTRecipeMaps.oneStepCircuitPoolRecipes.unlocalizedName;
+                NBTTagCompound old = (NBTTagCompound) legacy.copy();
+                if (!old.hasKey("recipemap")) old.setString("recipemap", name);
+                recipeLocks.put(name, new NanoScaleRecipeLock(old));
+            }
+            NBTTagList locks = aNBT.getTagList("nsfRecipeLocks", 10);
+            for (int i = 0; i < locks.tagCount(); i++) {
+                NBTTagCompound saved = locks.getCompoundTagAt(i);
+                recipeLocks.put(saved.getString("recipemap"), new NanoScaleRecipeLock(saved));
+            }
+        }
         astralArrayUnlocked = aNBT.getBoolean("nsfAstralArray");
         // The base class restores machineMode; a save without the array cannot be in mode 1.
         if (!astralArrayUnlocked) {
@@ -1530,12 +1676,7 @@ public class MTNanoScaleFoundry extends MTMultiThreadMachineBase<MTNanoScaleFoun
             && tick % 20 == 0
             && machineMode == MODE_THREADS
             && mMachine) {
-            startRecipeProcessing();
-            try {
-                tickBoardTanks();
-            } finally {
-                endRecipeProcessing();
-            }
+            tickBoardTanks();
         }
         super.onPostTick(base, tick);
     }
@@ -1543,6 +1684,19 @@ public class MTNanoScaleFoundry extends MTMultiThreadMachineBase<MTNanoScaleFoun
     @Override
     protected boolean usesThreadedProcessing() {
         return machineMode != MODE_ONE_STEP_CIRCUIT_POOL;
+    }
+
+    @Override
+    public void getWailaNBTData(EntityPlayerMP player, TileEntity tile, NBTTagCompound tag, World world, int x, int y,
+        int z) {
+        super.getWailaNBTData(player, tile, tag, world, x, y, z);
+        if (hasMissingRecipeLock()) tag.setBoolean("nsfMissingLock", true);
+        if (machineMode != MODE_ONE_STEP_CIRCUIT_POOL) return;
+        RecipeMap<?> pool = MTRecipeMaps.oneStepCircuitPoolRecipes;
+        NanoScaleRecipeLock lock = lockFor(pool);
+        GTRecipe recipe = lock == null ? null : lock.resolve(pool);
+        if (recipe != null)
+            tag.setString("lockedRecipeName", SingleRecipeCheck.getDisplayString(recipe, false, true, false, true));
     }
 
     @Override
@@ -1583,7 +1737,11 @@ public class MTNanoScaleFoundry extends MTMultiThreadMachineBase<MTNanoScaleFoun
     public void getExtraWailaBody(ItemStack itemStack, List<String> currentTip, NBTTagCompound tag,
         IWailaDataAccessor accessor, IWailaConfigHandler config) {
         super.getExtraWailaBody(itemStack, currentTip, tag, accessor, config);
+        if (tag.getBoolean("nsfMissingLock")) {
+            currentTip.add(StatCollector.translateToLocal("machine.nanoscale.status.missing_lock"));
+        }
         if (tag.hasKey("machineMode") && tag.getInteger("machineMode") == MODE_ONE_STEP_CIRCUIT_POOL
+            && tag.getBoolean("isActive")
             && !tag.getBoolean("incompleteStructure")) {
             currentTip.add(
                 EnumChatFormatting.GOLD + StatCollector.translateToLocal("machine.nanoscale.status.mainthread")
@@ -1701,11 +1859,14 @@ public class MTNanoScaleFoundry extends MTMultiThreadMachineBase<MTNanoScaleFoun
             .addInfo(StatCollector.translateToLocal("machine.nanoscale.tooltip.selection.modes1"))
             .addInfo(StatCollector.translateToLocal("machine.nanoscale.tooltip.selection.modes2"))
             .addInfo(StatCollector.translateToLocal("machine.nanoscale.tooltip.selection.pool"))
+            .addInfo(StatCollector.translateToLocal("machine.nanoscale.tooltip.selection.limits"))
             .addSeparator()
             .addInfo(StatCollector.translateToLocal("machine.nanoscale.tooltip.special.header"))
             .addInfo(StatCollector.translateToLocal("machine.nanoscale.tooltip.special.conversion"))
+            .addInfo(StatCollector.translateToLocal("machine.nanoscale.tooltip.special.matrix"))
             .addInfo(StatCollector.translateToLocal("machine.nanoscale.tooltip.special.board"))
             .addInfo(StatCollector.translateToLocal("machine.nanoscale.tooltip.special.optical"))
+            .addInfo(StatCollector.translateToLocal("machine.nanoscale.tooltip.special.auxiliary"))
             .addInfo(StatCollector.translateToLocal("machine.nanoscale.tooltip.special.etching"))
             .addSeparator()
             .addInfo(StatCollector.translateToLocal("machine.nanoscale.tooltip.astral.header"))
@@ -1775,14 +1936,6 @@ public class MTNanoScaleFoundry extends MTMultiThreadMachineBase<MTNanoScaleFoun
                     .isFluidEqual(water)) euModifier *= 0.7F;
             }
         }
-
-        List<FluidStack> getConsumption() {
-            ArrayList<FluidStack> result = new ArrayList<>();
-            for (FluidStack water : waters) {
-                result.add(new FluidStack(water, (int) (water.amount * waterDiscount)));
-            }
-            return result;
-        }
     }
 
     private class BoardTankState {
@@ -1826,18 +1979,24 @@ public class MTNanoScaleFoundry extends MTMultiThreadMachineBase<MTNanoScaleFoun
                 boolean inUse = thread.getTasks()
                     .stream()
                     .anyMatch(
-                        task -> task.getModuleData() instanceof Integer type ? type == tank.type : tank.type == 1);
+                        task -> task.getModuleData() instanceof BoardTaskData board ? board.type == tank.type
+                            : tank.type == 1);
                 if (!inUse && (tank.flushRequested || tank.pendingFlush != null
                     || tank.getImpurityPercentage() >= autoFlushPercentage / 100.0)) {
                     tank.flush(machine);
                 }
             }
-            fillTanks(machine, thread);
-        }
-
-        void fillTanks(MTNanoScaleFoundry machine, WorkThread thread) {
-            ArrayList<FluidStack> fluids = machine.getBoardFluidStacks(thread);
-            for (BoardTank tank : tanks.values()) tank.fill(fluids);
+            // Draining a full or dirty bath needs no input snapshots. Only open a window for actual refill work.
+            if (tanks.values()
+                .stream()
+                .noneMatch(BoardTank::needsFill)) return;
+            machine.startRecipeProcessing();
+            try {
+                ArrayList<FluidStack> fluids = machine.getBoardFluidStacks(thread);
+                for (BoardTank tank : tanks.values()) tank.fill(fluids);
+            } finally {
+                machine.endRecipeProcessing();
+            }
         }
 
         void writeToNBT(NBTTagCompound tag) {
@@ -1957,8 +2116,12 @@ public class MTNanoScaleFoundry extends MTMultiThreadMachineBase<MTNanoScaleFoun
             updateImpurityFluid();
         }
 
+        boolean needsFill() {
+            return !flushRequested && pendingFlush == null && fluidAmount < BoardTankState.CAPACITY;
+        }
+
         void fill(ArrayList<FluidStack> inputs) {
-            if (flushRequested || pendingFlush != null) return;
+            if (!needsFill()) return;
             FluidStack required = boardTankFluid(type);
             if (required == null) return;
             int collected = 0;
@@ -1993,6 +2156,7 @@ public class MTNanoScaleFoundry extends MTMultiThreadMachineBase<MTNanoScaleFoun
                 true);
             output.ejectStack(pendingFlush);
             output.commit();
+            machine.markDirty();
             if (pendingFlush.amount > 0) return;
             pendingFlush = null;
             storedFluid = null;

@@ -1,8 +1,11 @@
 package com.MessTech.common.items;
 
+import java.util.Random;
+
 import net.minecraft.item.ItemStack;
 
 import gregtech.api.items.CircuitComponentFakeItem;
+import gregtech.api.objects.XSTR;
 import gregtech.common.tileentities.machines.multi.nanochip.util.CircuitComponent;
 
 /**
@@ -31,14 +34,37 @@ public final class MTNACComponentItems {
         return component.getFakeStack(realStack.stackSize);
     }
 
+    /** Do not interpret an unrelated item's damage value as a component ID. */
+    public static CircuitComponent getPacketComponent(ItemStack stack) {
+        if (stack == null || stack.getItem() == null) return null;
+        if (stack.getItem() != CircuitComponentFakeItem.INSTANCE && !MTNACComponentItem.isStackOfThis(stack))
+            return null;
+        return CircuitComponent.tryGetFromFakeStack(stack);
+    }
+
+    /** The matrix rolls once per output stack, after scaling and splitting the batch and before saving the task. */
+    public static void rollMatrixOutputs(ItemStack[] outputs) {
+        for (int i = 0; i < outputs.length; i++) {
+            ItemStack stack = outputs[i];
+            CircuitComponent main = getPacketComponent(stack);
+            if (main == null || stack.stackSize <= 0) continue;
+            CircuitComponent result = chooseMatrixOutput(
+                main,
+                main.xorResult,
+                main.xorSuccessChance,
+                XSTR.XSTR_INSTANCE);
+            if (result != main) outputs[i] = getRealItemStack(result, stack.stackSize);
+        }
+    }
+
+    static <T> T chooseMatrixOutput(T main, T rework, int successChance, Random random) {
+        return rework == null || random.nextInt(10000) < successChance ? main : rework;
+    }
+
     public static CircuitComponent getComponent(ItemStack stack) {
         if (stack == null) return null;
-        if (MTNACComponentItem.isStackOfThis(stack)) {
-            return CircuitComponent.tryGetFromFakeStack(stack);
-        }
-        if (stack.getItem() == CircuitComponentFakeItem.INSTANCE) {
-            return CircuitComponent.tryGetFromFakeStack(stack);
-        }
+        CircuitComponent packet = getPacketComponent(stack);
+        if (packet != null) return packet;
         // Also accept original real item forms by looking up every component.
         for (CircuitComponent component : CircuitComponent.VALUES) {
             if (component.realComponent == null) continue;

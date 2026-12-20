@@ -1,0 +1,366 @@
+# OpenComputers II (CC0), adapted from the upstream 1.21.1 translations.
+itemGroup.oc2.common=开放式电脑 II
+
+block.oc2.computer=电脑
+block.oc2.computer.desc=从闪存加载固件，运行磁盘中的程序。
+block.oc2.computer.preconfigured=电脑（已配置）
+block.oc2.bus_cable=总线线缆
+block.oc2.bus_cable.desc=连接各个总线接口。
+block.oc2.network_connector=网络连接器
+block.oc2.network_connector.desc=通过网线传输网络数据包。
+block.oc2.internet_gateway=互联网网关
+block.oc2.internet_gateway.desc=仅允许连接服务器许可的互联网地址。
+block.oc2.network_hub=网络集线器
+block.oc2.network_hub.desc=将收到的数据包分发给相连的网络连接器。
+block.oc2.redstone_interface=红石接口
+block.oc2.redstone_interface.desc=读取和输出红石信号。
+block.oc2.transposer=转运器
+block.oc2.transposer.desc=在相邻容器之间转移物品，在相邻储罐之间转移流体。
+block.oc2.disk_drive=软盘驱动器
+block.oc2.disk_drive.desc=用于读写软盘。
+block.oc2.flash_drive=闪存驱动器
+block.oc2.flash_drive.desc=用于访问闪存。
+block.oc2.terminal=终端
+block.oc2.terminal.desc=通过串口发送键盘输入并显示输出。
+block.oc2.charger=充电器
+block.oc2.charger.desc=为上方的机器人和容器内的物品充电。
+block.oc2.creative_energy=无限能量方块
+block.oc2.creative_energy.desc=为相邻方块提供无限能量，供测试使用。
+block.oc2.projector=投影仪
+block.oc2.projector.desc=将电脑画面投射到前方的表面上。
+block.oc2.keyboard=键盘
+block.oc2.keyboard.desc=向使用投影仪的电脑发送按键。
+
+item.oc2.wrench=螺丝刀扳手
+item.oc2.wrench.desc=用来配置设备。潜行时使用可拆卸设备。
+item.oc2.manual=计算机专家手册
+item.oc2.manual.desc=介绍电脑和机器人的组装、操作与编程。
+item.oc2.bus_interface=总线接口
+item.oc2.bus_interface.desc=通过总线线缆将外部设备连接到电脑。
+item.oc2.network_cable=网线
+item.oc2.network_cable.desc=连接两个网络连接器。
+item.oc2.memory=内存条
+item.oc2.memory.desc=为电脑和机器人提供运行内存。
+item.oc2.hard_drive=硬盘
+item.oc2.hard_drive.desc=存储操作系统、程序和数据。
+item.oc2.floppy=软盘
+item.oc2.floppy.desc=便携式存储介质，用于在电脑之间传递数据。
+item.oc2.flash_memory=闪存
+item.oc2.flash_memory.desc=存储启动电脑或机器人所需的固件。
+item.oc2.cpu_z80=Z80 处理器
+item.oc2.cpu_z80.desc=8 位处理器，可运行 CP/M。
+item.oc2.cpu_riscv=RISC-V 处理器
+item.oc2.cpu_riscv.desc=64 位处理器，可运行 OpenOS II 和 Linux。
+item.oc2.cpu_creative=创造模式 RISC-V 处理器
+item.oc2.cpu_creative.desc=用于测试的高速 64 位处理器，可运行 OpenOS II 和 Linux。
+item.oc2.redstone_interface_card=红石卡
+item.oc2.redstone_interface_card.desc=通过电脑读取和输出红石信号。
+item.oc2.network_interface_card=网卡
+item.oc2.network_interface_card.desc=通过相连的网络连接器收发数据包。
+item.oc2.sided_device.is_configured=已配置连接方向。
+item.oc2.serial_interface_card=串口卡
+item.oc2.serial_interface_card.desc=通过相连的网络连接器收发串口数据。
+item.oc2.serial_interface_card.configuration=地址：%s
+item.oc2.network_tunnel_card=网络隧道卡
+item.oc2.network_tunnel_card.desc=与已配对的设备收发网络数据包。
+item.oc2.file_import_export_card=文件导入/导出卡
+item.oc2.file_import_export_card.desc=经你确认后，在游戏内电脑与客户端之间传输文件。
+item.oc2.robot=机器人
+item.oc2.robot.desc=可移动的电脑。潜行时使用螺丝刀扳手可将其收回。
+item.oc2.robot.preconfigured=机器人（已配置）
+item.oc2.crafting_module=合成模块
+item.oc2.crafting_module.desc=在机器人的物品栏中合成物品。
+item.oc2.inventory_operations_module=物品栏操作模块
+item.oc2.inventory_operations_module.desc=让机器人存取物品或在物品栏内移动物品。
+item.oc2.tank_operations_module=储罐操作模块
+item.oc2.tank_operations_module.desc=向机器人的储罐注入流体或从中抽出流体。
+item.oc2.block_operations_module=方块操作模块
+item.oc2.block_operations_module.desc=让机器人破坏和放置方块。
+item.oc2.scanner_module=扫描模块
+item.oc2.scanner_module.desc=识别相邻方块并测量附近方块的硬度。
+item.oc2.sound_card=声卡
+item.oc2.sound_card.desc=让电脑播放声音。
+item.oc2.network_tunnel_module=网络隧道模块
+item.oc2.network_tunnel_module.desc=与已配对的设备收发网络数据包。
+
+item.oc2.transistor=晶体管
+item.oc2.transistor.desc=合成材料。
+item.oc2.circuit_board=电路板
+item.oc2.circuit_board.desc=合成材料。
+
+entity.oc2.robot=机器人
+
+tag.item.oc2.devices=设备
+tag.item.oc2.devices.cpu=处理器
+tag.item.oc2.devices.memory=内存
+tag.item.oc2.devices.hard_drive=硬盘
+tag.item.oc2.devices.flash_memory=闪存
+tag.item.oc2.devices.floppy=软盘
+tag.item.oc2.devices.card=扩展卡
+tag.item.oc2.devices.robot_module=机器人模块
+tag.item.oc2.devices.network_tunnel=网络隧道
+tag.item.oc2.cables=线缆
+tag.item.oc2.wrenches=扳手
+tag.item.oc2.configurable=可配置设备
+tag.item.oc2.device_needs_reboot=需重启设备
+
+gui.oc2.computer.error.unknown=未知错误
+gui.oc2.computer.error.missing_cpu=缺少处理器
+gui.oc2.computer.error.missing_firmware=缺少固件
+gui.oc2.computer.error.device_does_not_fit=此处理器不支持该设备
+gui.oc2.computer.error.insufficient_memory=内存不足
+gui.oc2.computer.error.storage_corrupted=驱动器数据已损坏
+gui.oc2.computer.error.storage_full=已达全局存储上限
+gui.oc2.computer.error.memory_corrupted=内存已损坏
+gui.oc2.computer.error.state_lost=机器状态丢失
+gui.oc2.computer.error.storage_inconsistent=驱动器数据未经验证
+gui.oc2.computer.error.halted=已停机
+gui.oc2.computer.bus_state.incomplete=总线连接不完整
+gui.oc2.computer.bus_state.too_complex=总线过于复杂
+gui.oc2.computer.bus_state.multiple_controllers=检测到多个总线控制器
+gui.oc2.computer.error.not_enough_energy=能量不足
+
+gui.oc2.computer.capture_input.capt=捕获输入
+gui.oc2.computer.capture_input.desc=开启后，当鼠标停在终端内时，终端将捕获包括 Esc 在内的所有按键。
+gui.oc2.computer.power.on=开机
+gui.oc2.computer.power.shutdown=关机
+gui.oc2.computer.power.reboot=Shift：重启
+gui.oc2.computer.power.power_off=Ctrl：强制关机
+
+gui.oc2.machine.open_inventory.capt=打开物品栏
+gui.oc2.machine.open_terminal.capt=打开终端
+
+gui.oc2.device_type.cpu=处理器
+gui.oc2.device_type.memory=内存条
+gui.oc2.device_type.hard_drive=硬盘
+gui.oc2.device_type.flash_memory=闪存
+gui.oc2.device_type.floppy=软盘
+gui.oc2.device_type.card=扩展卡
+
+gui.oc2.file_chooser.title.load=打开文件
+gui.oc2.file_chooser.title.save=保存文件
+gui.oc2.file_chooser.text_field.filename=文件名称
+gui.oc2.file_chooser.confirm_button.load=打开
+gui.oc2.file_chooser.confirm_button.save=保存
+gui.oc2.file_chooser.confirm_button.overwrite=覆盖
+gui.oc2.file_chooser.cancel_button=取消
+
+gui.oc2.sided_device.side_state=连接状态：%s
+gui.oc2.sided_device.connectivity.enabled=已启用
+gui.oc2.sided_device.connectivity.disabled=已禁用
+gui.oc2.sided_device.help=点击对应面即可切换连接状态。
+
+gui.oc2.terminal.address=通信地址
+gui.oc2.terminal.baud_rate=波特率
+
+gui.oc2.serial_interface_card.address=通信地址
+gui.oc2.bus_interface.name=名称
+
+gui.oc2.keyboard.close_info=右键关闭。
+
+gui.oc2.network_tunnel.link=配对
+
+gui.oc2.open_configuration.capt=设置
+
+gui.oc2.internet_gateway.mode=联网模式
+gui.oc2.internet_gateway.address=通信地址
+gui.oc2.internet_gateway.peer=VXLAN 远程对等节点
+gui.oc2.internet_gateway.port=VXLAN 端口
+gui.oc2.internet_gateway.vni=VXLAN VNI
+gui.oc2.internet_gateway.nat=NAT
+gui.oc2.internet_gateway.vxlan=VXLAN
+
+manual.oc2.home=首页
+manual.oc2.blocks=方块
+manual.oc2.items=物品
+manual.oc2.api=API
+
+manual.oc2.serial_protocols.serial_interface=OpenComputers II 串行接口
+
+message.oc2.connector.error.full=无法再连接更多网线。
+message.oc2.connector.error.too_far=两个网络连接器相距过远。
+message.oc2.connector.error.obstructed=两个网络连接器之间有方块阻挡。
+message.oc2.import_file.file_too_large=文件过大。
+message.oc2.invalid_facade_block=不能用此方块作为伪装板。
+
+tooltip.oc2.device_needs_reboot=需要重启
+tooltip.oc2.can_be_configured=可配置
+tooltip.oc2.device_required=无法启动，缺少%s。
+tooltip.oc2.device_suggested=启动时通常还需要%s。
+tooltip.oc2.energy=能量：%s
+tooltip.oc2.energyConsumption=能耗：%s/t
+tooltip.oc2.fluid=%1$s：%2$s
+tooltip.oc2.fluid_empty=空
+tooltip.oc2.data_corrupted=数据已损坏
+tooltip.oc2.data_corrupted.hint=与螺丝刀扳手合成可格式化设备。此操作会清空数据。
+tooltip.oc2.data_inconsistent=数据未经验证
+tooltip.oc2.data_inconsistent.hint=数据已保留，但可能受损。与螺丝刀扳手合成可保留数据并重新使用设备。
+tooltip.oc2.internet_disabled=互联网连接已禁用
+tooltip.oc2.confirm=确认
+tooltip.oc2.cancel=取消
+tooltip.oc2.network_tunnel_id=隧道：%s
+
+subtitles.oc2.computer=电脑：风扇运转
+subtitles.oc2.floppy=软盘：访问
+subtitles.oc2.floppy_eject=软盘：弹出
+subtitles.oc2.floppy_insert=软盘：插入
+subtitles.oc2.flash_eject=闪存已弹出
+subtitles.oc2.flash_insert=闪存已插入
+subtitles.oc2.hdd=硬盘：访问
+
+# Forge 1.7.10 registry names
+itemGroup.oc2=开放式电脑 II
+entity.oc2.robot.name=机器人
+tile.oc2.bus_cable.name=总线线缆
+tile.oc2.charger.name=充电器
+tile.oc2.computer.name=电脑
+tile.oc2.creative_energy.name=无限能量方块
+tile.oc2.disk_drive.name=软盘驱动器
+tile.oc2.flash_drive.name=闪存驱动器
+tile.oc2.keyboard.name=键盘
+tile.oc2.network_connector.name=网络连接器
+tile.oc2.network_hub.name=网络集线器
+tile.oc2.internet_gateway.name=互联网网关
+tile.oc2.projector.name=投影仪
+tile.oc2.redstone_interface.name=红石接口
+tile.oc2.terminal.name=终端
+tile.oc2.transposer.name=转运器
+item.oc2.bus_interface.name=总线接口
+item.oc2.wrench.name=螺丝刀扳手
+item.oc2.manual.name=计算机专家手册
+item.oc2.robot.name=机器人
+item.oc2.network_cable.name=网线
+item.oc2.cpu_riscv.name=RISC-V 处理器
+item.oc2.cpu_z80.name=Z80 处理器
+item.oc2.cpu_creative.name=创造模式 RISC-V 处理器
+item.oc2.memory_small=内存条
+item.oc2.memory_small.desc=为电脑和机器人提供运行内存。
+item.oc2.memory_small.name=内存条
+item.oc2.memory_medium=内存条
+item.oc2.memory_medium.desc=为电脑和机器人提供运行内存。
+item.oc2.memory_medium.name=内存条
+item.oc2.memory_large=内存条
+item.oc2.memory_large.desc=为电脑和机器人提供运行内存。
+item.oc2.memory_large.name=内存条
+item.oc2.hard_drive_small=硬盘
+item.oc2.hard_drive_small.desc=存储操作系统、程序和数据。
+item.oc2.hard_drive_small.name=硬盘
+item.oc2.hard_drive_medium=硬盘
+item.oc2.hard_drive_medium.desc=存储操作系统、程序和数据。
+item.oc2.hard_drive_medium.name=硬盘
+item.oc2.hard_drive_large=硬盘
+item.oc2.hard_drive_large.desc=存储操作系统、程序和数据。
+item.oc2.hard_drive_large.name=硬盘
+item.oc2.flash_memory.name=闪存
+item.oc2.floppy.name=软盘
+item.oc2.file_import_export_card.name=文件导入/导出卡
+item.oc2.network_interface_card.name=网卡
+item.oc2.network_tunnel_card.name=网络隧道卡
+item.oc2.redstone_interface_card.name=红石卡
+item.oc2.serial_interface_card.name=串口卡
+item.oc2.sound_card.name=声卡
+item.oc2.block_operations_module.name=方块操作模块
+item.oc2.crafting_module.name=合成模块
+item.oc2.inventory_operations_module.name=物品栏操作模块
+item.oc2.network_tunnel_module.name=网络隧道模块
+item.oc2.scanner_module.name=扫描模块
+item.oc2.tank_operations_module.name=储罐操作模块
+item.oc2.circuit_board.name=电路板
+item.oc2.transistor.name=晶体管
+
+gui.oc2.bus_interface.ascii=最多 32 个可打印 ASCII 字符
+
+gui.oc2.transfer.upload=要向此服务器发送文件吗？
+gui.oc2.transfer.download=要保存来自此服务器的文件吗？
+gui.oc2.transfer.privacy=服务器及其用户可能读取你上传的文件。请确认文件不含隐私信息，并且你愿意分享其中的内容。
+gui.oc2.transfer.source=游戏目录 / oc2 / import /
+gui.oc2.transfer.limit=将不超过 512 KiB 的文件放入此目录。选择文件并确认后才会发送。
+gui.oc2.transfer.empty=没有符合条件的文件。请在 oc2/import/ 放入不超过 512 KiB 的普通文件，然后刷新。
+gui.oc2.transfer.first=仅列出前 %s 个符合条件的文件。
+gui.oc2.transfer.refresh=刷新
+gui.oc2.transfer.review=核对文件
+gui.oc2.transfer.back=返回
+gui.oc2.transfer.send=发送到服务器
+gui.oc2.transfer.browse=选择文件
+gui.oc2.transfer.trust=请仅保存来源可信的文件。保存前请核对文件名和扩展名。
+gui.oc2.transfer.target=游戏目录 / oc2 / export /   （%s 字节）
+gui.oc2.transfer.keep=请指定新的文件名。已有文件不会被覆盖。
+gui.oc2.transfer.exists=文件名已被占用，请换一个名称。
+gui.oc2.transfer.invalid_name=请使用较短的可见文件名，避免路径、保留名称或特殊字符。
+gui.oc2.transfer.save=另存为新文件
+gui.oc2.transfer.close=关闭
+gui.oc2.transfer.cancel=取消
+gui.oc2.transfer.wait=正在访问本地文件…
+gui.oc2.transfer.progress=已传输 %s / %s 字节
+gui.oc2.transfer.sent=文件已发送到服务器。
+gui.oc2.transfer.saved=文件已保存到游戏目录下的 oc2/export/。
+gui.oc2.transfer.canceled=传输已取消或超时。
+gui.oc2.transfer.read_failed=无法读取文件，请刷新后重试。
+gui.oc2.transfer.write_failed=无法保存，请检查目录并尝试新的文件名。
+
+gui.oc2.internet_gateway.title=互联网网关 · NAT
+gui.oc2.internet_gateway.online=已启用，仅可访问服务器白名单中的地址
+gui.oc2.internet_gateway.disabled=服务器已禁用互联网访问
+gui.oc2.internet_gateway.unavailable=暂无可访问的白名单地址
+gui.oc2.internet_gateway.power=能量不足
+gui.oc2.internet_gateway.energy=储能   %s / %s RF
+gui.oc2.internet_gateway.lan=虚拟网关地址
+gui.oc2.internet_gateway.hint=在 Linux 中将此地址设为默认网关。
+gui.oc2.internet_gateway.invalid=请输入私有 IPv4 地址，最后一段须为 1 至 254。
+gui.oc2.internet_gateway.saving=正在保存网关地址…
+gui.oc2.internet_gateway.retry=地址未更改，请稍后重试。
+
+gui.oc2.device_type.robot_module=机器人模块
+gui.oc2.machine.connecting=正在连接…
+gui.oc2.machine.off=已关机
+gui.oc2.machine.starting=正在启动…
+gui.oc2.machine.running=运行中
+gui.oc2.machine.locked=硬件已锁定
+gui.oc2.machine.locked_hint=请先关机再更换硬件。
+gui.oc2.keyboard.disconnected=键盘未连接。
+gui.oc2.terminal.connected=已连接 · 地址 %s · 波特率 %s
+gui.oc2.terminal.disconnected=未连接 · 地址 %s · 波特率 %s
+gui.oc2.terminal.address_range=地址范围 0–254
+gui.oc2.terminal.rate_hint=左键或右键循环切换波特率。
+
+gui.oc2.manual.locale=zh_cn
+gui.oc2.manual.title=OC2  /  计算机专家手册
+gui.oc2.manual.home=首页
+gui.oc2.manual.search=搜索  /
+gui.oc2.manual.empty=没有匹配项
+gui.oc2.manual.topics=共 %s 个主题
+gui.oc2.manual.hint=右键返回上一页
+gui.oc2.manual.follow=打开主题
+gui.oc2.manual.copy=复制此行
+gui.oc2.manual.copied=已复制此行
+gui.oc2.manual.missing=未找到手册页面，请检查当前资源包中的 OC2 资源。
+
+gui.oc2.network.down=底面
+gui.oc2.network.up=顶面
+gui.oc2.network.back=背面
+gui.oc2.network.front=正面
+gui.oc2.network.left=左侧
+gui.oc2.network.right=右侧
+gui.oc2.network.side_hint=点击各面可切换连接状态。
+gui.oc2.network.pick=请选择另一张网络隧道卡或另一个网络隧道模块。
+gui.oc2.network.replace=连接后，两个设备原有的配对都会被替换。
+gui.oc2.network.paired=两个设备已配对。
+gui.oc2.network.relink=重新配对
+message.oc2.connector.selected=请选择另一个网络连接器。
+message.oc2.connector.error.denied=你无权修改这个网络连接器。
+message.oc2.connector.error.unloaded=请先加载网线沿途的区块。
+message.oc2.connector.error.changed=起点网络连接器已变动，请重新选择。
+message.oc2.connector.error.exists=这两个网络连接器已相连。
+
+tooltip.oc2.linux_unavailable=§e服务器需先安装 Linux 系统盘镜像，才能刻录此硬盘。
+
+message.oc2.robot.too_large=机器人携带的物品数据过多，无法安全回收。请先取出部分货物或硬件。
+
+gui.oc2.serial_card.automatic=首次使用时自动分配地址
+
+gui.oc2.computer.error.hardware_changed=硬件已更换，请重新开机检测设备。
+
+tooltip.oc2.unknown_image=§e此服务器缺少镜像 %s。
+tooltip.oc2.case_controls=右键打开终端，使用扳手打开硬件槽位。
+message.oc2.case_invalid=电脑中的硬件缺失或不兼容，无法放置。
+message.oc2.access_denied=仅设备主人或服务器管理员可操作此设备。

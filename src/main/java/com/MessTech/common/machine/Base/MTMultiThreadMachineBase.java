@@ -635,14 +635,23 @@ public abstract class MTMultiThreadMachineBase<T extends MTMultiThreadMachineBas
             return true;
         }
         if (!super.onRunningTick(stack)) return false;
+        beforePaidTaskProgress();
         for (WorkThread thread : threads.values()) {
             for (RecipeTask task : thread.getTasks()) {
                 if (task.awaitingOutput || task.progressTime >= task.maxProgressTime) continue;
                 if (!onTaskTick(thread, task)) return false;
-                task.progressTime++;
+                task.progressTime = nextTaskProgress(thread, task);
             }
         }
         return true;
+    }
+
+    /** Allocate shared inputs once, after a successful energy draw and before computing any worker's progress. */
+    protected void beforePaidTaskProgress() {}
+
+    /** Most workers advance one tick. Beam crafting instead measures the particles supplied after paying EU. */
+    protected int nextTaskProgress(WorkThread thread, RecipeTask task) {
+        return task.progressTime + 1;
     }
 
     /** Finishes and starts tasks inside GT's recipe-processing window. */

@@ -142,6 +142,13 @@ public final class MTItems {
         "processing_module_debug",
         true);
     public static final MTItemAssemblyPattern assemblyPattern = new MTItemAssemblyPattern();
+    public static final Item omegaCollisionCell = new Item().setUnlocalizedName("messtech.omegaCollisionCell")
+        .setTextureName("messtech:omega_collision_cell")
+        .setCreativeTab(GregTechAPI.TAB_GREGTECH);
+    public static final Item omegaAutoReturnUpgrade = new Item().setUnlocalizedName("messtech.omegaAutoReturnUpgrade")
+        .setTextureName("messtech:omega_auto_return_upgrade")
+        .setMaxStackSize(1)
+        .setCreativeTab(GregTechAPI.TAB_GREGTECH);
 
     private MTItems() {}
 
@@ -164,6 +171,10 @@ public final class MTItems {
         GameRegistry.registerItem(processingModule, "ProcessingModule");
         GameRegistry.registerItem(debugProcessingModule, "DebugProcessingModule");
         GameRegistry.registerItem(assemblyPattern, "AssemblyWorkflowPattern");
+        GameRegistry.registerItem(omegaCollisionCell, "OmegaCollisionCell");
+        GameRegistry.registerItem(omegaAutoReturnUpgrade, "OmegaAutoReturnUpgrade");
+        MTItemList.MTOmegaCollisionCell.set(omegaCollisionCell);
+        MTItemList.MTOmegaAutoReturnUpgrade.set(omegaAutoReturnUpgrade);
         MTItemList.UltimatePatternTerminal.set(new ItemStack(ultimatePatternTerminal, 1));
         MTItemList.GameConsole.set(new ItemStack(gameConsole, 1));
         MTItemList.MTEssentiaUpgrade.set(new ItemStack(essentiaUpgrade, 1));
