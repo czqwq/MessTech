@@ -101,10 +101,8 @@ Use shutdown to turn off the computer. OpenOS II has no Ethernet driver. Use a s
 > file_import_export_card
 
 # linux|Sedna Linux|sedna buildroot
-## Before crafting
-The server administrator installs the Linux image separately. Players joining the server do not need a local copy. For single player, put it in your game instance. One supported path is
-    config/oc2/media/sedna-buildroot-0.2.12.jar
-After adding or updating the image, the administrator can reload the media list. You can use OpenOS II while the Linux image is unavailable.
+## Writing the system disk
+Sedna Linux comes with the mod and works offline. Craft a blank large hard drive with a RISC-V processor to write it. The server's per-disk limit must allow an 8 MiB image.
 > builtin
 
 ## Parts at default capacities
@@ -140,7 +138,7 @@ This creates B:REDSTN.COM. Check the wiring before using a program that changes 
 # flash_memory|Boot media|firmware
 ## Programming chips and disks
 Use a processor as a crafting tool. It comes back after each craft. Writing an image replaces the medium's previous contents.
-Combine a RISC-V processor with blank flash memory for Sedna firmware. Pair it with a blank small hard drive for OpenOS II or a blank large hard drive for Sedna Linux. Linux requires an installed server image.
+Combine a RISC-V processor with blank flash memory for Sedna firmware. Pair it with a blank small hard drive for OpenOS II or a blank large hard drive for Sedna Linux.
 Combine a Z80 processor with blank flash memory for CP/M firmware. Then combine the Z80 with a blank floppy for the CP/M system disk.
 
 ## Erasing media

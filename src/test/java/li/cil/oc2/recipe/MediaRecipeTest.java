@@ -18,6 +18,7 @@ import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 
+import li.cil.oc2.Config;
 import li.cil.oc2.media.MediaImages;
 
 public class MediaRecipeTest {
@@ -97,11 +98,14 @@ public class MediaRecipeTest {
             .setString("oc2:blob", "live");
         ItemStack original = medium.copy();
         boolean previous = Recipes.clientLinuxAvailable();
+        int previousLimit = Config.maxBlobCapacity;
         try {
             for (int width : new int[] { 2, 3 }) {
                 InventoryCrafting matrix = matrix(width);
                 matrix.setInventorySlotContents(0, medium);
                 matrix.setInventorySlotContents(width * width - 1, tool);
+                // A tiny custom template still fits where the bundled 8 MiB Linux disk does not.
+                Config.maxBlobCapacity = 4 << 20;
                 MediaImages.initialize(withLinux);
                 Recipes.setClientLinuxAvailable(false);
                 assertFalse(linux.canWrite(true));
@@ -128,6 +132,7 @@ public class MediaRecipeTest {
                 assertTrue(ItemStack.areItemStacksEqual(original, medium));
             }
         } finally {
+            Config.maxBlobCapacity = previousLimit;
             MediaImages.initialize(empty);
             Recipes.setClientLinuxAvailable(previous);
         }

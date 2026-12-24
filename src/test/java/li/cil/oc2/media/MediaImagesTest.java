@@ -42,8 +42,8 @@ public class MediaImagesTest {
         checkImage("flash/riscv", 4568, "9dd9f160b68102e14554a3f3548aec1c7b853a4621ef8dc0e59545e69aafb930");
         checkImage("flash/z80", 1024, "47303f1315087d1a97f4a99451941b36019e9f41c21a70521ff5c9737a3766da");
         checkImage("hdd/openos2", 2097152, "fcf30617a0463cb2608d85abbfbb7c395b8cf93bc6e7650cd7b4f9f1afdf39b9");
-        assertFalse(MediaImages.available("hdd/sedna"));
-        assertThrows(IOException.class, () -> MediaImages.read("hdd/sedna"));
+        checkImage("hdd/sedna", 8388608, "5e6763531fad446f0514ca9462182c214630d1603d747c84d7595ac30da4bf3c");
+        assertTrue(MediaImages.describe("sedna").builtin);
         assertThrows(IOException.class, () -> MediaImages.read("oc2:block_devices/../../config.bin"));
         assertFalse(MediaImages.available(null));
         assertTrue(
@@ -114,8 +114,23 @@ public class MediaImagesTest {
     }
 
     @Test
-    public void rejectsTruncatedLinuxAndInvalidCustomMedia() throws IOException {
+    public void invalidLegacyLinuxFallsBackToBundledDiskAndPacksStillOverrideIt() throws IOException {
         write("media/hdd/sedna.bin", new byte[] { 1 });
+        initialize();
+        MediaImages.publish(MediaImages.scan());
+        assertEquals(8 << 20, MediaImages.read("sedna").length);
+        Path json = write("data/oc2/block_devices/hdd/sedna.json", "{}");
+        Path disk = write("data/oc2/block_devices/hdd/sedna.bin", new byte[] { 42 });
+        MediaImages.publish(MediaImages.scan());
+        assertArrayEquals(new byte[] { 42 }, MediaImages.read("hdd/sedna"));
+        Files.delete(json);
+        Files.delete(disk);
+        MediaImages.publish(MediaImages.scan());
+        assertEquals(8 << 20, MediaImages.describe("sedna").size);
+    }
+
+    @Test
+    public void rejectsInvalidCustomMedia() throws IOException {
         write("data/test/block_devices/flash/large.json", "{}");
         write("data/test/block_devices/flash/large.bin", new byte[8193]);
         write("data/test/block_devices/hdd/no_image.json", "{}");
@@ -123,7 +138,7 @@ public class MediaImagesTest {
         write("data/test/block_devices/hdd/bad.json", "[");
         write("data/test/block_devices/hdd/bad.bin", new byte[] { 12 });
         initialize();
-        assertFalse(MediaImages.available("oc2:block_devices/hdd/sedna.bin"));
+        assertTrue(MediaImages.available("oc2:block_devices/hdd/sedna.bin"));
         assertTrue(
             MediaImages.customImages()
                 .isEmpty());
@@ -132,6 +147,11 @@ public class MediaImagesTest {
 
     @Test
     public void lowServerCapacitySuppressesUnusableImagesButKeepsFirmware() {
+        MediaImages.initialize(config.getRoot(), (8 << 20) - 1, 512 << 10);
+        assertFalse(MediaImages.available("hdd/sedna"));
+        assertTrue(MediaImages.available("hdd/openos2"));
+        MediaImages.initialize(config.getRoot(), 8 << 20, 512 << 10);
+        assertTrue(MediaImages.available("hdd/sedna"));
         MediaImages.initialize(config.getRoot(), 1 << 20, 512 << 10);
         assertFalse(MediaImages.available("hdd/openos2"));
         assertTrue(MediaImages.available("flash/riscv"));
@@ -155,7 +175,6 @@ public class MediaImagesTest {
             assertFalse(Recipes.clientComputerAvailable(true, false));
             initialize();
             List<MediaImages.Descriptor> server = MediaImages.localImages();
-            server.add(new MediaImages.Descriptor(MediaImages.LINUX, "Linux", "green", 42, true, null));
             Recipes.setClientLinuxAvailable(true);
             MediaImages.setRemote(new MediaCatalog().decode(MediaCatalog.encode(server, 0)));
             assertTrue(Recipes.clientComputerAvailable(false, true));

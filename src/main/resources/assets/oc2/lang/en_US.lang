@@ -352,7 +352,7 @@ message.oc2.connector.error.unloaded=Load the chunks along the cable first.
 message.oc2.connector.error.changed=The first connector changed. Select it again.
 message.oc2.connector.error.exists=These connectors are already linked.
 
-tooltip.oc2.linux_unavailable=§eThe server needs a Linux disk image before you can write this disk.
+tooltip.oc2.linux_unavailable=§eLinux is unavailable on this server. Check the media catalog and disk size limit.
 
 message.oc2.robot.too_large=This robot carries too much item data to pick up safely. Remove some cargo or hardware and try again.
 

@@ -34,7 +34,7 @@ import li.cil.oc2.media.MediaImages.Descriptor;
 final class MediaPacks {
 
     private static final String LINUX_ARCHIVE = "sedna-buildroot-0.2.12.jar";
-    private static final int LINUX_SIZE = 8 * 1024 * 1024;
+    static final int LINUX_SIZE = 8 * 1024 * 1024;
     private static final String LINUX_SHA256 = "5e6763531fad446f0514ca9462182c214630d1603d747c84d7595ac30da4bf3c";
     private static final Pattern IMAGE = Pattern
         .compile("([a-z0-9._-]+)/(block_devices/(hdd|flash|floppy)/[a-z0-9._/-]+)\\.json");
@@ -183,8 +183,8 @@ final class MediaPacks {
         }
     }
 
-    /** The optional Buildroot distribution is read as data only, never added to the class path. */
-    void addLinux(Path directory, Map<String, Descriptor> entries) {
+    /** The old installation paths only accepted a byte-identical copy of the bundled disk. */
+    void addLegacyLinux(Path directory, Map<String, Descriptor> entries) {
         Path raw = directory.resolve("hdd/sedna.bin");
         Path archive = directory.resolve(LINUX_ARCHIVE);
         try {
@@ -214,7 +214,7 @@ final class MediaPacks {
                 MediaImages.LINUX,
                 new Descriptor(MediaImages.LINUX, "Sedna Linux", "green", LINUX_SIZE, false, data::clone));
         } catch (IOException e) {
-            MediaImages.LOG.warn("Cannot load optional Sedna Linux disk under " + directory, e);
+            MediaImages.LOG.warn("Ignoring invalid legacy Sedna Linux disk under " + directory, e);
             if (failure == null) failure = e;
         }
     }

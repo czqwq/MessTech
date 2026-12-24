@@ -467,6 +467,19 @@ public class GuestBootTest {
     }
 
     @Test
+    public void bundledLinuxBootsFromAnUnconfiguredInstanceAndMountsBuiltinScripts() throws IOException {
+        try (GuestBoard board = new GuestBoard(host(), false, Config.riscvCycleBudgetPerSecond)) {
+            boot(board, MediaImages.read("hdd/sedna"), 16 << 20);
+            await(board, "login:", 1800);
+            board.input("root\r".getBytes(UTF_8));
+            await(board, "# ");
+            board.input("uname -sr && test -r /mnt/builtin/bin/oc1.lua && echo OC2-$(uname -m)\r".getBytes(UTF_8));
+            await(board, "OC2-riscv64");
+            assertTrue(screen(), screen().contains("Linux 6.6.32"));
+        }
+    }
+
+    @Test
     public void cpmBootsFromFloppyAndEnumeratesTheMidLevelBus() throws IOException {
         try (GuestBoard board = new GuestBoard(host(), true, Config.z80CycleBudgetPerSecond)) {
             boot(board, MediaImages.read("floppy/cpm"));
@@ -493,8 +506,12 @@ public class GuestBootTest {
     }
 
     private static void boot(GuestBoard board, byte[] disk) throws IOException {
+        boot(board, disk, board.context.z80() ? 65536 : 2 * 1024 * 1024);
+    }
+
+    private static void boot(GuestBoard board, byte[] disk, int memory) throws IOException {
         boolean z80 = board.context.z80();
-        board.addMemory(z80 ? 65536 : 2 * 1024 * 1024);
+        board.addMemory(memory);
         board.mountBuiltins();
         board.context.firmware(MediaImages.read(z80 ? "flash/z80" : "flash/riscv"));
         ByteBufferBlockDevice drive = ByteBufferBlockDevice.wrap(ByteBuffer.wrap(disk), false);
@@ -504,7 +521,11 @@ public class GuestBootTest {
     }
 
     private void await(GuestBoard board, String expected) throws IOException {
-        for (int tick = 0; tick < 200 && board.running(); tick++) {
+        await(board, expected, 200);
+    }
+
+    private void await(GuestBoard board, String expected, int limit) throws IOException {
+        for (int tick = 0; tick < limit && board.running(); tick++) {
             tick(board);
             if (screen().contains(expected)) return;
         }

@@ -352,7 +352,7 @@ message.oc2.connector.error.unloaded=请先加载网线沿途的区块。
 message.oc2.connector.error.changed=起点网络连接器已变动，请重新选择。
 message.oc2.connector.error.exists=这两个网络连接器已相连。
 
-tooltip.oc2.linux_unavailable=§e服务器需先安装 Linux 系统盘镜像，才能刻录此硬盘。
+tooltip.oc2.linux_unavailable=§e此服务器暂时无法刻录 Linux，请检查介质清单与单盘容量上限。
 
 message.oc2.robot.too_large=机器人携带的物品数据过多，无法安全回收。请先取出部分货物或硬件。
 

@@ -17,7 +17,7 @@ for address, kind in component.list() do print(address, kind) end
 
 普通 `lua` 使用 OpenOS II 自己的运行环境。`oc1` 兼容的是 OC1 用户程序常用的 Lua 模块和设备接口，原生 OC 的启动内核、磁盘镜像及旧版字节码不能直接使用。兼容范围与已知差异见 [Lua 说明](lua.md)。
 
-Z80 机箱需将软盘驱动器背面接上设备总线，再插入 CP/M 系统软盘。机器人可用内置软盘槽。可选 Linux 根盘由服主放入 `config/oc2/media/`，具体文件名和校验方法见[镜像和存储](media.md)。
+Z80 机箱需将软盘驱动器背面接上设备总线，再插入 CP/M 系统软盘。机器人可用内置软盘槽。Sedna Linux 已内置，空白大型硬盘与 RISC-V 处理器可直接刻录系统盘。预装 Linux 的机箱默认带两条 8 MiB 内存。使用 `root` 登录，密码为空。详见[镜像和存储](media.md)。
 
 ## 原生联动
 

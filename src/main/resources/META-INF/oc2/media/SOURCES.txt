@@ -18,7 +18,32 @@ https://fnuecke.github.io/maven/li/cil/sedna/sedna-buildroot/0.2.12/sedna-buildr
   https://github.com/fnuecke/buildroot/tree/0.2.12/boot/sedna-fw
   The MIT license for this freestanding component is declared in sedna-fw.mk
   and via SPDX tags on its source files. See SEDNA-FW-LICENSE.txt.
-  The Buildroot Linux root filesystem is not distributed in this mod.
+
+Sedna Linux from the same sedna-buildroot 0.2.12 archive
+  generated/rootfs.ext2 -> assets/oc2/media/sedna.img.gz (8388608 bytes unpacked)
+  5e6763531fad446f0514ca9462182c214630d1603d747c84d7595ac30da4bf3c
+  Unmodified guest image. The kernel and user programs retain their own licenses.
+  SEDNA-LINUX-LICENSES.zip contains the complete upstream licenses/ tree
+  plus the kbd 2.5.1 COPYING and CREDITS files. See the Linux kernel COPYING,
+  GPL-2.0 and Linux-syscall-note files inside licenses/linux-6.6.32/.
+
+  Source companion: sedna-buildroot-0.2.12-sources.zip, to be distributed
+  beside the mod. SEDNA-LINUX-SOURCES.txt lists archive names, digests and URLs.
+  Buildroot source, configuration, patches, overlay, build and installation scripts:
+  https://github.com/fnuecke/buildroot/tree/c7aabf141598479e12e2fd49c67b60343da05c9a
+  The source pack includes the tagged tree as buildroot-0.2.12.tar.gz.
+  Use Linux, extract that tree, and place the supplied dl/ in its top directory.
+  Unpack tinycc-*.tar.gz into a separate directory, stripping the leading directory.
+  To use that exact source revision instead of fetching the original Git repository,
+  set TINYCC_OVERRIDE_SRCDIR to the absolute path of that directory in local.mk
+  (use a path inside /build when using the upstream Docker configuration).
+  See configs/sedna-riscv64_defconfig and board/sedna-riscv64/ for the kernel,
+  BusyBox and root filesystem settings. See board/sedna-riscv64/keymaps.md
+  for keymap names and regeneration. The supplied kbd version is the one
+  pinned in this Buildroot tree. The original keymap generator version is unspecified.
+  Run ./gradlew build as described in the upstream README.md on Linux with
+  Docker and JDK 21. Additional host build tools may need downloads.
+  The resulting output/images/rootfs.ext2 can differ in filesystem metadata.
 
 Sedna CP/M 0.4.0
 https://fnuecke.github.io/maven/li/cil/sedna/sedna-cpm/0.4.0/sedna-cpm-0.4.0.jar

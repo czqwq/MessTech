@@ -101,10 +101,8 @@ RISC-V 处理器可启动 OpenOS II 或 Sedna Linux。Z80 处理器运行 CP/M�
 > file_import_export_card
 
 # linux|Sedna Linux|sedna buildroot
-## 合成之前
-服务器管理员需单独安装 Linux 镜像，联机玩家无需重复安装。单机玩家请放在自己的游戏实例目录中。可使用以下相对路径。
-    config/oc2/media/sedna-buildroot-0.2.12.jar
-添加或更新镜像后，管理员可重载介质清单。若还没有这份镜像，可以先使用 OpenOS II。
+## 刻录系统盘
+Sedna Linux 已随模组内置，可离线使用。把空白大型硬盘和 RISC-V 处理器放进工作台即可刻录。服务器的单盘容量上限需允许 8 MiB 的镜像。
 > builtin
 
 ## 默认容量下的零件
@@ -140,7 +138,7 @@ A: 是启动软盘。建议另用一张软盘保存自己的源文件和编译�
 # flash_memory|制作启动介质|firmware
 ## 写入芯片和磁盘
 处理器可以作为合成工具，每次合成后会返还。刻录镜像会覆盖介质原有的内容。
-RISC-V 处理器与空白闪存合成可写入 Sedna 固件。改用空白小型硬盘可写入 OpenOS II，改用空白大型硬盘可写入 Sedna Linux。Linux 需要服务器先安装镜像。
+RISC-V 处理器与空白闪存合成可写入 Sedna 固件。改用空白小型硬盘可写入 OpenOS II，改用空白大型硬盘可写入 Sedna Linux。
 Z80 处理器与空白闪存合成可写入 CP/M 固件。再将 Z80 处理器与空白软盘合成，便可得到 CP/M 系统盘。
 
 ## 清空介质

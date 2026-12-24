@@ -1,0 +1,22 @@
+# Digest (SHA-256 or SHA-512), archive path, upstream URL. Sedna Buildroot 0.2.12.
+3da08df6c13af34bd835800c7e0fbc95b6e9552ccc3a0606615f44c0070df873  buildroot-0.2.12.tar.gz  https://codeload.github.com/fnuecke/buildroot/tar.gz/refs/tags/0.2.12
+aaa824eaf07f61911d22b75ff090a403c3dd0bd73e23933e0bba8b5971436ce1  dl/linux/linux-6.6.32.tar.xz  https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-6.6.32.tar.xz
+8fb799dfa2e5de5284edf8f821e3d40c2781e4c570f5adfdb1ca0671fcae3fb7f794ea783e80f01ec7bfbf912ca508e478bd749b2755c2c14e4055648146c204  dl/gcc/gcc-12.3.0.tar.xz  https://gcc.gnu.org/pub/gcc/releases/gcc-12.3.0/gcc-12.3.0.tar.xz
+b8cc24c9574d809e7279c3be349795c5d5ceb6fdf19ca709f80cde50e47de314  dl/busybox/busybox-1.36.1.tar.bz2  https://busybox.net/downloads/busybox-1.36.1.tar.bz2
+8e50309bd837bfec9649a812e066c09b6988b73d749b7d293c06c57d46a109e4  dl/dnsmasq/dnsmasq-2.90.tar.xz  https://thekelleys.org.uk/dnsmasq/dnsmasq-2.90.tar.xz
+bc5a121ffbc94b5171ad5ebe01be42746d50aa797c9549a4639894a16749443b  dl/dropbear/dropbear-2022.83.tar.bz2  https://sources.buildroot.net/dropbear/dropbear-2022.83.tar.bz2
+d66c56ad259a82cf2a9dfc408b32bf5da52371500b84745f7fb8b645712df676  dl/libffi/libffi-3.4.4.tar.gz  https://github.com/libffi/libffi/releases/download/v3.4.4/libffi-3.4.4.tar.gz
+1086f82fbf30b0618b1953b05d33db62c68fc7ce49391ce1374192f776fde72d  dl/linenoise/linenoise-97d2850af13c339369093b78abe5265845d78220.tar.gz  https://codeload.github.com/antirez/linenoise/tar.gz/97d2850af13c339369093b78abe5265845d78220
+7d5ea1b9cb6aa0b59ca3dde1c6adcb57ef83a1ba8e5432c0ecd06bf439b3ad88  dl/lua/lua-5.4.6.tar.gz  https://www.lua.org/ftp/lua-5.4.6.tar.gz
+02dea368d07753647c75bd9e6660dd4d06ff7d09956d90d5afc4c3f5b78ed187  dl/lua-cjson/lua-cjson-2.1.0.10-1.src.rock  https://luarocks.org/lua-cjson-2.1.0.10-1.src.rock
+44e5087cd3c47058f9934b90c0017e4cf870b71619f99707dd433074622debb1  dl/luaposix/luaposix-36.2.1.tar.gz  https://codeload.github.com/luaposix/luaposix/tar.gz/refs/tags/v36.2.1
+f4a207f50a3f99ad65def8e29c54ac9aac668b216476f7fae3fae92413398ed2  dl/luasocket/luasocket-3.1.0-1.src.rock  https://luarocks.org/luasocket-3.1.0-1.src.rock
+a042764f0b6f6d92b267454c5bd5afcb83fc3900119f2583672aac571e661924  dl/micropython/micropython-1.22.0.tar.xz  https://micropython.org/resources/source/micropython-1.22.0.tar.xz
+7a35eae33d5372a7c0da1188de798726f68825513b7ae3ebe97aaaa52114f039  dl/musl/musl-1.2.4.tar.gz  https://sources.buildroot.net/musl/musl-1.2.4.tar.gz
+c13407edd0e33be73cae72514cb234f8612e1c0e54401c9448daffd3a240158b  dl/musl-compat-headers/queue.h?rev=1.70  https://sources.buildroot.net/musl-compat-headers/queue.h%3Frev=1.70
+86f3442768bd2873cec693f83cdf80b4b444ad3cc14760b74361474fc87a4526  dl/nano/nano-7.2.tar.xz  https://www.nano-editor.org/dist/v7/nano-7.2.tar.xz
+b0910671694c2c8377f579eea68477a15d67bd20ddd4b29328cfe15c62c7b3fd  dl/ncurses/ncurses-6.4-20230603.tar.gz  https://codeload.github.com/ThomasDickey/ncurses-snapshots/tar.gz/refs/tags/v6_4_20230603
+# Source tree at the exact Buildroot commit. See SOURCES.txt for the local override.
+42be5e62a3d17970cc2ca7ed56907121af05085902c70a0aededd8696fc611dc  tinycc-e9f59c804d41da9ba56493d5882fb75340d23c8e.tar.gz  https://codeload.github.com/TinyCC/tinycc/tar.gz/e9f59c804d41da9ba56493d5882fb75340d23c8e
+# Extra source for the board overlay keymaps. Upstream does not specify their original kbd version.
+ccdf452387a6380973d2927363e9cbb939fa2068915a6f937ff9d24522024683  dl/kbd/kbd-2.5.1.tar.xz  https://cdn.kernel.org/pub/linux/utils/kbd/kbd-2.5.1.tar.xz

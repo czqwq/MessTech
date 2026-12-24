@@ -75,8 +75,10 @@ public final class MediaImages {
         bundled(entries, RISCV, "Sedna Firmware", "green", "riscv.bin.gz", 4568);
         bundled(entries, Z80, "CP/M 2.2", "orange", "z80.bin.gz", 1024);
         bundled(entries, OPEN_OS, "OpenOS II", "light_blue", "openos2.img.gz", 2 * 1024 * 1024);
+        bundled(entries, LINUX, "Sedna Linux", "green", "sedna.img.gz", MediaPacks.LINUX_SIZE);
         MediaPacks packs = new MediaPacks(root.resolve("data"));
-        packs.addLinux(root.resolve("media"), entries);
+        // The legacy files can only contain an identical image. Do not read 8 MiB twice on old installations.
+        if (!entries.containsKey(LINUX)) packs.addLegacyLinux(root.resolve("media"), entries);
         int limit = capacityLimit(maxCapacity);
         packs.addImages(entries, limit, floppySize);
         if (!entries.containsKey(CPM)) {
