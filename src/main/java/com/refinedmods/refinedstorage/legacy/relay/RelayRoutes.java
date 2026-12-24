@@ -109,8 +109,10 @@ final class RelayRoutes {
                 .isExtractOnly()) return false;
             if (this == EXTRACT && route.access()
                 .isInsertOnly()) return false;
-            return route.visible()
-                .test(key);
+            return route.permit()
+                .allows(this == INSERT)
+                && route.visible()
+                    .test(key);
         }
     }
 
@@ -213,6 +215,10 @@ final class RelayRoutes {
     Amount transfer(Route route, CompositeAwareChild delegate, boolean inserting, ResourceKey key, long amount,
         Action action, Actor actor) {
         Operation op = inserting ? Operation.INSERT : Operation.EXTRACT;
+        // The tile can be removed or reconfigured between two transfers in the same server tick.
+        // Do not touch the live source list during a callback. The next reconciliation removes stale mounts.
+        if (!route.permit()
+            .allows(inserting)) return Amount.ZERO;
         Transfer previous = current;
         Set<RootStorage> skip = earlier(route, key, op);
         if (previous != null && previous.target == route.output()

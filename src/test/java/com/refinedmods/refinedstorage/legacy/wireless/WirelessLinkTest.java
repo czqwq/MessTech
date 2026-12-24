@@ -76,6 +76,16 @@ public class WirelessLinkTest {
     }
 
     @Test
+    public void coverageIncludesExactBoundaryAndDoesNotOverflowCreativeRadius() {
+        assertTrue(RSWireless.covers(0, 0));
+        assertTrue(RSWireless.covers(16, 256));
+        assertFalse(RSWireless.covers(16, Math.nextUp(256.0)));
+        assertTrue(RSWireless.covers(Integer.MAX_VALUE, 2 * 60000000d * 60000000d));
+        assertFalse(RSWireless.covers(Integer.MAX_VALUE, Double.NaN));
+        assertFalse(RSWireless.covers(Integer.MAX_VALUE, Double.POSITIVE_INFINITY));
+    }
+
+    @Test
     public void shortcutsTreatCreativeDevicesAsTheSameCategory() {
         for (Terminal target : Terminal.values()) {
             for (Terminal candidate : Terminal.values()) {

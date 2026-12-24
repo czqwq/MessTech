@@ -21,6 +21,7 @@ import li.cil.oc2.block.DeviceTile;
 import li.cil.oc2.io.IOCallback;
 import li.cil.oc2.io.IODeviceDescription;
 import li.cil.oc2.io.IOOutputStream;
+import li.cil.oc2.robot.RobotEntity;
 import li.cil.oc2.rpc.RpcMethod;
 
 /** Wireless power for the block space immediately above a charger, independent of the device bus. */
@@ -31,6 +32,12 @@ public final class Charger {
     private static final int INVENTORY_PAGE_SIZE = 256;
     private int poweredTicks;
     private boolean charging;
+    private boolean transferring;
+
+    void reset() {
+        poweredTicks = 0;
+        charging = false;
+    }
 
     @RpcMethod
     public boolean isCharging() {
@@ -42,7 +49,22 @@ public final class Charger {
         results.writeU8(charging ? 1 : 0);
     }
 
+    boolean transferring() {
+        return transferring;
+    }
+
     void tick(DeviceTile source) {
+        // A receiver can synchronously pull from us while accepting the wireless offer, before its debit.
+        if (transferring) return;
+        transferring = true;
+        try {
+            transfer(source);
+        } finally {
+            transferring = false;
+        }
+    }
+
+    private void transfer(DeviceTile source) {
         charging = false;
         if (!Config.chargersUseEnergy() || source.energy() <= 0) {
             poweredTicks = 0;
@@ -71,6 +93,8 @@ public final class Charger {
     }
 
     private void charge(DeviceTile source, Object target) {
+        if (target instanceof DeviceTile tile && "charger".equals(tile.kind())) return;
+        if (target instanceof RobotEntity robot && !robot.canAccessCargo()) return;
         // As in OC2, each receiver has its own rate limit, and they share the charger's remaining RF.
         int offered = available(source);
         debit(source, offered, PowerAdapters.receive(target, ForgeDirection.DOWN, offered));
@@ -109,7 +133,10 @@ public final class Charger {
         for (int i = first; i < end && source.energy() > 0; i++) {
             int slot = slots == null ? i : slots[i];
             if (slot < 0 || slot >= size) continue;
-            if (chargeItem(source, inventory.getStackInSlot(slot))) changed = true;
+            ItemStack stack = inventory.getStackInSlot(slot);
+            // Virtual storage displays may return a new stack each time. Updating that copy would silently lose RF.
+            if (stack == null || stack.stackSize != 1 || stack != inventory.getStackInSlot(slot)) continue;
+            if (chargeItem(source, stack)) changed = true;
         }
         if (changed) inventory.markDirty();
     }

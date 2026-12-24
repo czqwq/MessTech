@@ -103,6 +103,48 @@ public final class SerialEndpointTests {
     }
 
     @Test
+    public void receiveBeforeTerminalTickDoesNotLoseQueuedInputOnSave() {
+        SerialEndpoint terminal = endpoint(12);
+        terminal.input(bytes("typed first"));
+        terminal.receive(42, new SerialFrame(SerialFrame.macOf(13), 12, bytes("ping")).toEthernetFrame());
+        terminal.input(bytes(" typed later"));
+        assertArrayEquals(bytes("typed first typed later"), terminal.pendingInput());
+        SerialEndpoint restored = endpoint(12);
+        restored.restore(terminal.pendingInput(), terminal.pendingOutput());
+        assertArrayEquals(bytes("ping"), restored.output());
+        assertArrayEquals(
+            bytes("typed first typed later"),
+            SerialFrame.fromEthernetFrame(restored.transmit(44))
+                .data());
+        assertArrayEquals(new byte[0], restored.pendingInput());
+        assertNull(restored.transmit(45));
+    }
+
+    @Test
+    public void changingSettingsOnEitherSideOfTheSendPreservesKeyboardOrder() {
+        SerialEndpoint terminal = endpoint(12);
+        terminal.input(bytes("abc"));
+        terminal.receive(42, new SerialFrame(SerialFrame.macOf(13), 12, bytes("ping")).toEthernetFrame());
+        assertTrue(terminal.configure(14, 9600));
+        assertArrayEquals(
+            bytes("abc"),
+            SerialFrame.fromEthernetFrame(terminal.transmit(42))
+                .data());
+        assertArrayEquals(bytes("ping"), terminal.output());
+        terminal.input(bytes("def"));
+        assertTrue(terminal.configure(15, 9600));
+        terminal.receive(42, new SerialFrame(SerialFrame.macOf(13), 12, bytes("pong")).toEthernetFrame());
+        assertNull(terminal.transmit(42));
+        assertArrayEquals(bytes("def"), terminal.pendingInput());
+        assertArrayEquals(
+            bytes("def"),
+            SerialFrame.fromEthernetFrame(terminal.transmit(43))
+                .data());
+        assertArrayEquals(bytes("pong"), terminal.output());
+        assertNull(terminal.transmit(44));
+    }
+
+    @Test
     public void ratesMustMatchAndAStationIgnoresItsOwnTraffic() {
         SerialEndpoint terminal = endpoint(1);
         terminal.receive(1, new SerialFrame(SerialFrame.macOf(1), 12, bytes("self")).toEthernetFrame());

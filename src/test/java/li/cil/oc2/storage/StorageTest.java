@@ -8,6 +8,7 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
 import java.util.Arrays;
 import java.util.UUID;
 
@@ -122,6 +123,26 @@ public class StorageTest {
     }
 
     @Test
+    public void taggedRamCanStreamPastTheByteArrayLimitWithoutAllocatingTheWholeImage() throws IOException {
+        byte[] chunk = new byte[64 << 10];
+        int chunks = (128 << 20) / chunk.length + 1;
+        try (SnapshotStore active = snapshot(null)) {
+            active.write(out -> {
+                for (int i = 0; i < chunks; i++) {
+                    chunk[0] = (byte) i;
+                    out.write(chunk);
+                }
+            });
+            active.read(in -> {
+                for (int i = 0; i < chunks; i++) {
+                    in.readFully(chunk);
+                    assertEquals((byte) i, chunk[0]);
+                }
+            });
+        }
+    }
+
+    @Test
     public void quotaIncludesUnwrittenReservationsButReleasesThemOnClose() throws IOException {
         int limit = Config.maxBlobCount;
         try {
@@ -232,6 +253,86 @@ public class StorageTest {
     }
 
     @Test
+    public void recoveringFlushedWritesWithoutNewWritesPreservesTheSavedStackRevision() throws IOException {
+        ItemStack stack = new ItemStack(new Item());
+        Path recovered;
+        try (Medium disk = floppy(stack)) {
+            disk.getOutputStream(1234)
+                .write(76);
+            disk.flush();
+            recovered = copyFlush(stack);
+        }
+        // The server might crash after the overlay was merged but before the drive's chunk was saved.
+        try (Medium recoveredDisk = Medium.open(recovered, "floppy", "", stack.copy(), bytes -> {}, () -> {})) {
+            assertEquals(
+                76,
+                recoveredDisk.getInputStream(1234)
+                    .read());
+        }
+        assertFalse(
+            Files.exists(
+                recovered.resolve("oc2/media")
+                    .resolve(pagesPath(stack).getFileName())));
+        try (Medium reloaded = Medium.open(recovered, "floppy", "", stack.copy(), bytes -> {}, () -> {})) {
+            assertEquals(
+                76,
+                reloaded.getInputStream(1234)
+                    .read());
+        }
+    }
+
+    @Test
+    public void failedSaveCanBeRetriedBeforeRemovalOrRecoveredAfterForcedUnload() throws IOException {
+        ItemStack stack = new ItemStack(new Item());
+        try (Medium disk = floppy(stack)) {
+            Path file = mediumPath(stack);
+            Path backup = Files.move(file, root().resolve("backup"));
+            // A nonempty directory cannot be replaced by the file being committed.
+            Files.createFile(
+                Files.createDirectory(file)
+                    .resolve("occupied"));
+            disk.getOutputStream(912)
+                .write(33);
+            assertThrows(IOException.class, disk::save);
+            assertEquals(
+                33,
+                disk.getInputStream(912)
+                    .read());
+            Files.delete(file.resolve("occupied"));
+            Files.delete(file);
+            Files.move(backup, file);
+            disk.save();
+        }
+        Medium disk = floppy(stack);
+        assertEquals(
+            33,
+            disk.getInputStream(912)
+                .read());
+        Path file = mediumPath(stack);
+        Path backup = Files.move(file, root().resolve("backup"));
+        Files.createFile(
+            Files.createDirectory(file)
+                .resolve("occupied"));
+        disk.getOutputStream(913)
+            .write(34);
+        disk.close();
+        assertTrue(Files.isRegularFile(pagesPath(stack)));
+        Files.delete(file.resolve("occupied"));
+        Files.delete(file);
+        Files.move(backup, file);
+        try (Medium recovered = floppy(stack)) {
+            assertEquals(
+                33,
+                recovered.getInputStream(912)
+                    .read());
+            assertEquals(
+                34,
+                recovered.getInputStream(913)
+                    .read());
+        }
+    }
+
+    @Test
     public void corruptPendingPagesAreNeitherSilentlyDroppedNorRetired() throws IOException {
         ItemStack stack = new ItemStack(new Item());
         Path recovered;
@@ -319,7 +420,13 @@ public class StorageTest {
 
         ItemStack repaired = MediaState.reset(stack);
         assertFalse(MediaState.needsRepair(repaired));
-        assertFalse(repaired.hasTagCompound());
+        assertEquals(
+            Config.floppySize,
+            repaired.getTagCompound()
+                .getInteger(MediaState.CAPACITY));
+        assertFalse(
+            repaired.getTagCompound()
+                .hasKey(MediaState.BLOB));
         assertTrue(MediaState.corrupted(stack));
         try (Medium blank = floppy(repaired)) {
             assertNotEquals(path, mediumPath(repaired));
@@ -331,6 +438,24 @@ public class StorageTest {
         Files.delete(path);
         assertThrows(IOException.class, () -> floppy(stack));
         assertFalse(Files.exists(path));
+    }
+
+    @Test
+    public void missingUuidIsNotARequestForBlankStorage() throws IOException {
+        ItemStack stack = new ItemStack(new Item());
+        try (Medium disk = floppy(stack)) {
+            disk.getOutputStream()
+                .write(54);
+        }
+        Path original = mediumPath(stack);
+        stack.getTagCompound()
+            .removeTag(MediaState.BLOB);
+        assertThrows(MountContext.Failure.class, () -> floppy(stack));
+        assertTrue(MediaState.corrupted(stack));
+        assertFalse(
+            stack.getTagCompound()
+                .hasKey(MediaState.BLOB));
+        assertTrue(Files.isRegularFile(original));
     }
 
     @Test
@@ -370,6 +495,168 @@ public class StorageTest {
                     .read());
         }
         assertTrue(Files.isRegularFile(mediumPath(stack)));
+    }
+
+    @Test
+    public void aNewDiskCanRetryAfterAnUnwrittenBlobLeaseIsReleased() throws IOException {
+        int previousLimit = Config.maxBlobCount;
+        try {
+            Config.maxBlobCount = 1;
+            ItemStack stack = new ItemStack(new Item());
+            try (WorldBlob occupied = WorldBlob.open(root(), false, null)) {
+                MountContext.Retry failure = assertThrows(MountContext.Retry.class, () -> floppy(stack));
+                assertEquals("gui.oc2.computer.error.storage_full", failure.getMessage());
+                assertFalse(MediaState.needsRepair(stack));
+                assertFalse(
+                    stack.hasTagCompound() && stack.getTagCompound()
+                        .hasKey(MediaState.BLOB));
+            }
+            try (Medium disk = floppy(stack)) {
+                assertTrue(Files.isRegularFile(mediumPath(stack)));
+            }
+        } finally {
+            Config.maxBlobCount = previousLimit;
+        }
+    }
+
+    @Test
+    public void aRetiredMediumIsValidatedBeforeReclaimingItsQuotaSlot() throws IOException {
+        int previousLimit = Config.maxBlobCount;
+        int previousTrash = Config.maxTrashedBlobCount;
+        try {
+            Config.maxBlobCount = 1;
+            Config.maxTrashedBlobCount = 2;
+            ItemStack stack = new ItemStack(new Item());
+            try (Medium disk = floppy(stack)) {
+                disk.getOutputStream()
+                    .write(65);
+            }
+            WorldBlob.retire(root(), stack.getTagCompound());
+            Path trash = root().resolve("oc2/trash")
+                .resolve(mediumPath(stack).getFileName());
+            ItemStack forged = stack.copy();
+            forged.getTagCompound()
+                .removeTag(MediaState.REVISION);
+            assertThrows(MountContext.Failure.class, () -> floppy(forged));
+            assertTrue(Files.isRegularFile(trash));
+            assertFalse(Files.exists(mediumPath(stack)));
+            ItemStack replacement = new ItemStack(new Item());
+            try (Medium occupied = floppy(replacement)) {
+                MountContext.Retry failure = assertThrows(MountContext.Retry.class, () -> floppy(stack));
+                assertEquals("gui.oc2.computer.error.storage_full", failure.getMessage());
+                assertFalse(MediaState.needsRepair(stack));
+                assertTrue(Files.isRegularFile(trash));
+            }
+            WorldBlob.retire(root(), replacement.getTagCompound());
+            try (Medium recovered = floppy(stack)) {
+                assertEquals(
+                    65,
+                    recovered.getInputStream()
+                        .read());
+                assertFalse(Files.exists(trash));
+            }
+        } finally {
+            Config.maxBlobCount = previousLimit;
+            Config.maxTrashedBlobCount = previousTrash;
+        }
+    }
+
+    @Test
+    public void fullTrashRespectsGraceAndRecyclesOnlyExplicitlyRetiredMedia() throws IOException {
+        int previousLimit = Config.maxBlobCount;
+        int previousTrash = Config.maxTrashedBlobCount;
+        int previousGrace = Config.blobEvictionGraceHours;
+        try {
+            Config.maxBlobCount = 2;
+            Config.maxTrashedBlobCount = 1;
+            Config.blobEvictionGraceHours = 24;
+            ItemStack original = new ItemStack(new Item());
+            ItemStack erased = new ItemStack(new Item());
+            ItemStack queued = new ItemStack(new Item());
+            try (Medium disk = floppy(original)) {
+                disk.getOutputStream()
+                    .write(41);
+            }
+            Files.setLastModifiedTime(mediumPath(original), FileTime.fromMillis(0));
+            try (Medium disk = floppy(erased)) {
+                disk.getOutputStream()
+                    .write(42);
+            }
+            WorldBlob.retire(root(), erased.getTagCompound());
+            try (Medium disk = floppy(queued)) {
+                disk.getOutputStream()
+                    .write(43);
+            }
+            WorldBlob.retire(root(), queued.getTagCompound());
+            Path retired = root().resolve(
+                "oc2/media/" + queued.getTagCompound()
+                    .getString(MediaState.BLOB) + ".retired");
+            ItemStack next = new ItemStack(new Item());
+            assertTrue(Files.isRegularFile(retired));
+            assertThrows(MountContext.Failure.class, () -> floppy(next));
+            try (Medium recovered = floppy(queued)) {
+                assertEquals(
+                    43,
+                    recovered.getInputStream()
+                        .read());
+            }
+            WorldBlob.retire(root(), queued.getTagCompound());
+            Files.setLastModifiedTime(retired, FileTime.fromMillis(0));
+            try (Medium allocated = floppy(next); Medium existing = floppy(original)) {
+                assertFalse(Files.exists(retired));
+                assertEquals(
+                    41,
+                    existing.getInputStream()
+                        .read());
+            }
+            assertTrue(
+                Files.isRegularFile(
+                    root().resolve("oc2/trash")
+                        .resolve(mediumPath(erased).getFileName())));
+        } finally {
+            Config.maxBlobCount = previousLimit;
+            Config.maxTrashedBlobCount = previousTrash;
+            Config.blobEvictionGraceHours = previousGrace;
+        }
+    }
+
+    @Test
+    public void changingCapacityLimitsCannotTruncateOrInvalidateExistingMedia() throws IOException {
+        int previousLimit = Config.maxBlobCapacity;
+        try {
+            ItemStack stack = new ItemStack(new Item());
+            try (Medium disk = floppy(stack)) {
+                disk.getOutputStream(Config.floppySize - 1)
+                    .write(231);
+            }
+            NBTTagCompound saved = (NBTTagCompound) stack.getTagCompound()
+                .copy();
+            Config.maxBlobCapacity = 8192;
+            MountContext.Failure failure = assertThrows(MountContext.Failure.class, () -> floppy(stack));
+            assertEquals("gui.oc2.computer.error.storage_full", failure.getMessage());
+            assertFalse(failure instanceof MountContext.Retry);
+            assertEquals(saved, stack.getTagCompound());
+            Config.maxBlobCapacity = 0;
+            try (Medium disk = floppy(stack)) {
+                assertEquals(
+                    231,
+                    disk.getInputStream(Config.floppySize - 1)
+                        .read());
+            }
+            ItemStack huge = new ItemStack(new Item());
+            huge.setTagCompound(new NBTTagCompound());
+            huge.getTagCompound()
+                .setInteger(MediaState.CAPACITY, Integer.MAX_VALUE);
+            assertThrows(
+                MountContext.Failure.class,
+                () -> Medium
+                    .open(root(), "hard_drive_small", "", huge, bytes -> fail("No allocation allowed"), () -> fail()));
+            assertFalse(
+                huge.getTagCompound()
+                    .hasKey(MediaState.BLOB));
+        } finally {
+            Config.maxBlobCapacity = previousLimit;
+        }
     }
 
     @Test
@@ -427,7 +714,18 @@ public class StorageTest {
                 () -> fail("An allocation failure must not change the stack")));
         assertEquals("gui.oc2.computer.error.insufficient_memory", failure.getMessage());
         assertEquals(tag, stack.getTagCompound());
-        try (Medium disk = floppy(stack)) {
+        assertThrows(
+            IOException.class,
+            () -> Medium.open(
+                root(),
+                "floppy",
+                "",
+                stack,
+                bytes -> { throw new IOException("transient failure"); },
+                () -> fail("Not proof of damage")));
+        assertEquals(tag, stack.getTagCompound());
+        // Even a template removed by a later reload is irrelevant once the disk has its own file.
+        try (Medium disk = Medium.open(root(), "floppy", "removed-template", stack, bytes -> {}, () -> {})) {
             assertEquals(
                 76,
                 disk.getInputStream()

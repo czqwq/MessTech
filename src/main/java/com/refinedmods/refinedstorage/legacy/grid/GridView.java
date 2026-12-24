@@ -6,7 +6,6 @@ import static com.refinedmods.refinedstorage.legacy.grid.GridPreferences.TYPE;
 import static com.refinedmods.refinedstorage.legacy.grid.GridPreferences.VIEW;
 
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.Iterator;
@@ -38,12 +37,13 @@ final class GridView {
     private final GridPreferences prefs;
     private final Map<RSKey, Row> rows = new HashMap<>();
     private TreeSet<Row> matches;
-    private List<Row> visible = Collections.emptyList();
+    private final List<Row> visible = new ArrayList<>();
+    private Iterator<Row> nextVisible;
+    private List<Row> frozen;
     private List<RSKey> matrix;
     private String query = "";
     private Predicate<GridQuery.Row> filter = row -> true;
     private boolean invalid;
-    private boolean refresh;
 
     GridView(GridCatalog catalog, GridPreferences prefs) {
         this.catalog = catalog;
@@ -66,9 +66,10 @@ final class GridView {
 
     void rebuild() {
         matches = new TreeSet<>(comparator());
-        visible = Collections.emptyList();
+        visible.clear();
+        nextVisible = null;
+        frozen = null;
         catalog.changed.addAll(catalog.entries.keySet());
-        refresh = true;
     }
 
     void search(String text) {
@@ -98,6 +99,14 @@ final class GridView {
             rebuild();
             catalog.reset = false;
         }
+        // Keep a full snapshot only when SHIFT freezes the ordering. Normal delta batches invalidate
+        // the cached prefix instead of copying the complete sorted set for each frame of an initial sync.
+        if (!freezeOrder) frozen = null;
+        else if (frozen == null && !matches.isEmpty()) frozen = new ArrayList<>(matches);
+        if (!catalog.changed.isEmpty()) {
+            visible.clear();
+            nextVisible = null;
+        }
         // A modded tooltip can be expensive. Yield after a small budget rather than blocking a frame
         // while the first localized search on a very large disk is being populated.
         long until = System.nanoTime() + 4_000_000;
@@ -119,12 +128,7 @@ final class GridView {
                 row.entry = entry;
                 if (accepts(entry) && filter.test(row)) matches.add(row);
             }
-            refresh = true;
             if ((work & 15) == 0 && System.nanoTime() >= until) break;
-        }
-        if (refresh && (!freezeOrder || visible.isEmpty())) {
-            visible = new ArrayList<>(matches);
-            refresh = false;
         }
         if (ingredients == null) {
             matrix = null;
@@ -144,20 +148,25 @@ final class GridView {
                     .isFluid())
             return false;
         int view = prefs.get(VIEW);
-        return view == 0 || (view == 1) == entry.craftable();
+        return view == 0 || (view == 1) == (entry.craftable() || entry.inventoryPattern());
     }
 
-    boolean showPins(int totalRows) {
-        return matrix == null && !invalid && query.isEmpty() && !prefs.pins.isEmpty() && totalRows > 1;
+    boolean showPins(int totalRows, boolean hasPins) {
+        return matrix == null && !invalid && query.isEmpty() && hasPins && totalRows > 1;
     }
 
     int size() {
-        return matrix == null ? visible.size() : matrix.size();
+        if (matrix != null) return matrix.size();
+        return frozen == null ? matches.size() : frozen.size();
     }
 
     RSKey get(int index) {
         if (index < 0 || index >= size()) return null;
-        return matrix == null ? visible.get(index).key : matrix.get(index);
+        if (matrix != null) return matrix.get(index);
+        if (frozen != null) return frozen.get(index).key;
+        if (nextVisible == null) nextVisible = matches.iterator();
+        while (visible.size() <= index) visible.add(nextVisible.next());
+        return visible.get(index).key;
     }
 
     static String plain(String line) {

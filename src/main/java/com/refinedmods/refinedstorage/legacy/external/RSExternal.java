@@ -32,6 +32,11 @@ public final class RSExternal {
 
     private RSExternal() {}
 
+    /** A mounted interface must not restock itself through another mounted interface. */
+    public static boolean exposed(RSNode node) {
+        return GROUPS.containsKey(node);
+    }
+
     /** A live, uncached sided view for automation, without the requesting machine's filters. */
     public static Storage adjacent(RSNode requester) {
         return ForgeStorage.resolve(requester, null);
@@ -159,18 +164,23 @@ public final class RSExternal {
         private final List<Mounted> sources = new ArrayList<>();
         private int rate = 2;
         private int ticks;
+        private int revision;
         private boolean polling;
 
         private void tick() {
-            if (++ticks < INTERVALS[rate]) return;
+            // Colossal Chests expose a revision counter. Keep polling too, since changing a port filter
+            // need not modify the core inventory.
+            if (++ticks < INTERVALS[rate] && revision == sources.get(0).view.storageRevision()) return;
             ticks = 0;
             rate = refresh() ? Math.min(rate + 1, INTERVALS.length - 1) : Math.max(rate - 1, 0);
         }
 
         private boolean refresh() {
-            if (polling) return false;
+            // A reentrant provider returns an empty result under the guard, which is not an empty inventory.
+            if (polling || sources.isEmpty() || sources.get(0).view.busy()) return false;
             polling = true;
             try {
+                revision = sources.get(0).view.storageRevision();
                 boolean changed = false;
                 for (Mounted source : new ArrayList<>(sources)) {
                     if (MOUNTS.get(source.view.node) == source) changed |= source.sample();

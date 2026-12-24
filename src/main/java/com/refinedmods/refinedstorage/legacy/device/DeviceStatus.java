@@ -11,6 +11,7 @@ import net.minecraftforge.fluids.FluidStack;
 import com.refinedmods.refinedstorage.legacy.RSContent;
 import com.refinedmods.refinedstorage.legacy.RSKey;
 import com.refinedmods.refinedstorage.legacy.RSNode;
+import com.refinedmods.refinedstorage.legacy.automation.RSAutomation;
 import com.refinedmods.refinedstorage.legacy.automation.RSInterfaceNode;
 import com.refinedmods.refinedstorage.legacy.craft.RSCrafting;
 import com.refinedmods.refinedstorage.legacy.external.RSExternal;
@@ -18,6 +19,7 @@ import com.refinedmods.refinedstorage.legacy.network.RSNetwork;
 import com.refinedmods.refinedstorage.legacy.power.RSEnergy;
 import com.refinedmods.refinedstorage.legacy.storage.RSStorage;
 import com.refinedmods.refinedstorage.legacy.wireless.RSWireless;
+import com.refinedmods.refinedstorage.legacy.world.RSWorld;
 
 /** Separate live telemetry from the editable configuration. Send counts, never a copy of the network contents. */
 final class DeviceStatus {
@@ -41,13 +43,20 @@ final class DeviceStatus {
                         ItemStack disk = node.getStackInSlot(i);
                         if (disk == null) continue;
                         addStorage(tag, RSContent.id(disk), RSStorage.stored(disk));
-                        if (node.active && node.is("disk_drive") && RSStorage.state(node, i) == 1) {
+                        if (node.active && RSStorage.state(node, i) == 1) {
                             tag.setInteger("inactiveMask", tag.getInteger("inactiveMask") | (1 << i));
                         }
                     }
                 }
-                case "interface" -> {
+                case "exporter", "interface", "constructor" -> {
                     if (node instanceof RSInterfaceNode iface) tanks(tag, iface);
+                    if (node.online()) {
+                        for (int i = 0; i < node.filterSlots(); i++) {
+                            int state = node.is("constructor") ? RSWorld.constructorState(node, i)
+                                : RSAutomation.status(node, i);
+                            if (state > 0) tag.setByte("result" + i, (byte) state);
+                        }
+                    }
                 }
                 case "external_storage" -> {
                     tag.setLong("items", RSExternal.stored(node, false));

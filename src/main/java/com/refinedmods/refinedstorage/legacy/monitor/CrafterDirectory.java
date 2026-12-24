@@ -66,10 +66,15 @@ final class CrafterDirectory {
             entry.present = true;
             boolean busy = busyNodes.contains(node);
             boolean editable = allowed(node, Permission.CONFIGURE);
-            if (entry.revision != node.revision || entry.busy != busy || entry.editable != editable) {
+            // Renaming the chain head or swapping its target does not touch the downstream crafter's revision.
+            Label label = Label.of(node);
+            if (entry.revision != node.revision || entry.busy != busy
+                || entry.editable != editable
+                || !label.equals(entry.label)) {
                 entry.revision = node.revision;
                 entry.busy = busy;
                 entry.editable = editable;
+                entry.label = label;
                 enqueue(entry);
             }
         }
@@ -100,6 +105,11 @@ final class CrafterDirectory {
             NBTTagCompound row = new NBTTagCompound();
             row.setInteger("id", entry.id);
             if (entry.present && context.node.online() && accessible(entry.node)) {
+                if (entry.node.revision != entry.revision) {
+                    entry.revision = entry.node.revision;
+                    entry.label = Label.of(entry.node);
+                }
+                entry.editable = allowed(entry.node, Permission.CONFIGURE);
                 write(row, entry);
                 int bytes = MonitorContainer.encodedSize(row);
                 // Nine valid 128 KiB processing patterns may together exceed a single logical menu packet.
@@ -141,27 +151,36 @@ final class CrafterDirectory {
         row.setInteger("x", node.xCoord);
         row.setInteger("y", node.yCoord);
         row.setInteger("z", node.zCoord);
-        if (row.getString("name")
-            .isEmpty()) {
-            RSNode head = RSCrafting.head(node);
-            if (head != null) {
-                row.setString("inherited", head.config.getString("name"));
-                TileEntity machine = head.target();
-                if (machine != null && !machine.isInvalid()) {
-                    // The host block metadata on a GT machine is its casing. Its item damage is the MTE id.
-                    Item host = Item.getItemFromBlock(machine.getBlockType());
-                    int meta = machine instanceof IGregTechTileEntity gt ? gt.getMetaTileID()
-                        : machine.getBlockMetadata();
-                    if (host != null) {
-                        RSKey key = RSKey.of(new ItemStack(host, 1, meta));
-                        if (key != null) row.setTag("machine", key.write());
-                    }
-                }
-            }
-        }
+        entry.label.write(row);
         for (int i = 0; i < PATTERNS; i++) {
             RSKey pattern = RSKey.of(node.getStackInSlot(i));
             if (pattern != null) row.setTag("p" + i, menu.preview(pattern, 129 * 1024));
+        }
+    }
+
+    private record Label(String inherited, Item machine, int meta) {
+
+        private static final Label EMPTY = new Label("", null, 0);
+
+        static Label of(RSNode node) {
+            if (!node.config.getString("name")
+                .isEmpty()) return EMPTY;
+            RSNode head = RSCrafting.head(node);
+            if (head == null) return EMPTY;
+            String inherited = head.config.getString("name");
+            if (!inherited.isEmpty()) return new Label(inherited, null, 0);
+            TileEntity target = head.target();
+            if (target == null || target.isInvalid()) return EMPTY;
+            // The host block metadata on a GT machine is its casing. Its item damage is the MTE id.
+            int meta = target instanceof IGregTechTileEntity gt ? gt.getMetaTileID() : target.getBlockMetadata();
+            return new Label("", Item.getItemFromBlock(target.getBlockType()), meta);
+        }
+
+        void write(NBTTagCompound row) {
+            if (!inherited.isEmpty()) row.setString("inherited", inherited);
+            if (machine == null) return;
+            RSKey key = RSKey.of(new ItemStack(machine, 1, meta));
+            if (key != null) row.setTag("machine", key.write());
         }
     }
 
@@ -268,6 +287,7 @@ final class CrafterDirectory {
 
         private final int id;
         private final RSNode node;
+        private Label label = Label.EMPTY;
         private long revision = Long.MIN_VALUE;
         private boolean busy;
         private boolean editable;

@@ -32,9 +32,9 @@ final class ManagerPolicies {
         if (managers.isEmpty()) return true;
         if (id == null) return false;
         Player player = new Player(id);
-        for (var entry : managers.entrySet()) {
-            if (!id.equals(entry.getKey()) && !entry.getValue()
-                .isAllowed(permission, player)) return false;
+        // The placer can edit their own manager, but network actions still require a matching or fallback card.
+        for (SecurityNetworkComponentImpl component : managers.values()) {
+            if (!component.isAllowed(permission, player)) return false;
         }
         return true;
     }

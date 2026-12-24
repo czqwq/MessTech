@@ -11,6 +11,7 @@ import cpw.mods.fml.common.Optional;
 import li.cil.oc.api.network.Environment;
 import li.cil.oc.api.network.Message;
 import li.cil.oc.api.network.Node;
+import li.cil.oc2.MachineHost;
 import li.cil.oc2.block.DeviceTile;
 import li.cil.oc2.rpc.RpcDevice;
 
@@ -22,7 +23,7 @@ import li.cil.oc2.rpc.RpcDevice;
 public abstract class OCEnvironment extends DeviceTile implements Environment {
 
     static final String MOD_ID = "OpenComputers";
-    private static final String TAG = "oc2:opencomputers";
+    static final String TAG = "oc2:opencomputers";
 
     private Connection connection;
     private NBTTagCompound saved;
@@ -39,7 +40,7 @@ public abstract class OCEnvironment extends DeviceTile implements Environment {
                     saved = null;
                 }
                 // An optional API can become ready after the first bus scan.
-                ((li.cil.oc2.MachineHost) this).state()
+                ((MachineHost) this).state()
                     .refreshDevices();
             }
         }
@@ -59,6 +60,11 @@ public abstract class OCEnvironment extends DeviceTile implements Environment {
         if (connection != null) connection.sync();
     }
 
+    /** A local transposer uses the native OC database directly, without copying item NBT into the guest. */
+    public final Object visibleDatabase(String address) {
+        return connection == null ? null : connection.visibleDatabase(address);
+    }
+
     /** Called for outgoing NIC frames only. Received frames enter the NIC's input queue separately. */
     public final boolean onOCFrame(byte[] frame) {
         return connection != null && connection.sendFrame(frame);
@@ -67,7 +73,15 @@ public abstract class OCEnvironment extends DeviceTile implements Environment {
     /** A reboot may power off and start again between two tile ticks. Release the old guest immediately. */
     public final void onOCShutdown() {
         if (connection != null) connection.shutdown();
-        else if (saved != null) saved.removeTag("ports");
+        else if (saved != null) clearGuestState(saved);
+    }
+
+    static void clearGuestState(NBTTagCompound tag) {
+        tag.removeTag("ports");
+        tag.removeTag("running");
+        tag.removeTag("signals");
+        tag.removeTag("known");
+        tag.removeTag("pause");
     }
 
     @Override
@@ -143,6 +157,8 @@ public abstract class OCEnvironment extends DeviceTile implements Environment {
         void sync();
 
         RpcDevice device();
+
+        Object visibleDatabase(String address);
 
         boolean sendFrame(byte[] frame);
 

@@ -32,7 +32,7 @@ public final class RobotModules {
             };
             if (module != null) {
                 String type = name.substring(0, name.length() - "_module".length());
-                out.add(new RpcDevice(robot.machineId() + ":module:" + slot + ":" + type, type, module));
+                out.add(RpcDevice.forItem(robot.machineId() + ":module:" + slot + ":" + type, type, module, stack));
             }
         }
     }

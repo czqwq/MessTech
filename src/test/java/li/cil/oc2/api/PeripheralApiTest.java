@@ -5,6 +5,7 @@ package li.cil.oc2.api;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotEquals;
+import static org.junit.Assert.assertNotSame;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
@@ -19,15 +20,20 @@ import java.util.concurrent.atomic.AtomicInteger;
 import net.minecraft.inventory.IInventory;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
+import net.minecraft.nbt.NBTTagCompound;
+import net.minecraftforge.oredict.OreDictionary;
 
 import org.junit.Test;
 
 import li.cil.oc2.MachineHost;
 import li.cil.oc2.api.bus.device.ItemDevice;
 import li.cil.oc2.api.bus.device.object.Callback;
+import li.cil.oc2.api.bus.device.object.Callbacks;
+import li.cil.oc2.api.bus.device.object.IOCallbacks;
 import li.cil.oc2.api.bus.device.object.ObjectDevice;
 import li.cil.oc2.api.bus.device.provider.ItemDeviceProvider;
 import li.cil.oc2.api.bus.device.provider.ItemDeviceQuery;
+import li.cil.oc2.rpc.ProviderState;
 import li.cil.oc2.rpc.RpcDevice;
 
 public class PeripheralApiTest {
@@ -98,6 +104,171 @@ public class PeripheralApiTest {
                 .id(),
             second.get(0)
                 .id());
+    }
+
+    @Test
+    public void onlyPublicOc2AnnotationsTriggerAutomaticDiscovery() {
+        class Inherited extends StatefulCard {
+        }
+        assertTrue(Callbacks.hasMethods(Inherited.class));
+        assertEquals(
+            1,
+            Callbacks.collectMethods(new Inherited())
+                .size());
+        assertFalse(IOCallbacks.hasMethods(Inherited.class));
+        Object other = new Object() {
+
+            @li.cil.oc2.rpc.RpcMethod
+            public int internal() {
+                return 1;
+            }
+
+            @li.cil.oc.api.machine.Callback
+            public int nativeOC() {
+                return 2;
+            }
+
+            @Callback
+            private int hidden() {
+                return 3;
+            }
+        };
+        assertFalse(Callbacks.hasMethods(other));
+        assertFalse(IOCallbacks.hasMethods(other.getClass()));
+    }
+
+    @Test
+    public void cardStateSurvivesRebuildsAndUnloadButPrivateStateDoesNotTravel() {
+        Item card = new Item();
+        String id = "testoc2:persistent";
+        API.registerItemDeviceProvider(id, card, query -> Optional.of(new StatefulCard()));
+        ItemStack[] parts = new ItemStack[14];
+        parts[10] = new ItemStack(card, 1, 2);
+        MachineHost host = host(parts);
+        ProviderState state = new ProviderState();
+        RpcDevice binding = scan(host, state);
+        StatefulCard first = (StatefulCard) binding.externalDevice();
+        assertEquals(10, binding.externalSlot());
+        first.portable = 9;
+        first.secret = 42;
+        assertSame(binding, scan(host, state));
+        binding.mountVM();
+        binding.unmountVM();
+        assertEquals(0, first.disposals);
+        state.exportCards();
+        NBTTagCompound portable = parts[10].getTagCompound()
+            .getCompoundTag("oc2:providers")
+            .getCompoundTag(id);
+        assertEquals(9, portable.getInteger("value"));
+        assertFalse(portable.hasKey("private"));
+        NBTTagCompound saved = new NBTTagCompound();
+        state.write(saved, host.hardware());
+        state.unload();
+        assertEquals(1, first.disposals);
+        assertFalse(binding.canAccess());
+        StatefulCard resumed = (StatefulCard) scan(host, state).externalDevice();
+        assertNotSame(first, resumed);
+        assertEquals(42, resumed.secret);
+        assertEquals(9, resumed.portable);
+        state.clear();
+
+        parts[10] = parts[10].copy();
+        state.read(saved, host.hardware());
+        StatefulCard reloaded = (StatefulCard) scan(host, state).externalDevice();
+        assertEquals(42, reloaded.secret);
+        assertEquals(9, reloaded.portable);
+        parts[10] = parts[10].copy();
+        state.exportCards();
+        StatefulCard moved = (StatefulCard) scan(host, state).externalDevice();
+        assertEquals(0, moved.secret);
+        assertEquals(9, moved.portable);
+        assertEquals(1, reloaded.disposals);
+        moved.portable = 0;
+        state.exportCards();
+        assertFalse(parts[10].hasTagCompound());
+        state.clear();
+    }
+
+    @Test
+    public void metadataAndPhysicalStackArePartOfTheLiveBindingEvenForWildcardProviders() {
+        Item card = new Item();
+        API.registerItemDeviceProvider(
+            "testoc2:metadata",
+            card,
+            OreDictionary.WILDCARD_VALUE,
+            false,
+            query -> Optional.of(new StatefulCard()));
+        ItemStack[] parts = new ItemStack[14];
+        parts[10] = new ItemStack(card, 1, 0);
+        MachineHost host = host(parts);
+        ProviderState state = new ProviderState();
+        RpcDevice first = scan(host, state);
+        first.mountVM();
+        parts[10].setItemDamage(1);
+        assertFalse(first.isPresent());
+        RpcDevice second = scan(host, state);
+        assertNotSame(first.externalDevice(), second.externalDevice());
+        assertEquals(first.id(), second.id());
+        StatefulCard removed = (StatefulCard) first.externalDevice();
+        assertEquals(0, removed.disposals);
+        first.unmountVM();
+        assertEquals(1, removed.disposals);
+        parts[10] = new ItemStack(new Item());
+        state.begin();
+        List<RpcDevice> devices = new ArrayList<>();
+        assertEquals(0, API.addItemDevices(host, devices, state));
+        state.finish();
+        assertTrue(devices.isEmpty());
+        assertFalse(second.canAccess());
+        assertEquals(1, ((StatefulCard) second.externalDevice()).disposals);
+    }
+
+    private static RpcDevice scan(MachineHost host, ProviderState state) {
+        state.begin();
+        List<RpcDevice> devices = new ArrayList<>();
+        API.addItemDevices(host, devices, state);
+        state.finish();
+        assertEquals(1, devices.size());
+        return devices.get(0);
+    }
+
+    private static class StatefulCard implements ItemDevice {
+
+        int portable;
+        int secret;
+        int disposals;
+
+        @Callback
+        public int value() {
+            return portable;
+        }
+
+        @Override
+        public void dispose() {
+            disposals++;
+        }
+
+        @Override
+        public NBTTagCompound serializeNBT() {
+            NBTTagCompound state = new NBTTagCompound();
+            state.setInteger("private", secret);
+            return state;
+        }
+
+        @Override
+        public void deserializeNBT(NBTTagCompound tag) {
+            secret = tag.getInteger("private");
+        }
+
+        @Override
+        public void importFromItemStack(NBTTagCompound tag) {
+            portable = tag.getInteger("value");
+        }
+
+        @Override
+        public void exportToItemStack(NBTTagCompound tag) {
+            if (portable != 0) tag.setInteger("value", portable);
+        }
     }
 
     private static MachineHost host(ItemStack[] parts) {

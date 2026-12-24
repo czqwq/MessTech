@@ -1,9 +1,11 @@
 package com.refinedmods.refinedstorage.legacy.monitor;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
-import java.util.HashSet;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import net.minecraft.nbt.NBTTagCompound;
@@ -12,6 +14,7 @@ import net.minecraft.nbt.NBTTagList;
 import com.refinedmods.refinedstorage.api.autocrafting.status.TaskStatus;
 import com.refinedmods.refinedstorage.api.autocrafting.task.TaskId;
 import com.refinedmods.refinedstorage.legacy.RSKey;
+import com.refinedmods.refinedstorage.legacy.RSNode;
 import com.refinedmods.refinedstorage.legacy.craft.RSCrafting;
 import com.refinedmods.refinedstorage.legacy.menu.RSContext;
 import com.refinedmods.refinedstorage.legacy.security.RSAccess.Permission;
@@ -26,8 +29,8 @@ final class MonitorTasks {
 
     private final MonitorContainer menu;
     private final RSContext context;
-    private final Set<String> visibleIds = new HashSet<>();
-    private Set<TaskId> jobs = new HashSet<>();
+    private final Map<String, TaskId> visibleIds = new HashMap<>();
+    private Set<TaskId> jobs = Collections.emptySet();
     private long generation;
     private TaskId selected;
     private int taskOffset;
@@ -38,8 +41,16 @@ final class MonitorTasks {
         this.context = menu.context;
     }
 
+    void reset() {
+        if (selected != null) ++generation;
+        jobs = Collections.emptySet();
+        visibleIds.clear();
+        selected = null;
+        taskOffset = rowOffset = 0;
+    }
+
     void update(NBTTagCompound view) {
-        List<TaskStatus> tasks = new ArrayList<>(RSCrafting.status(context.node.network));
+        List<TaskStatus> tasks = new ArrayList<>(RSCrafting.summaries(context.node.network));
         tasks.sort(
             Comparator.comparingLong(
                 (TaskStatus t) -> t.info()
@@ -48,7 +59,7 @@ final class MonitorTasks {
                     t -> t.info()
                         .id()
                         .id()));
-        Set<TaskId> latest = ids(tasks);
+        Set<TaskId> latest = RSCrafting.activeTaskIds(context.node.network);
         if (!latest.equals(jobs)) {
             jobs = latest;
             ++generation;
@@ -56,6 +67,7 @@ final class MonitorTasks {
         view.setLong("generation", generation);
         visibleIds.clear();
         view.setBoolean("cancel", context.allows(Permission.CANCEL));
+        view.setInteger("cancellable", jobs.size());
         if (tasks.isEmpty()) {
             taskOffset = 0;
             rowOffset = 0;
@@ -73,10 +85,9 @@ final class MonitorTasks {
                 .id()
                 .equals(selected)) current = task;
             if (i < taskOffset || i >= taskOffset + TASKS) continue;
-            visibleIds.add(
-                task.info()
-                    .id()
-                    .toString());
+            TaskId id = task.info()
+                .id();
+            visibleIds.put(id.toString(), id);
             page.appendTag(summary(task));
         }
         view.setTag("tasks", page);
@@ -87,7 +98,9 @@ final class MonitorTasks {
             rowOffset = 0;
         }
         view.setTag("selected", summary(current));
-        List<TaskStatus.Item> items = current.items();
+        TaskStatus detailed = RSCrafting.status(context.node.network, selected);
+        if (detailed == null) return;
+        List<TaskStatus.Item> items = detailed.items();
         int rows = (items.size() + COLUMNS - 1) / COLUMNS;
         rowOffset = clamp(rowOffset, rows - ROWS);
         view.setInteger("rowOffset", rowOffset);
@@ -106,6 +119,11 @@ final class MonitorTasks {
             detail.setLong("processing", item.processing());
             detail.setLong("scheduled", item.scheduled());
             detail.setLong("crafting", item.crafting());
+            if (item.details() instanceof RSCrafting.CraftLocation location) {
+                detail.setIntArray(
+                    "machine",
+                    new int[] { location.dimension(), location.x(), location.y(), location.z() });
+            }
             details.appendTag(detail);
         }
         view.setTag("items", details);
@@ -121,6 +139,7 @@ final class MonitorTasks {
         if (info.resource() instanceof RSKey key) tag.setTag("icon", menu.preview(key));
         tag.setLong("amount", info.amount());
         tag.setLong("start", info.startTime());
+        tag.setBoolean("cancellable", jobs.contains(info.id()));
         tag.setInteger("progress", clamp((int) (task.percentageCompleted() * 1000), 1000));
         tag.setString(
             "state",
@@ -134,21 +153,17 @@ final class MonitorTasks {
     void action(String action, NBTTagCompound payload) {
         switch (action) {
             case "tasks" -> taskOffset = payload.getInteger("offset");
-            case "items" -> rowOffset = payload.getInteger("offset");
-            case "select" -> {
-                String id = payload.getString("id");
-                if (!visibleIds.contains(id)) return;
-                for (TaskStatus task : RSCrafting.status(context.node.network)) {
-                    if (task.info()
-                        .id()
-                        .toString()
-                        .equals(id)) {
-                        selected = task.info()
-                            .id();
-                        rowOffset = 0;
-                        break;
-                    }
+            case "items" -> {
+                if (selected != null && selected.toString()
+                    .equals(payload.getString("id"))) {
+                    rowOffset = payload.getInteger("offset");
                 }
+            }
+            case "select" -> {
+                TaskId id = visibleIds.get(payload.getString("id"));
+                if (id == null) return;
+                selected = id;
+                rowOffset = 0;
             }
             case "cancel", "all" -> cancel(payload, action.equals("all"));
             default -> {}
@@ -165,33 +180,34 @@ final class MonitorTasks {
             menu.notifyUser("changed");
             return;
         }
+        if (jobs.isEmpty() || (!all && !jobs.contains(selected))) {
+            menu.notifyUser("returning");
+            return;
+        }
         int cost = RSWireless.cancelCost(all);
         if (!context.charge(cost, true)) {
             menu.notifyUser("energy");
             return;
         }
+        RSNode anchor = context.wireless ? RSWireless.accessPoint(context.node, context.player) : context.node;
+        if (anchor == null || anchor.network != context.node.network) {
+            menu.notifyUser("offline");
+            return;
+        }
         boolean success;
         if (all) {
             // Same-size replacement is possible when a request finishes while another player submits a new job.
-            if (payload.getLong("generation") != generation
-                || !jobs.equals(ids(RSCrafting.status(context.node.network)))) {
+            if (!payload.hasKey("generation", 4) || payload.getLong("generation") != generation
+                || !jobs.equals(RSCrafting.activeTaskIds(context.node.network))) {
                 menu.notifyUser("changed");
                 return;
             }
-            success = RSCrafting.cancelAll(context.node, context.player) > 0;
+            success = RSCrafting.cancelAll(anchor, context.player) > 0;
         } else {
-            success = RSCrafting.cancel(context.node, selected, context.player);
+            success = RSCrafting.cancel(anchor, selected, context.player);
         }
         if (success) context.charge(cost, false);
         else menu.notifyUser("changed");
-    }
-
-    private static Set<TaskId> ids(List<TaskStatus> tasks) {
-        Set<TaskId> result = new HashSet<>();
-        for (TaskStatus task : tasks) result.add(
-            task.info()
-                .id());
-        return result;
     }
 
     private static int clamp(int value, int max) {

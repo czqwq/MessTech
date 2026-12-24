@@ -39,6 +39,55 @@ public class TerminalTests {
     }
 
     @Test
+    public void fileNameSurvivesSplitUtf8AndNetworkRestore() {
+        String fileName = "编程（脚本）.lua";
+        byte[] bytes = fileName.getBytes(StandardCharsets.UTF_8);
+        for (int split = 0; split <= bytes.length; split++) {
+            Terminal terminal = new Terminal();
+            terminal.putOutput(ByteBuffer.wrap(bytes, 0, split));
+            Terminal client = new Terminal();
+            assertTrue(client.restore(terminal.snapshot()));
+            client.putOutput(ByteBuffer.wrap(bytes, split, bytes.length - split));
+            assertEquals(fileName, displayLine(client, 0).trim());
+        }
+    }
+
+    @Test
+    public void relativeCursorAndLineCommandsRespectMargins() {
+        Terminal terminal = new Terminal();
+        write(terminal, "\033[3;6r\033[4;3H\033[99EX\033[5aY\033[99FZ");
+        assertEquals('X', cellCharacter(terminal, 5 * Terminal.WIDTH));
+        assertEquals('Y', cellCharacter(terminal, 5 * Terminal.WIDTH + 6));
+        assertEquals('Z', cellCharacter(terminal, 2 * Terminal.WIDTH));
+        write(terminal, "\033[2e\033[4`Q");
+        assertEquals('Q', cellCharacter(terminal, 4 * Terminal.WIDTH + 3));
+    }
+
+    @Test
+    public void tabulationFollowsConfiguredStopsAndClampsExcessCounts() {
+        Terminal terminal = new Terminal();
+        write(terminal, "\033[3g\033[4G\033H\033[7G\033H\r\033[2I");
+        assertEquals(6, terminal.getCursorX());
+        write(terminal, "\033[Z");
+        assertEquals(3, terminal.getCursorX());
+        write(terminal, "\033[99999999999999999Z");
+        assertEquals(0, terminal.getCursorX());
+        write(terminal, "\033[99999999999999999I");
+        assertEquals(Terminal.WIDTH - 1, terminal.getCursorX());
+    }
+
+    @Test
+    public void ansiCursorSaveAndInsertModeSurviveReload() {
+        Terminal terminal = new Terminal();
+        write(terminal, "abcd\033[2G\033[s\033[12;20H\033[?1s\033[4h");
+        Terminal restored = reload(terminal);
+        write(restored, "\033[u12\033[4lX");
+        assertEquals("a12Xcd", read(restored, 6));
+        write(restored, "\033[80G\033[4hYZ");
+        assertEquals("YZ", read(restored, Terminal.WIDTH - 1, 2));
+    }
+
+    @Test
     public void sequenceMayStraddleTwoWrites() {
         final Terminal terminal = new Terminal();
         final byte[] bytes = "ä".getBytes(StandardCharsets.UTF_8);

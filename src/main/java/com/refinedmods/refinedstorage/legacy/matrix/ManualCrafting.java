@@ -91,12 +91,14 @@ final class ManualCrafting {
         InventoryCrafting matrix = new LiveMatrix(node);
         InventoryCraftResult output = new InventoryCraftResult();
         SlotCrafting slot = new SlotCrafting(player, matrix, output, 0, 0, 0);
-        while (budget >= shown.stackSize && context.valid()) {
+        while (budget >= shown.stackSize && context.valid()
+            && context.allows(Permission.CRAFT)
+            && context.allows(Permission.EXTRACT)) {
             ItemStack ready = result();
             if (ready == null || !ready.isItemEqual(shown)
                 || ready.stackSize != shown.stackSize
                 || quick && !ItemStack.areItemStackTagsEqual(ready, shown)) break;
-            if (quick ? offerInventory(ready, false) != ready.stackSize : !fitsCursor(ready)) break;
+            if (quick ? !fitsQuick(ready) : !fitsCursor(ready)) break;
 
             // Let Forge own consumption, container items, damaged tools, crafting events and stats.
             // There is no client result slot for vanilla double-click or hotbar swaps to extract from.
@@ -118,11 +120,9 @@ final class ManualCrafting {
         RSKey[] refill = new RSKey[seen.length];
         for (int i = 0; i < seen.length; i++) {
             ItemStack stack = node.getStackInSlot(i);
-            if (stack != null && stack.stackSize == 1
-                && !stack.getItem()
-                    .hasContainerItem(stack)) {
-                refill[i] = RSKey.of(stack);
-            }
+            // If Forge returns a damaged tool or bucket to the grid, the occupied-slot check skips it.
+            // If Forge put a container in the player's inventory, refill the now empty input as usual.
+            if (stack != null && stack.stackSize == 1) refill[i] = RSKey.of(stack);
         }
         return refill;
     }
@@ -131,6 +131,15 @@ final class ManualCrafting {
         ItemStack cursor = player.inventory.getItemStack();
         return cursor == null
             || same(cursor, result) && result.stackSize <= Math.min(64, result.getMaxStackSize()) - cursor.stackSize;
+    }
+
+    private boolean fitsQuick(ItemStack result) {
+        int remaining = result.stackSize - offerInventory(result, false);
+        if (remaining == 0) return true;
+        if (!context.allows(Permission.INSERT)) return false;
+        RootStorage storage = context.storage();
+        RSKey key = RSKey.of(result);
+        return storage != null && key != null && storage.insert(key, remaining, Action.SIMULATE, actor) == remaining;
     }
 
     private void deliver(ItemStack result, boolean quick) {
@@ -191,6 +200,7 @@ final class ManualCrafting {
         RootStorage storage = context.storage();
         if (!intoPlayer && storage == null) return;
         for (int i = 0; i < seen.length; i++) {
+            if (!context.valid()) return;
             ItemStack stack = node.getStackInSlot(i);
             if (stack == null) continue;
             int sent = intoPlayer ? offerInventory(stack, true) : store(storage, stack);
@@ -199,10 +209,22 @@ final class ManualCrafting {
     }
 
     /** Move only incompatible inputs out. Valid ingredients already in place survive a repeated NEI transfer. */
-    void fill(RSKey[] wanted, int amount) {
+    void fill(IngredientPlan selection) {
         if (!context.allows(Permission.EXTRACT) || !context.allows(Permission.INSERT)) return;
+        RSKey[] wanted = selection.keys();
+        int amount = selection.amount();
+        boolean any = false;
+        for (RSKey key : wanted) if (key != null) any = true;
+        if (!any) return;
         RootStorage storage = context.storage();
+        ItemStack[] arranged = new ItemStack[seen.length];
+        for (int i = 0; i < seen.length; i++) arranged[i] = node.getStackInSlot(i);
+        selection.arrange(arranged);
         for (int i = 0; i < seen.length; i++) {
+            if (arranged[i] != node.getStackInSlot(i)) node.setInventorySlotContents(i, arranged[i]);
+        }
+        for (int i = 0; i < seen.length; i++) {
+            if (!context.valid()) return;
             ItemStack stack = node.getStackInSlot(i);
             if (stack == null || wanted[i] != null && wanted[i].sameItem(stack)) continue;
             int sent = storage == null ? 0 : store(storage, stack);
@@ -219,7 +241,7 @@ final class ManualCrafting {
             ItemStack existing = node.getStackInSlot(i);
             int limit = Math.min(node.slotLimit(i), wanted[i].limit());
             int need = Math.min(amount, limit) - (existing == null ? 0 : existing.stackSize);
-            // Divide ingredients already stacked in the grid before taking from the network.
+            // Evacuating a displaced stack may have freed a cell where a repeated ingredient belongs.
             for (int j = 0; j < seen.length && need > 0; j++) {
                 if (i == j || !wanted[i].equals(wanted[j])) continue;
                 ItemStack source = node.getStackInSlot(j);
@@ -235,8 +257,13 @@ final class ManualCrafting {
     }
 
     private void pull(RootStorage storage, int index, RSKey key, int requested, boolean fromPlayer) {
-        if (!RSContainer.fitsVanilla(key.item(requested))) return;
+        if (!context.valid() || !context.allows(Permission.EXTRACT) || !RSContainer.fitsVanilla(key.item(requested)))
+            return;
         int collected = storage == null ? 0 : (int) storage.extract(key, requested, Action.EXECUTE, actor);
+        if (!context.valid()) {
+            if (collected > 0) deliver(key.item(collected), true);
+            return;
+        }
         if (fromPlayer && collected < requested) {
             for (int i = 0; i < player.inventory.mainInventory.length && collected < requested; i++) {
                 ItemStack stack = player.inventory.mainInventory[i];
@@ -273,6 +300,13 @@ final class ManualCrafting {
 
         @Override
         public ItemStack decrStackSize(int slot, int amount) {
+            // Forge's SlotCrafting keeps the original reference for getContainerItem after decrementing.
+            // Detach the rest so a mod's container hook can only mutate the units actually consumed.
+            ItemStack source = getStackInSlot(slot);
+            if (amount > 0 && source != null && source.stackSize > amount) {
+                node.setInventorySlotContents(slot, source.splitStack(source.stackSize - amount));
+                return source;
+            }
             return node.decrStackSize(slot, amount);
         }
 

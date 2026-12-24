@@ -9,6 +9,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
+import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagList;
 
@@ -18,6 +19,7 @@ import com.refinedmods.refinedstorage.api.storage.root.RootStorage;
 import com.refinedmods.refinedstorage.api.storage.root.RootStorageListener;
 import com.refinedmods.refinedstorage.legacy.RSKey;
 import com.refinedmods.refinedstorage.legacy.craft.RSCrafting;
+import com.refinedmods.refinedstorage.legacy.craft.RSPattern;
 import com.refinedmods.refinedstorage.legacy.menu.RSContainer;
 import com.refinedmods.refinedstorage.legacy.menu.RSContext;
 import com.refinedmods.refinedstorage.legacy.security.RSAccess.Permission;
@@ -38,12 +40,15 @@ final class GridStream implements RootStorageListener {
     private final Map<RSKey, Integer> ids = new HashMap<>();
     private final Set<RSKey> pending = new LinkedHashSet<>();
     private final Set<RSKey> craftable = new HashSet<>();
+    private final Set<RSKey> carriedOutputs = new HashSet<>();
+    private ItemStack[] carriedPatterns;
+    private final Set<RSKey> oversized = new HashSet<>();
     private RootStorage source;
     private int nextId;
     private int tick = -1;
     private int lastPatterns;
     private boolean fresh = true;
-    private int oversized;
+    private int initialRemaining;
     private long energy = -1;
     private int redstone = -1;
     private boolean canConfigure;
@@ -57,8 +62,13 @@ final class GridStream implements RootStorageListener {
     public void changed(MutableResourceList.OperationResult change) {
         if (!(change.resource() instanceof RSKey key)) return;
         if (monitor() && !key.equals(monitored)) return;
-        if (!change.available() && !craftable.contains(key) && !ids.containsKey(key)) pending.remove(key);
-        else pending.add(key);
+        // While draining the initial FIFO, even a vanished key must keep its position until polled.
+        // Later mutations can then never delay completion of a busy network's initial snapshot.
+        if (!change.available() && !craftable.contains(key) && !ids.containsKey(key) && !oversized.contains(key)) {
+            if (initialRemaining == 0) pending.remove(key);
+            return;
+        }
+        pending.add(key);
     }
 
     void close() {
@@ -68,7 +78,10 @@ final class GridStream implements RootStorageListener {
         keys.clear();
         ids.clear();
         craftable.clear();
-        oversized = 0;
+        carriedOutputs.clear();
+        carriedPatterns = null;
+        oversized.clear();
+        initialRemaining = 0;
         fresh = true;
         // Never reuse a previous id after a disk swap, network split or reconnection.
     }
@@ -80,6 +93,10 @@ final class GridStream implements RootStorageListener {
 
     boolean available(RSKey key) {
         return key != null && craftable.contains(key);
+    }
+
+    int visibleId(RSKey key) {
+        return ids.getOrDefault(key, 0);
     }
 
     private boolean monitor() {
@@ -122,6 +139,36 @@ final class GridStream implements RootStorageListener {
         craftable.retainAll(updated);
     }
 
+    // Display-only hints. A carried pattern never grants permission to start a task or creates a virtual source.
+    private void refreshCarriedPatterns(int now) {
+        if (source == null || monitor() || (!fresh && now % 5 != 0)) return;
+        ItemStack[] inventory = context.player.inventory.mainInventory;
+        boolean changed = carriedPatterns == null || carriedPatterns.length != inventory.length;
+        if (changed) carriedPatterns = new ItemStack[inventory.length];
+        for (int i = 0; i < inventory.length; i++) {
+            ItemStack stack = RSPattern.encoded(inventory[i]) ? inventory[i] : null;
+            if (ItemStack.areItemStacksEqual(carriedPatterns[i], stack)) continue;
+            carriedPatterns[i] = ItemStack.copyItemStack(stack);
+            changed = true;
+        }
+        if (!changed) return;
+        Set<RSKey> updated = new HashSet<>();
+        for (ItemStack stack : carriedPatterns) {
+            if (stack == null) continue;
+            for (ResourceAmount output : RSPattern.outputs(stack)) {
+                if (output != null && output.resource() instanceof RSKey key) updated.add(key);
+            }
+        }
+        for (RSKey key : carriedOutputs) {
+            if (!updated.contains(key) && ids.containsKey(key)) pending.add(key);
+        }
+        for (RSKey key : updated) {
+            if (!carriedOutputs.contains(key) && ids.containsKey(key)) pending.add(key);
+        }
+        carriedOutputs.clear();
+        carriedOutputs.addAll(updated);
+    }
+
     void tick(GridContainer menu) {
         int now = context.player.ticksExisted;
         if (tick == now || menu.windowId <= 0) return;
@@ -129,6 +176,8 @@ final class GridStream implements RootStorageListener {
         RootStorage current = context.storage();
         if (source != current || !Objects.equals(monitored, monitorTarget())) connect(current);
         refreshCrafting(now);
+        refreshCarriedPatterns(now);
+        if (fresh) initialRemaining = pending.size();
 
         long power = menu.portable || context.wireless ? context.energy() : 0;
         int mode = menu.localGrid() ? context.node.redstone : -1;
@@ -151,6 +200,7 @@ final class GridStream implements RootStorageListener {
         while (iterator.hasNext() && work++ < CHANGES_PER_TICK && bytes < TARGET_BYTES) {
             RSKey key = iterator.next();
             iterator.remove();
+            if (initialRemaining > 0) --initialRemaining;
             NBTTagCompound entry = entry(key);
             if (entry == null) continue;
             // Each packet has at most one entry above the soft byte limit, still below the transport cap.
@@ -158,7 +208,7 @@ final class GridStream implements RootStorageListener {
             if (size > MAX_ENTRY_BYTES) {
                 Integer id = ids.remove(key);
                 if (id != null) keys.remove(id);
-                oversized++;
+                oversized.add(key);
                 continue;
             }
             bytes += size;
@@ -166,7 +216,8 @@ final class GridStream implements RootStorageListener {
         }
         packet.setTag("entries", entries);
         packet.setInteger("remaining", pending.size());
-        packet.setInteger("oversized", oversized);
+        packet.setBoolean("ready", initialRemaining == 0);
+        packet.setInteger("oversized", oversized.size());
         RSKey target = monitorTarget();
         if (fresh && available(target) && ids.containsKey(target)) packet.setInteger("open", ids.get(target));
         menu.send("grid", packet);
@@ -176,6 +227,11 @@ final class GridStream implements RootStorageListener {
     private NBTTagCompound entry(RSKey key) {
         long count = source.get(key);
         boolean craft = available(key);
+        if (oversized.contains(key)) {
+            // The tag is part of the immutable key. A mere quantity change cannot make it fit on the wire.
+            if (count <= 0 && !craft) oversized.remove(key);
+            return null;
+        }
         Integer id = ids.get(key);
         NBTTagCompound entry = new NBTTagCompound();
         if (count <= 0 && !craft) {
@@ -191,6 +247,7 @@ final class GridStream implements RootStorageListener {
             }
             entry.setLong("n", count);
             entry.setBoolean("craft", craft);
+            if (!craft && carriedOutputs.contains(key)) entry.setBoolean("carried", true);
             if (count > 0) {
                 source.findTrackedResourceByActorType(key, RSPlayerActor.class)
                     .ifPresent(track -> {

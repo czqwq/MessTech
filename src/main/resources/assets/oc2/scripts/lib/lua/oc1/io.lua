@@ -24,19 +24,18 @@ end
 
 -- Called by the launcher on normal exit, errors and interrupts. In particular,
 -- a program that calls os.exit() still needs its pending buffered writes.
-local function closeBuffers()
-  local state = current()
-  local owner = state.process or state
-  local context = processes[owner]
-  if not context then return end
-  processes[owner] = nil
+local function closeBuffers(state, context)
+  -- OpenOS II owns the cleanup callbacks for io.popen and native redirects.
+  if context.depth then context.restore(context.depth, table.unpack(context.original, 1, 3)) end
   if context.original then
     state.input, state.output, state.errors = table.unpack(context.original, 1, 3)
   end
   local failure
   for file in pairs(context.files) do
-    local ok, closed, reason = pcall(file.close, file)
-    if not ok or not closed then failure = failure or (ok and reason or closed) or "failed to close file" end
+    if not file.closed then
+      local ok, closed, reason = pcall(file.close, file)
+      if not ok or not closed then failure = failure or (ok and reason or closed) or "failed to close file" end
+    end
   end
   if failure then
     local errors = state.errors or io.stderr
@@ -44,10 +43,23 @@ local function closeBuffers()
   end
 end
 
-function compat._restore()
-  closeBuffers()
+function compat._restore(scope)
+  local state = current()
+  local owner = state.process or state
+  local context = processes[owner]
+  if scope and context ~= scope then return end
+  if context then closeBuffers(state, context) end
   local fs = package.loaded["oc1.filesystem"]
   if fs and fs._restore then fs._restore() end
+  processes[owner] = context and context.parent
+end
+
+-- A nested OC1 command runs inside the same OpenOS II process. Give its
+-- raw filesystem streams the same lifetime as its own buffered files.
+function compat._scope()
+  local state = current()
+  local context = processes[state.process or state]
+  if context and context.parent then return context end
 end
 
 function compat.open(path, mode)
@@ -79,7 +91,8 @@ end
 function Standard:readLine(chop)
   local line
   if self.tty then
-    line = require("oc1.term").read()
+    -- OpenOS sh stores its history and completion callback in tty.window.cursor.
+    line = require("oc1.term").stream.read()
   else
     line = self.stream:read("*L")
   end
@@ -194,18 +207,48 @@ function compat.type(object)
 end
 
 local dup = {__metatable = "file"}
+function dup:__close() self.closed = true return true end
 function dup.__index(file, key)
-  if key == "close" then return function(self) self.closed = true return true end end
+  if key == "close" then return dup.__close end
   local value = file.fd[key]
   if type(value) ~= "function" then return value end
   return function(self, ...)
     if self.closed then return nil, "file is closed" end
+    if key == "write" or key == "flush" then
+      local result, reason = value(self.fd, ...)
+      if result == self.fd then return self end
+      return result, reason
+    end
     return value(self.fd, ...)
   end
 end
 
 function compat.dup(file)
   return setmetatable({fd = file, closed = false}, dup)
+end
+
+function compat._push()
+  local state = current()
+  local parent = process(state)
+  local child = {parent = parent, files = {}, descriptors = {},
+    original = {state.input, state.output, state.errors}}
+  child.restore = package.loaded.shell and package.loaded.shell.restore
+  if child.restore then child.depth = child.restore() end
+  local function duplicate(file)
+    local copy = compat.dup(file)
+    child.files[copy] = true
+    return copy
+  end
+  for fd, file in pairs(parent.descriptors) do child.descriptors[fd] = duplicate(file) end
+  -- Keep the guest terminal and pipes as-is: expose() already protects
+  -- them from close(). OC1 redirections need independent descriptors.
+  local function inherit(file)
+    if getmetatable(file) == "file" then return duplicate(file) end
+    return file
+  end
+  state.input, state.output, state.errors = inherit(state.input), inherit(state.output), inherit(state.errors)
+  processes[state.process or state] = child
+  return child
 end
 
 return setmetatable(compat, {__index = function(_, key)

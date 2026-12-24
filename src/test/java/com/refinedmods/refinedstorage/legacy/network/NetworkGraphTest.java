@@ -114,6 +114,22 @@ public class NetworkGraphTest {
     }
 
     @Test
+    public void removalOfFirstControllerKeepsRemainingControllerNetworkAndListeners() {
+        NetworkEntry branch = add("grid", 0, 0);
+        NetworkEntry first = add("controller", 1, 0);
+        NetworkEntry remaining = add("controller", 2, 0);
+        assertTrue(rebuild());
+        RSNetwork powered = remaining.node.network;
+        assertSame(first.node, powered.controller());
+        graph.remove(first);
+        assertTrue(rebuild());
+        assertSame(powered, remaining.node.network);
+        assertSame(remaining.node, powered.controller());
+        assertNotSame(powered, branch.node.network);
+        assertNull(branch.node.network.controller());
+    }
+
+    @Test
     public void controllersPoolInPositionOrderAndUnderpaymentDoesNotConsumeEnergy() {
         NetworkEntry first = add("controller", 0, 0);
         first.node.energy = 9;
@@ -149,6 +165,75 @@ public class NetworkGraphTest {
         first.node.network.power();
         assertTrue(first.node.network.online());
         assertEquals(90, first.node.energy);
+    }
+
+    @Test
+    public void extendingCableRetainsLiveRemoteBranchUntilPostMergeAccessCheck() {
+        NetworkEntry controller = add("controller", 0, 0);
+        NetworkEntry transmitter = add("network_transmitter", 1, 0);
+        NetworkEntry receiver = add("network_receiver", 8, 0);
+        transmitter.receiver = receiver;
+        receiver.senders.add(transmitter);
+        assertTrue(rebuild());
+        controller.node.energy = 20;
+        controller.node.network.power();
+        transmitter.node.active = true;
+        NetworkEntry extension = add("cable", 9, 0);
+        assertTrue(rebuild());
+        assertSame(receiver, transmitter.receiver);
+        assertSame(controller.node.network, extension.node.network);
+        // A newly attached security manager or an invalid card can still veto the retained route.
+        // The worldless fixture has no valid card, so this check must roll back the provisional join.
+        assertTrue(graph.revokeLinks(new LinkedHashSet<>()));
+        assertNull(transmitter.receiver);
+        assertNotSame(controller.node.network, extension.node.network);
+        assertSame(receiver.node.network, extension.node.network);
+    }
+
+    @Test
+    public void missingReceiverBacksOffAndLoadedReceiverWakesLookups() {
+        NetworkEntry controller = add("controller", 0, 0);
+        NetworkEntry transmitter = add("network_transmitter", 1, 0);
+        controller.node.energy = 20;
+        rebuild();
+        controller.node.network.power();
+        transmitter.node.active = true;
+        assertFalse(rebuild());
+        assertEquals(RSNetworks.ticks() + 100, transmitter.retryAfter);
+        assertTrue(transmitter.waitingForReceiver);
+        long observed = transmitter.receiverEpoch;
+        add("network_receiver", 8, 0);
+        assertTrue(rebuild());
+        assertEquals(observed, transmitter.receiverEpoch);
+        // Now that the new receiver has an assigned component, revisit the lookup even before the deadline.
+        assertFalse(rebuild());
+        assertTrue(transmitter.receiverEpoch > observed);
+    }
+
+    @Test
+    public void insufficientRemotePowerDefersRejoinWithoutHoldingLocalNetworkOffline() {
+        NetworkEntry controller = add("controller", 0, 0);
+        NetworkEntry transmitter = add("network_transmitter", 1, 0);
+        NetworkEntry receiver = add("network_receiver", 8, 0);
+        transmitter.usage = 1;
+        receiver.usage = 10;
+        controller.node.energy = 3;
+        transmitter.receiver = receiver;
+        receiver.senders.add(transmitter);
+        // Simulate an existing remote connection after its combined load exhausted the available power.
+        rebuild();
+        assertSame(controller.node.network, receiver.node.network);
+        controller.node.network.power();
+        assertFalse(controller.node.network.online());
+        assertEquals(3, controller.node.energy);
+        assertEquals(0, transmitter.retryAfter);
+        assertTrue(rebuild());
+        assertNull(transmitter.receiver);
+        assertEquals(RSNetworks.ticks() + 100, transmitter.retryAfter);
+        assertFalse(transmitter.waitingForReceiver);
+        assertTrue(controller.node.network.power());
+        assertTrue(controller.node.network.online());
+        assertEquals(2, controller.node.energy);
     }
 
     @Test

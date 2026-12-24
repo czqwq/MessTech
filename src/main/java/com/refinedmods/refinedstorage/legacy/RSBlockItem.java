@@ -30,7 +30,7 @@ public class RSBlockItem extends ItemBlock {
     public int getItemStackLimit(ItemStack stack) {
         return stack != null && stack.hasTagCompound()
             && (stack.getTagCompound()
-                .hasKey("CraftRecovery")
+                .hasKey("CraftRecovery") || RSPackedContents.present(stack)
                 || stack.getTagCompound()
                     .hasKey("RSAutomation")
                 || stack.getTagCompound()
@@ -41,6 +41,12 @@ public class RSBlockItem extends ItemBlock {
     public boolean onItemUse(ItemStack stack, EntityPlayer player, World world, int x, int y, int z, int side, float hx,
         float hy, float hz) {
         if (id.equals("security_manager") && (player == null || player instanceof FakePlayer)) return false;
+        if (RSPackedContents.present(stack) && RSPackedContents.decode(id, stack.getTagCompound()) == null)
+            return false;
+        if (RSContent.isPortable(id) && stack.hasTagCompound()
+            && stack.getTagCompound()
+                .hasKey("Disk")
+            && RSMenu.disk(stack) == null) return false;
         if (RSContent.isPortable(id) && !player.isSneaking()) {
             if (!world.isRemote) RSMenu.openPortable(player, stack);
             return true;
@@ -72,6 +78,19 @@ public class RSBlockItem extends ItemBlock {
     @SideOnly(Side.CLIENT)
     public void addInformation(ItemStack stack, EntityPlayer player, List<String> lines, boolean advanced) {
         if (RSContent.isStorageBlock(id)) RSItem.storageInfo(stack, id, lines);
+        if (RSPackedContents.present(stack)) {
+            ItemStack[] slots = RSPackedContents.decode(id, stack.getTagCompound());
+            if (slots == null) lines.add(StatCollector.translateToLocal("refinedstorage.tool.unknown_contents"));
+            else {
+                for (ItemStack item : slots) {
+                    if (item != null) lines.add(
+                        StatCollector.translateToLocalFormatted(
+                            "refinedstorage.tool.contains",
+                            item.stackSize,
+                            item.getDisplayName()));
+                }
+            }
+        }
         if (RSContent.isPortable(id)) {
             ItemStack disk = RSMenu.disk(stack);
             if (disk != null) {

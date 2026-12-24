@@ -157,7 +157,12 @@ public class RSNode extends TileEntity implements ISidedInventory {
 
     @Override
     public void updateEntity() {
-        if (worldObj == null || worldObj.isRemote || isInvalid() || yCoord < 0 || detached) return;
+        if (worldObj == null || worldObj.isRemote || isInvalid() || yCoord < 0) return;
+        if (detached) {
+            // Forge can reuse a dormant chunk without calling validate() on its tiles.
+            if (at(worldObj, xCoord, yCoord, zCoord) != this) return;
+            detached = false;
+        }
         if (!registered) {
             if (!RSContent.isPortable(id)) RSNetworks.register(this);
             registered = true;
@@ -173,7 +178,7 @@ public class RSNode extends TileEntity implements ISidedInventory {
         }
     }
 
-    void disconnect() {
+    public void disconnect() {
         if (detached || worldObj == null || worldObj.isRemote || yCoord < 0) return;
         detached = true;
         if (RSCrafting.host(this)) RSCrafting.remove(this);

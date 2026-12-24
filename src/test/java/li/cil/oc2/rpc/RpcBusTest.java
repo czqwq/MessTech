@@ -10,6 +10,7 @@ import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 import java.io.ByteArrayOutputStream;
+import java.lang.reflect.Type;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -17,24 +18,44 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 
+import net.minecraft.item.Item;
+import net.minecraft.item.ItemStack;
+import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.util.RegistryNamespaced;
 import net.minecraftforge.common.util.ForgeDirection;
 
 import org.junit.Test;
 
 import com.google.gson.JsonArray;
+import com.google.gson.JsonDeserializationContext;
+import com.google.gson.JsonDeserializer;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.google.gson.JsonPrimitive;
+import com.google.gson.JsonSerializationContext;
+import com.google.gson.JsonSerializer;
 
 import li.cil.ceres.BinarySerialization;
+import li.cil.oc2.api.API;
 import li.cil.oc2.api.bus.device.object.Callback;
 import li.cil.oc2.api.bus.device.object.LifecycleAwareDevice;
 import li.cil.oc2.api.bus.device.object.ObjectDevice;
 import li.cil.oc2.api.bus.device.object.Parameter;
 import li.cil.oc2.api.bus.device.object.RPCDeviceDescription;
+import li.cil.oc2.api.bus.device.rpc.AbstractRPCMethod;
 import li.cil.oc2.api.bus.device.rpc.RPCBusContext;
+import li.cil.oc2.api.bus.device.rpc.RPCDevice;
+import li.cil.oc2.api.bus.device.rpc.RPCInvocation;
+import li.cil.oc2.api.bus.device.rpc.RPCMethod;
+import li.cil.oc2.api.bus.device.rpc.RPCMethodGroup;
+import li.cil.oc2.api.bus.device.rpc.RPCTypeAdapter;
+import li.cil.oc2.api.util.RobotOperationSide;
+import li.cil.oc2.api.util.Side;
 import li.cil.oc2.io.IOBusContext;
 import li.cil.sedna.api.device.serial.SerialDevice;
 
@@ -139,6 +160,117 @@ public class RpcBusTest {
     }
 
     @Test
+    public void programmableMethodsAndDynamicGroupsUseTheActualInvocationAndRespectDeviceReplacement() {
+        Programmable first = new Programmable();
+        RpcDevice binding = RpcDevice.external(ID, first, () -> true);
+        bus.rebuild(List.of(binding));
+        JsonArray actions = request("{\"type\":\"methods\",\"data\":\"" + ID + "\"}").getAsJsonArray("data");
+        assertEquals(2, actions.size());
+        assertEquals(
+            "...",
+            actions.get(1)
+                .getAsJsonObject()
+                .getAsJsonArray("parameters")
+                .get(0)
+                .getAsJsonObject()
+                .get("name")
+                .getAsString());
+        assertEquals(
+            12,
+            request(invoke("double", "[6]")).get("data")
+                .getAsInt());
+        assertEquals(
+            20,
+            request(invoke("dynamic", "[10]")).get("data")
+                .getAsInt());
+        assertEquals(
+            "invalid parameter signature",
+            request(invoke("dynamic", "[false]")).get("data")
+                .getAsString());
+        rpc.message(invoke("double", "[10]"));
+        bus.step(1000);
+        bus.rebuild(List.of(binding.withAlias("desk")));
+        bus.tick();
+        bus.step(1000);
+        assertEquals(
+            20,
+            rpc.one()
+                .get("data")
+                .getAsInt());
+        assertEquals(1, first.mounts);
+        rpc.message(invoke("double", "[11]"));
+        bus.step(1000);
+        Programmable replacement = new Programmable();
+        bus.rebuild(List.of(RpcDevice.external(ID, replacement, () -> true)));
+        bus.tick();
+        bus.step(1000);
+        assertEquals(
+            "unknown device",
+            rpc.one()
+                .get("data")
+                .getAsString());
+        assertEquals(3, first.calls);
+        assertEquals(1, first.unmounts);
+        assertEquals(0, replacement.calls);
+        bus.close();
+        assertEquals(1, replacement.unmounts);
+    }
+
+    @Test
+    public void registeredTypesAndSideAliasesUseTheWhitelistAndItemsHidePrivateNbt() {
+        RPCTypeAdapter adapter = new RPCTypeAdapter(Reading.class, new ReadingAdapter());
+        API.registerRPCTypeAdapter("oc2test:reading", adapter);
+        assertThrows(IllegalArgumentException.class, () -> API.registerRPCTypeAdapter("oc2test:duplicate", adapter));
+        assertThrows(
+            IllegalArgumentException.class,
+            () -> API
+                .registerRPCTypeAdapter("oc2test:nbt", new RPCTypeAdapter(NBTTagCompound.class, new ReadingAdapter())));
+        Object target = new Object() {
+
+            @Callback
+            public Reading increase(Reading value, Side side, RobotOperationSide operation) {
+                if (side != Side.FRONT || operation != RobotOperationSide.DOWN) throw new IllegalStateException();
+                return new Reading(value.number + 1);
+            }
+
+            @Callback
+            public ItemStack stack() {
+                ItemStack stack = new ItemStack(new Item(), 2);
+                stack.setStackDisplayName("public");
+                stack.getTagCompound()
+                    .setString("private", "secret");
+                return stack;
+            }
+        };
+        bus.rebuild(List.of(RpcDevice.external(ID, new ObjectDevice(target, "example"), () -> true)));
+        assertEquals(
+            8,
+            request(invoke("increase", "[7,\"f\",2]")).get("data")
+                .getAsInt());
+        assertEquals(
+            9,
+            request(invoke("increase", "[8,3,\"d\"]")).get("data")
+                .getAsInt());
+        assertEquals(
+            "invalid parameter signature",
+            request(invoke("increase", "[8,3,\"left\"]")).get("data")
+                .getAsString());
+        JsonObject item = request(invoke("stack", "[]")).getAsJsonObject("data");
+        assertEquals(
+            2,
+            item.get("count")
+                .getAsInt());
+        assertEquals(
+            "public",
+            item.get("label")
+                .getAsString());
+        assertFalse(
+            item.toString()
+                .contains("secret"));
+        bus.close();
+    }
+
+    @Test
     public void invalidExtensionIsRejectedBeforeMount() {
         assertThrows(
             IllegalArgumentException.class,
@@ -148,6 +280,36 @@ public class RpcBusTest {
             @Callback(energy = -1)
             public void invalid() {}
         }, "bad"), () -> true));
+    }
+
+    @Test
+    public void registryNameIsAnAliasForTheWholeSlotWithoutChangingItsId() {
+        RegistryNamespaced registry = new RegistryNamespaced();
+        Item module = new Item();
+        registry.addObject(1000, "oc2:scanner_module", module);
+        ItemStack stack = new ItemStack(module, 1, 3);
+        stack.setStackDisplayName("custom label");
+        String[] aliases = RpcDevice.itemAliases(stack, registry);
+        assertArrayEquals(new String[] { "oc2:scanner_module" }, aliases);
+        assertEquals(0, RpcDevice.itemAliases(new ItemStack(new Item()), registry).length);
+        assertEquals(0, RpcDevice.itemAliases(null, registry).length);
+        bus.rebuild(
+            List.of(
+                new RpcDevice(ID, "scanner", callbacks, aliases),
+                new RpcDevice(ID, "speaker", new Speaker(), aliases)));
+        JsonArray devices = request("{\"type\":\"list\"}").getAsJsonArray("data");
+        assertEquals(1, devices.size());
+        JsonObject slot = devices.get(0)
+            .getAsJsonObject();
+        assertEquals(
+            ID.toString(),
+            slot.get("deviceId")
+                .getAsString());
+        assertEquals(
+            "[\"oc2:scanner_module\",\"scanner\",\"speaker\"]",
+            slot.getAsJsonArray("typeNames")
+                .toString());
+        bus.close();
     }
 
     @Test
@@ -373,6 +535,59 @@ public class RpcBusTest {
     }
 
     @Test
+    public void resourceOwnershipTransfersOnlyAfterEncodingTheWholeReply() {
+        class Files implements RpcCallbacks.ReplyOwner {
+
+            int calls, discarded;
+
+            @Override
+            public RpcCallbacks.PendingReply beginReply() {
+                return new RpcCallbacks.PendingReply() {
+
+                    boolean committed;
+
+                    @Override
+                    public void commit() {
+                        committed = true;
+                    }
+
+                    @Override
+                    public void close() {
+                        if (!committed) discarded++;
+                    }
+                };
+            }
+
+            @RpcMethod
+            public Object[] open(int size) {
+                calls++;
+                if (size < 0) throw new IllegalArgumentException("invalid file");
+                return new Object[] { calls, "x".repeat(size) };
+            }
+        }
+        Files files = new Files();
+        bus.rebuild(List.of(new RpcDevice(ID, "disk", files)));
+        assertEquals(
+            "message too large",
+            request(invoke("open", "[" + RpcCodec.MAX_REPLY + "]")).get("data")
+                .getAsString());
+        assertEquals(1, files.discarded);
+        assertEquals(
+            "invalid file",
+            request(invoke("open", "[-1]")).get("data")
+                .getAsString());
+        assertEquals(2, files.discarded);
+        assertEquals(
+            3,
+            request(invoke("open", "[2]")).getAsJsonArray("data")
+                .get(0)
+                .getAsInt());
+        assertEquals(3, files.calls);
+        assertEquals(2, files.discarded);
+        bus.close();
+    }
+
+    @Test
     public void suppressesOversizedAndMalformedFramesWithoutReusingOldIds() {
         mount();
         assertEquals(
@@ -554,6 +769,67 @@ public class RpcBusTest {
             + "}"
             + descriptor
             + "}";
+    }
+
+    private record Reading(int number) {}
+
+    private static final class ReadingAdapter implements JsonSerializer<Reading>, JsonDeserializer<Reading> {
+
+        @Override
+        public JsonElement serialize(Reading value, Type type, JsonSerializationContext context) {
+            return new JsonPrimitive(value.number);
+        }
+
+        @Override
+        public Reading deserialize(JsonElement json, Type type, JsonDeserializationContext context) {
+            return new Reading(json.getAsInt());
+        }
+    }
+
+    private static final class Programmable implements RPCDevice {
+
+        int calls;
+        int mounts;
+        int unmounts;
+
+        @Override
+        public String getTypeName() {
+            return "math";
+        }
+
+        @Override
+        public void mount(RPCBusContext context) {
+            mounts++;
+        }
+
+        @Override
+        public void unmount(RPCBusContext context) {
+            unmounts++;
+        }
+
+        @Override
+        public List<RPCMethodGroup> getMethodGroups() {
+            RPCMethod twice = new AbstractRPCMethod("double", int.class, () -> int.class) {
+
+                @Override
+                protected Object invoke(Object... parameters) {
+                    calls++;
+                    return (Integer) parameters[0] * 2;
+                }
+            };
+            return List.of(twice, new RPCMethodGroup() {
+
+                @Override
+                public String getName() {
+                    return "dynamic";
+                }
+
+                @Override
+                public Optional<RPCMethod> findOverload(RPCInvocation invocation) {
+                    return twice.findOverload(invocation);
+                }
+            });
+        }
     }
 
     @RPCDeviceDescription(typeName = "dice")

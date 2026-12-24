@@ -2,6 +2,9 @@
 -- OC1 robot actions block until completion. The native OC2 module remains
 -- available for programs that want the asynchronous queue and position API.
 local movement = {[0]="downward", "upward", "backward", "forward"}
+local try = require("oc1.try")
+-- OC2 RpcSide names a side from the front observer's perspective. OC1's
+-- right (4) and RpcSide.LEFT both rotate the robot's facing around UP.
 local faces = {[0]="down", "up", "back", "front", "left", "right"}
 local actionNames = {swing="excavate", place="place", use="use"}
 
@@ -32,10 +35,45 @@ local function action(call, operation, direction)
   end
 end
 
-local function inventoryController(api, call, robot, h)
-  h.inventory(api, call, true)
+local function inventoryController(api, call, robot, h, supports)
+  -- peripherals.physicalInventory translates the legacy names used below
+  -- to physical slot calls whenever the installed module supports them.
+  h.inventory(api, call, true, supports)
   function api.getStackInInternalSlot(n) return robot.stack(n) end
   function api.isEquivalentTo(n) return robot.call("isEquivalentTo", robot.index(n)) end
+  function api.equip()
+    if not supports("equip") then return nil, "no tool slot" end
+    return call("equip")
+  end
+  function api.storeInternal(position, database, target)
+    if not supports("storeInternal") then return nil, "database unavailable" end
+    local n, dest = h.slot(position, robot.api.inventorySize()), h.slot(target)
+    require("oc1.computer")._waitForDatabase(database)
+    return call("storeInternal", n, database, dest)
+  end
+  function api.compareToDatabase(position, database, target, nbt)
+    if not supports("compareToDatabase") then return nil, "database unavailable" end
+    local n, dest = h.slot(position, robot.api.inventorySize()), h.slot(target)
+    require("oc1.computer")._waitForDatabase(database)
+    return call("compareToDatabase", n, database, dest, not not nbt)
+  end
+  local function itemInventory(position)
+    local index = h.slot(position, robot.api.inventorySize())
+    local size = supports("getItemInventorySize") and call("getItemInventorySize", index) or 0
+    return index, size
+  end
+  function api.getItemInventorySize(position)
+    local _, size = itemInventory(position)
+    if size == 0 then return 0, "no item inventory" end
+    return size
+  end
+  for _, name in ipairs({"dropIntoItemInventory", "suckFromItemInventory"}) do
+    api[name] = function(position, slot, amount)
+      local index, size = itemInventory(position)
+      if size == 0 or not supports(name) then return 0, "no item inventory" end
+      return call(name, index, h.slot(slot, size), h.count(amount))
+    end
+  end
   function api.dropIntoSlot(index, position, amount, fromSide)
     if fromSide ~= nil and fromSide ~= (index ~ 1) then return nil, "unsupported access side" end
     local direction = h.side(index, true)
@@ -76,12 +114,31 @@ local function tankController(api, call, robot, h)
   end
 end
 
-local function geolyzer(api, call, robot, h)
+local function geolyzer(api, call, robot, h, supports)
+  local function query(method, ...)
+    local ok, value = try(call, method, ...)
+    if ok then return value end
+    if type(value) ~= "string" then error(value, 0) end
+    return nil, value
+  end
   function api.canSeeSky() return call("canSeeSky") end
   function api.isSunVisible() return call("isSunVisible") end
-  function api.analyze(index)
+  function api.analyze(index, options)
     local face = assert(faces[index], "invalid side")
-    return call("analyze", face)
+    if options == nil then return query("analyze", face) end
+    if type(options) ~= "table" then error("expected table", 2) end
+    return query("analyze", face, options)
+  end
+  function api.store(index, database, target)
+    local face = assert(faces[index], "invalid side")
+    if not supports("store") then return nil, "database unavailable" end
+    local slot = h.slot(target)
+    require("oc1.computer")._waitForDatabase(database)
+    return query("store", face, database, slot)
+  end
+  function api.scanUndergroundFluids()
+    if not supports("scanUndergroundFluids") then return nil, "underground scan unavailable" end
+    return query("scanUndergroundFluids")
   end
   function api.scan(x, z, y, width, depth, height, options)
     -- OC1 takes x, z, y. A bare (x, z) request is a vertical column.
@@ -103,10 +160,7 @@ local function geolyzer(api, call, robot, h)
     z, depth = range(z, depth)
     if width*depth*height > 64 then error("volume too large (maximum is 64)", 2) end
     local ignore = options == true or (type(options) == "table" and options.includeReplaceable == false)
-    local ok, value = pcall(call, "scanArea", x, z, y, width, depth, height, ignore)
-    if ok then return value end
-    if type(value) ~= "string" then error(value, 0) end
-    return nil, value
+    return query("scanArea", x, z, y, width, depth, height, ignore)
   end
 end
 
@@ -117,7 +171,8 @@ local function crafting(api, call, robot, h)
   end
 end
 
-local function robotComponent(call, modules, h, supports)
+local function robotComponent(call, modules, h, moduleSupports)
+  local supports = moduleSupports.robot
   local robot = {call=call}
   local api = {}
   local size
@@ -190,7 +245,14 @@ local function robotComponent(call, modules, h, supports)
     return moved > 0
   end
   function api.durability()
-    local stack = robot.stack()
+    if supports("getToolDurability") then
+      local result = call("getToolDurability")
+      if result and type(result.durability) == "number" then return result.durability end
+      return nil, result and result.reason or "tool cannot be damaged"
+    end
+    -- Older OC2 hosts only expose the vanilla damage fields.
+    local tool = supports("getEquippedTool") and h.item(call("getEquippedTool"))
+    local stack = tool or robot.stack()
     if not stack then return nil, "no tool equipped" end
     if stack.maxDamage <= 0 then return nil, "tool cannot be damaged" end
     return math.max(0, 1 - stack.damage / stack.maxDamage)
@@ -198,9 +260,17 @@ local function robotComponent(call, modules, h, supports)
   for method, operation in pairs(actionNames) do
     api[method] = function(index, face, sneaky, duration)
       if not modules.block_operations then return nil, "no block operations module" end
-      if face ~= nil and face ~= index then return false, "unsupported face" end
-      if sneaky or (duration and duration > 0) then return false, "unsupported interaction" end
-      local ok = modules.block_operations(operation, h.side(index, true))
+      local side = h.side(index, true)
+      if face ~= nil and not faces[face] then error("invalid side", 2) end
+      if duration and duration > 0 then return false, "unsupported interaction duration" end
+      local ok
+      if moduleSupports.block_operations(operation .. "On") then
+        ok = modules.block_operations(operation .. "On", side, face or -1, not not sneaky)
+      else
+        if face ~= nil and face ~= index then return false, "unsupported face" end
+        if sneaky then return false, "unsupported interaction" end
+        ok = modules.block_operations(operation, side)
+      end
       if method == "place" then return ok end
       if ok then return true, method == "swing" and "block" or "item_used" end
       return false
@@ -269,7 +339,7 @@ return function(add, modules, hardware, helpers, supports)
       add(device.id, "robot", robot.api)
     elseif provider then
       local api = {}
-      provider[2](api, device.call, robot, helpers)
+      provider[2](api, device.call, robot, helpers, device.supports)
       add(device.id, provider[1], api)
     end
   end

@@ -26,15 +26,19 @@ import org.apache.logging.log4j.Logger;
 
 import li.cil.oc2.Content;
 import li.cil.oc2.MachineHost;
-import li.cil.oc2.api.bus.device.Device;
-import li.cil.oc2.api.bus.device.ItemDevice;
+import li.cil.oc2.api.bus.device.object.Callbacks;
+import li.cil.oc2.api.bus.device.object.IOCallbacks;
+import li.cil.oc2.api.bus.device.object.ObjectDevice;
 import li.cil.oc2.api.bus.device.provider.BlockDeviceProvider;
 import li.cil.oc2.api.bus.device.provider.BlockDeviceQuery;
 import li.cil.oc2.api.bus.device.provider.ItemDeviceProvider;
 import li.cil.oc2.api.bus.device.provider.ItemDeviceQuery;
+import li.cil.oc2.api.bus.device.rpc.RPCTypeAdapter;
 import li.cil.oc2.api.bus.device.vm.ArchitectureType;
 import li.cil.oc2.device.world.WorldDevices;
+import li.cil.oc2.rpc.ProviderState;
 import li.cil.oc2.rpc.RpcDevice;
+import li.cil.oc2.rpc.RpcTypes;
 
 /**
  * OC2 peripheral registration for Forge 1.7.10. Register once on both logical sides in the common
@@ -48,12 +52,32 @@ public final class API {
     private static final Pattern IDENTIFIER = Pattern.compile("[a-z0-9_.-]+:[a-z0-9_./-]+");
     private static final Map<String, BlockDeviceProvider> BLOCKS = new ConcurrentSkipListMap<>();
     private static final Map<String, ItemRegistration> ITEMS = new ConcurrentSkipListMap<>();
+    private static final Map<String, RPCTypeAdapter> TYPE_ADAPTERS = new ConcurrentSkipListMap<>();
 
     private API() {}
 
+    /** Register an exact application value type. Missing read/write directions are not supplied by reflection. */
+    public static synchronized void registerRPCTypeAdapter(String id, RPCTypeAdapter adapter) {
+        register(TYPE_ADAPTERS, id, adapter);
+        try {
+            RpcTypes.register(adapter);
+        } catch (RuntimeException | LinkageError failure) {
+            TYPE_ADAPTERS.remove(id);
+            throw failure;
+        }
+    }
+
     /** A provider may expose a new API on a block owned by any mod. Return Optional.empty() for other faces. */
     public static void registerBlockDeviceProvider(String id, BlockDeviceProvider provider) {
+        if ("oc2:block".equals(id) || "oc2:block_entity".equals(id)) {
+            throw new IllegalArgumentException("Reserved OC2 block provider " + id);
+        }
         register(BLOCKS, id, provider);
+    }
+
+    /** Explicit providers can inspect block metadata. Automatic annotation discovery only depends on the type. */
+    public static boolean hasBlockProviders() {
+        return !BLOCKS.isEmpty();
     }
 
     /** Register a computer card for every metadata value of an item. */
@@ -87,7 +111,7 @@ public final class API {
 
     /** Internal hardware slot predicate. */
     public static boolean accepts(boolean robot, ItemStack stack) {
-        if (stack == null || ITEMS.isEmpty()) return false;
+        if (stack == null || stack.stackSize < 1 || stack.getItem() == null || ITEMS.isEmpty()) return false;
         for (ItemRegistration registration : ITEMS.values()) {
             if (registration.matches(robot, stack)) return true;
         }
@@ -97,9 +121,7 @@ public final class API {
     /** Internal device-bus hook. Never perform a provider query on an unloaded or inaccessible face. */
     public static void addDevices(MachineHost host, int x, int y, int z, ForgeDirection side, UUID port,
         String[] aliases, List<RpcDevice> out) {
-        if (BLOCKS.isEmpty() || !(host.world() instanceof WorldServer world)
-            || world.isRemote
-            || !world.blockExists(x, y, z)) return;
+        if (!(host.world() instanceof WorldServer world) || world.isRemote || !world.blockExists(x, y, z)) return;
         BlockQuery query = new BlockQuery(
             host,
             world,
@@ -108,48 +130,82 @@ public final class API {
             z,
             side,
             world.getBlock(x, y, z),
-            world.getTileEntity(x, y, z));
+            world.getTileEntity(x, y, z),
+            hasBlockProviders() ? world.getBlockMetadata(x, y, z) : -1,
+            architecture(host));
+        addAnnotated(query, port, "oc2:block", query.block, aliases, out);
+        addAnnotated(query, port, "oc2:block_entity", query.tile, aliases, out);
         for (Map.Entry<String, BlockDeviceProvider> entry : BLOCKS.entrySet()) {
             try {
                 if (!query.canAccess()) return;
-                Optional<Device> result = entry.getValue()
-                    .getDevice(query);
-                if (result.isPresent() && query.present()) {
-                    UUID id = deviceId(port, "block", entry.getKey());
-                    out.add(RpcDevice.external(id, result.get(), query::canAccess, aliases));
-                }
+                query.add(port, entry.getKey(), entry.getValue(), aliases, out);
             } catch (RuntimeException | LinkageError error) {
                 LOG.warn("Skipping OC2 block device provider " + entry.getKey(), error);
             }
         }
     }
 
+    private static void addAnnotated(BlockQuery query, UUID port, String id, Object target, String[] aliases,
+        List<RpcDevice> out) {
+        if (target == null) return;
+        try {
+            // Metadata only. Never invoke an add-on or create its device before checking this face.
+            if (!Callbacks.hasMethods(target) && !IOCallbacks.hasMethods(target)) return;
+            if (query.canAccess()) query.add(port, id, ignored -> Optional.of(new ObjectDevice(target)), aliases, out);
+        } catch (RuntimeException | LinkageError error) {
+            LOG.warn(
+                "Skipping annotated OC2 device " + target.getClass()
+                    .getName(),
+                error);
+        }
+    }
+
     /** Internal device-bus hook. Returns additional idle energy per running tick, saturated at Integer.MAX_VALUE. */
     public static int addItemDevices(MachineHost host, List<RpcDevice> out) {
+        return addItemDevices(host, out, new ProviderState());
+    }
+
+    public static int addItemDevices(MachineHost host, List<RpcDevice> out, ProviderState state) {
         if (ITEMS.isEmpty()) return 0;
         long cost = 0;
         for (int slot = host.robot() ? 8 : 10; slot < host.hardware()
             .getSizeInventory(); slot++) {
             ItemStack stack = host.hardware()
                 .getStackInSlot(slot);
-            if (stack == null || stack.stackSize < 1) continue;
-            ItemQuery query = new ItemQuery(host, slot, stack);
+            if (stack == null || stack.stackSize < 1 || stack.getItem() == null) continue;
+            ItemQuery query = new ItemQuery(host, slot, stack, stack.getItemDamage(), architecture(host));
             for (Map.Entry<String, ItemRegistration> entry : ITEMS.entrySet()) {
                 ItemRegistration registration = entry.getValue();
                 if (!registration.matches(host.robot(), stack)) continue;
+                RpcDevice binding = null;
                 try {
-                    Optional<ItemDevice> result = registration.provider()
-                        .getDevice(query);
-                    if (!result.isPresent()) continue;
+                    UUID id = deviceId(host.machineId(), "slot/" + slot, entry.getKey());
+                    String signature = Item.itemRegistry.getNameForObject(stack.getItem()) + "/"
+                        + query.metadata
+                        + "/"
+                        + query.architecture.orElse(null);
+                    binding = state.acquire(
+                        id,
+                        entry.getKey(),
+                        signature,
+                        slot,
+                        stack,
+                        () -> query.present(registration),
+                        () -> query.present(registration),
+                        () -> registration.provider()
+                            .getDevice(query));
+                    if (binding == null) continue;
                     int extra = registration.provider()
                         .getEnergyConsumption(query);
                     if (extra < 0) throw new IllegalArgumentException("Negative OC2 peripheral energy cost");
                     if (!query.present(registration)) continue;
-                    UUID id = deviceId(host.machineId(), "slot/" + slot, entry.getKey());
-                    out.add(RpcDevice.external(id, result.get(), () -> query.present(registration)));
+                    out.add(binding);
+                    binding = null;
                     cost = Math.min(Integer.MAX_VALUE, cost + extra);
                 } catch (RuntimeException | LinkageError error) {
                     LOG.warn("Skipping OC2 item device provider " + entry.getKey(), error);
+                } finally {
+                    if (binding != null) state.reject(binding);
                 }
             }
         }
@@ -179,16 +235,20 @@ public final class API {
         }
     }
 
-    private record ItemQuery(MachineHost host, int slot, ItemStack stack) implements ItemDeviceQuery {
+    private record ItemQuery(MachineHost host, int slot, ItemStack stack, int metadata,
+        Optional<ArchitectureType> architecture) implements ItemDeviceQuery {
 
         boolean present(ItemRegistration registration) {
             return stack.stackSize > 0 && host.hardware()
-                .getStackInSlot(slot) == stack && registration.matches(host.robot(), stack);
+                .getStackInSlot(slot) == stack
+                && registration.matches(host.robot(), stack)
+                && stack.getItemDamage() == metadata
+                && architecture.equals(API.architecture(host));
         }
 
         @Override
         public Optional<ArchitectureType> getArchitectureType() {
-            return architecture(host);
+            return architecture;
         }
 
         @Override
@@ -219,11 +279,37 @@ public final class API {
     }
 
     private record BlockQuery(MachineHost host, WorldServer world, int x, int y, int z, ForgeDirection side,
-        Block block, TileEntity tile) implements BlockDeviceQuery {
+        Block block, TileEntity tile, int metadata, Optional<ArchitectureType> architecture)
+        implements BlockDeviceQuery {
+
+        void add(UUID port, String provider, BlockDeviceProvider factory, String[] aliases, List<RpcDevice> out) {
+            UUID id = deviceId(port, "block", provider);
+            String signature = Block.blockRegistry.getNameForObject(block) + "/"
+                + metadata
+                + "/"
+                + (tile == null ? ""
+                    : tile.getClass()
+                        .getName())
+                + "/"
+                + architecture.orElse(null);
+            RpcDevice binding = host.state()
+                .providers()
+                .acquire(
+                    id,
+                    provider,
+                    signature,
+                    -1,
+                    null,
+                    this::present,
+                    this::canAccess,
+                    () -> factory.getDevice(this),
+                    aliases);
+            if (binding != null) out.add(binding);
+        }
 
         @Override
         public Optional<ArchitectureType> getArchitectureType() {
-            return architecture(host);
+            return architecture;
         }
 
         @Override
@@ -249,7 +335,9 @@ public final class API {
         boolean present() {
             return host.world() == world && world.blockExists(x, y, z)
                 && world.getBlock(x, y, z) == block
+                && (metadata < 0 || world.getBlockMetadata(x, y, z) == metadata)
                 && world.getTileEntity(x, y, z) == tile
+                && architecture.equals(API.architecture(host))
                 && (tile == null || !tile.isInvalid());
         }
 

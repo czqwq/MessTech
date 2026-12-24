@@ -15,7 +15,7 @@ import li.cil.oc2.storage.MediaState;
  * Two-item OC2 tool recipes. The wrench and CPU return themselves via Forge's item container hooks.
  * The wrench selects reset or erasure here, so the two recipes cannot shadow one another in 1.7.
  */
-final class MediaRecipe extends ShapelessOreRecipe {
+public final class MediaRecipe extends ShapelessOreRecipe {
 
     private final Item medium;
     private final Item tool;
@@ -32,14 +32,30 @@ final class MediaRecipe extends ShapelessOreRecipe {
     public boolean matches(InventoryCrafting matrix, World world) {
         ItemStack input = source(matrix);
         if (input == null) return false;
-        if (image.isEmpty()) return true;
-        if (MediaState.needsRepair(input)) return false;
-        return canWrite(world != null && world.isRemote);
+        return allowed(input, world != null && world.isRemote);
     }
 
     boolean canWrite(boolean remote) {
         if (remote && "hdd/sedna".equals(image)) return Recipes.clientLinuxAvailable();
-        return MediaImages.available(image);
+        MediaImages.Descriptor descriptor = remote ? MediaImages.describe(image) : MediaImages.describeLocal(image);
+        return descriptor != null && image.startsWith(descriptor.medium + "/");
+    }
+
+    private boolean allowed(ItemStack input, boolean remote) {
+        return image.isEmpty() || (!MediaState.needsRepair(input) && canWrite(remote));
+    }
+
+    boolean staleResult(InventoryCrafting matrix, ItemStack result) {
+        // Wrench recipes and a different recipe's occupied output are independent of this writer.
+        if (image.isEmpty() || result != null && !ItemStack.areItemStacksEqual(getRecipeOutput(), result)) return false;
+        ItemStack input = source(matrix);
+        return input != null && !MediaState.needsRepair(input) && canWrite(false) != (result != null);
+    }
+
+    /** Same result as the table for this specific disk, without a world, inventory or commit event. */
+    public ItemStack preview(ItemStack input) {
+        if (input == null || input.getItem() != medium || !valid(input) || !allowed(input, true)) return null;
+        return transform(input);
     }
 
     @Override
@@ -78,8 +94,13 @@ final class MediaRecipe extends ShapelessOreRecipe {
             } else {
                 return null;
             }
-            if (stack.stackSize < 1 || stack.getItemDamage() != 0) return null;
+            if (!valid(stack)) return null;
         }
         return foundTool ? input : null;
+    }
+
+    private static boolean valid(ItemStack stack) {
+        // Every medium and tool is unstackable. Retiring one of several copies would invalidate the others.
+        return stack.stackSize == 1 && stack.getItemDamage() == 0;
     }
 }

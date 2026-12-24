@@ -10,6 +10,7 @@ import li.cil.sedna.api.device.audio.AudioSink;
 /**
  * The worker thread hands off signed PCM here. Only the server tick reads the queue. As in OC2's
  * SoundCardDevice, late audio is discarded from the head, keeping at most one 250 ms network frame.
+ * RPC tones advance once per tick even if other cards consume this tick's send slots.
  */
 final class SoundStream implements AudioSink {
 
@@ -49,7 +50,10 @@ final class SoundStream implements AudioSink {
         int count = samples.remaining() / 2;
         if (count == 0) return;
         // A hardware write takes priority over an RPC tone. Never combine frames of different sample rates.
-        toneLength = 0;
+        if (toneLength != 0) {
+            toneLength = 0;
+            size = end = 0;
+        }
         long now = clock.getAsLong();
         if (sampleRate != rate || now - writtenAt > MAX_AGE_NANOS) {
             end = 0;
@@ -70,7 +74,7 @@ final class SoundStream implements AudioSink {
         if (!supports(sampleRate) || data == null || data.length == 0 || data.length > sampleRate / 4) {
             throw new IllegalArgumentException("Expected 1..250 ms of 11025 or 22050 Hz mono mu-law audio");
         }
-        if (size != 0 || toneLength != 0) return false;
+        if (busy()) return false;
         System.arraycopy(data, 0, buffer, 0, data.length);
         size = data.length;
         end = size % buffer.length;
@@ -83,8 +87,9 @@ final class SoundStream implements AudioSink {
         if (hz < 20 || hz > 2000 || milliseconds < 50 || milliseconds > 5000) {
             throw new IllegalArgumentException("Expected 20..2000 Hz and 50..5000 ms");
         }
-        if (size != 0 || toneLength != 0) return false;
+        if (busy()) return false;
         frequency = hz;
+        rate = LOW_RATE;
         toneLength = milliseconds * LOW_RATE / 1000;
         position = 0;
         return true;
@@ -95,38 +100,65 @@ final class SoundStream implements AudioSink {
         stopRequested = true;
     }
 
-    synchronized Frame poll() {
-        if (stopRequested) {
-            stopRequested = false;
-            return Frame.STOP;
-        }
-        if (toneLength != 0) return synthesize();
-        if (size == 0) return null;
-        if (clock.getAsLong() - writtenAt > MAX_AGE_NANOS) {
-            size = end = 0;
-            return null;
-        }
-        byte[] chunk = new byte[size];
+    private boolean busy() {
+        expire();
+        return size != 0 || toneLength != 0;
+    }
+
+    private void expire() {
+        if (size > 0 && clock.getAsLong() - writtenAt > MAX_AGE_NANOS) size = end = 0;
+    }
+
+    /** A stop always precedes new audio, including a stop followed by a new play in the same server tick. */
+    synchronized boolean advance(boolean listening) {
+        boolean stop = stopRequested;
+        stopRequested = false;
+        if (listening) expire();
+        else size = end = 0;
+        if (toneLength != 0) synthesize(listening);
+        return stop;
+    }
+
+    synchronized boolean pending() {
+        return stopRequested || size != 0 || toneLength != 0;
+    }
+
+    Frame poll() {
+        return poll(MAX_SAMPLES);
+    }
+
+    /** Leave unsent samples in the bounded ring until more budget is available or they age out. */
+    synchronized Frame poll(int maxSamples) {
+        expire();
+        if (size == 0 || maxSamples < Math.min(size, rate / 20)) return null;
+        int count = Math.min(maxSamples, size);
+        byte[] chunk = new byte[count];
         int start = (end + buffer.length - size) % buffer.length;
-        int head = Math.min(size, buffer.length - start);
+        int head = Math.min(count, buffer.length - start);
         System.arraycopy(buffer, start, chunk, 0, head);
-        System.arraycopy(buffer, 0, chunk, head, size - head);
-        end = size = 0;
+        System.arraycopy(buffer, 0, chunk, head, count - head);
+        size -= count;
+        if (size == 0) end = 0;
         return new Frame(rate, chunk);
     }
 
-    private Frame synthesize() {
+    private void synthesize(boolean listening) {
         int nextTick = ((position * 20 + LOW_RATE - 1) / LOW_RATE) + 1;
         int next = Math.min(toneLength, nextTick * LOW_RATE / 20);
-        byte[] data = new byte[next - position];
-        double step = 2 * Math.PI * frequency / LOW_RATE;
-        for (int i = 0; i < data.length; i++, position++) {
-            // Ramp both ends to prevent a click when a tone is stopped mid-cycle.
-            int fade = Math.min(32, Math.min(position, toneLength - 1 - position));
-            data[i] = MuLaw.encode((int) (Math.sin(step * position) * (256 * fade)));
+        if (listening) {
+            double step = 2 * Math.PI * frequency / LOW_RATE;
+            size = Math.min(LOW_RATE / 4, size + next - position);
+            for (; position < next; position++) {
+                // Ramp both ends to avoid a click when a tone ends mid-cycle.
+                int fade = Math.min(32, Math.min(position, toneLength - 1 - position));
+                buffer[end] = MuLaw.encode((int) (Math.sin(step * position) * (256 * fade)));
+                end = (end + 1) % buffer.length;
+            }
+            writtenAt = clock.getAsLong();
+        } else {
+            position = next;
         }
         if (position == toneLength) toneLength = 0;
-        return new Frame(LOW_RATE, data);
     }
 
     static final class Frame {

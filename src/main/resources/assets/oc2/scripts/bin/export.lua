@@ -14,25 +14,33 @@ if #arg == 0 then
 end
 
 local file = assert(io.open(arg[1], "rb"))
-
-device:reset()
-
-io.write("Exporting ")
-io.flush()
-
-device:beginExportFile(arg[1])
-
-while true do
-    local str = file:read(16 * 1024)
-    if not str then break end
-    if #str > 0 then
-        device:writeExportFile(devices:blob(str))
-        io.write(".")
-        io.flush()
+local function send()
+    device:reset()
+    device:beginExportFile(arg[1])
+    io.write("Exporting ")
+    io.flush()
+    while true do
+        local str, reason = file:read(16 * 1024)
+        if not str then
+            if reason then error(reason, 0) end
+            break
+        end
+        if #str > 0 then
+            device:writeExportFile(devices:blob(str))
+            io.write(".")
+            io.flush()
+        end
     end
+    assert(file:close())
+    file = nil
+    device:finishExportFile()
 end
+
+local ok, err = pcall(send)
+if file then pcall(file.close, file) end
 io.write("\n")
-
-device:finishExportFile()
-
-assert(file:close())
+if not ok then
+    pcall(device.reset, device)
+    io.stderr:write(tostring(err) .. "\n")
+    os.exit(1)
+end

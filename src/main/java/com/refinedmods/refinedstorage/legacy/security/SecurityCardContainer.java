@@ -23,6 +23,7 @@ final class SecurityCardContainer extends Container {
     static final int NEXT = 33;
     static final int DENY_ALL = 34;
     static final int RESET_ALL = 35;
+    static final int UNBIND = 36;
     private final EntityPlayer editor;
     private final int hotbar;
     private ItemStack expected;
@@ -55,7 +56,8 @@ final class SecurityCardContainer extends Container {
     @Override
     public boolean canInteractWith(EntityPlayer player) {
         ItemStack card = held();
-        if (editor != player || !player.isEntityAlive()
+        if (editor != player || player instanceof FakePlayer
+            || !player.isEntityAlive()
             || player.inventory.currentItem != hotbar
             || !SecurityCards.card(card)) return false;
         // NetHandlerPlayServer copies the selected stack after opening, so compare the immutable snapshot.
@@ -73,10 +75,18 @@ final class SecurityCardContainer extends Container {
             SecurityCards.set(card, permission, !SecurityCards.allowed(card, permission));
         } else if (action >= RESET && action < RESET + permissions.length) {
             SecurityCards.set(card, permissions[action - RESET], null);
-        } else if (action == DENY_ALL || action == RESET_ALL) {
+        } else if (action == RESET_ALL) {
+            SecurityCards.clear(card);
+        } else if (action == DENY_ALL) {
             for (Permission permission : permissions) {
-                SecurityCards.set(card, permission, action == DENY_ALL ? Boolean.FALSE : null);
+                SecurityCards.set(card, permission, false);
             }
+        } else if (action == UNBIND && !SecurityCards.fallback(card)) {
+            SecurityCards.unbind(card);
+            player.inventory.markDirty();
+            detectAndSendChanges();
+            player.closeScreen();
+            return true;
         } else if ((action == PREVIOUS || action == NEXT) && !SecurityCards.fallback(card)) {
             cyclePlayer(card, action == NEXT ? 1 : -1);
         } else {

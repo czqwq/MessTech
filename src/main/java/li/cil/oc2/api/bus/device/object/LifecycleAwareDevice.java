@@ -19,6 +19,6 @@ public interface LifecycleAwareDevice {
 
     default void onIODeviceUnmounted(IOBusContext context) {}
 
-    /** After the last protocol of this attachment unmounts. A subsequent boot can mount again. */
+    /** After removal or host unload, once the last protocol of this attachment has detached. */
     default void onDeviceDisposed() {}
 }

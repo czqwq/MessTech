@@ -24,8 +24,11 @@ import net.minecraft.world.World;
 import net.minecraftforge.common.util.ForgeDirection;
 import net.minecraftforge.fluids.IFluidHandler;
 
+import com.colossalchest2.CoreTile;
+import com.colossalchest2.PortTile;
 import com.refinedmods.refinedstorage.api.core.Action;
 import com.refinedmods.refinedstorage.api.resource.ResourceAmount;
+import com.refinedmods.refinedstorage.api.resource.ResourceCount;
 import com.refinedmods.refinedstorage.api.resource.ResourceKey;
 import com.refinedmods.refinedstorage.api.storage.Actor;
 import com.refinedmods.refinedstorage.api.storage.Storage;
@@ -33,6 +36,7 @@ import com.refinedmods.refinedstorage.api.storage.external.ExternalStorageProvid
 import com.refinedmods.refinedstorage.legacy.RSKey;
 import com.refinedmods.refinedstorage.legacy.RSNode;
 import com.refinedmods.refinedstorage.legacy.RefinedStorage;
+import com.refinedmods.refinedstorage.legacy.automation.RSInterfaceNode;
 import com.refinedmods.refinedstorage.legacy.network.RSNetwork;
 import com.refinedmods.refinedstorage.legacy.security.RSAccess;
 import com.refinedmods.refinedstorage.legacy.security.RSAccess.Permission;
@@ -66,10 +70,12 @@ final class ForgeStorage implements Storage, ExternalStorageProvider {
         if (target == null || target.isInvalid()
             || !(target instanceof IInventory || target instanceof IFluidHandler)
             || !accessible(node, target)) return null;
-        return new ForgeStorage(node, network, target);
+        CoreTile core = target instanceof PortTile port ? port.core() : null;
+        if (target instanceof PortTile && (core == null || !core.isFormed())) return null;
+        return new ForgeStorage(node, network, target, core);
     }
 
-    private ForgeStorage(RSNode node, RSNetwork network, TileEntity target) {
+    private ForgeStorage(RSNode node, RSNetwork network, TileEntity target, CoreTile core) {
         this.node = node;
         this.network = network;
         this.target = target;
@@ -78,7 +84,7 @@ final class ForgeStorage implements Storage, ExternalStorageProvider {
         fluids = target instanceof IFluidHandler handler ? new FluidAccess(handler, side) : null;
         other = otherHalf(target);
         if (other == null) {
-            primary = target;
+            primary = core == null ? target : core;
             inventory = target instanceof IInventory inv ? inv : null;
         } else {
             primary = other.xCoord < target.xCoord || other.zCoord < target.zCoord ? other : target;
@@ -122,6 +128,7 @@ final class ForgeStorage implements Storage, ExternalStorageProvider {
                 .getOpposite() == side
             && node.target() == target
             && otherHalf(target) == other
+            && (!(target instanceof PortTile port) || (!primary.isInvalid() && port.core() == primary))
             && accessible(node, target);
     }
 
@@ -130,10 +137,18 @@ final class ForgeStorage implements Storage, ExternalStorageProvider {
             || RSAccess.authorizes(remote, node.owner, insert ? Permission.INSERT : Permission.EXTRACT);
     }
 
+    boolean busy() {
+        return VISITING.contains(primary);
+    }
+
+    int storageRevision() {
+        return primary instanceof CoreTile core ? core.storage.getState() : 0;
+    }
+
     private <T> T guarded(T failure, Supplier<T> operation) {
-        if (!current() || !VISITING.add(primary)) return failure;
+        if (!VISITING.add(primary)) return failure;
         try {
-            return operation.get();
+            return current() ? operation.get() : failure;
         } catch (RuntimeException ex) {
             RefinedStorage.LOG.warn(
                 "Error accessing external storage at {}, {}, {}",
@@ -148,7 +163,7 @@ final class ForgeStorage implements Storage, ExternalStorageProvider {
     }
 
     private ItemAccess items() {
-        return new ItemAccess(inventory, side.ordinal());
+        return new ItemAccess(inventory, side.ordinal(), primary instanceof CoreTile core ? core.storage : null);
     }
 
     private List<ItemAccess> preferredItems(List<ForgeStorage> preferred) {
@@ -225,8 +240,9 @@ final class ForgeStorage implements Storage, ExternalStorageProvider {
         itemCount = 0;
         fluidCount = 0;
         for (ResourceAmount entry : current) {
-            if (((RSKey) entry.resource()).isFluid()) fluidCount += entry.amount();
-            else itemCount += entry.amount();
+            if (((RSKey) entry.resource()).isFluid())
+                fluidCount = ResourceCount.saturatedSum(fluidCount, entry.amount());
+            else itemCount = ResourceCount.saturatedSum(itemCount, entry.amount());
         }
         return current.iterator();
     }
@@ -234,7 +250,7 @@ final class ForgeStorage implements Storage, ExternalStorageProvider {
     @Override
     public long getStored() {
         long total = 0;
-        for (ResourceAmount entry : getAll()) total += entry.amount();
+        for (ResourceAmount entry : getAll()) total = ResourceCount.saturatedSum(total, entry.amount());
         return total;
     }
 
@@ -322,11 +338,13 @@ final class ForgeStorage implements Storage, ExternalStorageProvider {
 
     @Override
     public long insert(ResourceKey resource, long amount, Action action, Actor actor) {
+        if (target instanceof RSInterfaceNode && RSInterfaceNode.isBalancingTransfer(actor)) return 0;
         return transfer(resource, amount, action, true);
     }
 
     @Override
     public long extract(ResourceKey resource, long amount, Action action, Actor actor) {
+        if (target instanceof RSInterfaceNode && RSInterfaceNode.isBalancingTransfer(actor)) return 0;
         return transfer(resource, amount, action, false);
     }
 }

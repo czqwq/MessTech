@@ -4,16 +4,19 @@ import java.util.ArrayList;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.inventory.Slot;
 import net.minecraft.item.ItemStack;
+import net.minecraft.nbt.NBTBase;
 import net.minecraft.world.World;
 
 import com.refinedmods.refinedstorage.api.storage.root.RootStorage;
 import com.refinedmods.refinedstorage.legacy.RSContent;
 import com.refinedmods.refinedstorage.legacy.RSNode;
+import com.refinedmods.refinedstorage.legacy.RefinedStorage;
 import com.refinedmods.refinedstorage.legacy.power.RSEnergy;
 import com.refinedmods.refinedstorage.legacy.security.RSAccess;
 import com.refinedmods.refinedstorage.legacy.security.RSAccess.Permission;
@@ -41,6 +44,7 @@ public final class RSContext {
     private final List<Runnable> cleanups = new ArrayList<>();
     private ItemStack original;
     private ItemStack storedDisk;
+    private NBTBase storedDiskTag;
     private boolean acceptedCopy;
     private boolean opened;
     private boolean closed;
@@ -60,7 +64,7 @@ public final class RSContext {
         this.openedAt = world.getTotalWorldTime();
         this.original = held();
         this.device = handheld ? RSContent.id(original) : node.id;
-        if (portable && handheld) storedDisk = ItemStack.copyItemStack(node.getStackInSlot(0));
+        if (portable && handheld) rememberDisk();
     }
 
     /** The slot reference also supports a shortcut that opens a terminal from the player's main inventory. */
@@ -90,6 +94,9 @@ public final class RSContext {
         if (current == null || current.stackSize != 1
             || !device.equals(RSContent.id(current))
             || (!shortcut && player.inventory.currentItem != slot)) return false;
+        // A charger may edit energy in place. A replaced disk, even inside the same terminal object,
+        // must never be overwritten by the menu's old mount.
+        if (portable && !Objects.equals(storedDiskTag, RSMenu.diskTag(current))) return false;
         if (current == original) return true;
         // NetHandlerPlayServer copies the selected stack on the C08 activation path, between the initial
         // open and the next detectAndSendChanges. Never accept a replacement on a later tick or another slot.
@@ -124,7 +131,7 @@ public final class RSContext {
     public boolean allows(Permission permission) {
         if (closed || permission == null) return false;
         if (world.isRemote) return (clientPermissions & 1 << permission.ordinal()) != 0;
-        if (wireless) return RSAccess.allowsNetwork(node.network, player.getUniqueID(), permission);
+        if (wireless) return RSAccess.allowsPlayerNetwork(node.network, player, permission);
         if (handheld) return true;
         return node.allows(player, permission);
     }
@@ -144,10 +151,17 @@ public final class RSContext {
     public RootStorage storage() {
         if (world.isRemote || !valid()) return null;
         if (portable) {
+            // A disabled placed grid can still be opened to remove its disk or change redstone mode.
+            if (!handheld && !node.enabled()) return null;
             if (!charge(1, true)) return null;
             RootStorage storage = RSStorage.portable(node);
             saveDisk();
             return storage;
+        }
+        if (wireless) {
+            // The bound node locates the network. Its own redstone mode only gates its local device.
+            if (node.network == null || !node.network.online() || !charge(1, true)) return null;
+            return node.network.storage();
         }
         return node.online() && node.network != null ? node.network.storage() : null;
     }
@@ -195,16 +209,36 @@ public final class RSContext {
         ItemStack current = node.getStackInSlot(0);
         if (ItemStack.areItemStacksEqual(current, storedDisk)) return;
         RSMenu.writePortable(node, held());
-        storedDisk = ItemStack.copyItemStack(current);
+        rememberDisk();
         player.inventory.markDirty();
+    }
+
+    private void rememberDisk() {
+        storedDisk = ItemStack.copyItemStack(node.getStackInSlot(0));
+        NBTBase tag = RSMenu.diskTag(held());
+        storedDiskTag = tag == null ? null : tag.copy();
     }
 
     void close() {
         if (world.isRemote || closed) return;
-        saveDisk();
-        closed = true;
-        cleanups.forEach(Runnable::run);
-        cleanups.clear();
+        try {
+            saveDisk();
+        } finally {
+            closed = true;
+            // A listener failing during a network rebuild must not strand the portable drive's disk lease.
+            for (Runnable cleanup : cleanups) {
+                try {
+                    cleanup.run();
+                } catch (RuntimeException failure) {
+                    RefinedStorage.LOG.warn("Failed to detach a Refined Storage menu listener", failure);
+                }
+            }
+            cleanups.clear();
+            releasePortable();
+        }
+    }
+
+    private void releasePortable() {
         if (!portable || !opened) return;
         Integer viewers = PORTABLE_VIEWERS.get(node);
         if (viewers != null && viewers > 1) {

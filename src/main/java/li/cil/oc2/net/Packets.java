@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: MIT */
+
 package li.cil.oc2.net;
 
 import net.minecraft.entity.player.EntityPlayerMP;
@@ -52,7 +54,10 @@ public final class Packets {
     }
 
     public static boolean queueServer(EntityPlayerMP player, Runnable task) {
-        return player != null && task != null && SERVER.offer(player, () -> { if (online(player)) task.run(); });
+        if (player == null || task == null) return false;
+        NetHandlerPlayServer sender = player.playerNetServerHandler;
+        return sender != null && SERVER
+            .offer(player, () -> { if (player.playerNetServerHandler == sender && online(player)) task.run(); });
     }
 
     public static boolean queueServer(Runnable task) {
@@ -116,21 +121,31 @@ public final class Packets {
         settings.linux = MediaImages.available("hdd/sedna");
         settings.settings = DisplayConfig.current();
         send(player, settings);
+        Update costs = new Update(Update.COSTS, 0, 0, 0);
+        costs.costs = DisplayConfig.Costs.current();
+        send(player, costs);
     }
 
     @SubscribeEvent
     public void logout(PlayerEvent.PlayerLoggedOutEvent event) {
-        if (event.player instanceof EntityPlayerMP player) {
-            if (player.openContainer instanceof Session session) session.releaseKeys();
-            Displays.remove(player);
-        }
+        if (event.player instanceof EntityPlayerMP player) Displays.remove(player);
+    }
+
+    @SubscribeEvent
+    public void dimensionChanged(PlayerEvent.PlayerChangedDimensionEvent event) {
+        if (event.player instanceof EntityPlayerMP player) Displays.remove(player);
+    }
+
+    @SubscribeEvent
+    @SideOnly(Side.CLIENT)
+    public void connected(FMLNetworkEvent.ClientConnectedToServerEvent event) {
+        CLIENT.connected(event.manager, ClientDisplays::reset);
     }
 
     @SubscribeEvent
     @SideOnly(Side.CLIENT)
     public void disconnected(FMLNetworkEvent.ClientDisconnectionFromServerEvent event) {
-        CLIENT.clear();
-        queueClient(ClientDisplays::reset);
+        CLIENT.disconnected(event.manager, ClientDisplays::reset);
     }
 
     @SubscribeEvent

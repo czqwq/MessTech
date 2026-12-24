@@ -41,19 +41,12 @@ final class GridQuery {
         String query = normalize(text);
         if (query.isEmpty()) return row -> true;
         try {
-            Lexer lexer = new Lexer(new Source("Grid", query), LexerTokenMappings.DEFAULT_MAPPINGS);
+            Lexer lexer = new Lexer(new Source("Grid", registryLiterals(query)), LexerTokenMappings.DEFAULT_MAPPINGS);
             lexer.scan();
             Parser parser = new Parser(lexer.getTokens(), ParserOperatorMappings.DEFAULT_MAPPINGS);
             parser.parse();
             return all(parser.getNodes());
-        } catch (LexerException ex) {
-            // NEI provides names such as "gregtech:gt.blockmachines", which contain non-identifier characters.
-            if (query.indexOf('"') < 0 && !containsOperator(query)) {
-                return row -> row.names()
-                    .contains(query);
-            }
-            throw new IllegalArgumentException(ex);
-        } catch (ParserException ex) {
+        } catch (LexerException | ParserException ex) {
             throw new IllegalArgumentException(ex);
         }
     }
@@ -63,11 +56,43 @@ final class GridQuery {
             .toLowerCase(Locale.ROOT);
     }
 
-    private static boolean containsOperator(String query) {
-        for (int i = 0; i < query.length(); i++) {
-            if ("@#$!|&<>=()".indexOf(query.charAt(i)) >= 0) return true;
+    // NEI supplies registry names like gregtech:gt.metaitem.01 and hyphenated mod ids. Quote just the
+    // affected token so an adjacent predicate, quantity comparison or boolean expression still parses.
+    private static String registryLiterals(String query) {
+        StringBuilder out = new StringBuilder(query.length());
+        int i = 0;
+        while (i < query.length()) {
+            char current = query.charAt(i);
+            if (current == '"') {
+                int end = query.indexOf('"', i + 1);
+                if (end < 0) throw new IllegalArgumentException("Unterminated search string");
+                out.append(query, i, end + 1);
+                i = end + 1;
+            } else if (Character.isWhitespace(current)) {
+                out.append(' ');
+                i++;
+            } else if (operator(current)) {
+                out.append(current);
+                i++;
+            } else {
+                int from = i;
+                boolean quote = false;
+                while (i < query.length()) {
+                    char c = query.charAt(i);
+                    if (c == '"' || Character.isWhitespace(c) || operator(c)) break;
+                    if (c != '/' && c != '_' && !Character.isLetterOrDigit(c)) quote = true;
+                    ++i;
+                }
+                if (quote) out.append('"');
+                out.append(query, from, i);
+                if (quote) out.append('"');
+            }
         }
-        return false;
+        return out.toString();
+    }
+
+    private static boolean operator(char c) {
+        return "@#$!|&<>=()".indexOf(c) >= 0;
     }
 
     private static Predicate<Row> all(List<Node> nodes) {
@@ -83,8 +108,9 @@ final class GridQuery {
 
     private static Predicate<Row> compile(Node node) {
         if (node instanceof LiteralNode literal) {
-            String name = literal.token()
-                .content();
+            String name = normalize(
+                literal.token()
+                    .content());
             return row -> row.names()
                 .contains(name);
         }
@@ -101,8 +127,9 @@ final class GridQuery {
                 .content();
             if ("!".equals(operator)) return compile(unary.node()).negate();
             if (unary.node() instanceof LiteralNode literal) {
-                String value = literal.token()
-                    .content();
+                String value = normalize(
+                    literal.token()
+                        .content());
                 return switch (operator) {
                     case "@" -> row -> row.mods()
                         .contains(value);

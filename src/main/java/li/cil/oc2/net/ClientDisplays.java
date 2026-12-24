@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: MIT */
+
 package li.cil.oc2.net;
 
 import java.util.Map;
@@ -26,8 +28,11 @@ final class ClientDisplays {
     private ClientDisplays() {}
 
     static boolean current(INetHandler handler) {
-        return Minecraft.getMinecraft()
-            .getNetHandler() == handler;
+        Minecraft client = Minecraft.getMinecraft();
+        return handler != null && client.getNetHandler() == handler
+            && client.getNetHandler()
+                .getNetworkManager()
+                .isChannelOpen();
     }
 
     static void reset() {
@@ -44,7 +49,8 @@ final class ClientDisplays {
             SCREENS.entrySet()
                 .removeIf(
                     entry -> player == null || tick - entry.getValue().lastSeen > 80
-                        || tick - entry.getValue().lastUpdate > 100
+                        || entry.getValue()
+                            .expired(tick)
                         || !Session.nearby(player, entry.getKey()));
         }
     }
@@ -55,9 +61,7 @@ final class ClientDisplays {
         Screen screen = SCREENS.computeIfAbsent(tile, unused -> new Screen());
         screen.lastSeen = tick;
         if (tick >= screen.nextRequest) {
-            if (!screen.decoder.synchronizedScreen()) screen.token = ThreadLocalRandom.current()
-                .nextLong() | 1L;
-            Command request = new Command(Command.WATCH, player.dimension, 0, screen.token);
+            Command request = new Command(Command.WATCH, player.dimension, 0, screen.requestToken());
             request.a = tile.xCoord;
             request.b = tile.yCoord;
             request.c = tile.zCoord;
@@ -68,6 +72,10 @@ final class ClientDisplays {
     }
 
     static void receive(Update message) {
+        if (message.kind == Update.COSTS) {
+            DisplayConfig.applyCosts(message.costs);
+            return;
+        }
         if (message.kind == Update.SETTINGS) {
             DisplayConfig.apply(message.settings);
             Recipes.setClientLinuxAvailable(message.linux);
@@ -83,14 +91,11 @@ final class ClientDisplays {
         if (world.blockExists(message.x, message.y, message.z)
             && world.getTileEntity(message.x, message.y, message.z) instanceof DeviceTile tile) {
             Screen screen = SCREENS.get(tile);
-            if (screen != null && screen.token == message.token) {
-                screen.lastUpdate = tick;
-                screen.decoder.accept(screen.terminal, message);
-            }
+            if (screen != null) screen.receive(message, tick);
         }
     }
 
-    private static final class Screen {
+    static final class Screen {
 
         private final Terminal terminal = new Terminal();
         private final ScreenDecoder decoder = new ScreenDecoder();
@@ -98,5 +103,27 @@ final class ClientDisplays {
         private long lastSeen;
         private long lastUpdate = tick;
         private long nextRequest;
+
+        long requestToken() {
+            // A retry can overtake a delayed reply. Keep the same subscription until an actual gap is observed.
+            if (token == 0) token = ThreadLocalRandom.current()
+                .nextLong() | 1L;
+            return token;
+        }
+
+        boolean expired(long now) {
+            return decoder.synchronizedScreen() && now - lastUpdate > 100;
+        }
+
+        void receive(Update frame, long now) {
+            if (token == 0 || token != frame.token) return;
+            lastUpdate = now;
+            decoder.accept(terminal, frame);
+            if (!decoder.synchronizedScreen()) {
+                token = 0;
+                terminal.reset();
+                nextRequest = now;
+            }
+        }
     }
 }

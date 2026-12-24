@@ -1,6 +1,9 @@
 package com.refinedmods.refinedstorage.legacy.craft;
 
+import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import net.minecraft.item.ItemStack;
@@ -123,10 +126,42 @@ public final class RSPattern {
     }
 
     public static ItemStack processing(RSKey[] inputs, long[] counts, RSKey[] outputs, long[] amounts, boolean fuzzy) {
+        return processing(inputs, counts, outputs, amounts, fuzzy, null);
+    }
+
+    public static ItemStack processing(RSKey[] inputs, long[] counts, RSKey[] outputs, long[] amounts, boolean fuzzy,
+        String[] tags) {
         ResourceAmount[] in = processingSlots(inputs, counts);
         ResourceAmount[] out = processingSlots(outputs, amounts);
         if (in == null || out == null) return null;
-        return encode(new PatternData(UUID.randomUUID(), true, fuzzy, in, out));
+        if (tags == null) return encode(new PatternData(UUID.randomUUID(), true, fuzzy, in, out));
+        if (tags.length != in.length) return null;
+        Map<RSKey, List<String>> options = new HashMap<>();
+        for (int i = 0; i < tags.length; i++) {
+            String name = tags[i];
+            if (name == null || name.isEmpty() || name.equals("=")) continue;
+            if (inputs[i] == null || !options.computeIfAbsent(inputs[i], RSPattern::availableTags)
+                .contains(name)) {
+                return null;
+            }
+        }
+        return encode(new PatternData(UUID.randomUUID(), true, fuzzy, in, out, tags));
+    }
+
+    public static List<String> availableTags(RSKey key) {
+        try {
+            return PatternRecipes.availableTags(key);
+        } catch (RuntimeException ignored) {
+            return List.of();
+        }
+    }
+
+    public static String[] tags(ItemStack stack) {
+        PatternData data = display(stack);
+        if (data != null && data.processing()) return data.tags();
+        String[] defaults = new String[PROCESSING_SLOTS];
+        Arrays.fill(defaults, "");
+        return defaults;
     }
 
     private static ResourceAmount[] processingSlots(RSKey[] keys, long[] amounts) {
@@ -216,8 +251,19 @@ public final class RSPattern {
             if (data.fuzzy()) lines.add(text("fuzzy"));
             append(lines, "output", PatternRecipes.merge(data.outputs()));
             append(lines, "input", PatternRecipes.merge(data.inputs()));
+            if (data.processing()) appendOverrides(lines, data.tags());
         }
         lines.add(text("clear"));
+    }
+
+    private static void appendOverrides(List<String> lines, String[] tags) {
+        int shown = 0;
+        for (int i = 0; i < tags.length; i++) {
+            String name = tags[i];
+            if (name.isEmpty() || shown++ >= TOOLTIP_ROWS) continue;
+            lines.add(name.equals("=") ? text("strict", i + 1) : text("ore", i + 1, name));
+        }
+        if (shown > TOOLTIP_ROWS) lines.add(text("more", shown - TOOLTIP_ROWS));
     }
 
     private static void append(List<String> lines, String label, List<ResourceAmount> resources) {

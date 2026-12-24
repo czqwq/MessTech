@@ -17,13 +17,13 @@ import net.minecraft.client.gui.GuiTextField;
 import net.minecraft.util.StatCollector;
 
 import org.lwjgl.input.Keyboard;
+import org.lwjgl.opengl.Display;
 import org.lwjgl.opengl.GL11;
 
 import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
 import li.cil.oc2.filecard.TransferPacket;
 import li.cil.oc2.filecard.TransferPacket.Op;
-import li.cil.oc2.net.Packets;
 import li.cil.oc2.net.Session;
 
 /**
@@ -74,6 +74,8 @@ public final class TransferOverlay extends Gui {
     private int width;
     private int mouseX;
     private int mouseY;
+    private volatile boolean closed;
+    private volatile Runnable completed;
 
     private TransferOverlay(Session session, TransferPacket request) {
         this.session = session;
@@ -89,13 +91,14 @@ public final class TransferOverlay extends Gui {
     public static void receive(TransferPacket packet) {
         Minecraft mc = Minecraft.getMinecraft();
         if (mc.thePlayer == null || !(mc.thePlayer.openContainer instanceof Session session)
-            || (session.mode() != 1 && session.mode() != 3)
-            || packet.window() != session.windowId) return;
+            || (session.mode() != 1 && session.mode() != 3 && session.mode() != 5)
+            || !packet.belongsTo(session.windowId, session.transferSessionId())) return;
         if (packet.op() == Op.ASK_UPLOAD || packet.op() == Op.OFFER_DOWNLOAD) {
             if (active(session) && current.page != Page.RESULT) {
                 packet.reply(Op.CANCEL, 0, "", null);
                 return;
             }
+            if (current != null) current.closed = true;
             current = new TransferOverlay(session, packet);
         } else if (active(session) && current.request.token() == packet.token()) {
             current.accept(packet);
@@ -132,12 +135,14 @@ public final class TransferOverlay extends Gui {
 
     public static void close(Session session) {
         if (!active(session)) return;
+        current.closed = true;
         if (current.page != Page.RESULT && current.connected()) current.request.reply(Op.CANCEL, 0, "", null);
         current = null;
     }
 
     private boolean connected() {
-        return mc.thePlayer != null && mc.thePlayer.openContainer == session && request.window() == session.windowId;
+        return mc.thePlayer != null && mc.thePlayer.openContainer == session
+            && request.belongsTo(session.windowId, session.transferSessionId());
     }
 
     public static boolean key(Session session, char c, int code) {
@@ -147,6 +152,10 @@ public final class TransferOverlay extends Gui {
         else if (current.page == Page.BROWSE) {
             if (code == Keyboard.KEY_PRIOR) current.move(-ROWS);
             else if (code == Keyboard.KEY_NEXT) current.move(ROWS);
+            else if (code == Keyboard.KEY_UP) current.select(-1);
+            else if (code == Keyboard.KEY_DOWN) current.select(1);
+            else if (code == Keyboard.KEY_HOME) current.move(-current.entries.size());
+            else if (code == Keyboard.KEY_END) current.move(current.entries.size());
         }
         return true;
     }
@@ -159,7 +168,8 @@ public final class TransferOverlay extends Gui {
 
     public static boolean click(Session session, int x, int y, int button) {
         if (!active(session)) return false;
-        if (button == 0 && current.width > 0
+        if (button == 0 && Display.isActive()
+            && current.width > 0
             && System.nanoTime() - current.shownAt > TimeUnit.MILLISECONDS.toNanos(250)) {
             current.handleClick(x, y);
         }
@@ -205,6 +215,19 @@ public final class TransferOverlay extends Gui {
 
     private void move(int delta) {
         first = Math.max(0, Math.min(first + delta, entries.size() - ROWS));
+        if (selected != null) {
+            int row = entries.indexOf(selected);
+            if (row < first || row >= first + ROWS) selected = null;
+        }
+    }
+
+    private void select(int delta) {
+        if (entries.isEmpty()) return;
+        int row = selected == null ? first : entries.indexOf(selected) + delta;
+        row = Math.max(0, Math.min(row, entries.size() - 1));
+        first = Math.max(row - ROWS + 1, Math.min(row, first));
+        selected = entries.get(row);
+        notice = "";
     }
 
     private void browse() {
@@ -236,7 +259,7 @@ public final class TransferOverlay extends Gui {
         String localName = filename.getText();
         byte[] localBytes = content;
         io(() -> {
-            files.save(localName, localBytes);
+            files.save(localName, localBytes, () -> closed);
             return localName;
         }, ignored -> result("saved"), error -> {
             page = Page.SAVE;
@@ -245,22 +268,22 @@ public final class TransferOverlay extends Gui {
         });
     }
 
-    /** A slow disk may finish after a cancellation or a world change. It must not start a later upload. */
+    /** Only the active overlay consumes the local result. Never enqueue file data on the shared network queue. */
     private <T> void io(Callable<T> task, Consumer<T> success, Consumer<Exception> failure) {
         page = Page.WAIT;
         CompletableFuture.runAsync(() -> {
             try {
                 T value = task.call();
-                Packets.queueClient(
-                    () -> { if (current == this && page == Page.WAIT && connected()) success.accept(value); });
+                completed = () -> success.accept(value);
             } catch (Exception error) {
-                Packets.queueClient(
-                    () -> { if (current == this && page == Page.WAIT && connected()) failure.accept(error); });
+                completed = () -> failure.accept(error);
             }
         });
     }
 
     private void result(String key) {
+        closed = true;
+        completed = null;
         content = null;
         page = Page.RESULT;
         touched = System.nanoTime();
@@ -271,12 +294,17 @@ public final class TransferOverlay extends Gui {
         if (!active(session)) return;
         long age = System.nanoTime() - current.touched;
         if (!current.connected() || (current.page == Page.RESULT && age > TimeUnit.SECONDS.toNanos(2))) {
+            current.closed = true;
             current = null;
             return;
         }
         if (age > TransferPacket.TIMEOUT) {
             current.request.reply(Op.CANCEL, 0, "", null);
             current.result("canceled");
+        } else if (current.page == Page.WAIT && current.completed != null) {
+            Runnable action = current.completed;
+            current.completed = null;
+            action.run();
         }
         current.render(mouseX, mouseY, width, height);
     }
@@ -368,7 +396,11 @@ public final class TransferOverlay extends Gui {
         boolean valid = TransferPacket.validName(filename.getText());
         if (!valid) paragraph("invalid_name", 122, WARNING);
         else if (!notice.isEmpty()) paragraph(notice, 122, WARNING);
-        else paragraph("keep", 122, MUTED);
+        else if (font.getStringWidth(filename.getText()) > width - 28) {
+            // The text box scrolls as the name is edited. Keep the extension visible for confirmation.
+            label(fit(filename.getText(), width - 20), 10, 118, ACCENT);
+            paragraph("keep", 132, MUTED);
+        } else paragraph("keep", 122, MUTED);
         action("save", valid);
     }
 

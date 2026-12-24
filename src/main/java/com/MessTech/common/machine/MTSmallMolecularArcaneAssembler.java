@@ -47,6 +47,7 @@ import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
 import gregtech.api.casing.Casings;
 import gregtech.api.enums.HatchElement;
+import gregtech.api.enums.SoundResource;
 import gregtech.api.enums.Textures;
 import gregtech.api.interfaces.IIconContainer;
 import gregtech.api.interfaces.ITexture;
@@ -938,6 +939,12 @@ public class MTSmallMolecularArcaneAssembler extends MTMultiMachineBase<MTSmallM
     @Override
     public IMetaTileEntity newMetaEntity(IGregTechTileEntity aTileEntity) {
         return new MTSmallMolecularArcaneAssembler(mName);
+    }
+
+    @Override
+    @SideOnly(Side.CLIENT)
+    protected SoundResource getActivitySoundLoop() {
+        return SoundResource.GTCEU_LOOP_REPLICATOR;
     }
 
     @Override

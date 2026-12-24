@@ -56,19 +56,24 @@ public class VirtualMachineTest {
     private static void checkResume(boolean z80, byte[] firmware, long address, int width) throws IOException {
         try (GuestBoard live = board(z80, MACHINE);
             GuestBoard restored = board(z80, MACHINE);
+            GuestBoard swapped = board(z80, MACHINE);
             GuestBoard other = board(z80, new UUID(0, 43))) {
-            for (GuestBoard vm : new GuestBoard[] { live, restored, other }) {
-                vm.addMemory(64 * 1024);
-                vm.context.firmware(firmware);
-                vm.boot();
-            }
+            live.addMemory(64 * 1024);
+            restored.addMemory(64 * 1024);
+            swapped.addMemory(64 * 1024);
+            other.addMemory(64 * 1024);
+            live.context.firmware(firmware);
+            live.boot();
+            swapped.context.firmware(new byte[] { 0x76 }); // An unrelated flash drive was inserted.
             live.step(1000);
             long count = live.context.memory()
                 .load(address, width);
             assertTrue(count > 0);
             long instructions = live.instructions();
             byte[] image = save(live);
+            // Neither the flash used at boot nor a second cold boot is required to resume.
             restored.read(input(image));
+            swapped.read(input(image));
             assertEquals(instructions, restored.instructions());
             assertEquals(
                 count,
@@ -76,7 +81,14 @@ public class VirtualMachineTest {
                     .load(address, width));
             live.step(137);
             restored.step(137);
+            swapped.step(137);
             assertEquals(live.instructions(), restored.instructions());
+            assertEquals(live.instructions(), swapped.instructions());
+            assertEquals(
+                live.context.memory()
+                    .load(address, width),
+                swapped.context.memory()
+                    .load(address, width));
             assertEquals(
                 live.context.memory()
                     .load(address, width),
@@ -90,6 +102,80 @@ public class VirtualMachineTest {
                 0,
                 other.context.memory()
                     .load(address, width));
+        }
+    }
+
+    @Test
+    public void legacySnapshotStillUsesTheInsertedZ80Firmware() throws IOException {
+        try (GuestBoard live = board(true, MACHINE); GuestBoard restored = board(true, MACHINE)) {
+            byte[] firmware = { 0x21, 0, (byte) 0x90, 0x34, 0x18, (byte) 0xFD };
+            for (GuestBoard vm : new GuestBoard[] { live, restored }) {
+                vm.addMemory(65536);
+                vm.context.firmware(firmware);
+            }
+            live.boot();
+            live.step(1000);
+            byte[] image = save(live);
+            DataInputStream header = input(image);
+            assertEquals(2, header.readInt());
+            int count = header.readInt();
+            for (int i = 0; i < count; i++) header.readUTF();
+            header.readInt();
+            int offset = image.length - header.available();
+            byte[] legacy = new byte[image.length - MountContext.FLASH_SIZE];
+            System.arraycopy(image, 0, legacy, 0, offset);
+            ByteBuffer.wrap(legacy)
+                .putInt(1);
+            System.arraycopy(image, offset + MountContext.FLASH_SIZE, legacy, offset, legacy.length - offset);
+            restored.read(input(legacy));
+            live.step(137);
+            restored.step(137);
+            assertEquals(live.instructions(), restored.instructions());
+            assertEquals(
+                live.context.memory()
+                    .load(0x9000, 0),
+                restored.context.memory()
+                    .load(0x9000, 0));
+        }
+    }
+
+    @Test
+    public void firmwareAndDeviceTreeMustFitInDistinctRegions() throws IOException {
+        try (GuestBoard vm = board(false, MACHINE)) {
+            vm.addMemory(MountContext.FLASH_SIZE);
+            vm.context.firmware(new byte[] { 0x6F, 0, 0, 0 });
+            assertThrows(MountContext.Failure.class, vm::boot);
+            vm.addMemory(64 * 1024);
+            vm.boot();
+            vm.step(200);
+            assertTrue(vm.instructions() > 0);
+        }
+    }
+
+    @Test
+    public void separateBanksUseTheirActualCapacityAndShareTheGlobalQuota() throws IOException {
+        long previous = Config.maxAllocatedMemory;
+        int first = 12 * 1024 * 1024;
+        int second = 2 * 1024 * 1024;
+        try (GuestBoard vm = board(false, MACHINE); GuestBoard other = board(false, new UUID(0, 43))) {
+            Config.maxAllocatedMemory = first + second;
+            vm.addMemory(first);
+            vm.addMemory(second);
+            assertEquals(
+                first,
+                vm.context.memory()
+                    .getMemoryRange(0x80000000L)
+                    .size());
+            assertEquals(
+                second,
+                vm.context.memory()
+                    .getMemoryRange(0x80000000L + first)
+                    .size());
+            assertThrows(MountContext.Failure.class, () -> other.addMemory(4096));
+            vm.close();
+            other.addMemory(first + second);
+        } finally {
+            Config.maxAllocatedMemory = previous;
         }
     }
 
@@ -167,6 +253,10 @@ public class VirtualMachineTest {
             assertFalse(vm.isStarting());
             assertEquals("gui.oc2.computer.error.state_lost", vm.error());
         }
+        saved.setString("snapshot", "wrong NBT type");
+        vm.read(saved);
+        assertFalse(vm.isStarting());
+        assertEquals("gui.oc2.computer.error.state_lost", vm.error());
         saved.removeTag("snapshot");
         vm.read(saved);
         assertTrue(vm.isStarting());
@@ -196,13 +286,38 @@ public class VirtualMachineTest {
         assertEquals("", pending.getString("error"));
     }
 
+    @Test
+    public void pendingMountDelayIsBoundedSurvivesUnloadAndCanBeCancelled() {
+        VirtualMachine vm = new VirtualMachine(idleHost());
+        NBTTagCompound saved = new NBTTagCompound();
+        saved.setBoolean("powered", true);
+        saved.setString("error", "gui.oc2.computer.error.storage_full");
+        saved.setInteger("retryTicks", Integer.MAX_VALUE);
+        vm.read(saved);
+        for (int i = 0; i < 199; i++) vm.tick();
+        assertTrue(vm.isStarting());
+        assertTrue(vm.prepareRemoval());
+        vm.dispose();
+        vm.write(saved);
+        assertEquals(1, saved.getInteger("retryTicks"));
+        assertTrue(saved.getBoolean("powered"));
+        vm.read(saved);
+        vm.stop();
+        vm.tick();
+        vm.write(saved);
+        assertFalse(vm.isStarting());
+        assertFalse(saved.hasKey("retryTicks"));
+        assertFalse(saved.getBoolean("powered"));
+        assertTrue(vm.prepareRemoval());
+    }
+
     private static MachineHost idleHost() {
         return (MachineHost) Proxy.newProxyInstance(
             MachineHost.class.getClassLoader(),
             new Class<?>[] { MachineHost.class },
             (ignored, method, args) -> switch (method.getName()) {
             case "busError" -> "";
-            case "changed" -> null;
+            case "changed", "onOCShutdown" -> null;
             default -> throw new AssertionError(method.getName());
             });
     }

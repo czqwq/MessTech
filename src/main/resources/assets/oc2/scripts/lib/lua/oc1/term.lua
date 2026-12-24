@@ -5,6 +5,7 @@ local unicode = require("oc1.unicode")
 local component = require("component")
 local computer = require("oc1.computer")
 local display = require("oc1.display")
+local try = require("oc1.try")
 local term = {internal={}, stream={handle="tty"}}
 
 local function initialCursor()
@@ -23,7 +24,7 @@ local function create(gpu, dx, dy, width, height)
   w.serial = gpu.address == require("oc1.address")(computer.address(), "gpu")
   if w.fullscreen then w.width, w.height = gpu.getViewport() end
   if w.serial and w.fullscreen then
-    local ok, x, y = pcall(initialCursor)
+    local ok, x, y = try(initialCursor)
     if ok then w.x, w.y = math.min(x, w.width), math.min(y, w.height) end
   end
   return w

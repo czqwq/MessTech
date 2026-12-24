@@ -2,18 +2,25 @@
 
 package li.cil.oc2.integration.drivers;
 
+import java.util.ArrayList;
+import java.util.List;
+
 import net.minecraft.nbt.NBTTagCompound;
 
 import li.cil.oc.api.network.Component;
 import li.cil.oc.api.network.ManagedEnvironment;
 import li.cil.oc.api.network.Node;
 import li.cil.oc.api.network.Visibility;
+import li.cil.oc.server.driver.CompoundBlockEnvironment;
+import li.cil.oc2.bus.DeviceBus;
+import scala.Tuple2;
 
 /** Owns exactly one environment created by a native block driver, never a node supplied by a tile. */
 final class DriverAttachment {
 
     final DriverTarget target;
     final Component component;
+    final List<Node> children;
     private final String block;
     private final ManagedEnvironment environment;
     private final boolean updates;
@@ -26,15 +33,17 @@ final class DriverAttachment {
             || !(environment.node() instanceof Component component)
             || component == computer
             || component.network() != null) return null;
-        // Loading the compound environment also restores its sub-drivers' addresses. OC itself checks their type hash.
-        Visibility initial = component.visibility();
-        if (matches(target, block, environment, saved)) {
-            environment.load(
-                (NBTTagCompound) saved.getCompoundTag("data")
-                    .copy());
+        DriverAttachment result = new DriverAttachment(target, block, environment, component);
+        for (Node child : result.children) {
+            if (child == component || child == computer || child.network() != null) return null;
         }
-        DriverAttachment result = new DriverAttachment(target, block, environment, component, initial);
         try {
+            // Loading OC's compound also restores the children's visibility, overriding its constructor's limits.
+            if (matches(target, block, environment, saved)) {
+                environment.load(
+                    (NBTTagCompound) saved.getCompoundTag("data")
+                        .copy());
+            }
             result.limitVisibility();
             computer.connect(component);
             // OC's Node.connect() can return without connecting if the computer has just lost its network.
@@ -51,19 +60,35 @@ final class DriverAttachment {
         }
     }
 
-    private DriverAttachment(DriverTarget target, String block, ManagedEnvironment environment, Component component,
-        Visibility initial) {
+    private DriverAttachment(DriverTarget target, String block, ManagedEnvironment environment, Component component) {
         this.target = target;
         this.block = block;
         this.environment = environment;
         this.component = component;
         updates = environment.canUpdate();
-        maximumVisibility = initial == Visibility.None ? Visibility.None : Visibility.Neighbors;
+        maximumVisibility = component.visibility() == Visibility.None ? Visibility.None : Visibility.Neighbors;
+        // Only the nodes actually created by OC's driver belong to this attachment. A neighboring node
+        // discovered after onConnect may belong to a different host.
+        if (environment instanceof CompoundBlockEnvironment compound) {
+            List<Node> owned = new ArrayList<>();
+            scala.collection.Iterator<Tuple2<String, ManagedEnvironment>> entries = compound.environments()
+                .iterator();
+            while (entries.hasNext()) {
+                Node child = entries.next()
+                    ._2()
+                    .node();
+                if (child != null) owned.add(child);
+            }
+            children = List.copyOf(owned);
+        } else children = List.of();
     }
 
     private static boolean matches(DriverTarget target, String block, ManagedEnvironment environment,
         NBTTagCompound saved) {
-        return saved != null && saved.hasKey("x", 3)
+        return saved != null && saved.hasKey("id", 8)
+            && saved.hasKey("block", 8)
+            && saved.hasKey("type", 8)
+            && saved.hasKey("x", 3)
             && saved.hasKey("y", 3)
             && saved.hasKey("z", 3)
             && saved.hasKey("side", 3)
@@ -75,7 +100,7 @@ final class DriverAttachment {
             && target.z() == saved.getInteger("z")
             && target.side()
                 .ordinal() == saved.getInteger("side")
-            && block.equals(saved.getString("block"))
+            && (block.equals(saved.getString("block")) || DeviceBus.furnaceVariant(saved.getString("block"), block))
             && environment.getClass()
                 .getName()
                 .equals(saved.getString("type"))
@@ -111,17 +136,28 @@ final class DriverAttachment {
         // unrelated machines on its wired network, and do not increase the visibility of hidden components.
         if (component.visibility()
             .ordinal() > maximumVisibility.ordinal()) component.setVisibility(maximumVisibility);
+        for (Node node : children) {
+            if (node instanceof Component child && child.visibility() == Visibility.Network) {
+                child.setVisibility(Visibility.Neighbors);
+            }
+        }
     }
 
     boolean connected(Node computer) {
-        return !closed && component.network() != null
-            && component.network() == computer.network()
-            && component.isNeighborOf(computer);
+        if (closed || component.network() == null
+            || component.network() != computer.network()
+            || !component.isNeighborOf(computer)) return false;
+        for (Node child : children) {
+            if (child.network() != component.network() || !child.isNeighborOf(component)) return false;
+        }
+        return true;
     }
 
     void tick() {
-        if (!closed) {
+        if (closed) return;
+        try {
             if (updates) environment.update();
+        } finally {
             limitVisibility();
         }
     }

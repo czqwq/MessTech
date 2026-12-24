@@ -3,6 +3,7 @@
 -- scheduler, its resume function and its global coroutine library untouched.
 local computer = require("oc1.computer")
 local shell = require("oc1.shell")
+local runtime = require("oc1.os")
 local check = require("oc1.check")
 
 return function(env)
@@ -10,12 +11,12 @@ return function(env)
   local instances = setmetatable({}, {__mode = "k"})
   local root = coroutine.running()
   local path = env.arg and env.arg[0] or "oc1"
-  local data = {
-    handles = {}, handlers = env.require("event").handlers,
-    io = {[0] = env.io.stdin, env.io.stdout, env.io.stderr},
-    vars = env.os.getenv(), aliases = {}, coroutine_handler = env.coroutine
-  }
-  for k, v in shell.aliases() do data.aliases[k] = v end
+  local data = runtime._context() or {}
+  runtime._bind(root, data)
+  if not data.vars or not data.aliases then shell.prime() end
+  data.handles, data.handlers = {}, env.require("event").handlers
+  data.io = {[0] = env.io.stdin, env.io.stdout, env.io.stderr}
+  data.coroutine_handler = env.coroutine
   local main = {path = path, command = path, env = env, data = data}
   process.list[root] = main
   local state = computer._state()
@@ -29,7 +30,10 @@ return function(env)
 
   function env.coroutine.create(fn, standalone)
     local co = coroutine.create(fn)
-    if not standalone then instances[co] = process.findProcess() end
+    if not standalone then
+      instances[co] = process.findProcess()
+      runtime._bind(co, instances[co].data)
+    end
     return co
   end
 
@@ -80,6 +84,7 @@ return function(env)
       local h = table.remove(p.data.handles)
       if h.close then pcall(h.close, h) end
     end
+    runtime._bind(co, nil)
   end
 
   local guard = {__close = function(self) process.internal.close(self.co, self.result) end}
@@ -118,6 +123,7 @@ return function(env)
       path = program, command = name or tostring(program), env = target, parent = parent,
       data = setmetatable({handles = {}}, {__index = parent.data})
     }
+    runtime._bind(co, process.list[co].data)
     return co
   end
 

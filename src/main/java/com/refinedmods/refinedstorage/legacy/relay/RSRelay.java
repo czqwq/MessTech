@@ -82,6 +82,23 @@ public final class RSRelay {
         }
     }
 
+    /** A route survives unrelated topology updates but cannot outlive its own settings or endpoints. */
+    private record Export(RSNode relay, RSNetwork input, RSNetwork output, long revision)
+        implements RelayStorage.Permit {
+
+        private boolean authorized(Permission permission) {
+            return relay.revision == revision && relay.network == input
+                && output.online()
+                && RSNetworks.exporting(relay)
+                && RSAccess.authorizes(relay, relay.owner, permission);
+        }
+
+        @Override
+        public boolean allows(boolean inserting) {
+            return authorized(inserting ? Permission.INSERT : Permission.EXTRACT);
+        }
+    }
+
     private static final class Link {
 
         final RSNode relay;
@@ -89,12 +106,14 @@ public final class RSRelay {
         final RSNetwork output;
         final EnumSet<Channel> channels = EnumSet.noneOf(Channel.class);
         final Filter filter;
+        final Export export;
         boolean active;
 
         Link(RSNode relay, RSNetwork input, RSNetwork output) {
             this.relay = relay;
             this.input = input;
             this.output = output;
+            export = new Export(relay, input, output, relay.revision);
             for (Channel channel : Channel.values()) {
                 if (relay.config.getBoolean(channel.key)) channels.add(channel);
             }
@@ -147,6 +166,12 @@ public final class RSRelay {
         craftingOrder = pruneCycles(networks, Channel.CRAFTING);
         LINKS.removeIf(link -> link.channels.isEmpty());
         Map<RSNetwork, List<Link>> security = new HashMap<>();
+        if (LINKS.stream()
+            .anyMatch(link -> !link.channels.contains(Channel.ENERGY))) {
+            RelayGraph<RSNetwork> billing = new RelayGraph<>();
+            for (Link link : LINKS) billing.connect(link.input, link.output);
+            energyOrder = billing.paymentOrder(energyOrder);
+        }
         for (Link link : LINKS) {
             INCOMING.computeIfAbsent(link.output, ignored -> new ArrayList<>())
                 .add(link);
@@ -220,8 +245,7 @@ public final class RSRelay {
         dirty = false;
         CRAFTING_EDGES.clear();
         for (Link link : LINKS) {
-            if (link.active && link.channels.contains(Channel.CRAFTING)
-                && RSAccess.authorizes(link.relay, link.relay.owner, Permission.CRAFT)) {
+            if (link.active && link.channels.contains(Channel.CRAFTING) && link.export.authorized(Permission.CRAFT)) {
                 CRAFTING_EDGES.computeIfAbsent(link.output, ignored -> new ArrayList<>())
                     .add(link);
             }
@@ -266,6 +290,11 @@ public final class RSRelay {
         return craftingRevision;
     }
 
+    /** A cached catalog must not bypass a detached intermediate relay before the next network rebuild. */
+    public static void invalidateCrafting() {
+        if (!CRAFTING_EDGES.isEmpty()) craftingRevision++;
+    }
+
     /** Every relay on a valid path must pass at least one of the pattern's outputs. */
     public static boolean passesPattern(RSNetwork output, RSNetwork input, Pattern pattern) {
         if (pattern == null || input == output || !CRAFTING_EDGES.containsKey(output)) return false;
@@ -274,7 +303,7 @@ public final class RSRelay {
         queue.add(output);
         while (!queue.isEmpty()) {
             for (Link link : CRAFTING_EDGES.getOrDefault(queue.remove(), Collections.emptyList())) {
-                if (!link.filter.allows(pattern)) continue;
+                if (!link.filter.allows(pattern) || !link.export.authorized(Permission.CRAFT)) continue;
                 if (link.input == input) return true;
                 if (visited.add(link.input)) queue.add(link.input);
             }
@@ -307,7 +336,8 @@ public final class RSRelay {
                         link.relay.priority,
                         extract,
                         access,
-                        link.filter));
+                        link.filter,
+                        link.export));
             }
         }
         STORAGE.reconcile(wanted);

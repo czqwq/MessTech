@@ -48,8 +48,9 @@ public final class SerialDevices {
         if (host.robot()) return;
         IInventory inventory = host.hardware();
         for (int slot = 0; slot < inventory.getSizeInventory(); slot++) {
-            if (isCard(inventory.getStackInSlot(slot))) {
-                out.add(new RpcDevice(host.machineId() + ":serial:" + slot, "serial", card(host, slot)));
+            ItemStack stack = inventory.getStackInSlot(slot);
+            if (isCard(stack)) {
+                out.add(RpcDevice.forItem(host.machineId() + ":serial:" + slot, "serial", card(host, slot), stack));
             }
         }
     }
@@ -112,7 +113,9 @@ public final class SerialDevices {
     }
 
     static int sideMask(ItemStack stack) {
-        byte[] sides = readCard(stack).getByteArray(SIDE_TAG);
+        NBTTagCompound tag = readCard(stack);
+        if (!tag.hasKey(SIDE_TAG, 7)) return ALL_SIDES;
+        byte[] sides = tag.getByteArray(SIDE_TAG);
         if (sides.length != 6) return ALL_SIDES;
         int mask = 0;
         for (int i = 0; i < sides.length; i++) {
@@ -136,8 +139,10 @@ public final class SerialDevices {
     }
 
     private static NBTTagCompound readCard(ItemStack stack) {
-        return stack != null && stack.hasTagCompound() ? stack.getTagCompound()
-            .getCompoundTag("oc2") : new NBTTagCompound();
+        return stack != null && stack.hasTagCompound()
+            && stack.getTagCompound()
+                .hasKey("oc2", 10) ? stack.getTagCompound()
+                    .getCompoundTag("oc2") : new NBTTagCompound();
     }
 
     private static boolean writeCard(ItemStack stack, NBTTagCompound data) {
@@ -187,10 +192,12 @@ public final class SerialDevices {
                 tile,
                 side -> side == tile.facing()
                     .getOpposite(),
-                frame -> endpoint.receive(
-                    tile.getWorldObj()
-                        .getTotalWorldTime(),
-                    frame));
+                frame -> {
+                    if (endpoint.receive(
+                        tile.getWorldObj()
+                            .getTotalWorldTime(),
+                        frame)) tile.markDirty();
+                });
             screen.bound = true;
             tile.markDirty();
         }
@@ -245,7 +252,9 @@ public final class SerialDevices {
         Screen screen = new Screen();
         NBTTagCompound data = tag.getCompoundTag(TERMINAL_TAG);
         screen.endpoint.configure(data.getInteger(ADDRESS_TAG), data.getInteger("baudRate"));
-        screen.endpoint.restore(data.getByteArray("input"), data.getByteArray("output"));
+        screen.endpoint.restore(
+            data.hasKey("input", 7) ? data.getByteArray("input") : new byte[0],
+            data.hasKey("output", 7) ? data.getByteArray("output") : new byte[0]);
         screen.terminal.read(data);
         SCREENS.put(tile, screen);
     }

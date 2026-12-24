@@ -1,6 +1,7 @@
 package com.refinedmods.refinedstorage.legacy.grid;
 
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Set;
@@ -14,10 +15,12 @@ import com.refinedmods.refinedstorage.legacy.RSKey;
 /** Client copy kept in the container so opening an NEI recipe overlay does not tear down the subscription. */
 final class GridCatalog {
 
-    record Entry(int id, RSKey key, long amount, boolean craftable, String actor, long time) {}
+    record Entry(int id, RSKey key, long amount, boolean craftable, boolean inventoryPattern, String actor,
+        long time) {}
 
     final Map<RSKey, Entry> entries = new HashMap<>();
     final Set<RSKey> changed = new LinkedHashSet<>();
+    final Map<RSKey, Integer> progress = new LinkedHashMap<>();
     private final Map<Integer, RSKey> keys = new HashMap<>();
     boolean online;
     boolean reset;
@@ -25,12 +28,14 @@ final class GridCatalog {
     int remaining;
     int skipped;
     int open;
+    int orderSequence;
     int redstone = -1;
     long energy;
     long capacity;
 
     void receive(NBTTagCompound packet) {
         if (packet.getBoolean("reset")) {
+            progress.clear();
             entries.clear();
             keys.clear();
             changed.clear();
@@ -62,10 +67,29 @@ final class GridCatalog {
                 keys.remove(id);
                 entries.remove(key);
             } else {
-                entries.put(key, new Entry(id, key, count, craft, tag.getString("who"), tag.getLong("time")));
+                entries.put(
+                    key,
+                    new Entry(
+                        id,
+                        key,
+                        count,
+                        craft,
+                        tag.getBoolean("carried"),
+                        tag.getString("who"),
+                        tag.getLong("time")));
             }
         }
-        if (online && remaining == 0) ready = true;
+        ready = online && (packet.getBoolean("ready") || remaining == 0);
+    }
+
+    void tasks(NBTTagCompound packet) {
+        progress.clear();
+        NBTTagList list = packet.getTagList("tasks", NBT.TAG_COMPOUND);
+        for (int i = 0; i < list.tagCount(); ++i) {
+            NBTTagCompound row = list.getCompoundTagAt(i);
+            Entry entry = byId(row.getInteger("id"));
+            if (entry != null) progress.put(entry.key(), row.getInteger("percent"));
+        }
     }
 
     Entry byId(int id) {

@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: MIT */
+
 package li.cil.oc2.net;
 
 import java.util.BitSet;
@@ -35,6 +37,7 @@ public abstract class Session extends Container {
     private long nextRefresh;
     private long nextControl;
     private long nextHistory;
+    private long nextKeySync;
     private boolean historyExhausted;
     private long inputTick;
     private int inputBudget = Command.MAX_INPUT * 2;
@@ -72,6 +75,30 @@ public abstract class Session extends Container {
 
     public boolean ready() {
         return !closed && token != 0;
+    }
+
+    public long transferSessionId() {
+        return ready() && status != null ? token : 0L;
+    }
+
+    /** A mounted keyboard can face a remote case, but the viewer must still be allowed to use both. */
+    public boolean canTransfer(EntityPlayerMP player, MachineHost target) {
+        if (client || transferSessionId() == 0L
+            || player != viewer
+            || player.openContainer != this
+            || !Packets.online(player)
+            || target == null
+            || player.worldObj != target.world()
+            || !canInteractWith(player)
+            || !target.machine()
+                .isRunning())
+            return false;
+        if (mode == 5) return keyboardAccessible(target);
+        return (mode == 1 || mode == 3) && host == target && OC2.canAccess(target.owner(), player);
+    }
+
+    protected final boolean isCurrent() {
+        return viewer.openContainer == this && !closed && (client || canInteractWith(viewer));
     }
 
     public boolean running() {
@@ -127,31 +154,53 @@ public abstract class Session extends Container {
 
     public boolean connected() {
         if (client) return status != null && status.connected();
-        return mode == 4 ? SerialDevices.connected(peripheral) : mode == 5 && ProjectorDevices.mounted(peripheral);
+        return mode == 4 ? SerialDevices.connected(peripheral)
+            : mode == 5 && keyboardAccessible(peripheral.controller());
+    }
+
+    private boolean keyboardAccessible(MachineHost controller) {
+        World world = viewer.worldObj;
+        if (world == null || !ProjectorDevices.keyboardOf(peripheral, controller)
+            || controller.world() != world
+            || !OC2.canAccess(controller.owner(), viewer)) return false;
+        if (controller instanceof Entity robot) {
+            return !robot.isDead && world.getEntityByID(robot.getEntityId()) == robot;
+        }
+        return controller instanceof DeviceTile computer && loaded(world, computer);
+    }
+
+    private static boolean loaded(World world, DeviceTile tile) {
+        return !tile.isInvalid() && tile.getWorldObj() == world
+            && world.blockExists(tile.xCoord, tile.yCoord, tile.zCoord)
+            && world.getTileEntity(tile.xCoord, tile.yCoord, tile.zCoord) == tile;
     }
 
     @Override
     public boolean canInteractWith(EntityPlayer player) {
-        if (closed || player != viewer || !player.isEntityAlive() || player.dimension != dimension) return false;
+        if (closed || player != viewer
+            || player.worldObj == null
+            || !player.isEntityAlive()
+            || player.dimension != dimension) return false;
         if (host instanceof Entity robot) {
             World world = player.worldObj;
             return robot.worldObj == world && !robot.isDead
                 && player.getDistanceSqToEntity(robot) <= 64
                 && world.getEntityByID(robot.getEntityId()) == robot
-                && host.canUse(player);
+                && host.canUse(player)
+                && (client || !displaysText() || terminal == host.terminal());
         }
-        if (host instanceof DeviceTile computer) return nearby(player, computer) && host.canUse(player);
+        if (host instanceof DeviceTile computer) return nearby(player, computer) && host.canUse(player)
+            && (client || !displaysText() || terminal == host.terminal());
         return nearby(player, peripheral) && (mode == 4 ? "terminal" : "keyboard").equals(peripheral.kind())
-            && peripheral.canUse(player);
+            && peripheral.canUse(player)
+            && (client || (mode == 4 ? terminal == SerialDevices.terminal(peripheral) : !peripheral.keyboardBlocked()));
     }
 
     static boolean nearby(EntityPlayer player, DeviceTile tile) {
         World world = player.worldObj;
-        return tile != null && !tile.isInvalid()
-            && tile.getWorldObj() == world
+        return world != null && tile != null
             && player.getDistanceSq(tile.xCoord + 0.5, tile.yCoord + 0.5, tile.zCoord + 0.5) <= 64
-            && world.blockExists(tile.xCoord, tile.yCoord, tile.zCoord)
-            && world.getTileEntity(tile.xCoord, tile.yCoord, tile.zCoord) == tile;
+            && loaded(world, tile);
     }
 
     @Override
@@ -160,8 +209,7 @@ public abstract class Session extends Container {
             super.detectAndSendChanges();
             return;
         }
-        if (!(viewer instanceof EntityPlayerMP player) || player.openContainer != this || !canInteractWith(player))
-            return;
+        if (!(viewer instanceof EntityPlayerMP player) || !isCurrent()) return;
         super.detectAndSendChanges();
         Update.Status current = new Update.Status(
             mode,
@@ -174,6 +222,7 @@ public abstract class Session extends Container {
             address(),
             baudRate(),
             error());
+        if (mode == 5 && !current.connected() && !pressed.isEmpty()) releaseKeys();
         if (current.equals(status) && Packets.tick() < nextStatus) return;
         boolean first = status == null;
         status = current;
@@ -181,17 +230,19 @@ public abstract class Session extends Container {
         Update message = new Update(Update.STATUS, dimension, windowId, token);
         message.status = current;
         Packets.send(player, message);
-        if (first && displaysText()) Displays.open(player, this, token);
+        if (first && (displaysText() || mode == 5)) Displays.open(player, this, token);
     }
 
     @Override
     public void onContainerClosed(EntityPlayer player) {
-        if (!client && player == viewer && player instanceof EntityPlayerMP serverPlayer) {
+        if (closed || player != viewer) return;
+        closed = true;
+        if (!client && player instanceof EntityPlayerMP serverPlayer) {
             releaseKeys();
             Displays.close(serverPlayer, this);
         }
-        closed = true;
-        super.onContainerClosed(player);
+        // Vanilla drops the cursor stack. Never touch an item carried in a later or unrelated window.
+        if (player.openContainer == this) super.onContainerClosed(player);
     }
 
     void releaseKeys() {
@@ -235,11 +286,26 @@ public abstract class Session extends Container {
     }
 
     public void key(int linuxKeyCode, boolean down) {
-        if (!maySend() || mode != 5 || linuxKeyCode < 1 || linuxKeyCode > Command.MAX_KEY) return;
+        if (!maySend() || mode != 5
+            || linuxKeyCode < 1
+            || linuxKeyCode > Command.MAX_KEY
+            || !ProjectorDevices.supportsKey(linuxKeyCode)
+            || pressed.get(linuxKeyCode) == down
+            || (down && (!connected() || pressed.cardinality() >= Command.MAX_PRESSED))) return;
+        pressed.set(linuxKeyCode, down);
         Command message = command(Command.KEY);
         message.a = linuxKeyCode;
         message.b = down ? 1 : 0;
         Packets.send(message);
+    }
+
+    /** Drop GUI keyboard focus, including when a file picker opens over the keyboard. */
+    public void releaseInputKeys() {
+        if (!client || mode != 5) return;
+        for (int code = pressed.nextSetBit(0); code >= 0; code = pressed.nextSetBit(code + 1)) {
+            key(code, false);
+        }
+        pressed.clear();
     }
 
     public void configure(int address, int baudRate) {
@@ -257,6 +323,7 @@ public abstract class Session extends Container {
             if (message.status.mode() != mode) return;
             token = message.token;
             status = message.status;
+            if (mode == 5 && !status.connected()) pressed.clear();
         } else if (ready() && displaysText()) {
             if (message.kind == Update.HISTORY) {
                 if (message.bytes.length == 0) historyExhausted = true;
@@ -270,7 +337,15 @@ public abstract class Session extends Container {
     }
 
     void poll(long now) {
-        if (!maySend() || !displaysText()) return;
+        if (!maySend()) return;
+        // Recover a dropped release even while focus stays on a quiet keyboard for a long time.
+        if (mode == 5 && connected() && now >= nextKeySync) {
+            Command state = command(Command.KEY_STATE);
+            state.keys = (BitSet) pressed.clone();
+            Packets.send(state);
+            nextKeySync = now + 20;
+        }
+        if (!displaysText()) return;
         if (decoder.synchronizedScreen()) {
             nextRefresh = 0;
             // Pull older history only when the user has scrolled close to the top of the local buffer.
@@ -296,6 +371,7 @@ public abstract class Session extends Container {
 
     void handle(EntityPlayerMP player, Command message) {
         if (client || player.openContainer != this
+            || message.dimension != dimension
             || message.token != token
             || message.window != windowId
             || !canInteractWith(player)) return;
@@ -337,10 +413,25 @@ public abstract class Session extends Container {
             }
             case Command.KEY -> {
                 boolean down = message.b != 0;
-                if (mode != 5 || pressed.get(message.a) == down) return;
-                if (down && (!ProjectorDevices.mounted(peripheral) || pressed.cardinality() >= 32)) return;
+                if (mode != 5 || !ProjectorDevices.supportsKey(message.a) || pressed.get(message.a) == down) return;
+                if (down && (!connected() || pressed.cardinality() >= Command.MAX_PRESSED)) return;
                 pressed.set(message.a, down);
                 ProjectorDevices.key(peripheral, player, message.a, down);
+            }
+            case Command.KEY_STATE -> {
+                if (mode != 5 || now < nextKeySync) return;
+                nextKeySync = now + 4;
+                if (!connected()) {
+                    releaseKeys();
+                    return;
+                }
+                for (int code = message.keys.nextSetBit(0); code >= 0; code = message.keys.nextSetBit(code + 1)) {
+                    if (!ProjectorDevices.supportsKey(code)) return;
+                }
+                synchronizeKeys(
+                    pressed,
+                    message.keys,
+                    (code, down) -> ProjectorDevices.key(peripheral, player, code, down));
             }
             case Command.CONFIGURE -> {
                 if (mode != 4 || now < nextControl) return;
@@ -361,5 +452,26 @@ public abstract class Session extends Container {
             }
             default -> {}
         }
+    }
+
+    @FunctionalInterface
+    interface KeyEvent {
+
+        void send(int code, boolean down);
+    }
+
+    /**
+     * Release obsolete keys before replaying the held set. A remounted keyboard starts empty and deduplicates per
+     * player.
+     */
+    static void synchronizeKeys(BitSet actual, BitSet target, KeyEvent handler) {
+        for (int code = actual.nextSetBit(0); code >= 0; code = actual.nextSetBit(code + 1)) {
+            if (!target.get(code)) handler.send(code, false);
+        }
+        for (int code = target.nextSetBit(0); code >= 0; code = target.nextSetBit(code + 1)) {
+            handler.send(code, true);
+        }
+        actual.clear();
+        actual.or(target);
     }
 }

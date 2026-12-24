@@ -13,12 +13,14 @@ import net.minecraft.inventory.IInventory;
 import net.minecraft.inventory.ISidedInventory;
 import net.minecraft.item.ItemStack;
 import net.minecraft.tileentity.TileEntity;
+import net.minecraft.util.ChatAllowedCharacters;
 import net.minecraft.world.World;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.common.util.ForgeDirection;
 import net.minecraftforge.event.entity.player.EntityItemPickupEvent;
 
 import cpw.mods.fml.common.eventhandler.Event;
+import li.cil.oc2.Content;
 import li.cil.oc2.OC2;
 
 /** Sided 1.7.10 inventories and open-space item transfers. Each operation moves at most one stack. */
@@ -27,7 +29,7 @@ final class Items {
     static final int ANY = -1;
     static final int HIDDEN = -2;
     // Limit automatic searches through very large or virtual inventories. Explicitly addressed slots remain usable.
-    private static final int MAX_PROBES = 65_536;
+    static final int MAX_PROBES = 65_536;
 
     private Items() {}
 
@@ -35,11 +37,11 @@ final class Items {
         return stack == null || stack.getItem() == null || stack.stackSize <= 0;
     }
 
-    private static boolean same(ItemStack a, ItemStack b) {
+    static boolean same(ItemStack a, ItemStack b) {
         return a != null && b != null && a.isItemEqual(b) && ItemStack.areItemStackTagsEqual(a, b);
     }
 
-    private static ItemStack sized(ItemStack stack, int count) {
+    static ItemStack sized(ItemStack stack, int count) {
         ItemStack copy = stack.copy();
         copy.stackSize = count;
         return copy;
@@ -73,6 +75,14 @@ final class Items {
         return new Inventory(inventory, null);
     }
 
+    /** A machine's exposed inventory has no world identity of its own. Validate the owner on every access. */
+    private record Machine(Object owner, BooleanSupplier present, Runnable saveCards) {}
+
+    static Inventory machine(IInventory inventory, Object owner, BooleanSupplier present, BooleanSupplier writable,
+        Runnable saveCards) {
+        return new Inventory(inventory, null, writable, new Machine(owner, present, saveCards));
+    }
+
     static final class Inventory implements Port {
 
         private final IInventory inventory;
@@ -80,22 +90,35 @@ final class Items {
         private final int face;
         private final int[] slots;
         private final BooleanSupplier writable;
+        private final Machine machine;
+        private boolean saved;
 
         Inventory(IInventory inventory, ForgeDirection side) {
             this(inventory, side, () -> true);
         }
 
         Inventory(IInventory inventory, ForgeDirection side, BooleanSupplier writable) {
+            this(inventory, side, writable, null);
+        }
+
+        private Inventory(IInventory inventory, ForgeDirection side, BooleanSupplier writable, Machine machine) {
             this.inventory = inventory;
+            this.machine = machine;
             this.sided = side != null && inventory instanceof ISidedInventory s ? s : null;
             this.face = side == null ? -1 : side.ordinal();
-            this.slots = sided == null ? null : sided.getAccessibleSlotsFromSide(face);
+            int[] visible = sided == null ? null : sided.getAccessibleSlotsFromSide(face);
+            // Some handlers recycle their face array. A second query must not retarget an in-flight operation.
+            this.slots = visible == null ? null : visible.clone();
             this.writable = writable;
         }
 
         @Override
         public Object identity() {
             return inventory;
+        }
+
+        Object owner() {
+            return machine == null ? inventory : machine.owner;
         }
 
         @Override
@@ -106,8 +129,31 @@ final class Items {
         }
 
         private boolean valid() {
+            if (machine != null && !machine.present.getAsBoolean()) return false;
             if (inventory instanceof TileEntity tile && tile.isInvalid()) return false;
             return !(inventory instanceof Entity entity) || !entity.isDead;
+        }
+
+        private boolean transferable() {
+            return machine == null || valid() && writable.getAsBoolean();
+        }
+
+        private boolean prepare(int slot) {
+            if (!transferable()) return false;
+            // The first extraction preview must see the same card state as HardwareInventory.decrStackSize.
+            if (machine != null && machine.saveCards != null
+                && !saved
+                && (slot == 0 || slot >= inventory.getSizeInventory() - 4)
+                && !empty(inventory.getStackInSlot(slot))) {
+                machine.saveCards.run();
+                saved = true;
+                return transferable();
+            }
+            return true;
+        }
+
+        ItemStack snapshotForTransfer(int slot) {
+            return prepare(index(slot)) ? ItemStack.copyItemStack(peek(slot)) : null;
         }
 
         // OC1 analytics address physical slots, including output slots invisible to automation on this face.
@@ -117,6 +163,41 @@ final class Items {
 
         ItemStack physicalStack(int slot) {
             return inventory.getStackInSlot(WorldDevices.check(slot, physicalSize()));
+        }
+
+        int physicalCount(int slot, boolean maximum) {
+            ItemStack stack = physicalStack(slot);
+            if (stack == null || stack.getItem() == null) return 0;
+            // OC1 can inspect the type of a zero-count GT configuration stack without making it extractable.
+            return maximum ? stack.copy()
+                .getMaxStackSize() : Math.max(0, stack.stackSize);
+        }
+
+        boolean rename(int physical, String label) {
+            if (label == null) throw new IllegalArgumentException("missing label");
+            label = label.trim();
+            if (label.length() > 256 || !label.equals(ChatAllowedCharacters.filerAllowedCharacters(label))) {
+                throw new IllegalArgumentException("invalid item label");
+            }
+            int slot = visibleSlot(physical);
+            if (slot < 0 || !writable.getAsBoolean()) return false;
+            ItemStack original = snapshotForTransfer(slot);
+            if (empty(original) || original.stackSize > limit(slot)
+                || !ItemStack.areItemStacksEqual(original, extract(slot, original.stackSize, true))) return false;
+            ItemStack renamed = original.copy();
+            if (label.isEmpty()) {
+                if (renamed.hasDisplayName()) renamed.func_135074_t();
+            } else renamed.setStackDisplayName(label);
+            if (!Content.fitsPacket(renamed) || !accepts(physical, renamed.copy()) || !writable.getAsBoolean()) {
+                return false;
+            }
+            ItemStack live = physicalStack(physical);
+            if (!ItemStack.areItemStacksEqual(original, live)) return false;
+            // Only transfer the display metadata. Never pass a new stack to a machine that may unify or consume it.
+            live.setTagCompound(renamed.getTagCompound());
+            if (!ItemStack.areItemStacksEqual(renamed, inventory.getStackInSlot(physical))) return false;
+            changed();
+            return true;
         }
 
         int physicalLimit(int slot) {
@@ -156,15 +237,30 @@ final class Items {
         @Override
         public ItemStack extract(int slot, int count, boolean simulate) {
             int raw = index(slot);
+            if (count <= 0 || !prepare(raw)) return null;
             ItemStack stack = inventory.getStackInSlot(raw);
-            if (empty(stack) || count <= 0
-                || inventory.getInventoryStackLimit() <= 0
-                || sided != null && !sided.canExtractItem(raw, stack, face)) return null;
+            if (empty(stack) || inventory.getInventoryStackLimit() <= 0
+                || sided != null && !sided.canExtractItem(raw, stack.copy(), face)) return null;
             int amount = Math.min(count, Math.min(stack.stackSize, stack.getMaxStackSize()));
             if (amount <= 0) return null;
             if (simulate) return sized(stack, amount);
-            if (!writable.getAsBoolean()) return null;
-            ItemStack taken = inventory.decrStackSize(raw, amount);
+            if (!writable.getAsBoolean() || !ItemStack.areItemStacksEqual(stack, inventory.getStackInSlot(raw))) {
+                return null;
+            }
+            // Vanilla inventories may throw from an inventory listener after the decrement already succeeded.
+            ItemStack before = stack.copy();
+            ItemStack taken;
+            try {
+                taken = inventory.decrStackSize(raw, amount);
+            } catch (RuntimeException error) {
+                if (!valid() || !writable.getAsBoolean()) throw error;
+                ItemStack after = inventory.getStackInSlot(raw);
+                if (after != null && !same(before, after)) throw error;
+                int removed = before.stackSize - (after == null ? 0 : after.stackSize);
+                if (removed <= 0 || removed > amount) throw error;
+                OC2.LOG.warn("Inventory failed after extraction, using the visible change", error);
+                taken = sized(before, removed);
+            }
             if (empty(taken)) return null;
             changed();
             return taken;
@@ -183,10 +279,16 @@ final class Items {
             return inventory.isItemValidForSlot(raw, stack) && (sided == null || sided.canInsertItem(raw, stack, face));
         }
 
+        boolean canReceive(int slot, ItemStack result) {
+            return !empty(result) && result.stackSize <= Math.min(limit(slot), result.getMaxStackSize())
+                && writable.getAsBoolean()
+                && accepts(index(slot), result.copy());
+        }
+
         @Override
         public int insert(int slot, ItemStack stack, boolean simulate) {
             int raw = index(slot);
-            if (empty(stack) || !accepts(raw, stack)) return 0;
+            if (empty(stack) || !transferable() || !accepts(raw, stack.copy())) return 0;
             return put(raw, stack, simulate);
         }
 
@@ -194,7 +296,7 @@ final class Items {
         public int restore(int slot, ItemStack stack) {
             // Like vanilla hoppers, put an unaccepted part back into its original slot, even for an output slot.
             // This rollback never accepts guest-provided stacks or writes a different slot.
-            if (slot >= size()) return 0;
+            if (slot < 0 || slot >= size()) return 0;
             return put(index(slot), stack, false);
         }
 
@@ -208,6 +310,8 @@ final class Items {
             int amount = Math.min(stack.stackSize, limit - before);
             if (simulate || amount <= 0) return amount;
             if (!writable.getAsBoolean()) return 0;
+            ItemStack current = inventory.getStackInSlot(raw);
+            if (before == 0 ? current != null : !same(current, stack) || current.stackSize != before) return 0;
             try {
                 inventory.setInventorySlotContents(raw, sized(stack, before + amount));
             } catch (RuntimeException error) {
@@ -424,7 +528,7 @@ final class Items {
         }
     }
 
-    private static void restore(Port source, int slot, ItemStack stack, int remaining, Consumer<ItemStack> overflow) {
+    static void restore(Port source, int slot, ItemStack stack, int remaining, Consumer<ItemStack> overflow) {
         if (remaining <= 0) return;
         int restored = 0;
         try {
@@ -438,6 +542,7 @@ final class Items {
     static boolean swap(Inventory source, int from, Inventory target, int into, boolean safe,
         Consumer<ItemStack> overflow) {
         if (from < 0 || into < 0) throw new IllegalArgumentException("invalid slot");
+        if (!source.transferable() || !target.transferable()) return false;
         int first = source.visibleSlot(from);
         int second = target.visibleSlot(into);
         if (first == HIDDEN || second == HIDDEN) return false;
@@ -476,7 +581,7 @@ final class Items {
             this.from = from;
             this.target = target;
             this.into = into;
-            this.original = ItemStack.copyItemStack(source.peek(from));
+            this.original = source.snapshotForTransfer(from);
         }
 
         private boolean allowed() {

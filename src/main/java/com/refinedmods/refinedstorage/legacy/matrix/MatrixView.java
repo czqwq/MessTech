@@ -280,7 +280,18 @@ public final class MatrixView extends Gui {
             else if (!inside(x, y, 0, 0, 126, 34) || button != 0) matrix.editing = -1;
             return true;
         }
-        if (!inside(x, y, 0, 0, WIDTH, HEIGHT) || button < 0 || button > 1) return false;
+        if (!inside(x, y, 0, 0, WIDTH, HEIGHT)) return false;
+        if (button == 2 && matrix.pattern && matrix.draft.processing && GuiScreen.isShiftKeyDown()) {
+            int input = cell(matrix, x, y);
+            ResourceAmount value = matrix.draft.get(input);
+            if (input >= MatrixDraft.SIDE || value == null || ((RSKey) value.resource()).isFluid()) return false;
+            NBTTagCompound payload = new NBTTagCompound();
+            payload.setInteger("Index", input);
+            payload.setBoolean("Reverse", GuiScreen.isCtrlKeyDown());
+            matrix.send("tag", payload);
+            return true;
+        }
+        if (button < 0 || button > 1) return false;
         if (!matrix.pattern) {
             if (preview(matrix, x, y)) {
                 if (matrix.preview != null) {
@@ -345,6 +356,10 @@ public final class MatrixView extends Gui {
         if (matrix == null || !matrix.present()) return false;
         if (matrix.editing < 0) {
             if (matrix.pattern) return false;
+            if (keyCode == Keyboard.KEY_ESCAPE
+                || keyCode == Minecraft.getMinecraft().gameSettings.keyBindInventory.getKeyCode()) {
+                return matrix.requestClose();
+            }
             if (RSWirelessKeys.clearToNetwork(keyCode)) matrix.send("store");
             else if (RSWirelessKeys.clearToInventory(keyCode)) matrix.send("return");
             else return false;
@@ -413,6 +428,13 @@ public final class MatrixView extends Gui {
                 if (key.isFluid()) lines.add(key.name() + "  " + value.amount() + " mB");
                 else lines.addAll(stackTooltip(key.item((int) value.amount())));
                 if (matrix.draft.processing) lines.add(text("count"));
+                if (matrix.draft.processing && index < MatrixDraft.SIDE && !key.isFluid()) {
+                    String tag = matrix.draft.tags[index];
+                    if (tag == null || tag.isEmpty()) lines.add(text("tag.default"));
+                    else if ("=".equals(tag)) lines.add(text("tag.exact"));
+                    else lines.add(StatCollector.translateToLocalFormatted("refinedstorage.matrix.tag.ore", tag));
+                    lines.add(text("tag.cycle"));
+                }
             } else {
                 lines.add(text(index >= MatrixDraft.SIDE ? "output" : "input"));
             }

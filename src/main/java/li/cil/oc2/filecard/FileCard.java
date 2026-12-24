@@ -8,6 +8,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import net.minecraft.item.ItemStack;
+
 import li.cil.oc2.Content;
 import li.cil.oc2.MachineHost;
 import li.cil.oc2.rpc.RpcContext;
@@ -36,15 +38,17 @@ public final class FileCard implements RpcEventSource {
 
     final MachineHost host;
     private final int slot;
+    private final ItemStack card;
     private State state = State.IDLE;
     private String name;
     private ByteArrayOutputStream exported;
     private byte[] imported;
     private int position;
 
-    FileCard(MachineHost host, int slot) {
+    FileCard(MachineHost host, int slot, ItemStack card) {
         this.host = host;
         this.slot = slot;
+        this.card = card;
     }
 
     public static void initialize() {
@@ -58,20 +62,22 @@ public final class FileCard implements RpcEventSource {
     public static void addDevices(MachineHost host, List<RpcDevice> out) {
         for (int i = 0; i < host.hardware()
             .getSizeInventory(); i++) {
-            if (ITEM.equals(
-                Content.id(
-                    host.hardware()
-                        .getStackInSlot(i)))) {
-                out.add(new RpcDevice(host.machineId() + ":file:" + i, "file_import_export", new FileCard(host, i)));
+            ItemStack stack = host.hardware()
+                .getStackInSlot(i);
+            if (ITEM.equals(Content.id(stack))) {
+                out.add(
+                    RpcDevice.forItem(
+                        host.machineId() + ":file:" + i,
+                        "file_import_export",
+                        new FileCard(host, i, stack),
+                        stack));
             }
         }
     }
 
     boolean installed() {
-        return ITEM.equals(
-            Content.id(
-                host.hardware()
-                    .getStackInSlot(slot)));
+        return card != null && card == host.hardware()
+            .getStackInSlot(slot) && ITEM.equals(Content.id(card));
     }
 
     @Override
@@ -79,10 +85,11 @@ public final class FileCard implements RpcEventSource {
 
     @Override
     public void unmountRpc(RpcContext context) {
-        reset();
+        clear();
+        Transfers.cancel(this, true);
     }
 
-    @RpcMethod(parameters = { "name" })
+    @RpcMethod(parameters = { "name" }, description = "Begin a file export. Only the final path component is shared.")
     public void beginExportFile(String name) {
         require(State.IDLE);
         // export.lua passes a path inside the guest, e.g. /home/scripts/test.lua.
@@ -93,7 +100,7 @@ public final class FileCard implements RpcEventSource {
         state = State.EXPORTING;
     }
 
-    @RpcMethod(parameters = { "data" })
+    @RpcMethod(parameters = { "data" }, description = "Append bytes to the export, up to 512 KiB in total.")
     public void writeExportFile(byte[] data) {
         require(State.EXPORTING);
         if (data == null) throw new IllegalArgumentException("data is required");
@@ -105,18 +112,22 @@ public final class FileCard implements RpcEventSource {
         Transfers.touch(this);
     }
 
-    @RpcMethod
+    @RpcMethod(description = "Offer the completed file to terminal users. Fails if nobody can accept a prompt.")
     public void finishExportFile() {
         require(State.EXPORTING);
         try {
-            Transfers.offer(this, name, exported.toByteArray());
+            if (!Transfers.offer(this, name, exported.toByteArray())) {
+                throw new IllegalStateException("no terminal users are ready to receive this file");
+            }
         } finally {
             // Each viewer who accepts can still retrieve their own copy.
             clear();
         }
     }
 
-    @RpcMethod
+    @RpcMethod(
+        description = "Ask terminal users for a file. The first complete upload wins.",
+        returnValueDescription = "True if at least one user was prompted.")
     public boolean requestImportFile() {
         require(State.IDLE);
         Transfers.reserve(this);
@@ -134,7 +145,9 @@ public final class FileCard implements RpcEventSource {
         Transfers.touch(this);
     }
 
-    @RpcMethod
+    @RpcMethod(
+        description = "Poll for the requested file. Fails if every user declined or the request expired.",
+        returnValueDescription = "A table with name and size in bytes, or nil while waiting.")
     public Map<String, Object> beginImportFile() {
         if (state == State.REQUESTED) return null;
         requireImport(State.RECEIVED);
@@ -146,7 +159,9 @@ public final class FileCard implements RpcEventSource {
         return result;
     }
 
-    @RpcMethod
+    @RpcMethod(
+        description = "Read the next part of an import after beginImportFile succeeded.",
+        returnValueDescription = "Up to 4 KiB of data, or nil at the end of the file.")
     public byte[] readImportFile() {
         requireImport(State.IMPORTING);
         if (position == imported.length) {
@@ -159,10 +174,12 @@ public final class FileCard implements RpcEventSource {
         return Arrays.copyOfRange(imported, start, position);
     }
 
-    @RpcMethod
+    @RpcMethod(description = "Discard the current import or unfinished export and return to idle.")
     public void reset() {
         clear();
-        Transfers.cancel(this);
+        // finishExportFile already handed the file to the viewers. Starting a second command must not
+        // dismiss those prompts or interrupt a viewer who has begun downloading the previous export.
+        Transfers.cancel(this, false);
     }
 
     void expire() {

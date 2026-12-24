@@ -59,13 +59,10 @@ final class GridTransfers {
         if (cursor == null || cursor.stackSize <= 0 || !check(Permission.INSERT, true)) return;
         FluidStack fluid = single ? RSFluids.contained(cursor) : null;
         if (fluid != null) {
-            drain(cursor, fluid);
+            drain(cursor.copy(), fluid);
             return;
         }
-        int moved = insert(cursor, single);
-        if (moved <= 0) return;
-        player.inventory.setItemStack(remainder(cursor, moved));
-        check(Permission.INSERT, false);
+        insert(null, cursor, single);
     }
 
     boolean storeSlot(Slot slot, boolean single) {
@@ -74,20 +71,58 @@ final class GridTransfers {
             || !slot.canTakeStack(player)
             || !slot.getHasStack()
             || !check(Permission.INSERT, true)) return false;
-        ItemStack stack = slot.getStack();
-        int moved = insert(stack, single);
-        if (moved <= 0) return false;
-        slot.putStack(remainder(stack, moved));
+        return insert(slot, slot.getStack(), single);
+    }
+
+    private boolean insert(Slot slot, ItemStack stack, boolean single) {
+        RSKey key = RSKey.of(stack);
+        if (key == null || stack.stackSize <= 0) return false;
+        int offered = single ? 1 : stack.stackSize;
+        if (!reserve(slot, key, offered)) return false;
+        int moved = 0;
+        try {
+            moved = (int) storage.insert(key, offered, Action.EXECUTE, actor);
+        } finally {
+            if (moved < offered) returnTo(slot, key.item(offered - moved));
+        }
+        if (moved <= 0) {
+            menu.notice("full");
+            return false;
+        }
         check(Permission.INSERT, false);
         return true;
     }
 
-    private int insert(ItemStack stack, boolean single) {
-        RSKey key = RSKey.of(stack);
-        if (key == null || stack.stackSize <= 0) return 0;
-        int moved = (int) storage.insert(key, single ? 1 : stack.stackSize, Action.EXECUTE, actor);
-        if (moved <= 0) menu.notice("full");
-        return moved;
+    // An external storage can expose this very player inventory. Debit the actual source first and only
+    // merge the unaccepted portion back after the handler returns. A null slot means the carried stack.
+    private boolean reserve(Slot slot, RSKey expected, int amount) {
+        ItemStack current = slot == null ? player.inventory.getItemStack() : slot.getStack();
+        if (expected == null || !expected.sameItem(current) || current.stackSize < amount) return false;
+        set(slot, remainder(current, amount));
+        return true;
+    }
+
+    private void set(Slot slot, ItemStack stack) {
+        if (slot == null) player.inventory.setItemStack(stack);
+        else slot.putStack(stack);
+    }
+
+    private void returnTo(Slot slot, ItemStack item) {
+        if (slot == null && player.openContainer != menu) {
+            give(item);
+            return;
+        }
+        ItemStack current = slot == null ? player.inventory.getItemStack() : slot.getStack();
+        if (current == null) {
+            set(slot, item);
+            return;
+        }
+        RSKey key = RSKey.of(item);
+        int limit = slot == null ? player.inventory.getInventoryStackLimit() : slot.getSlotStackLimit();
+        if (key != null && key.sameItem(current)
+            && current.stackSize <= Math.min(limit, key.limit()) - item.stackSize) {
+            set(slot, key.item(current.stackSize + item.stackSize));
+        } else give(item);
     }
 
     private static ItemStack remainder(ItemStack stack, int moved) {
@@ -130,11 +165,8 @@ final class GridTransfers {
         }
         int moved = (int) storage.extract(key, count, Action.EXECUTE, actor);
         if (moved <= 0) return;
-        if (inventory) {
-            give(key.item(moved));
-        } else {
-            player.inventory.setItemStack(key.item(moved + (cursor == null ? 0 : cursor.stackSize)));
-        }
+        if (inventory) give(key.item(moved));
+        else returnTo(null, key.item(moved));
         check(Permission.EXTRACT, false);
     }
 
@@ -148,6 +180,7 @@ final class GridTransfers {
     private int deliver(ItemStack stack, boolean simulate) {
         RSKey key = RSKey.of(stack);
         if (key == null) return 0;
+        int limit = key.limit();
         int left = stack.stackSize;
         for (int pass = 0; pass < 2 && left > 0; pass++) {
             for (int i = menu.firstPlayer; i < menu.inventorySlots.size() && left > 0; i++) {
@@ -156,7 +189,7 @@ final class GridTransfers {
                 ItemStack existing = slot.getStack();
                 if (pass == 0 ? !key.sameItem(existing) : existing != null) continue;
                 int count = existing == null ? 0 : existing.stackSize;
-                int room = Math.min(slot.getSlotStackLimit(), stack.getMaxStackSize()) - count;
+                int room = Math.min(slot.getSlotStackLimit(), limit) - count;
                 if (room <= 0) continue;
                 int moved = Math.min(room, left);
                 if (!simulate) slot.putStack(key.item(count + moved));
@@ -190,9 +223,16 @@ final class GridTransfers {
             menu.notice("full");
             return;
         }
-        int moved = (int) storage.insert(key, fluid.amount, Action.EXECUTE, actor);
+        RSKey original = RSKey.of(cursor);
+        if (!reserve(null, original, 1)) return;
+        int moved = 0;
+        try {
+            moved = (int) storage.insert(key, fluid.amount, Action.EXECUTE, actor);
+        } finally {
+            if (moved <= 0) returnTo(null, original.item(1));
+        }
         if (moved <= 0) return;
-        exchange(cursor, empty);
+        returnTo(null, empty);
         if (moved < fluid.amount) saveRemainder(key, fluid.amount - moved);
         check(Permission.INSERT, false);
     }
@@ -205,7 +245,7 @@ final class GridTransfers {
         }
         ItemStack cursor = player.inventory.getItemStack();
         if (carried != (cursor != null)) return;
-        ItemStack empty = cursor == null ? new ItemStack(Items.bucket) : cursor;
+        ItemStack empty = cursor == null ? new ItemStack(Items.bucket) : cursor.copy();
         int available = (int) Math.min(Integer.MAX_VALUE, storage.get(key));
         ItemStack filled = available > 0 ? RSFluids.fill(empty, key.fluid(available)) : null;
         FluidStack content = RSFluids.contained(filled);
@@ -214,9 +254,10 @@ final class GridTransfers {
             return;
         }
         if (!canExchange(empty, filled)) return;
-        RSKey bucket = cursor == null ? RSKey.of(empty) : null;
-        Slot slot = bucket == null ? null : find(bucket);
-        boolean fromStorage = bucket != null && slot == null;
+        RSKey bucket = RSKey.of(empty);
+        if (bucket == null) return;
+        Slot slot = cursor == null ? find(bucket) : null;
+        boolean fromStorage = cursor == null && slot == null;
         boolean replaceSlot = slot != null && slot.getStack().stackSize == 1 && inventory && slot.isItemValid(filled);
         if (cursor == null && inventory && !replaceSlot && deliver(filled, true) < 1) {
             menu.notice("inventory");
@@ -227,29 +268,27 @@ final class GridTransfers {
             menu.notice("container");
             return;
         }
-        if (fromStorage && storage.extract(bucket, 1, Action.EXECUTE, actor) != 1) {
+        if (fromStorage ? storage.extract(bucket, 1, Action.EXECUTE, actor) != 1 : !reserve(slot, bucket, 1)) {
             menu.notice("bucket");
             return;
         }
-        int moved = (int) storage.extract(key, amount, Action.EXECUTE, actor);
+        int moved = 0;
+        try {
+            moved = (int) storage.extract(key, amount, Action.EXECUTE, actor);
+        } finally {
+            if (moved != amount) returnTo(slot, bucket.item(1));
+        }
         if (moved != amount) {
             // Forge 1.7 has no transfer transactions. Never fabricate a full bucket after a short drain.
-            if (fromStorage) player.inventory.setItemStack(empty);
             if (moved > 0) {
                 saveRemainder(key, moved);
                 check(Permission.EXTRACT, false);
             }
             return;
         }
-        if (cursor != null) {
-            exchange(cursor, filled);
-        } else if (replaceSlot) {
-            slot.putStack(filled);
-        } else {
-            if (slot != null) slot.putStack(remainder(slot.getStack(), 1));
-            if (inventory) give(filled);
-            else player.inventory.setItemStack(filled);
-        }
+        if (cursor != null || !inventory) returnTo(null, filled);
+        else if (replaceSlot) returnTo(slot, filled);
+        else give(filled);
         check(Permission.EXTRACT, false);
     }
 

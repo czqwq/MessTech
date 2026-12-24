@@ -3,11 +3,15 @@
 package li.cil.oc2.robot;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
+import java.util.List;
+
 import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.util.AxisAlignedBB;
 
 import org.junit.Test;
 
@@ -15,6 +19,18 @@ import li.cil.oc2.robot.RobotMotion.Action;
 import li.cil.oc2.robot.RobotMotion.Result;
 
 public class RobotMotionTest {
+
+    @Test
+    public void pushedStepFollowsTheNearestEndpointWithoutWrappingCoordinates() {
+        assertEquals(0, RobotMotion.displacement(12, 12, 1));
+        assertEquals(0, RobotMotion.displacement(13, 12, 1));
+        assertEquals(1, RobotMotion.displacement(14, 12, 1));
+        assertEquals(0, RobotMotion.displacement(-13, -12, -1));
+        assertEquals(-1, RobotMotion.displacement(-14, -12, -1));
+        assertEquals(1, RobotMotion.displacement(13, 12, 0));
+        assertEquals(-1, RobotMotion.displacement(11, 12, 0));
+        assertEquals(4294967294L, RobotMotion.displacement(Integer.MAX_VALUE, Integer.MIN_VALUE, 1));
+    }
 
     @Test
     public void directionsFollowTheGuestVocabulary() {
@@ -120,5 +136,58 @@ public class RobotMotionTest {
         motion.read(data);
         assertEquals(0, motion.count());
         assertEquals(3, motion.enqueue(Action.FORWARD));
+    }
+
+    @Test
+    public void missingLastIdCannotAliasAnActiveCommandOnTheWire() {
+        RobotMotion motion = new RobotMotion();
+        motion.enqueue(Action.DOWN);
+        motion.enqueue(Action.LEFT);
+        NBTTagCompound data = motion.write();
+        data.removeTag("Last");
+        data.getTagList("Queue", 10)
+            .getCompoundTagAt(1)
+            .setInteger("Id", 65537);
+        motion.read(data);
+        assertEquals(1, motion.count());
+        assertEquals(2, motion.enqueue(Action.RIGHT));
+        assertEquals(Result.INCOMPLETE, motion.result(1, true));
+    }
+
+    @Test
+    public void partialMotionDataCannotRedirectTheRobotToZero() {
+        RobotMotion motion = new RobotMotion();
+        motion.enqueue(Action.UP);
+        NBTTagCompound data = motion.write();
+        data.getTagList("Queue", 10)
+            .getCompoundTagAt(0)
+            .setByte("Facing", (byte) 2);
+        motion.read(data);
+        assertEquals(0, motion.count());
+    }
+
+    @Test
+    public void malformedCalibrationDataIsDiscarded() {
+        NBTTagCompound data = new NBTTagCompound();
+        data.setInteger("OriginDimension", -1);
+        data.setInteger("OriginX", 0);
+        data.setInteger("OriginY", 45);
+        assertFalse(RobotEntity.validOrigin(data));
+        data.setInteger("OriginZ", -126);
+        assertTrue(RobotEntity.validOrigin(data));
+        data.setInteger("OriginX", Integer.MIN_VALUE);
+        assertFalse(RobotEntity.validOrigin(data));
+        data.setString("OriginX", "5");
+        assertFalse(RobotEntity.validOrigin(data));
+    }
+
+    @Test
+    public void liftingRequiresClearanceWithoutCountingTheSupportingPlatformAsACeiling() {
+        AxisAlignedBB passenger = AxisAlignedBB.getBoundingBox(0.1, 1, 0.1, 0.9, 2.8, 0.9);
+        AxisAlignedBB platform = AxisAlignedBB.getBoundingBox(0, 0, 0, 1, 1, 1);
+        AxisAlignedBB ceiling = AxisAlignedBB.getBoundingBox(0, 3, 0, 1, 4, 1);
+        assertTrue(RobotMotion.hasClearance(passenger, 0.2, List.of(ceiling, platform)));
+        assertFalse(RobotMotion.hasClearance(passenger, 0.21, List.of(ceiling, platform)));
+        assertTrue(RobotMotion.hasClearance(passenger, 0.21, List.of(platform)));
     }
 }

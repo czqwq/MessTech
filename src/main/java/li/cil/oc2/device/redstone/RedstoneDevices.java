@@ -39,7 +39,8 @@ public final class RedstoneDevices {
         for (int slot = FIRST_CARD; slot < CARD_END; slot++) {
             if (isCard(inventory, slot)) {
                 String key = host.machineId() + ":redstone:" + slot;
-                out.add(new RpcDevice(key, "redstone", new RedstoneDevice(tile, slot)));
+                out.add(
+                    RpcDevice.forItem(key, "redstone", new RedstoneDevice(tile, slot), inventory.getStackInSlot(slot)));
             }
         }
     }

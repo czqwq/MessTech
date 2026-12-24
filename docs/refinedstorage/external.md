@@ -10,14 +10,20 @@
 - `RSExternal.Group` 沿用上游 `ExternalStorageWorkRate` 的 40、30、20、10、5 刻间隔。初始间隔 20 刻，检测到变化后加快一档，稳定时减慢一档。总线、自动化或加工样板的成功转移会立即刷新连接到同一目标的索引。外部操作由轮询发现。
 - `PlayerHistory` 记录通过该连接操作现有资源的最后一名玩家和时间，随总线保存在 `ExternalHistory`。第三方机器自行操作时不推断玩家身份。
 
+## 大容量箱体
+
+- **GT 量子箱、超级箱**。普通漏斗只能看到输出缓冲。对使用 `MTEDigitalChestBase` 的设备，`DigitalChestAccess` 通过 GTNHLib 的 `ItemIO` 读写内仓，将内仓和输出缓冲的数量相加。输出缓冲在两套 API 中都可见，只计一次。存取前仍检查 GT 输入槽或输出槽的侧面权限，覆盖板、禁用输入输出和 GT 的 ME 独占设置继续生效。多面接入时同一内仓只由符合条件的优先面计数。
+- **巨型箱子 2**。可连接成型箱体的核心或端口。端口决定可见物品、压缩形态和方向，总线从 `ChestStorage` 读取对应形态的实际可用数量，使用 `long` 操作深槽。存入仍遵守箱体过滤器、锁定和销毁设置。同网多个端口按核心去重，若一个深槽通过不同端口提供多种压缩形态，只显示优先端口的形态。核心库存版本变化会触发刷新，端口过滤器变化仍需等轮询。
+- 加工样板模拟会为每种原料预留独立深槽。两个可互相压缩的原料即使有可能共用一槽，也可能需要为第二种原料预留额外空槽。
+
 ## Forge 1.7.10 接口边界
 
-`legacy/external/ForgeStorage` 使用目标朝向总线的一侧，仅访问已加载的方块实体。输入总线、输出总线和自动合成仓复用 `RSExternal.adjacent`，由各自的机器设置决定操作。接入另一个 RS 网络的物品传输接口时校验设备所有者的访问权限。同网 RS 设备以及递归回到正在访问的库存的请求会被拒绝。
+`legacy/external/ForgeStorage` 使用目标朝向总线的一侧，仅访问已加载的方块实体。输入总线、输出总线和自动合成仓复用 `RSExternal.adjacent`，由各自的机器设置决定操作。接入另一个 RS 网络的物品传输接口时校验设备所有者的访问权限。同网 RS 设备以及递归回到正在访问的库存的请求会被拒绝。两个同时作为外部存储的接口不能通过彼此补货或回送资源。重入时跳过刷新，保留原有库存快照。
 
 `ItemAccess` 遵守 `IInventory` 和 `ISidedInventory` 的槽位与存取限制，优先合并同物品、元数据和 NBT 的堆叠。数量为零的占位堆仍约束物品类型。旧版写入接口没有返回值，适配器依赖库存正确实现有效性检查和写入，允许端口在写入时立即把物品送走。
 
-`FluidAccess` 按 mB 调用 `IFluidHandler`。单次操作受有符号 32 位整数上限约束。Forge 没有跨侧通用的罐标识，因此同一方块多面可抽取的同种带标签流体只从优先面计入。多个独立罐若由同一方块的不同面提供相同流体，网格可能少显示。反之，若机器以不同方块实体代理同一底层库存，无法仅凭 Forge 接口去重。
+`FluidAccess` 按 mB 调用 `IFluidHandler`。对带 NBT 的 GT 流体直接用完整流体栈做侧面模拟，避免 GT 的无标签 1 mB 探测误判。单次操作受有符号 32 位整数上限约束，每个处理器同种流体只计入单次模拟能够排出的数量。Forge 没有跨侧通用的罐标识，因此同一方块多面可抽取的同种带标签流体只从优先面计入。多个独立罐若由同一方块的不同面提供相同流体，网格可能少显示。反之，若机器以不同方块实体代理同一底层库存，无法仅凭 Forge 接口去重。
 
 加工样板先合并重复需求，再模拟分配物品槽和流体罐，避免不同原料重复占用最后一个空槽或空罐。多流体预检利用公开的罐容量保守估算。Forge 未提供整批原子提交，实际发送时未接收的部分由 `CraftDelivery` 保存并重试。
 
-上游对应实现为 `refinedstorage-storage-api` 中的 `ExternalStorage`、`refinedstorage-network` 中的 `AbstractConfiguredProxyStorage` 和 `refinedstorage-common` 中的 `ExternalStorageWorkRate`。本地单元测试位于 `legacy/external/ItemAccessTest` 与 `FluidAccessTest`。游戏内联调应覆盖跨区块的大箱子、机器分侧输入输出、多面接入同一储罐、改变优先级和第三方机器在投料途中拒收。
+上游对应实现为 `refinedstorage-storage-api` 中的 `ExternalStorage`、`refinedstorage-network` 中的 `AbstractConfiguredProxyStorage` 和 `InterfaceExternalStorageProviderImpl`、`refinedstorage-common` 中的 `ExternalStorageWorkRate`。本地单元测试位于 `legacy/external` 下的 `ItemAccessTest`、`BulkAccessTest` 和 `FluidAccessTest`。游戏内联调应覆盖跨区块的大箱子、机器分侧输入输出、多面接入同一储罐、改变优先级和第三方机器在投料途中拒收。

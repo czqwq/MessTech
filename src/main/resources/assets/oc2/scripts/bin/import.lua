@@ -17,100 +17,98 @@ if not device:requestImportFile() then
     os.exit(1)
 end
 
-local function error_handler(err)
-    err = tostring(err)
-    if err:match("import was canceled$") then
-        io.stderr:write("Import was canceled by the user.\n")
-    else
-        io.stderr:write(debug.traceback(err, 2))
-        io.stderr:write("\n")
-    end
-    os.exit(1)
+-- OpenOS II has its own fs API. The Linux image provides the same operations through luaposix.
+local kernel = rawget(_G, "fs")
+local stat = kernel or require("posix.sys.stat")
+local link = kernel and kernel.link or require("posix.unistd").link
+
+local function regular(entry)
+    if kernel then return entry.kind == "file" end
+    local result = stat.S_ISREG(entry.st_mode)
+    return result and result ~= 0
 end
 
-local name, size
-while true do
-    local _, info = xpcall(device.beginImportFile, error_handler, device)
-
-    if info then
-        name = arg[1] or info.name or "imported"
-        size = info.size
-        break
-    end
-
-    time.nanosleep({tv_sec=0,tv_nsec=100000000})
-end
-
-local function file_exists(path)
-    local f = io.open(path, "r")
-    if f then
-        f:close()
-        return true
-    else
-        return false
-    end
-end
-
-local function is_dir(path)
-    if not file_exists(path) then
-        return false
-    end
-
-    local f = io.open(path, "r")
-    local _, _, code = f:read(1)
-    f:close()
-    return code == 21
-end
-
-while file_exists(name) do
-    io.write("File '" .. name .. "' exists. ")
-
-    local dir = is_dir(name)
-    if not dir then
-        io.write("[O]verwrite/")
-    end
-
-    io.write("[U]se another name/[C]ancel? ")
-    io.flush()
-    local choice = io.read()
-    if not choice or choice == "" or choice == "c" or choice == "C" then
-        os.exit(0)
-    elseif choice == "u" or choice == "U" then
-        io.write("Enter new name: ")
+local function destination(name)
+    while name and name ~= "" do
+        local existing = stat.lstat(name)
+        if not existing then return name end
+        io.write("File '" .. name .. "' exists. ")
+        if regular(existing) then io.write("[O]verwrite/") end
+        io.write("[U]se another name/[C]ancel? ")
         io.flush()
-        name = io.read()
-    elseif not dir and (choice == "o" or choice == "O") then
-        break
-    else
-        io.stderr:write("Invalid option: " .. choice .. "\n")
-        os.exit(1)
+        local choice = (io.read() or ""):lower()
+        if choice == "" or choice == "c" then return end
+        if choice == "o" and regular(existing) then return name, existing end
+        if choice == "u" then
+            io.write("Enter new name: ")
+            io.flush()
+            name = io.read()
+        end
     end
 end
 
-io.write("Importing " .. name)
-io.flush()
+local directory, temporary, file
+local function receive()
+    local info = device:beginImportFile()
+    while not info do
+        time.nanosleep({tv_sec=0,tv_nsec=100000000})
+        info = device:beginImportFile()
+    end
+    local name, replaced = destination(arg[1] or info.name or "imported")
+    if not name then device:reset() return end
+    io.write("Importing " .. name)
+    io.flush()
 
-local file = assert(io.open(name, "wb"))
+    -- Reserve a private staging directory on the destination volume. OpenOS II has no "wx" mode.
+    -- Never truncate a previously confirmed file until the card and the disk both finish.
+    local parent = name:match("^(.*/)") or ""
+    local candidate = parent .. ".oc2-import-" .. math.random(0x7fffffff)
+    if kernel then assert(kernel.mkdir(candidate)) else assert(stat.mkdir(candidate, 448)) end
+    directory = candidate
+    temporary = directory .. "/data"
+    file = assert(io.open(temporary, "wb"))
 
-local readCount = 0
-local lastPrintedPercent = 0
-while true do
-    local bytes = device:readImportFile()
-    if not bytes then break end
-    if #bytes > 0 then
-        file:write(bytes)
-
-        readCount = readCount + #bytes
-        local percent = math.floor(100 * readCount / size)
-        if percent >= lastPrintedPercent + 5 then
-            io.write("\n" .. percent .. "% ")
-            lastPrintedPercent = percent
-        else
+    local received, percent = 0, 0
+    while true do
+        local bytes = device:readImportFile()
+        if not bytes then break end
+        assert(#bytes > 0 and received + #bytes <= info.size, "invalid file length")
+        assert(file:write(bytes))
+        received = received + #bytes
+        local progress = math.floor(100 * received / info.size)
+        if progress < 100 and progress >= percent + 5 then
+            io.write("\n" .. progress .. "% ")
+            percent = progress
+        elseif progress < 100 then
             io.write(".")
         end
         io.flush()
     end
+    assert(file:close())
+    file = nil
+    assert(received == info.size, "incomplete transfer")
+    if replaced then
+        local current = stat.lstat(name)
+        assert(current and regular(current) and current.size == replaced.size and current.mtime == replaced.mtime
+            and current.st_ino == replaced.st_ino and current.st_mtime == replaced.st_mtime
+            and current.st_size == replaced.st_size, "destination changed while importing")
+        assert(os.rename(temporary, name))
+        temporary = nil
+    else
+        -- A competing process may have created the chosen name while we were receiving.
+        assert(link(temporary, name))
+    end
+    io.write("\n100%\n")
 end
-io.write("\n")
 
-assert(file:close())
+local ok, err = pcall(receive)
+if file then pcall(file.close, file) end
+if temporary then os.remove(temporary) end
+if directory then os.remove(directory) end
+if not ok then
+    pcall(device.reset, device)
+    err = tostring(err)
+    if err:match("import was canceled$") then err = "Import was canceled by the user." end
+    io.stderr:write("\n" .. err .. "\n")
+    os.exit(1)
+end

@@ -13,15 +13,19 @@ import static org.junit.Assert.assertTrue;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.EOFException;
+import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Proxy;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayDeque;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import net.minecraft.nbt.NBTTagCompound;
 
@@ -80,6 +84,193 @@ public class OCInteropTest {
             case "setVisibility" -> null;
             default -> throw new AssertionError(method);
         });
+    }
+
+    @Test
+    public void unboundedStorageUsesAFiniteSentinelOnlyForFilesystemCapacity() {
+        Object[] unlimited = { Double.POSITIVE_INFINITY };
+        assertArrayEquals(new Object[] { -1 }, GuestCalls.fileCapacity("filesystem", "spaceTotal", unlimited));
+        Object[] finite = { Long.MAX_VALUE };
+        assertSame(finite, GuestCalls.fileCapacity("filesystem", "spaceTotal", finite));
+        for (Object[] rejected : new Object[][] { GuestCalls.fileCapacity("filesystem", "read", unlimited),
+            GuestCalls.fileCapacity("other", "spaceTotal", unlimited),
+            GuestCalls.fileCapacity("filesystem", "spaceTotal", new Object[] { Double.NEGATIVE_INFINITY }),
+            GuestCalls.fileCapacity("filesystem", "spaceTotal", new Object[] { Double.NaN }),
+            GuestCalls.fileCapacity("filesystem", "spaceTotal", new Object[] { Double.POSITIVE_INFINITY, null }) }) {
+            assertThrows(IllegalArgumentException.class, () -> OCValues.results(null, owner, rejected));
+        }
+        assertThrows(IllegalArgumentException.class, () -> OCValues.arguments(null, unlimited));
+    }
+
+    @Test
+    public void deviceInformationOnlyCopiesBoundedStandardStringFields() {
+        Map<String, Object> input = new HashMap<>();
+        input.put("class", "network");
+        input.put("width", "8");
+        input.put("capacity", 2048);
+        input.put("serial", "s".repeat(257));
+        input.put("internal", "private host data");
+        input.put("description", "");
+        Map<String, String> fields = GuestDevice.deviceFields(input);
+        input.clear();
+        assertEquals(Map.of("class", "network", "width", "8"), fields);
+        assertTrue(
+            GuestDevice.deviceFields(null)
+                .isEmpty());
+    }
+
+    @Test
+    public void pausedInvocationsCanOnlyRetryBeforeTheCallbackRuns() {
+        AtomicInteger ticks = new AtomicInteger(10);
+        AtomicInteger changes = new AtomicInteger();
+        GuestCalls calls = new GuestCalls(null) {
+
+            @Override
+            public Object[] call(String address, String method, Object[] args) {
+                NativeBridge.Paused.check(ticks.get());
+                return NativeBridge.runCallback(() -> {
+                    changes.incrementAndGet();
+                    if ("fail".equals(method)) throw new IllegalStateException("OC component busy");
+                    if ("nested".equals(method)) NativeBridge.Paused.check(5);
+                    return args;
+                });
+            }
+
+            @Override
+            public Object valueApply(String token, Object key) {
+                NativeBridge.Paused.check(ticks.get());
+                return key;
+            }
+
+            @Override
+            public void valueUnapply(String token, Object key, Object value) {
+                NativeBridge.Paused.check(ticks.get());
+                changes.incrementAndGet();
+            }
+        };
+        Map<String, Integer> wait = Map.of("waitTicks", 10);
+        assertEquals(wait, calls.tryInvoke("call", "mod", "export"));
+        assertEquals(wait, calls.tryInvoke("valueApply", "token", "", new Object[] { "key" }));
+        assertEquals(wait, calls.tryInvoke("valueUnapply", "token", "", new Object[] { "key", null }));
+        assertThrows(IllegalArgumentException.class, () -> calls.tryInvoke("batch", "mod", ""));
+        assertThrows(IllegalArgumentException.class, () -> calls.tryInvoke("valueApply", "token", ""));
+        assertEquals(0, changes.get());
+        ticks.set(0);
+        Object[] args = { wait, null, false };
+        assertSame(
+            args,
+            calls.tryInvoke("call", "mod", "export", args)
+                .get("result"));
+        assertEquals(Map.of("result", wait), calls.tryInvoke("valueApply", "token", "", new Object[] { wait }));
+        assertEquals(
+            Collections.singletonMap("result", null),
+            calls.tryInvoke("valueUnapply", "token", "", new Object[] { "key", null }));
+        assertEquals(2, changes.get());
+        assertThrows(IllegalStateException.class, () -> calls.tryInvoke("call", "mod", "fail"));
+        assertThrows(IllegalStateException.class, () -> calls.tryInvoke("call", "mod", "nested"));
+        assertEquals(4, changes.get());
+    }
+
+    @Test
+    public void nativeIoFailuresReturnSafeReasonsAndInvalidArgumentsRemainErrors() {
+        assertArrayEquals(
+            new Object[] { null, "file not found" },
+            NativeBridge.runCallback(() -> { throw new FileNotFoundException("private/host/path"); }));
+        assertArrayEquals(
+            new Object[] { null, "access denied" },
+            NativeBridge.runCallback(() -> { throw new SecurityException("private/host/path"); }));
+        assertArrayEquals(
+            new Object[] { null, "i/o error" },
+            NativeBridge.runCallback(() -> { throw new IOException("private/host/path"); }));
+        IllegalArgumentException error = assertThrows(
+            IllegalArgumentException.class,
+            () -> NativeBridge.runCallback(() -> { throw new IllegalArgumentException("private/host/path"); }));
+        assertEquals("bad argument", error.getMessage());
+    }
+
+    @Test
+    public void wakeMessagesMatchFirstArgumentAndSurviveGuestShutdown() {
+        WakeMessage wake = new WakeMessage();
+        assertArrayEquals(new Object[] { null, false }, wake.set("开机", null));
+        byte[] binary = "开机".getBytes(StandardCharsets.UTF_8);
+        assertTrue(wake.matches(new Object[] { binary }));
+        assertFalse(wake.matches(new Object[] { "开机", null }));
+        assertFalse(wake.matches(new Object[] { "开机!" }));
+        assertFalse(wake.matches(new Object[] { null, "开机" }));
+        assertArrayEquals(new Object[] { "开机", false }, wake.set(binary, true));
+        assertTrue(wake.matches(new Object[] { "开机", null, 2 }));
+        assertThrows(IllegalArgumentException.class, () -> wake.set(1, false));
+        assertThrows(IllegalArgumentException.class, () -> wake.set(new byte[16385], false));
+        NBTTagCompound tag = new NBTTagCompound();
+        wake.save(tag);
+        tag.setBoolean("running", true);
+        tag.setInteger("pause", 7);
+        tag.setIntArray("ports", new int[] { 123 });
+        tag.setByteArray("signals", new byte[] { 1 });
+        tag.setTag("known", new NBTTagCompound());
+        OCEnvironment.clearGuestState(tag);
+        for (String key : new String[] { "running", "pause", "ports", "signals", "known" }) {
+            assertFalse(tag.hasKey(key));
+        }
+        WakeMessage restored = new WakeMessage();
+        restored.restore(tag);
+        assertArrayEquals(new Object[] { "开机", true }, restored.set(null, null));
+        assertArrayEquals(new Object[] { null, true }, restored.get());
+        assertFalse(restored.matches(new Object[] { "开机" }));
+    }
+
+    @Test
+    public void nativeKeyboardAndSuspendedSignalQueuePreserveOcTypes() {
+        Object[] converted = OCValues.signal(new Object[] { '你', scala.None$.MODULE$, scala.runtime.BoxedUnit.UNIT });
+        assertArrayEquals(new Object[] { (int) '你', null, null }, converted);
+        ArrayDeque<Object[]> queue = new ArrayDeque<>();
+        byte[] data = new byte[] { -1, 0, 3 };
+        Object[] first = { "modem_message", "local", "remote", 123, 0, data, null, Long.MAX_VALUE };
+        Object[] second = { "changed", Map.of("name", "温度", "17", true), new Object[] { 0.25, null } };
+        queue.add(first);
+        queue.add(second);
+        NBTTagCompound tag = new NBTTagCompound();
+        GuestSnapshot.saveSignals(tag, queue);
+        assertEquals(2, queue.size());
+        ArrayDeque<Object[]> restored = new ArrayDeque<>();
+        GuestSnapshot.restoreSignals(tag, restored);
+        assertNotSame(data, restored.element()[5]);
+        assertArrayEquals(first, restored.remove());
+        assertArrayEquals(second, restored.remove());
+        Map<String, String> known = Map.of("abc", "screen", "def", "keyboard");
+        GuestSnapshot.saveKnown(tag, known);
+        assertEquals(known, GuestSnapshot.restoreKnown(tag));
+    }
+
+    @Test
+    public void signalSaveKeepsOldestWholeEventsAndRejectsBrokenSnapshots() {
+        ArrayDeque<Object[]> queue = new ArrayDeque<>();
+        for (int i = 0; i < 4; i++) queue.add(new Object[] { "binary", i, new byte[12000] });
+        NBTTagCompound tag = new NBTTagCompound();
+        GuestSnapshot.saveSignals(tag, queue);
+        byte[] data = tag.getByteArray("signals");
+        assertTrue(data.length <= 32768);
+        ArrayDeque<Object[]> restored = new ArrayDeque<>();
+        GuestSnapshot.restoreSignals(tag, restored);
+        assertEquals(2, restored.size());
+        assertArrayEquals(queue.remove(), restored.remove());
+        assertArrayEquals(queue.remove(), restored.remove());
+        for (byte[] invalid : new byte[][] { Arrays.copyOf(data, data.length - 1), new byte[32769],
+            new byte[] { 7, 1, 0, 5, -1, -1, -1, 127 }, new byte[] { 7, 1, 0, 1 }, new byte[] { 7, 1, 0, 100 } }) {
+            tag.setByteArray("signals", invalid);
+            GuestSnapshot.restoreSignals(tag, restored);
+            assertTrue(restored.isEmpty());
+        }
+    }
+
+    @Test
+    public void databaseFilterOnlyAcceptsNativeOcTiers() {
+        assertTrue(NativeUpgrades.databaseName("databaseUpgrade1"));
+        assertTrue(NativeUpgrades.databaseName("databaseUpgrade2"));
+        assertTrue(NativeUpgrades.databaseName("databaseUpgrade3"));
+        assertFalse(NativeUpgrades.databaseName("databaseUpgrade4"));
+        assertFalse(NativeUpgrades.databaseName("debugCard"));
+        assertFalse(NativeUpgrades.databaseName(null));
     }
 
     @Test
@@ -246,6 +437,43 @@ public class OCInteropTest {
         assertThrows(IllegalArgumentException.class, () -> OCValues.arguments(other, new Object[] { reference }));
         table.disconnected(owner);
         assertThrows(IllegalArgumentException.class, () -> table.get(token));
+    }
+
+    @Test
+    public void nativeFileDescriptorsBecomeGuestOwnedOnlyWhenTheWholeReplySucceeds() {
+        AtomicInteger disposals = new AtomicInteger();
+        Context context = proxy(Context.class, (endpoint, method, args) -> {
+            // HandleValue.dispose asks for the context's node even if the drive has been detached.
+            assertEquals("node", method.getName());
+            disposals.incrementAndGet();
+            return null;
+        });
+        ValueTable table = new ValueTable(context, item -> item == owner);
+        assertArrayEquals(
+            new Object[] { 10 },
+            OCValues.results(table, owner, new Object[] { new HandleValue("disk", 10) }));
+        TrackingValue pending = new TrackingValue();
+        try (ValueTable.Reply transport = table.beginReply()) {
+            try (ValueTable.Reply batch = table.beginReply()) {
+                Object[] values = { new HandleValue("disk", 11), pending };
+                assertEquals(11, OCValues.results(table, owner, values)[0]);
+                batch.commit();
+            }
+            assertEquals(0, disposals.get());
+            // The converted batch could not be encoded. The outer reply does not commit.
+        }
+        assertEquals(1, disposals.get());
+        assertEquals(1, pending.released);
+        try (ValueTable.Reply batch = table.beginReply()) {
+            OCValues.results(table, owner, new Object[] { new HandleValue("disk", 12) });
+            assertThrows(
+                IllegalArgumentException.class,
+                () -> OCValues.results(table, owner, new Object[] { new HandleValue("disk", 13), Double.NaN }));
+            assertEquals(2, disposals.get());
+            batch.commit();
+        }
+        table.clear();
+        assertEquals(2, disposals.get());
     }
 
     @Test

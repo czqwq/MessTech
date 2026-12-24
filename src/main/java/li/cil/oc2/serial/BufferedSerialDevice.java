@@ -78,6 +78,24 @@ public final class BufferedSerialDevice implements MemoryMappedDevice, Steppable
         }
     }
 
+    // A scripted peripheral, unlike a keyboard paste, reports how much of a write was accepted.
+    int offerInput(byte[] values, int inFlight, boolean utf8) {
+        synchronized (lock) {
+            int count = Math.min(values.length, Math.max(0, backlogCapacity() - txQueue.size() - inFlight));
+            if (utf8 && count < values.length) {
+                while (count > 0 && (values[count] & 0xC0) == 0x80) --count;
+            }
+            for (int i = 0; i < count; ++i) txQueue.enqueue(values[i]);
+            return count;
+        }
+    }
+
+    void prependInput(byte[] values) {
+        synchronized (lock) {
+            for (int i = values.length - 1; i >= 0; --i) txQueue.enqueueFirst(values[i]);
+        }
+    }
+
     byte[] pendingInput() {
         synchronized (lock) {
             byte[] copy = new byte[txQueue.size()];

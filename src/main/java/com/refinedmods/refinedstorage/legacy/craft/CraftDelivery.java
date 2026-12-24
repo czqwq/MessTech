@@ -17,6 +17,7 @@ import com.refinedmods.refinedstorage.api.autocrafting.task.TaskSnapshot;
 import com.refinedmods.refinedstorage.api.core.Action;
 import com.refinedmods.refinedstorage.api.resource.ResourceAmount;
 import com.refinedmods.refinedstorage.api.resource.ResourceKey;
+import com.refinedmods.refinedstorage.api.resource.list.MutableResourceList;
 import com.refinedmods.refinedstorage.api.storage.Actor;
 import com.refinedmods.refinedstorage.api.storage.Storage;
 import com.refinedmods.refinedstorage.legacy.RSKey;
@@ -42,6 +43,15 @@ final class CraftDelivery {
 
     boolean empty() {
         return remaining.isEmpty();
+    }
+
+    /** The caller discards the entire scratch inventory on overflow. Never mutate the live staging buffer here. */
+    boolean copyTo(MutableResourceList stock) {
+        for (Map.Entry<ResourceKey, Long> input : remaining.entrySet()) {
+            if (stock.get(input.getKey()) > Long.MAX_VALUE - input.getValue()) return false;
+            stock.add(input.getKey(), input.getValue());
+        }
+        return true;
     }
 
     void stage(Collection<ResourceAmount> items) {
@@ -117,16 +127,18 @@ final class CraftDelivery {
                     .findFirst()
                     .orElseThrow(() -> new IllegalArgumentException("Pattern")));
         ExternalPatternSinkId sink = new ExternalPatternSinkId(UUID.fromString(tag.getString("Sink")));
-        CraftDelivery delivery = new CraftDelivery(sink, pattern, tag.getInteger("Face"));
-        NBTTagList entries = tag.getTagList("Inputs", NBT.TAG_COMPOUND);
-        if (entries.tagCount() < 1 || entries.tagCount() > RSTaskCodec.MAX_KEYS) {
-            throw new IllegalArgumentException("Processing batch");
-        }
+        int facing = tag.getInteger("Face");
+        if (!tag.hasKey("Face", NBT.TAG_INT) || facing < 0 || facing > 5) throw new IllegalArgumentException("Face");
+        CraftDelivery delivery = new CraftDelivery(sink, pattern, facing);
+        NBTTagList entries = RSTaskCodec.list(tag, "Inputs", RSTaskCodec.MAX_KEYS);
+        if (entries.tagCount() < 1) throw new IllegalArgumentException("Processing batch");
         for (int i = 0; i < entries.tagCount(); ++i) {
             NBTTagCompound entry = entries.getCompoundTagAt(i);
             RSKey key = RSKey.read(entry);
             long amount = entry.getLong("Amount");
-            if (key == null || amount <= 0 || delivery.remaining.put(key, amount) != null) {
+            if (key == null || !entry.hasKey("Amount", NBT.TAG_LONG)
+                || amount <= 0
+                || delivery.remaining.put(key, amount) != null) {
                 throw new IllegalArgumentException("Processing resource");
             }
         }

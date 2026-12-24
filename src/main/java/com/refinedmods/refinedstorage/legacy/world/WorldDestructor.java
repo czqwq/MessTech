@@ -112,6 +112,10 @@ final class WorldDestructor {
         if (block == Blocks.farmland) return Item.getItemFromBlock(Blocks.dirt);
         if (block == Blocks.melon_stem) return Items.melon_seeds;
         if (block == Blocks.pumpkin_stem) return Items.pumpkin_seeds;
+        if (block == Blocks.nether_wart) return Items.nether_wart;
+        if (block == Blocks.cake) return Items.cake;
+        if (block == Blocks.cauldron) return Items.cauldron;
+        if (block == Blocks.unpowered_repeater || block == Blocks.powered_repeater) return Items.repeater;
         if (block == Blocks.cocoa) return Items.dye;
         if (block == Blocks.skull) return Items.skull;
         if (block == Blocks.brewing_stand) return Items.brewing_stand;
@@ -165,13 +169,28 @@ final class WorldDestructor {
         EntityItemPickupEvent event = new EntityItemPickupEvent(at.player, item);
         if (MinecraftForge.EVENT_BUS.post(event) || event.getResult() != Event.Result.DEFAULT
             || !available(at, item, bounds, loose)) return;
-        stack = item.getEntityItem();
-        if (stack.stackSize <= 0 || !key.equals(RSKey.of(stack))) return;
-        long accepted = at.storage.insert(key, stack.stackSize, Action.EXECUTE, at.actor);
-        if (accepted >= stack.stackSize) item.setDead();
-        else if (accepted > 0) {
-            stack.stackSize -= (int) accepted;
-            item.setEntityItemStack(stack);
+        stack = item.getDataWatcher()
+            .getWatchableObjectItemStack(10);
+        if (stack == null || stack.stackSize <= 0 || !key.sameItem(stack) || (loose && !at.node.matches(key))) return;
+
+        // External destinations can run arbitrary inventory callbacks. Reserve the actual entity stack
+        // before inserting so a second collector cannot claim it while that insertion is in progress.
+        int reserved = stack.stackSize;
+        stack.stackSize = 0;
+        int left = reserved;
+        try {
+            long accepted = at.storage.insert(key, reserved, Action.EXECUTE, at.actor);
+            left -= (int) Math.max(0, Math.min(reserved, accepted));
+        } finally {
+            if (item.isDead || item.getDataWatcher()
+                .getWatchableObjectItemStack(10) != stack) {
+                if (left > 0) at.node.drop(key.item(left));
+            } else if (left == 0) {
+                item.setDead();
+            } else {
+                stack.stackSize = left;
+                item.setEntityItemStack(stack);
+            }
         }
     }
 

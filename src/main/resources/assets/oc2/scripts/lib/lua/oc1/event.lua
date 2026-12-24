@@ -2,8 +2,10 @@
 -- OpenComputers / OpenOS event semantics for an individual OpenOS II process.
 local computer = require("oc1.computer")
 local check = require("oc1.check")
+local try = require("oc1.try")
 local event = {push = computer.pushSignal, _restore = computer._restore}
 local uptime = computer.uptime
+local signalLimit = computer._signalLimit
 
 local handlerMeta = {__call = function(_, timeout) return computer._rawPull(timeout) end}
 local function handlers()
@@ -94,7 +96,7 @@ local function fire(list, signal)
       h.times = h.times - 1
       h.timeout = h.interval > 0 and h.timeout + h.interval or now + 0.001
       if h.times <= 0 then list[id] = nil end
-      local ok, value = pcall(h.callback, table.unpack(signal, 1, signal.n))
+      local ok, value = try(h.callback, table.unpack(signal, 1, signal.n))
       if not ok then
         pcall(event.onError, value)
       elseif value == false and list[id] == h then
@@ -112,10 +114,6 @@ function event._dispatch(timeout)
     local wake = deadline
     for _, h in pairs(list) do wake = math.min(wake, h.timeout) end
     local signal = table.pack(list(math.max(0, wake - uptime())))
-    if signal[1] == "component_added" or signal[1] == "component_removed" then
-      local component = package.loaded.component
-      if component and component._hotplug then component._hotplug(signal[1], signal[2], signal[3]) end
-    end
     fire(list, signal)
     if signal.n > 0 then return table.unpack(signal, 1, signal.n) end
   until uptime() >= deadline
@@ -125,14 +123,36 @@ function event.pullFiltered(timeout, filter)
   if type(timeout) == "function" then filter, timeout = timeout, nil end
   check(1, timeout, "number", "nil")
   check(2, filter, "function", "nil")
-  local deadline = uptime() + (timeout or math.huge)
+  local now = uptime()
+  local deadline = now + (timeout or math.huge)
+  local remaining, queued = signalLimit
   repeat
-    local signal = table.pack(computer.pullSignal(math.max(0, deadline - uptime())))
+    -- At the deadline, drain the existing FIFO without allowing listeners to
+    -- keep extending it. An empty FIFO can still have pending bus notifications.
+    if now >= deadline then
+      local count = computer._state().count
+      if count > 0 then
+        if queued == 0 then return end
+        queued = (queued or count) - 1
+      elseif now > deadline then return end
+    end
+    local signal = table.pack(computer.pullSignal(math.max(0, deadline - now)))
     if signal.n == 0 then return end
     if not filter or filter(table.unpack(signal, 1, signal.n)) then
       return table.unpack(signal, 1, signal.n)
     end
-  until uptime() >= deadline
+    local after = uptime()
+    if deadline < math.huge then
+      -- Bound a finite pull even when a stream of callbacks keeps time frozen.
+      if now < deadline and after > now then
+        if after > deadline then return end
+        remaining = signalLimit
+      else
+        remaining = remaining - 1
+      end
+    end
+    now = after
+  until remaining == 0
 end
 
 local function filter(name, ...)

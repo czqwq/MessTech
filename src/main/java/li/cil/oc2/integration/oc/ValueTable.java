@@ -13,7 +13,9 @@ import java.util.function.Predicate;
 import li.cil.oc.api.machine.Context;
 import li.cil.oc.api.machine.Value;
 import li.cil.oc.api.network.Component;
+import li.cil.oc.server.component.HandleValue;
 import li.cil.oc2.OC2;
+import li.cil.oc2.rpc.RpcCallbacks;
 
 /**
  * OC userdata belong to their issuing component and to one running guest. They are never made into reflective
@@ -28,6 +30,8 @@ final class ValueTable {
     private final Predicate<Component> visible;
     private final Map<String, Entry> byToken = new HashMap<>();
     private final Map<Value, String> byObject = new IdentityHashMap<>();
+    private final ArrayList<HandleValue> pendingFiles = new ArrayList<>();
+    private int replyDepth;
     private long serial;
 
     ValueTable(Context context, Predicate<Component> visible) {
@@ -83,12 +87,50 @@ final class ValueTable {
         }
     }
 
-    long checkpoint() {
-        return serial;
+    int descriptor(HandleValue file) {
+        if (replyDepth > 0) pendingFiles.add(file);
+        return file.handle();
+    }
+
+    Reply beginReply() {
+        return new Reply();
+    }
+
+    /**
+     * A conversion can be part of a batch, and the complete batch still has to fit in the RPC channel.
+     * OC owns successful numeric descriptors. Retain the original HandleValue only until the outer reply
+     * succeeds so that an undeliverable descriptor can be closed through OC's normal disposal path.
+     */
+    final class Reply implements RpcCallbacks.PendingReply {
+
+        private final long checkpoint = serial;
+        private final int firstFile = pendingFiles.size();
+        private boolean committed;
+
+        private Reply() {
+            replyDepth++;
+        }
+
+        @Override
+        public void commit() {
+            committed = true;
+        }
+
+        @Override
+        public void close() {
+            try {
+                if (!committed) {
+                    while (pendingFiles.size() > firstFile) release(pendingFiles.remove(pendingFiles.size() - 1));
+                    rollback(checkpoint);
+                }
+            } finally {
+                if (--replyDepth == 0) pendingFiles.clear();
+            }
+        }
     }
 
     /** A conversion failure cannot strand tokens which were created for an undeliverable reply. */
-    void rollback(long checkpoint) {
+    private void rollback(long checkpoint) {
         if (serial == checkpoint) return;
         for (String token : new ArrayList<>(byToken.keySet())) {
             Entry entry = byToken.get(token);

@@ -8,7 +8,6 @@ import net.minecraft.client.gui.inventory.GuiContainer;
 
 import com.refinedmods.refinedstorage.api.resource.ResourceAmount;
 import com.refinedmods.refinedstorage.legacy.RefinedStorage;
-import com.refinedmods.refinedstorage.legacy.craft.RSPattern;
 import com.refinedmods.refinedstorage.legacy.grid.GridContainer;
 import com.refinedmods.refinedstorage.legacy.grid.GridScreen;
 
@@ -100,15 +99,7 @@ final class ProcessingTransfer extends GridTransfer {
             Ingredient value = ingredient(slot);
             if (value == null || value.amount() < 0) return Collections.emptyList();
             if (value.amount() == 0) continue;
-            long limit = RSPattern.limit(value.key());
-            long remainingSlots = RSPattern.PROCESSING_SLOTS - result.size();
-            if (limit <= 0 || value.amount() > limit * remainingSlots / batches / copies) return null;
-            long remaining = value.amount() * batches * copies;
-            while (remaining > 0) {
-                long part = Math.min(remaining, limit);
-                result.add(new ResourceAmount(value.key(), part));
-                remaining -= part;
-            }
+            if (!ProcessingSlots.append(result, value.key(), value.amount(), batches, copies)) return null;
         }
         return result;
     }

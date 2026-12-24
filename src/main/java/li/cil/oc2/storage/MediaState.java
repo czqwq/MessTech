@@ -4,15 +4,19 @@ package li.cil.oc2.storage;
 
 import java.io.IOException;
 
+import net.minecraft.inventory.IInventory;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.world.World;
 
 import cpw.mods.fml.common.FMLCommonHandler;
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import cpw.mods.fml.common.gameevent.PlayerEvent;
 import li.cil.oc2.Content;
 import li.cil.oc2.OC2;
+import li.cil.oc2.media.MediaImages;
 import li.cil.oc2.recipe.Recipes;
+import li.cil.oc2.robot.modules.RobotPlayer;
 
 /** OC2 storage item references and wrench recovery. Recipe preview must never modify the original or its file. */
 public final class MediaState {
@@ -75,7 +79,10 @@ public final class MediaState {
             tag.removeTag(BLOB);
             tag.removeTag(REVISION);
             tag.removeTag(PREVIOUS);
-            tag.removeTag(CAPACITY);
+            // A repair strips the old file identity, not the physical capacity. Preserve a valid capacity
+            // even if the administrator changed hardware sizes after the item was created.
+            if (!tag.hasKey(CAPACITY, 3) || tag.getInteger(CAPACITY) < 4096
+                || tag.getInteger(CAPACITY) > MediaImages.capacityLimit(0)) tag.removeTag(CAPACITY);
             if (tag.hasNoTags()) result.setTagCompound(null);
         }
         return result;
@@ -101,20 +108,28 @@ public final class MediaState {
 
     @SubscribeEvent
     public void crafted(PlayerEvent.ItemCraftedEvent event) {
-        if (event.player.worldObj.isRemote || !medium(event.crafting)) return;
-        ItemStack old = Recipes.replacedMedium(event.craftMatrix, event.crafting);
+        // The robot posts this event before validating its final output and committing the cargo transfer.
+        // Its module calls the same retirement logic after the original medium was actually consumed.
+        if (event.player instanceof RobotPlayer) return;
+        crafted(event.player.worldObj, event.craftMatrix, event.crafting);
+    }
+
+    /** Called with the consumed ingredients and the final output of a committed craft. */
+    public static void crafted(World world, IInventory matrix, ItemStack result) {
+        if (world.isRemote || !medium(result)) return;
+        ItemStack old = Recipes.replacedMedium(matrix, result);
         if (old == null || !old.hasTagCompound()
             || !old.getTagCompound()
                 .hasKey(BLOB, 8))
             return;
         String id = old.getTagCompound()
             .getString(BLOB);
-        if (event.crafting.hasTagCompound() && id.equals(
-            event.crafting.getTagCompound()
+        if (result.hasTagCompound() && id.equals(
+            result.getTagCompound()
                 .getString(BLOB)))
             return;
         try {
-            WorldBlob.retire(WorldBlob.root(event.player.worldObj), old.getTagCompound());
+            WorldBlob.retire(WorldBlob.root(world), old.getTagCompound());
         } catch (IOException e) {
             OC2.LOG.warn("Could not move replaced OC2 medium to the save's trash", e);
         }

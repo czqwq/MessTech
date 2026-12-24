@@ -10,7 +10,9 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
 import com.refinedmods.refinedstorage.legacy.craft.RSCrafting;
+import com.refinedmods.refinedstorage.legacy.grid.RSGridConfig;
 import com.refinedmods.refinedstorage.legacy.integration.waila.RSWaila;
+import com.refinedmods.refinedstorage.legacy.matrix.GridMatrix;
 import com.refinedmods.refinedstorage.legacy.menu.RSMenu;
 import com.refinedmods.refinedstorage.legacy.network.RSNetworks;
 import com.refinedmods.refinedstorage.legacy.power.RSEnergy;
@@ -41,7 +43,7 @@ import cpw.mods.fml.relauncher.SideOnly;
 public final class RefinedStorage {
 
     public static final String MODID = "refinedstorage";
-    public static final String VERSION = "3.2.1-dev-mc1.7.10";
+    public static final String VERSION = "3.2.1-dev-mc1.7.10-r2";
     public static final Logger LOG = LogManager.getLogger(MODID);
 
     @Mod.Instance(MODID)
@@ -67,6 +69,8 @@ public final class RefinedStorage {
         config.load();
         RSEnergy.configure(config);
         RSWireless.configure(config);
+        GridMatrix.configure(config);
+        RSGridConfig.configure(config);
         if (config.hasChanged()) config.save();
         RSContent.register();
         RSMenu.register();

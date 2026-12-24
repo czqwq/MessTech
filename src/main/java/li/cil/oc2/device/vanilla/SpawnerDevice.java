@@ -46,10 +46,22 @@ public final class SpawnerDevice extends VanillaDevice<TileEntityMobSpawner> {
 
     // EntityList still uses pre-flattening save names. Preserve unknown mod entities' exact registry keys.
     static String entityName(String name, NBTTagCompound data) {
+        int variant = data == null ? 0 : switch (name) {
+            case "Skeleton" -> data.getByte("SkeletonType");
+            case "Zombie" -> data.getBoolean("IsVillager") ? 1 : 0;
+            case "EntityHorse" -> data.getInteger("Type");
+            case "Ozelot" -> data.getInteger("CatType");
+            default -> 0;
+        };
+        return entityName(name, variant);
+    }
+
+    /** The scanner can read these variants directly from the live entity without serializing it. */
+    public static String entityName(String name, int variant) {
         String path = switch (name) {
-            case "Skeleton" -> data != null && data.getByte("SkeletonType") == 1 ? "wither_skeleton" : "skeleton";
-            case "Zombie" -> data != null && data.getBoolean("IsVillager") ? "zombie_villager" : "zombie";
-            case "EntityHorse" -> switch (data == null ? 0 : data.getInteger("Type")) {
+            case "Skeleton" -> variant == 1 ? "wither_skeleton" : "skeleton";
+            case "Zombie" -> variant == 1 ? "zombie_villager" : "zombie";
+            case "EntityHorse" -> switch (variant) {
                     case 1 -> "donkey";
                     case 2 -> "mule";
                     case 3 -> "zombie_horse";
@@ -63,7 +75,7 @@ public final class SpawnerDevice extends VanillaDevice<TileEntityMobSpawner> {
             case "WitherBoss" -> "wither";
             case "MushroomCow" -> "mooshroom";
             case "SnowMan" -> "snow_golem";
-            case "Ozelot" -> "ocelot";
+            case "Ozelot" -> variant >= 1 && variant <= 3 ? "cat" : "ocelot";
             case "VillagerGolem" -> "iron_golem";
             case "XPOrb" -> "experience_orb";
             case "LeashKnot" -> "leash_knot";

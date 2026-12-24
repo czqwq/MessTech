@@ -13,6 +13,9 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.function.IntPredicate;
 
+import li.cil.oc2.api.bus.device.io.IOInvocation;
+import li.cil.oc2.api.bus.device.io.IOMethod;
+
 /**
  * A validated OC2 callback. Cache unbound handles only, so the cache cannot retain a world
  * or a tile entity after its bus disappears.
@@ -36,13 +39,15 @@ final class IOFunction {
                 }
                 boolean synchronize = definition != null ? definition.synchronize() : external.synchronize();
                 int energy = definition != null ? definition.energy() : external.energy();
-                functions.put(code, new IOFunction(method, synchronize, energy));
+                functions.put(code, new IOFunction(method, synchronize, energy, external != null));
             }
             return Collections.unmodifiableMap(functions);
         }
     };
 
     private final MethodHandle handle;
+    private final IOMethod custom;
+    private final boolean publicApi;
     private final boolean mainThread;
     private final int energy;
     private final boolean input;
@@ -52,7 +57,58 @@ final class IOFunction {
         return FUNCTIONS.get(callbacks.getClass());
     }
 
-    private IOFunction(Method method, boolean mainThread, int energy) {
+    static boolean hasPublicMethods(Class<?> type) {
+        for (IOFunction function : FUNCTIONS.get(type)
+            .values()) if (function.publicApi) return true;
+        return false;
+    }
+
+    static Map<Integer, IOFunction> fromMethods(Iterable<IOMethod> methods) {
+        Map<Integer, IOFunction> functions = new HashMap<>();
+        for (IOMethod method : methods) {
+            int code = method.getCode();
+            if (code < 0 || code > IOCallback.MAX_CODE || functions.containsKey(code)) {
+                throw new IllegalArgumentException("Invalid or duplicate MLAPI code " + code);
+            }
+            functions.put(code, new IOFunction(method));
+        }
+        return Collections.unmodifiableMap(functions);
+    }
+
+    IOMethod bind(int code, Object target) {
+        return publicApi ? new Bound(code, target, this) : null;
+    }
+
+    private record Bound(int code, Object target, IOFunction function) implements IOMethod {
+
+        @Override
+        public int getCode() {
+            return code;
+        }
+
+        @Override
+        public boolean isSynchronized() {
+            return function.mainThread;
+        }
+
+        @Override
+        public void invoke(IOInvocation invocation) throws Throwable {
+            function.invoke(target, invocation.getInput(), invocation.getOutput(), invocation::consumeEnergy);
+        }
+    }
+
+    private IOFunction(IOMethod method) {
+        this.custom = method;
+        this.mainThread = method.isSynchronized();
+        this.publicApi = true;
+        this.handle = null;
+        this.energy = 0;
+        this.input = this.output = false;
+    }
+
+    private IOFunction(Method method, boolean mainThread, int energy, boolean publicApi) {
+        this.publicApi = publicApi;
+        this.custom = null;
         this.mainThread = mainThread;
         this.energy = energy;
         if (energy < 0 || (energy > 0 && !mainThread)) {
@@ -87,6 +143,29 @@ final class IOFunction {
 
     void invoke(Object target, InputStream arguments, OutputStream results, IntPredicate consumeEnergy)
         throws Throwable {
+        if (custom != null) {
+            custom.invoke(new IOInvocation() {
+
+                @Override
+                public InputStream getInput() {
+                    return arguments;
+                }
+
+                @Override
+                public OutputStream getOutput() {
+                    return results;
+                }
+
+                @Override
+                public boolean consumeEnergy(int amount) {
+                    if (amount < 0) throw new IllegalArgumentException("negative energy amount");
+                    if (!mainThread)
+                        throw new IllegalStateException("energy can only be consumed in synchronized calls");
+                    return consumeEnergy.test(amount);
+                }
+            });
+            return;
+        }
         if (energy > 0 && !consumeEnergy.test(energy)) {
             throw new IllegalStateException("Insufficient energy");
         }

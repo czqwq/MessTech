@@ -46,6 +46,19 @@ final class RobotRenderer extends Render {
         GL11.glColor4f(1, 1, 1, 1);
         top.render(UNIT);
         base.render(UNIT);
+        float oldX = OpenGlHelper.lastBrightnessX;
+        float oldY = OpenGlHelper.lastBrightnessY;
+        try {
+            renderCore();
+        } finally {
+            OpenGlHelper.setLightmapTextureCoords(OpenGlHelper.lightmapTexUnit, oldX, oldY);
+        }
+    }
+
+    // Both renderers save GL_ENABLE_BIT and restore the lightmap around the full-bright core.
+    private void renderCore() {
+        OpenGlHelper.setLightmapTextureCoords(OpenGlHelper.lightmapTexUnit, 240, 240);
+        GL11.glDisable(GL11.GL_LIGHTING);
         core.render(UNIT);
     }
 
@@ -64,7 +77,9 @@ final class RobotRenderer extends Render {
             GL11.glTranslated(x, y, z);
             GL11.glRotatef(-rotation, 0, 1, 0);
             bindEntityTexture(robot);
-            GL11.glColor4f(1, 1, 1, 1);
+            // The native reset value (-1) contributes white for all three channels.
+            int color = robot.getShellColor();
+            GL11.glColor3ub((byte) (color >> 16), (byte) (color >> 8), (byte) color);
             GL11.glPushMatrix();
             try {
                 GL11.glTranslatef(0, topY, 0);
@@ -78,9 +93,8 @@ final class RobotRenderer extends Render {
             }
             GL11.glTranslatef(0, baseY, 0);
             base.render(UNIT);
-            OpenGlHelper.setLightmapTextureCoords(OpenGlHelper.lightmapTexUnit, 240, 240);
-            GL11.glDisable(GL11.GL_LIGHTING);
-            core.render(UNIT);
+            GL11.glColor4f(1, 1, 1, 1);
+            renderCore();
             if (topY > -2 * UNIT) {
                 GL11.glDisable(GL11.GL_TEXTURE_2D);
                 float pulse = Glow.pulse(robot.ticksExisted, partialTicks);

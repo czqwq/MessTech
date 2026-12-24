@@ -24,8 +24,8 @@ function shell.parse(...)
   return args, opts
 end
 
-function shell.getWorkingDirectory() return env.getenv("PWD") end
-function shell.getPath() return env.getenv("PATH") end
+function shell.getWorkingDirectory() return env.getenv("PWD") or "/" end
+function shell.getPath() return env.getenv("PATH") or "" end
 function shell.setPath(path) env.setenv("PATH", path) end
 
 function shell.resolve(path, ext)
@@ -53,14 +53,39 @@ function shell.setWorkingDirectory(path)
 end
 
 local function aliases()
+  local data = env._context()
+  if data and data.aliases then return data.aliases end
   local native = package.loaded.shell
   if native and type(native.aliases) == "table" then return native.aliases end
   return fallbackAliases
 end
 
+-- Copy inherited tables once, just as a new OpenOS shell does. Ordinary
+-- programs in that shell may still set an alias or export a variable for it.
+function shell.prime()
+  local data = env._context()
+  if not data then
+    data = {}
+    env._bind(coroutine.running(), data)
+  end
+  local function inherit(key, source)
+    if rawget(data, key) then return end
+    local own = {}
+    for k, v in pairs(source) do own[k] = v end
+    data[key] = own
+  end
+  inherit("vars", env.getenv())
+  inherit("aliases", aliases())
+end
+
 function shell.aliases() return pairs(aliases()) end
 function shell.getAlias(name) return aliases()[name] end
-function shell.setAlias(name, value) aliases()[name] = value end
+function shell.setAlias(name, value)
+  local check = require("oc1.check")
+  check(1, name, "string")
+  check(2, value, "string", "nil")
+  aliases()[name] = value
+end
 
 -- Parse simple Lua invocations in the OC1 environment. Leave redirects,
 -- expansions, pipes, control operators and built-ins to the guest shell.
@@ -94,15 +119,36 @@ local function words(line)
   return argv
 end
 
+local child = {__close = function(self)
+  if self.context then self.files._restore(self.context) end
+  -- A disk may have been disconnected while the child was running.
+  local dir = self.dir
+  if self.mount and self.mount ~= fs.get(dir) then dir = "/" end
+  if dir ~= shell.getWorkingDirectory() then env.setenv("PWD", dir) end
+end}
+
 function shell._execute(command, environment, ...)
   local native = package.loaded.shell
+  -- Expand private aliases here. Passing them straight to OpenOS II would
+  -- either lose the alias or run the target Lua script without OC1 modules.
+  local seen = {}
+  for _ = 1, 32 do
+    local name, rest = command:match("^%s*(%S+)(.*)$")
+    local alias = name and shell.getAlias(name)
+    if not alias or seen[name] or native and native.aliases and native.aliases[name] == alias then break end
+    seen[name], command = true, alias .. rest
+  end
   local args = words(command)
-  if args and args[1] and not shell.getAlias(args[1]) and
+  if args and args[1] and (seen[args[1]] or not shell.getAlias(args[1])) and
       not (native and native.builtins and native.builtins[args[1]]) then
     local path = shell.resolve(args[1], "lua")
     if path and not path:find("^/bin/") and not path:find("^/mnt/builtin/bin/") then
       local n = #args
       for i = 1, select("#", ...) do args[n + i] = select(i, ...) end
+      local dir = shell.getWorkingDirectory()
+      local scope <close> = setmetatable({files = require("oc1.io"), dir = dir,
+        mount = fs._bound(dir) and fs.get(dir)}, child)
+      scope.context = scope.files._push()
       local ok, code, reason = require("oc1.loader").run(path, environment,
         table.unpack(args, 2, n + select("#", ...)))
       if not ok then

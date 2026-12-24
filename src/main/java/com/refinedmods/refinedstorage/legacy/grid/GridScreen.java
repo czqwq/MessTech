@@ -46,6 +46,12 @@ public class GridScreen extends GuiContainer {
     private final GridContainer menu;
     private final GridCatalog catalog;
     private final GridPreferences prefs = GridPreferences.get();
+    private final List<RSKey> sessionPins = new ArrayList<>();
+    private final List<RSKey> pinned = new ArrayList<>();
+    private RSKey draggedPin;
+    private boolean fromPins;
+    private int pinX;
+    private int pinY;
     private final GridView view;
     private final ResourceLocation background;
     private final boolean nei = Loader.isModLoaded("NotEnoughItems");
@@ -56,6 +62,7 @@ public class GridScreen extends GuiContainer {
     private int scroll;
     private int consumed = -1;
     private boolean dragging;
+    private int dragOffset;
     private int history = -1;
     private String draft = "";
     private int noticeTicks;
@@ -124,19 +131,22 @@ public class GridScreen extends GuiContainer {
         menu.offset = offset;
         super.initGui();
         Keyboard.enableRepeatEvents(true);
-        ItemStack stack = RSContent.stack(menu.context.id, 1);
+        ItemStack stack = menu.context.handheld ? menu.context.held() : null;
+        if (stack == null) stack = RSContent.stack(menu.context.id, 1);
         title = stack == null ? "" : GridView.plain(stack.getDisplayName());
-        String query = search();
+        String query = field == null && RSGridConfig.rememberSearchQuery && !menu.monitor ? prefs.lastSearch : search();
         boolean focus = field == null ? prefs.get(GridPreferences.FOCUS) != 0 : field.isFocused();
         field = new GuiTextField(fontRendererObj, 95, 7, 71, 10);
         field.setMaxStringLength(256);
         field.setEnableBackgroundDrawing(false);
         field.setFocused(focus);
         field.setText(query);
+        view.search(field.getText());
     }
 
     @Override
     public void onGuiClosed() {
+        if (RSGridConfig.rememberSearchQuery && !menu.monitor) prefs.lastSearch = search();
         prefs.remember(search());
         prefs.save();
         Keyboard.enableRepeatEvents(false);
@@ -229,15 +239,36 @@ public class GridScreen extends GuiContainer {
     private RSKey cell(int x, int y) {
         int row = (y - GRID_START) / CELL;
         int col = (x - LEFT) / CELL;
-        if (view.showPins(rows)) {
-            if (row == 0) return col < prefs.pins.size() ? prefs.pins.get(col) : null;
+        if (showPins()) {
+            if (row == 0) return col < pinned.size() ? pinned.get(col) : null;
             row--;
         }
         return view.get((scroll + row) * COLUMNS + col);
     }
 
     private int maxScroll() {
-        return Math.max(0, (view.size() + COLUMNS - 1) / COLUMNS - rows + (view.showPins(rows) ? 1 : 0));
+        return Math.max(0, (view.size() + COLUMNS - 1) / COLUMNS - rows + (showPins() ? 1 : 0));
+    }
+
+    private boolean showPins() {
+        return view.showPins(rows, !pinned.isEmpty());
+    }
+
+    void craftingStarted(RSKey target) {
+        if (target == null || prefs.pins.contains(target) || sessionPins.contains(target)) return;
+        if (sessionPins.size() == COLUMNS) sessionPins.remove(0);
+        sessionPins.add(target);
+    }
+
+    private void updatePins() {
+        if (catalog.reset) sessionPins.clear();
+        for (RSKey key : catalog.progress.keySet()) craftingStarted(key);
+        pinned.clear();
+        pinned.addAll(prefs.pins);
+        for (int i = sessionPins.size() - 1; i >= 0 && pinned.size() < COLUMNS; --i) {
+            RSKey key = sessionPins.get(i);
+            if (!pinned.contains(key)) pinned.add(key);
+        }
     }
 
     private void scrollTo(int value) {
@@ -306,6 +337,14 @@ public class GridScreen extends GuiContainer {
         dialog = new GridOrderDialog(this, menu, fontRendererObj, entry);
     }
 
+    /** NEI may suggest a missing ingredient. The player still confirms the server preview. */
+    public boolean openOrder(RSKey target, int amount) {
+        if (modal() || menu.monitor || menu.portable || !ready() || amount <= 0 || !craftable(target)) return false;
+        openOrder(catalog.entries.get(target));
+        dialog.initialAmount(amount);
+        return true;
+    }
+
     void closeOrder() {
         dialog = null;
         if (menu.monitor) mc.thePlayer.closeScreen();
@@ -313,7 +352,10 @@ public class GridScreen extends GuiContainer {
 
     @Override
     public void drawScreen(int mouseX, int mouseY, float partialTicks) {
-        view.update(isShiftKeyDown(), MatrixView.filter(menu.matrix, mouseX - guiLeft, mouseY - guiTop));
+        updatePins();
+        view.update(
+            RSGridConfig.preventSortingWhileShiftIsDown && isShiftKeyDown(),
+            MatrixView.filter(menu.matrix, mouseX - guiLeft, mouseY - guiTop));
         scrollTo(scroll);
         boolean overlay = dialog != null;
         super.drawScreen(overlay ? -1000 : mouseX, overlay ? -1000 : mouseY, partialTicks);
@@ -401,7 +443,8 @@ public class GridScreen extends GuiContainer {
                 sprite(-19, top + 1, mode(i) * 16, i * 16, 16, 16);
             }
             int max = maxScroll();
-            int thumb = GRID_START + 1 + (max == 0 ? 0 : (int) ((long) scroll * (rows * CELL - 17) / max));
+            int position = max == 0 ? 0 : (int) ((long) scroll * (rows * CELL - 17) / max);
+            int thumb = GRID_START + 1 + (max > 0 && dragging && RSGridConfig.smoothScrolling ? dragOffset : position);
             sprite(BAR, thumb, max == 0 ? 24 : dragging ? 12 : 0, 146, 12, 15);
             if (menu.portable && catalog.capacity > 0) {
                 int level = (int) Math.min(70, 70d * catalog.energy / catalog.capacity);
@@ -415,26 +458,35 @@ public class GridScreen extends GuiContainer {
     }
 
     private void drawStock(int x, int y) {
-        boolean pins = view.showPins(rows);
+        boolean pins = showPins();
         if (pins) drawRect(8, GRID_START + 1, 168, GRID_START + CELL, 0x5549bbdd);
         for (int i = 0; i < rows * COLUMNS; i++) {
             int left = LEFT + i % COLUMNS * CELL;
             int top = GRID_START + i / COLUMNS * CELL;
             RSKey key = cell(left, top);
             if (key == null) continue;
+            GridCatalog.Entry entry = catalog.entries.get(key);
+            if (entry != null && (entry.craftable() || entry.inventoryPattern())) {
+                drawRect(left + 1, top + 1, left + 17, top + 17, 0x55ff9800);
+            }
             icon(key, left + 1, top + 1);
             long amount = stored(key);
             if (amount > 0 || !craftable(key)) {
                 String label = GridAmounts.compact(amount, key.isFluid());
                 int width = fontRendererObj.getStringWidth(label);
-                float scale = Math.min(0.75f, 16f / Math.max(1, width));
+                float scale = Math.min(RSGridConfig.largeFont ? 1f : 0.75f, 16f / Math.max(1, width));
                 GL11.glPushMatrix();
-                GL11.glTranslatef(left + 17, top + 11, 0);
+                GL11.glTranslatef(left + 17, top + 17 - Math.round(8 * scale), 0);
                 GL11.glScalef(scale, scale, 1);
                 fontRendererObj.drawStringWithShadow(label, -width, 0, amount > 0 ? 0xffffff : 0xff7777);
                 GL11.glPopMatrix();
             }
             if (craftable(key)) sprite(left + 1, top + 1, 32, 162, 9, 9);
+            if (pins && i < COLUMNS && catalog.progress.containsKey(key)) {
+                int progress = catalog.progress.get(key);
+                drawRect(left + 1, top + 16, left + 17, top + 17, 0xff404040);
+                drawRect(left + 1, top + 16, left + 1 + progress * 16 / 100, top + 17, 0xff55ff88);
+            }
             if (inside(x, y, left, top, CELL, CELL)) drawRect(left + 1, top + 1, left + 17, top + 17, 0x77ffffff);
         }
         if (view.size() == 0 && !pins) {
@@ -504,6 +556,8 @@ public class GridScreen extends GuiContainer {
                 if (entry != null && !entry.actor()
                     .isEmpty()) lines.add(text("actor", entry.actor()));
                 if (craftable(key)) lines.add(text("craft"));
+                else if (entry != null && entry.inventoryPattern()) lines.add(text("inventory_pattern"));
+                if (catalog.progress.containsKey(key)) lines.add(text("progress", catalog.progress.get(key)));
                 if (key.isFluid()) lines.add(text("fill"));
                 lines.add(text(prefs.pins.contains(key) ? "unpin" : "pin"));
             }
@@ -555,7 +609,13 @@ public class GridScreen extends GuiContainer {
             return;
         }
         if (inGrid(x, y)) {
-            clickStock(cell(x, y), button);
+            RSKey target = cell(x, y);
+            if (button == 2 && target != null) {
+                draggedPin = target;
+                fromPins = showPins() && y < GRID_START + CELL;
+                pinX = x;
+                pinY = y;
+            } else clickStock(target, button);
             return;
         }
         consumed = -1;
@@ -563,10 +623,6 @@ public class GridScreen extends GuiContainer {
     }
 
     private void clickStock(RSKey key, int button) {
-        if (button == 2) {
-            if (key != null && !prefs.togglePin(key)) showNotice("pin_limit");
-            return;
-        }
         if (button != 0 && button != 1) return;
         GridCatalog.Entry entry = catalog.entries.get(key);
         ItemStack cursor = mc.thePlayer.inventory.getItemStack();
@@ -613,7 +669,8 @@ public class GridScreen extends GuiContainer {
     }
 
     private void drag(int y) {
-        float fraction = (y - GRID_START - 8f) / (rows * CELL - 17);
+        dragOffset = Math.min(rows * CELL - 17, Math.max(0, y - GRID_START - 8));
+        float fraction = (float) dragOffset / (rows * CELL - 17);
         scrollTo(Math.round(fraction * maxScroll()));
     }
 
@@ -626,6 +683,18 @@ public class GridScreen extends GuiContainer {
     @Override
     protected void mouseMovedOrUp(int x, int y, int state) {
         dragging = false;
+        if (state == 2 && draggedPin != null) {
+            int left = x - guiLeft;
+            int top = y - guiTop;
+            boolean click = Math.abs(left - pinX) < 4 && Math.abs(top - pinY) < 4;
+            boolean toPins = inside(left, top, LEFT, GRID_START, COLUMNS * CELL, CELL);
+            boolean manual = prefs.pins.contains(draggedPin);
+            if (!modal() && (click || (fromPins && !toPins && manual) || (!fromPins && toPins && !manual))) {
+                if (!prefs.togglePin(draggedPin)) showNotice("pin_limit");
+                else sessionPins.remove(draggedPin);
+            }
+            draggedPin = null;
+        }
         if (consumed == state || modal()) {
             consumed = -1;
             return;
@@ -649,7 +718,7 @@ public class GridScreen extends GuiContainer {
             RSKey key = cell(x, y);
             GridCatalog.Entry entry = catalog.entries.get(key);
             if (entry == null || key.isFluid()) return;
-            if (delta > 0) take(key, isShiftKeyDown(), false, 1, true);
+            if (delta < 0) take(key, isShiftKeyDown(), false, 1, true);
             else if (isShiftKeyDown()) {
                 NBTTagCompound payload = new NBTTagCompound();
                 payload.setInteger("id", entry.id());
@@ -661,7 +730,7 @@ public class GridScreen extends GuiContainer {
                 Slot slot = menu.getSlot(i);
                 if (!inside(x, y, slot.xDisplayPosition, slot.yDisplayPosition, 16, 16) || !slot.getHasStack())
                     continue;
-                if (delta > 0) pull(RSKey.of(slot.getStack()), 1);
+                if (delta < 0) pull(RSKey.of(slot.getStack()), 1);
                 else store(slot, true);
                 return;
             }
@@ -675,7 +744,7 @@ public class GridScreen extends GuiContainer {
             return;
         }
         if (menu.matrix.editingAmount() && MatrixView.key(menu.matrix, typed, code)) return;
-        if (RSWirelessKeys.focus(code) || isCtrlKeyDown() && code == Keyboard.KEY_F) {
+        if (code == Keyboard.KEY_TAB || RSWirelessKeys.focus(code) || isCtrlKeyDown() && code == Keyboard.KEY_F) {
             field.setFocused(true);
             field.setCursorPositionEnd();
             field.setSelectionPos(0);

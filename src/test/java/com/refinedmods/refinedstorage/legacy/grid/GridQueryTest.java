@@ -50,6 +50,28 @@ public class GridQueryTest {
     }
 
     @Test
+    public void registryNamesWorkInsideBooleanQueriesWithoutBreakingStrings() {
+        assertTrue(
+            GridQuery.parse("gregtech:gt.metaitem.01 #dustiron >64")
+                .test(DUST));
+        assertFalse(
+            GridQuery.parse("gregtech:gt.metaitem.01 #dustiron <64")
+                .test(DUST));
+        assertTrue(
+            GridQuery.parse("(minecraft:iron_ingot || @gt) $fe")
+                .test(IRON));
+        assertTrue(
+            GridQuery.parse("\"iron ingot\" !gregtech:gt.metaitem.01")
+                .test(IRON));
+        assertTrue(
+            GridQuery.parse("@some-mod && $fe")
+                .test(new Row("", "some-mod", "", "fe", 1)));
+        assertThrows(IllegalArgumentException.class, () -> GridQuery.parse("\"unclosed"));
+        assertThrows(IllegalArgumentException.class, () -> GridQuery.parse(">=3.5 @gt"));
+        assertThrows(IllegalArgumentException.class, () -> GridQuery.parse("gregtech:gt.metaitem.01 ||"));
+    }
+
+    @Test
     public void countsDoNotNarrowOrWrap() {
         assertTrue(
             GridQuery.parse(">2147483647 =9223372036854775807")

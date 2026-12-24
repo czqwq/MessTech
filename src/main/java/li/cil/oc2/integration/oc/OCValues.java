@@ -42,14 +42,10 @@ final class OCValues {
 
     static Object[] results(ValueTable table, Component owner, Object[] values) {
         if (values == null) return new Object[0];
-        long start = table == null ? 0 : table.checkpoint();
-        boolean success = false;
-        try {
+        try (ValueTable.Reply reply = table == null ? null : table.beginReply()) {
             Object[] result = new OCValues(table, owner, false, 256 * 1024).array(values, 0);
-            success = true;
+            if (reply != null) reply.commit();
             return result;
-        } finally {
-            if (!success && table != null) table.rollback(start);
         }
     }
 
@@ -89,7 +85,12 @@ final class OCValues {
         if (depth > MAX_DEPTH) throw tooLarge();
         charge(1);
         if (value == null || value instanceof Boolean) return value;
-        if (value instanceof Character c) return c.toString();
+        if (value == scala.None$.MODULE$ || value == scala.runtime.BoxedUnit.UNIT) return null;
+        if (value instanceof Character c) {
+            // OC Keyboard sends Character. Machine.convertArg delivers its numeric code to key_down/key_up.
+            if (!toNative && owner == null) return (int) c;
+            return c.toString();
+        }
         if (value instanceof String s) {
             charge(s.length() * 2);
             return s;
@@ -151,7 +152,9 @@ final class OCValues {
             return converted;
         }
         // OC's filesystem accepts numeric descriptors and checks their owner against Context.node().address().
-        if (owner != null && value instanceof HandleValue file) return file.handle();
+        if (owner != null && value instanceof HandleValue file) {
+            return table == null ? file.handle() : table.descriptor(file);
+        }
         if (table != null && owner != null && value instanceof Value opaque) {
             charge(64);
             return table.wrap(owner, opaque);

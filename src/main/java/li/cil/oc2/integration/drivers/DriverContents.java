@@ -3,8 +3,10 @@
 package li.cil.oc2.integration.drivers;
 
 import java.util.function.Function;
+import java.util.function.IntSupplier;
 import java.util.function.Supplier;
 
+import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraftforge.common.util.ForgeDirection;
 
@@ -24,6 +26,21 @@ interface DriverContents {
 
     boolean current();
 
+    // OC's compound type hash only covers environment classes. Several GT machines and different arrangements
+    // of AE2 parts have exactly the same classes. Store their kinds with the pending address on a bus suspend.
+    default String signature() {
+        return "";
+    }
+
+    default void save(NBTTagCompound tag) {
+        tag.setString("contents", signature());
+    }
+
+    default boolean matches(NBTTagCompound tag) {
+        // Existing worlds may have saved the driver's type and coordinates only.
+        return !tag.hasKey("contents") || tag.hasKey("contents", 8) && signature().equals(tag.getString("contents"));
+    }
+
     static DriverContents capture(TileEntity tile) {
         if (tile == null) return STATIC;
         if (Loader.isModLoaded("gregtech")) {
@@ -33,19 +50,49 @@ interface DriverContents {
         return Loader.isModLoaded("appliedenergistics2") ? AppliedEnergistics.capture(tile) : STATIC;
     }
 
-    static DriverContents metaTile(Supplier<?> read) {
+    static DriverContents metaTile(Supplier<?> read, IntSupplier id) {
         Object captured = read.get();
-        return () -> read.get() == captured;
+        int meta = id.getAsInt();
+        return new DriverContents() {
+
+            @Override
+            public boolean current() {
+                return id.getAsInt() == meta && read.get() == captured;
+            }
+
+            @Override
+            public String signature() {
+                return "gt/" + meta;
+            }
+        };
     }
 
     static DriverContents parts(Function<ForgeDirection, ?> read) {
         Object[] captured = new Object[ForgeDirection.VALID_DIRECTIONS.length];
-        for (ForgeDirection side : ForgeDirection.VALID_DIRECTIONS) captured[side.ordinal()] = read.apply(side);
-        return () -> {
-            for (ForgeDirection side : ForgeDirection.VALID_DIRECTIONS) {
-                if (read.apply(side) != captured[side.ordinal()]) return false;
+        StringBuilder types = new StringBuilder("ae2");
+        for (ForgeDirection side : ForgeDirection.VALID_DIRECTIONS) {
+            Object part = read.apply(side);
+            captured[side.ordinal()] = part;
+            types.append('/');
+            if (part != null) types.append(
+                part.getClass()
+                    .getName());
+        }
+        String signature = types.toString();
+        return new DriverContents() {
+
+            @Override
+            public boolean current() {
+                for (ForgeDirection side : ForgeDirection.VALID_DIRECTIONS) {
+                    if (read.apply(side) != captured[side.ordinal()]) return false;
+                }
+                return true;
             }
-            return true;
+
+            @Override
+            public String signature() {
+                return signature;
+            }
         };
     }
 
@@ -55,7 +102,7 @@ interface DriverContents {
         private GregTech() {}
 
         static DriverContents capture(TileEntity tile) {
-            return tile instanceof IGregTechTileEntity gt ? metaTile(gt::getMetaTileEntity) : STATIC;
+            return tile instanceof IGregTechTileEntity gt ? metaTile(gt::getMetaTileEntity, gt::getMetaTileID) : STATIC;
         }
     }
 

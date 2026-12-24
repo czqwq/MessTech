@@ -12,6 +12,7 @@ import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Proxy;
 import java.util.EnumMap;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 import net.minecraft.nbt.NBTTagCompound;
@@ -20,6 +21,9 @@ import net.minecraftforge.common.util.ForgeDirection;
 
 import org.junit.Test;
 
+import li.cil.oc.api.API;
+import li.cil.oc.api.detail.Builder;
+import li.cil.oc.api.detail.NetworkAPI;
 import li.cil.oc.api.network.Component;
 import li.cil.oc.api.network.Environment;
 import li.cil.oc.api.network.Message;
@@ -29,6 +33,9 @@ import li.cil.oc.api.network.SidedComponent;
 import li.cil.oc.api.network.SidedEnvironment;
 import li.cil.oc.api.network.Visibility;
 import li.cil.oc.api.prefab.ManagedEnvironment;
+import li.cil.oc.server.driver.CompoundBlockEnvironment;
+import scala.Tuple2;
+import scala.collection.mutable.WrappedArray;
 
 /** Uses the OC API and real MC NBT, with a recording network in place of the running server's OC graph. */
 public class DriverAttachmentTest {
@@ -106,6 +113,72 @@ public class DriverAttachmentTest {
     }
 
     @Test
+    public void aFailedSnapshotLoadNeverConnectsTheDriver() {
+        Fixture original = new Fixture();
+        DriverAttachment source = original.mount(null);
+        NBTTagCompound saved = source.save();
+        source.close();
+        Fixture replacement = new Fixture();
+        replacement.failLoad = true;
+        assertThrows(IllegalStateException.class, () -> replacement.mount(saved));
+        assertFalse(replacement.connected);
+        assertEquals(1, replacement.removals);
+        assertEquals(Visibility.None, replacement.visibility);
+    }
+
+    @Test
+    public void compoundChildrenCannotPublishTheirOwnMethodsOrDetachSilently() {
+        Fixture adapter = new Fixture();
+        Fixture child = new Fixture();
+        DriverAttachment link = adapter.mountCompound(child);
+        assertEquals(1, link.children.size());
+        assertEquals(Visibility.Neighbors, child.visibility);
+        link.tick();
+        assertEquals(1, child.updates);
+        assertEquals(Visibility.Neighbors, child.visibility);
+        child.connected = false;
+        assertFalse(link.connected(adapter.computer));
+        link.close();
+    }
+
+    @Test
+    public void anAlreadyOwnedChildPreventsAttachingAnOtherwiseNewCompound() {
+        Fixture adapter = new Fixture();
+        Fixture child = new Fixture();
+        child.connected = true;
+        assertNull(adapter.mountCompound(child));
+        assertFalse(adapter.connected);
+        assertTrue(child.connected);
+        assertEquals(0, child.removals);
+    }
+
+    @Test
+    public void aSignalSourceWithoutCallbacksMustAlsoBelongToTheCompound() {
+        Fixture child = new Fixture(false);
+        child.connected = true;
+        assertNull(new Fixture().mountCompound(child));
+        assertTrue(child.connected);
+        child.connected = false;
+        Fixture adapter = new Fixture();
+        DriverAttachment link = adapter.mountCompound(child);
+        assertTrue(link.connected(adapter.computer));
+        assertTrue(link.children.get(0) == child.node());
+        child.connected = false;
+        assertFalse(link.connected(adapter.computer));
+        link.close();
+    }
+
+    @Test
+    public void failedUpdateCannotLeaveAPublicComponent() {
+        Fixture driver = new Fixture();
+        DriverAttachment link = driver.mount(null);
+        driver.failUpdate = true;
+        assertThrows(IllegalStateException.class, link::tick);
+        assertEquals(Visibility.Neighbors, driver.visibility);
+        link.close();
+    }
+
+    @Test
     public void restoresOnlySamePortBlockAndDriverBeforeConnecting() {
         Fixture original = new Fixture();
         original.value = 42;
@@ -127,6 +200,28 @@ public class DriverAttachmentTest {
     }
 
     @Test
+    public void savedFurnaceDriverSurvivesOnlyTheVanillaLitStateChange() {
+        Fixture original = new Fixture();
+        original.value = 42;
+        DriverAttachment cold = DriverAttachment.attach(PORT, "minecraft:furnace", original.computer, original, null);
+        NBTTagCompound saved = cold.save();
+        cold.close();
+        Fixture hot = new Fixture();
+        DriverAttachment burning = DriverAttachment.attach(PORT, "minecraft:lit_furnace", hot.computer, hot, saved);
+        assertEquals(42, hot.valueAtConnect);
+        NBTTagCompound lit = burning.save();
+        burning.close();
+        Fixture cooled = new Fixture();
+        DriverAttachment.attach(PORT, "minecraft:furnace", cooled.computer, cooled, lit)
+            .close();
+        assertEquals(42, cooled.valueAtConnect);
+        Fixture other = new Fixture();
+        DriverAttachment.attach(PORT, "other:furnace", other.computer, other, lit)
+            .close();
+        assertEquals(0, other.valueAtConnect);
+    }
+
+    @Test
     public void multipartBlockIsSkippedOnlyOnTheFaceWithAnExistingNode() {
         Fixture fixture = new Fixture();
         SidedEnvironmentTile cable = new SidedEnvironmentTile(fixture.node());
@@ -142,13 +237,56 @@ public class DriverAttachmentTest {
     @Test
     public void replacedMetaTileInvalidatesOldComponentEvenWithEqualNames() {
         AtomicReference<Object> machine = new AtomicReference<>(new String("gt_machine"));
-        DriverContents captured = DriverContents.metaTile(machine::get);
+        AtomicInteger id = new AtomicInteger(125);
+        DriverContents captured = DriverContents.metaTile(machine::get, id::get);
         assertTrue(captured.current());
+        id.incrementAndGet();
+        assertFalse(captured.current());
+        id.decrementAndGet();
         machine.set(new String("gt_machine"));
         assertFalse(captured.current());
-        DriverContents replacement = DriverContents.metaTile(machine::get);
+        DriverContents replacement = DriverContents.metaTile(machine::get, id::get);
         machine.set(null);
         assertFalse(replacement.current());
+    }
+
+    @Test
+    public void savedMachineTypeDistinguishesMetaIdsOnTheSameHost() {
+        NBTTagCompound saved = new NBTTagCompound();
+        DriverContents source = DriverContents.metaTile(Object::new, () -> 1001);
+        assertTrue(source.matches(saved)); // Worlds from before contents signatures were recorded.
+        source.save(saved);
+        assertTrue(
+            DriverContents.metaTile(Object::new, () -> 1001)
+                .matches(saved));
+        assertFalse(
+            DriverContents.metaTile(Object::new, () -> 1002)
+                .matches(saved));
+        assertFalse(DriverContents.STATIC.matches(saved));
+        saved.setInteger("contents", 0);
+        assertFalse(DriverContents.STATIC.matches(saved));
+    }
+
+    @Test
+    public void savedCableSignatureIncludesPartTypesAndFacesButNotObjectIdentity() {
+        EnumMap<ForgeDirection, Object> cable = new EnumMap<>(ForgeDirection.class);
+        cable.put(ForgeDirection.WEST, "me_interface");
+        cable.put(ForgeDirection.NORTH, 1);
+        NBTTagCompound saved = new NBTTagCompound();
+        DriverContents.parts(cable::get)
+            .save(saved);
+        cable.put(ForgeDirection.WEST, new String("me_interface"));
+        assertTrue(
+            DriverContents.parts(cable::get)
+                .matches(saved));
+        cable.put(ForgeDirection.NORTH, "other_part");
+        assertFalse(
+            DriverContents.parts(cable::get)
+                .matches(saved));
+        cable.put(ForgeDirection.WEST, 1);
+        assertFalse(
+            DriverContents.parts(cable::get)
+                .matches(saved));
     }
 
     @Test
@@ -227,6 +365,10 @@ public class DriverAttachmentTest {
         private boolean failConnect;
         private boolean ignoreConnect;
         private boolean publishOnConnect;
+        private boolean failLoad;
+        private boolean failUpdate;
+        private Fixture parent;
+        private Fixture child;
         private boolean updating = true;
         private int updates;
         private int removals;
@@ -240,6 +382,10 @@ public class DriverAttachmentTest {
             case "connect" -> {
                 assertTrue(args[0] == node());
                 connected = !ignoreConnect;
+                if (child != null) {
+                    child.connected = true;
+                    child.visibility = Visibility.Network;
+                }
                 if (publishOnConnect) visibility = Visibility.Network;
                 valueAtConnect = value;
                 if (failConnect) throw new IllegalStateException("driver connect rejected");
@@ -249,9 +395,14 @@ public class DriverAttachmentTest {
         });
 
         Fixture() {
-            setNode(recording(Component.class, (proxy, method, args) -> switch (method.getName()) {
-                case "network" -> connected ? network : null;
-                case "isNeighborOf" -> connected && args[0] == computer;
+            this(true);
+        }
+
+        Fixture(boolean component) {
+            InvocationHandler handler = (proxy, method, args) -> switch (method.getName()) {
+                case "network" -> connected ? parent == null ? network : parent.network : null;
+                case "isNeighborOf" -> connected && args[0] == (parent == null ? computer : parent.node());
+                case "reachability" -> Visibility.Network;
                 case "visibility" -> visibility;
                 case "setVisibility" -> {
                     visibility = (Visibility) args[0];
@@ -263,11 +414,29 @@ public class DriverAttachmentTest {
                     yield null;
                 }
                 default -> throw new AssertionError(method);
-            }));
+            };
+            setNode(component ? recording(Component.class, handler) : recording(Node.class, handler));
         }
 
         DriverAttachment mount(NBTTagCompound saved) {
             return DriverAttachment.attach(PORT, BLOCK, computer, this, saved);
+        }
+
+        DriverAttachment mountCompound(Fixture driver) {
+            child = driver;
+            driver.parent = this;
+            Builder.ComponentBuilder builder = recording(Builder.ComponentBuilder.class, (obj, method, args) -> node());
+            Builder.NodeBuilder node = recording(Builder.NodeBuilder.class, (obj, method, args) -> builder);
+            NetworkAPI previous = API.network;
+            try {
+                API.network = recording(NetworkAPI.class, (obj, method, args) -> node);
+                CompoundBlockEnvironment compound = new CompoundBlockEnvironment(
+                    "gt_machine",
+                    WrappedArray.make(new Object[] { new Tuple2<>("driver", child) }));
+                return DriverAttachment.attach(PORT, BLOCK, computer, compound, null);
+            } finally {
+                API.network = previous;
+            }
         }
 
         @Override
@@ -279,6 +448,7 @@ public class DriverAttachmentTest {
         public void update() {
             updates++;
             visibility = Visibility.Network;
+            if (failUpdate) throw new IllegalStateException("driver update rejected");
         }
 
         @Override
@@ -289,6 +459,7 @@ public class DriverAttachmentTest {
         @Override
         public void load(NBTTagCompound tag) {
             assertFalse(connected);
+            if (failLoad) throw new IllegalStateException("driver load rejected");
             value = tag.getInteger("state");
         }
     }

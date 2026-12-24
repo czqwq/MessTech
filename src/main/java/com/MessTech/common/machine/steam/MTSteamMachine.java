@@ -42,9 +42,12 @@ import com.gtnewhorizon.structurelib.structure.IStructureElement;
 import com.gtnewhorizon.structurelib.structure.ISurvivalBuildEnvironment;
 import com.gtnewhorizon.structurelib.structure.StructureDefinition;
 
+import cpw.mods.fml.relauncher.Side;
+import cpw.mods.fml.relauncher.SideOnly;
 import gregtech.GTMod;
 import gregtech.api.enums.GTValues;
 import gregtech.api.enums.Materials;
+import gregtech.api.enums.SoundResource;
 import gregtech.api.interfaces.ICleanroom;
 import gregtech.api.interfaces.IIconContainer;
 import gregtech.api.interfaces.metatileentity.IMetaTileEntity;
@@ -61,6 +64,7 @@ import gregtech.api.structure.error.StructureError;
 import gregtech.api.structure.error.StructureErrorRegistry;
 import gregtech.api.structure.error.StructureErrors;
 import gregtech.api.util.GTRecipe;
+import gregtech.api.util.ItemEjectionHelper;
 import gregtech.api.util.MultiblockTooltipBuilder;
 import gregtech.api.util.OverclockCalculator;
 import gregtech.api.util.ParallelHelper;
@@ -77,6 +81,7 @@ public final class MTSteamMachine extends MTSteamMultiBlockBase<MTSteamMachine> 
     private final MTSteamMachineType type;
     private int structureTier;
     private int recipeTier = 1;
+    private ItemEjectionHelper pendingItemOutput;
 
     public MTSteamMachine(int id, String name, String regionalName, MTSteamMachineType type) {
         super(id, name, regionalName);
@@ -101,6 +106,32 @@ public final class MTSteamMachine extends MTSteamMultiBlockBase<MTSteamMachine> 
     @Override
     public IMetaTileEntity newMetaEntity(IGregTechTileEntity tile) {
         return new MTSteamMachine(mName, type);
+    }
+
+    @Override
+    @SideOnly(Side.CLIENT)
+    protected SoundResource getActivitySoundLoop() {
+        return switch (type) {
+            case EXTRUDER, ALLOY_SMELTER -> SoundResource.IC2_MACHINES_INDUCTION_LOOP;
+            case BENDER -> SoundResource.GTCEU_LOOP_MOTOR;
+            case ASSEMBLER -> SoundResource.GTCEU_LOOP_ASSEMBLER;
+            case CIRCUIT_ASSEMBLER -> SoundResource.GT_MACHINES_MULTI_PRECISE_LOOP;
+            case LATHE -> SoundResource.GT_MACHINES_MULTI_LATHE_LOOP;
+            case CUTTER -> SoundResource.GT_MACHINES_CUTTING_MACHINE_LOOP;
+            case EXTRACTOR -> SoundResource.GTCEU_LOOP_PUMP;
+            case FLUID_EXTRACTION -> SoundResource.GT_MACHINES_WATER_PUMP_LOOP;
+            case HAMMER -> SoundResource.GTCEU_LOOP_FORGE_HAMMER;
+            case MACERATOR -> SoundResource.GTCEU_LOOP_MACERATOR;
+            case CHEMICAL_BATH -> SoundResource.GTCEU_LOOP_BATH;
+            case FLUID_SOLIDIFIER -> SoundResource.GTCEU_LOOP_COOLING;
+            case SIFTER -> SoundResource.GT_MACHINES_SIFTER_LOOP;
+            case THERMAL_CENTRIFUGE -> SoundResource.GT_MACHINES_THERMAL_CENTRIFUGE_LOOP;
+            case CENTRIFUGE -> SoundResource.GT_MACHINES_STEAM_CENTRIFUGE_LOOP;
+            case FLUID_HEATER -> SoundResource.GTCEU_LOOP_BOILER;
+            case COMPRESSOR -> SoundResource.GTCEU_LOOP_COMPRESSOR;
+            case FURNACE -> SoundResource.GTCEU_LOOP_FURNACE;
+            case ORE_WASHER -> SoundResource.GT_MACHINES_STEAM_WASHER_LOOP;
+        };
     }
 
     @Override
@@ -341,6 +372,37 @@ public final class MTSteamMachine extends MTSteamMultiBlockBase<MTSteamMachine> 
             else if (hatch instanceof MTLargeSteamInputHatch) recipeTier = Math.max(recipeTier, 2);
         }
         recipeTier = Math.min(type.maxTier, recipeTier);
+    }
+
+    @Override
+    public boolean onRunningTick(ItemStack stack) {
+        pendingItemOutput = null;
+        if (mProgresstime < mMaxProgresstime - 1 || mOutputItems == null
+            || mOutputItems.length == 0
+            || !protectsExcessItem()) return super.onRunningTick(stack);
+
+        // GT clears mOutputItems even after a partial ejection. Keep the batch on its last tick until it fits.
+        ItemEjectionHelper output = MTSteamItemOutput.prepare(getOutputBusses(), mOutputItems);
+        if (output == null) {
+            checkRecipeResult = CheckRecipeResultRegistry.ITEM_OUTPUT_FULL;
+            return false;
+        }
+        if (checkRecipeResult == CheckRecipeResultRegistry.ITEM_OUTPUT_FULL) {
+            checkRecipeResult = CheckRecipeResultRegistry.SUCCESSFUL;
+        }
+        if (!super.onRunningTick(stack)) return false;
+        pendingItemOutput = output;
+        return true;
+    }
+
+    @Override
+    public boolean addItemOutputs(@NotNull ItemStack[] items) {
+        // runMachine calls this in the same tick, after charging steam. Commit exactly the checked transaction.
+        if (pendingItemOutput == null || items != mOutputItems) return super.addItemOutputs(items);
+        ItemEjectionHelper output = pendingItemOutput;
+        pendingItemOutput = null;
+        output.commit();
+        return true;
     }
 
     private double recipeDuration(GTRecipe recipe) {

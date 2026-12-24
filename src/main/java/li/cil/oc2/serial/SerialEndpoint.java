@@ -32,10 +32,12 @@ final class SerialEndpoint {
         if (address < 0 || address > SerialFrame.MAX_ADDRESS || baudRate < MIN_BAUD_RATE || baudRate > MAX_BAUD_RATE)
             return false;
         if (address == this.address && baudRate == this.baudRate) return false;
+        if (line != null) line.finish(lastSentTick);
         this.address = address;
         this.baudRate = baudRate;
         port.setBaudRate(baudRate);
         line = new SerialLine(port, () -> tick, SerialFrame.macOf(address));
+        if (lastSentTick == tick) line.startAfterTransmit(tick);
         return true;
     }
 
@@ -48,12 +50,24 @@ final class SerialEndpoint {
     }
 
     boolean input(byte[] bytes) {
-        return bytes.length != 0 && port.enqueueInput(bytes, INPUT_LIMIT);
+        return bytes.length != 0 && port.enqueueInput(bytes, INPUT_LIMIT - line.unsentLength(lastSentTick));
     }
 
-    void receive(long now, byte[] frame) {
+    int write(byte[] bytes, boolean utf8) {
+        return port.offerInput(bytes, line.unsentLength(lastSentTick), utf8);
+    }
+
+    int receiveValue() {
+        return port.receive();
+    }
+
+    SerialLine line() {
+        return line;
+    }
+
+    boolean receive(long now, byte[] frame) {
         tick = now;
-        line.writeEthernetFrame(frame);
+        return line.accept(frame);
     }
 
     byte[] transmit(long now) {
@@ -86,7 +100,12 @@ final class SerialEndpoint {
     }
 
     byte[] pendingInput() {
-        return port.pendingInput();
+        byte[] unsent = line.unsentData(lastSentTick);
+        byte[] queued = port.pendingInput();
+        if (unsent.length == 0) return queued;
+        byte[] result = Arrays.copyOf(unsent, unsent.length + queued.length);
+        System.arraycopy(queued, 0, result, unsent.length, queued.length);
+        return result;
     }
 
     byte[] pendingOutput() {

@@ -24,7 +24,8 @@ public class RSMenuSlot extends Slot {
     @Override
     public boolean isItemValid(ItemStack stack) {
         return stack != null && context.allows(Permission.INSERT)
-            && context.node.isItemValidForSlot(getSlotIndex(), stack);
+            && context.node.isItemValidForSlot(getSlotIndex(), stack)
+            && (!context.portable || RSMenu.canStoreDisk(context, stack));
     }
 
     @Override

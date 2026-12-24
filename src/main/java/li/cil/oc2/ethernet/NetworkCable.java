@@ -16,11 +16,12 @@ import net.minecraft.util.ChatComponentTranslation;
 import net.minecraft.util.ChunkCoordinates;
 import net.minecraft.util.Vec3;
 import net.minecraft.world.World;
-import net.minecraftforge.common.util.ForgeDirection;
 
 import li.cil.oc2.Content;
-import li.cil.oc2.OC2;
+import li.cil.oc2.block.DeviceBlock;
 import li.cil.oc2.block.DeviceTile;
+import li.cil.oc2.integration.computercraft.ComputerCraft;
+import li.cil.oc2.robot.RobotEntity;
 
 /**
  * Two reciprocal records describe one physical cable. Only the end paid for in survival owns the
@@ -29,7 +30,7 @@ import li.cil.oc2.block.DeviceTile;
 final class NetworkCable {
 
     static final int MAX_CONNECTIONS = 2;
-    private static final int MAX_DISTANCE = 16;
+    static final int MAX_DISTANCE = 16;
     private static final int RECHECK_TICKS = 20;
     private static final String LINKS = "oc2:links";
     private static final String START = "oc2:network_cable_link_start";
@@ -64,7 +65,7 @@ final class NetworkCable {
         }
 
         NBTTagCompound data = player.getEntityData();
-        NBTTagCompound start = data.getCompoundTag(START);
+        NBTTagCompound start = data.hasKey(START, 10) ? data.getCompoundTag(START) : new NBTTagCompound();
         if (!data.hasKey(START, 10) || start.getInteger("dim") != world.provider.dimensionId || pointsAt(start, tile)) {
             clearSelection(player);
             if (links(tile).tagCount() >= MAX_CONNECTIONS) {
@@ -99,7 +100,7 @@ final class NetworkCable {
                     .toString())
             || !start.getString("owner")
                 .equals(String.valueOf(first.owner()))
-            || !OC2.canAccess(first.owner(), player)
+            || !RobotEntity.canOperate(first.owner(), player)
             || !canEdit(player, first, held)) {
             clearSelection(player);
             feedback(player, "error.changed");
@@ -152,16 +153,12 @@ final class NetworkCable {
         if (world == null || world.isRemote || tile.isInvalid() || !isConnector(tile)) return;
         long offset = 31L * tile.xCoord + 13L * tile.yCoord + 7L * tile.zCoord;
         if ((world.getTotalWorldTime() + offset) % RECHECK_TICKS != 0) return;
-        ForgeDirection back = tile.facing()
-            .getOpposite();
-        int x = tile.xCoord + back.offsetX;
-        int y = tile.yCoord + back.offsetY;
-        int z = tile.zCoord + back.offsetZ;
-        if (world.blockExists(x, y, z) && world.isAirBlock(x, y, z)) {
+        if (!DeviceBlock.canSupportConnector(world, tile.xCoord, tile.yCoord, tile.zCoord, tile.facing())) {
             // The block's ordinary break hook removes its links once.
             world.func_147480_a(tile.xCoord, tile.yCoord, tile.zCoord, true);
             return;
         }
+        ComputerCraft.refresh(tile);
         boolean active = Ethernet.connected(tile);
         if (tile.active() != active) tile.setActive(active);
 

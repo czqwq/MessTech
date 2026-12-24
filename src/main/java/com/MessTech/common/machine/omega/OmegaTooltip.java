@@ -34,6 +34,7 @@ public final class OmegaTooltip {
             .addSeparator()
             .addInfo(translateToLocal("machine.omega.tooltip.craft.header"))
             .addInfo(translateToLocal("machine.omega.tooltip.craft.parallel"))
+            .addInfo(translateToLocal("machine.omega.tooltip.craft.cadence"))
             .addInfo(translateToLocal("machine.omega.tooltip.craft.stock"))
             .addInfo(translateToLocal("machine.omega.tooltip.craft.colors"))
             .addInfo(translateToLocal("machine.omega.tooltip.details"))

@@ -2,24 +2,25 @@ package com.refinedmods.refinedstorage.api.autocrafting.calculation;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.function.ToLongFunction;
 
 import com.refinedmods.refinedstorage.api.autocrafting.Pattern;
 import com.refinedmods.refinedstorage.api.resource.ResourceAmount;
 import com.refinedmods.refinedstorage.api.resource.ResourceKey;
-import com.refinedmods.refinedstorage.api.resource.list.LazyCopyMutableResourceList;
 import com.refinedmods.refinedstorage.api.resource.list.MutableResourceList;
 import com.refinedmods.refinedstorage.api.resource.list.MutableResourceListImpl;
-import com.refinedmods.refinedstorage.api.storage.root.RootStorage;
 
 class CraftingState {
 
-    private final MutableResourceList storage;
+    private final Stock stock;
+    private final Map<ResourceKey, Long> extracted;
     private final MutableResourceList internalStorage;
     private final Map<ResourceKey, Long> plannedAmounts;
 
-    private CraftingState(final MutableResourceList storage, final MutableResourceList internalStorage,
-        final Map<ResourceKey, Long> plannedAmounts) {
-        this.storage = storage;
+    private CraftingState(final Stock stock, final Map<ResourceKey, Long> extracted,
+        final MutableResourceList internalStorage, final Map<ResourceKey, Long> plannedAmounts) {
+        this.stock = stock;
+        this.extracted = extracted;
         this.internalStorage = internalStorage;
         this.plannedAmounts = plannedAmounts;
     }
@@ -30,7 +31,7 @@ class CraftingState {
 
     void extractFromStorage(final ResourceKey resource, final long amount) {
         plannedAmounts.merge(resource, amount, Math::addExact);
-        storage.remove(resource, amount);
+        extracted.merge(resource, amount, Math::addExact);
     }
 
     void addOutputsToInternalStorage(final Pattern pattern, final Amount amount) {
@@ -56,21 +57,40 @@ class CraftingState {
     }
 
     CraftingState copy() {
-        return new CraftingState(storage.copy(), internalStorage.copy(), new HashMap<>(plannedAmounts));
+        return new CraftingState(
+            stock,
+            new HashMap<>(extracted),
+            internalStorage.copy(),
+            new HashMap<>(plannedAmounts));
     }
 
-    static CraftingState of(final RootStorage rootStorage) {
-        final MutableResourceListImpl storage = MutableResourceListImpl.create();
-        rootStorage.getAll()
-            .forEach(storage::add);
+    static CraftingState of(final ToLongFunction<ResourceKey> available) {
         return new CraftingState(
-            LazyCopyMutableResourceList.create(storage),
+            new Stock(available),
+            new HashMap<>(),
             MutableResourceListImpl.create(),
             new HashMap<>());
     }
 
     ResourceState getResource(final ResourceKey resource) {
-        return new ResourceState(resource, storage.get(resource), internalStorage.get(resource));
+        long available = stock.get(resource) - extracted.getOrDefault(resource, 0L);
+        return new ResourceState(resource, available, internalStorage.get(resource));
+    }
+
+    // Read each candidate once across all branches of this calculation,
+    // without walking unrelated inventories. Only branch-local reservations change while exploring a plan.
+    private static final class Stock {
+
+        private final ToLongFunction<ResourceKey> source;
+        private final Map<ResourceKey, Long> initial = new HashMap<>();
+
+        private Stock(ToLongFunction<ResourceKey> source) {
+            this.source = source;
+        }
+
+        private long get(ResourceKey resource) {
+            return initial.computeIfAbsent(resource, source::applyAsLong);
+        }
     }
 
     record ResourceState(ResourceKey resource, long inStorage, long inInternalStorage)

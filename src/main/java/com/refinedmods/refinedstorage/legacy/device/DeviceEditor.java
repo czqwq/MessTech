@@ -23,15 +23,20 @@ import cpw.mods.fml.relauncher.SideOnly;
 @SideOnly(Side.CLIENT)
 final class DeviceEditor extends Gui {
 
+    private static final int[] PRIORITY_STEPS = { -10, -5, -1, 0, 1, 5, 10 };
+    private static final int[] AMOUNT_STEPS = { -64, -10, -1, 0, 1, 10, 64 };
     private final DeviceContainer menu;
     private final FontRenderer font;
     private final int index;
     private final int slot;
     private final DeviceOption option;
+    private final int direction;
+    private final int version;
     private final RSKey filter;
     private final String title;
     private final long min;
     private final long max;
+    private final GuiButton[] changes = new GuiButton[7];
     private GuiTextField input;
     private GuiButton confirm;
     private GuiButton cancel;
@@ -43,7 +48,10 @@ final class DeviceEditor extends Gui {
         this.font = font;
         this.index = index;
         this.slot = slot;
-        this.option = index < 0 ? null : menu.options.get(index);
+        DeviceOption button = index < 0 ? null : menu.options.get(index);
+        direction = button == DeviceOption.PRIORITIES ? DeviceScreen.priorityMode() : 0;
+        option = button == null ? null : button.priorityMode(direction);
+        version = menu.settingsVersion;
         this.filter = slot < 0 ? null : menu.node.filters[slot];
         title = filter == null ? tr(option.label) : tr(filter.isFluid() ? "amount.fluidTitle" : "amount.title");
         min = filter == null ? Integer.MIN_VALUE : menu.minAmount();
@@ -55,12 +63,20 @@ final class DeviceEditor extends Gui {
         y = (height - 92) / 2;
         if (option != DeviceOption.VOID) {
             String value = input == null ? initialValue() : input.getText();
-            input = new GuiTextField(font, x + 10, y + 23, 152, 17);
+            input = new GuiTextField(font, x + 10, y + 19, 152, 17);
             input.setMaxStringLength(option == DeviceOption.NAME ? 32 : 20);
             input.setText(value);
             input.setFocused(true);
             input.setCanLoseFocus(false);
             input.setSelectionPos(0);
+            if (option != DeviceOption.NAME) {
+                int[] increments = filter == null ? PRIORITY_STEPS : AMOUNT_STEPS;
+                for (int i = 0; i < increments.length; i++) {
+                    int amount = increments[i];
+                    String label = amount == 0 ? Long.toString(reset()) : (amount > 0 ? "+" : "") + amount;
+                    changes[i] = new GuiButton(amount, x + 10 + i * 22, y + 39, 20, 20, label);
+                }
+            }
         }
         confirm = new GuiButton(1, x + 9, y + 62, 74, 20, StatCollector.translateToLocal("gui.done"));
         cancel = new GuiButton(2, x + 89, y + 62, 74, 20, StatCollector.translateToLocal("gui.cancel"));
@@ -70,6 +86,15 @@ final class DeviceEditor extends Gui {
         if (filter != null) return Long.toString(menu.node.amounts[slot]);
         if (option == DeviceOption.NAME) return menu.node.config.getString("name");
         return Integer.toString(option.value(menu.node));
+    }
+
+    private long reset() {
+        return filter == null ? 0 : min;
+    }
+
+    private boolean stale() {
+        return version != menu.settingsVersion || !menu.editable
+            || (filter != null && (!menu.numbered() || !filter.equals(menu.node.filters[slot])));
     }
 
     void tick() {
@@ -87,10 +112,9 @@ final class DeviceEditor extends Gui {
     }
 
     private boolean valid() {
-        if (!menu.editable) return false;
+        if (stale()) return false;
         if (option == DeviceOption.VOID) return option.value(menu.node) == 0 && option.enabled(menu.node);
         if (option == DeviceOption.NAME) return true;
-        if (filter != null && !filter.equals(menu.node.filters[slot])) return false;
         Long value = parsed();
         return value != null && value >= min && value <= max;
     }
@@ -104,26 +128,48 @@ final class DeviceEditor extends Gui {
             .bindTexture(DeviceScreen.CONTROLS);
         GL11.glColor4f(1, 1, 1, 1);
         drawTexturedModalRect(x, y, 0, 145, 172, 92);
-        font.drawString(title, x + 10, y + 9, 0x303030);
+        font.drawString(font.trimStringToWidth(title, 152), x + 10, y + 7, 0x303030);
         confirm.enabled = valid();
-        if (input == null) {
+        if (stale()) {
+            font.drawSplitString(tr("changed"), x + 10, y + 24, 152, 0x90231B);
+        } else if (input == null) {
             font.drawSplitString(tr("void.confirm"), x + 10, y + 24, 152, 0x90231B);
         } else {
             input.setTextColor(confirm.enabled ? 0xE0E0E0 : 0xFF8080);
             input.drawTextBox();
-            String hint = option == DeviceOption.NAME ? tr("name.help") : tr("wheel");
-            if (!confirm.enabled) hint = tr("invalid");
-            font.drawString(font.trimStringToWidth(hint, 152), x + 10, y + 47, confirm.enabled ? 0x454545 : 0x90231B);
+            if (option == DeviceOption.NAME) {
+                font.drawString(font.trimStringToWidth(tr("name.help"), 152), x + 10, y + 47, 0x454545);
+            } else {
+                for (GuiButton change : changes) {
+                    change.enabled = change.id == 0 || confirm.enabled;
+                    change.drawButton(mc, mouseX, mouseY);
+                }
+            }
         }
         confirm.drawButton(mc, mouseX, mouseY);
         cancel.drawButton(mc, mouseX, mouseY);
         GL11.glPopAttrib();
     }
 
+    String hint(int mouseX, int mouseY) {
+        if (stale() || changes[0] == null) return null;
+        if (DeviceScreen.hit(mouseX, mouseY, x + 76, y + 39, 20, 20)) return tr("reset", reset());
+        if (DeviceScreen.hit(mouseX, mouseY, x + 10, y + 19, 152, 17)) return tr(valid() ? "wheel" : "invalid");
+        return null;
+    }
+
     boolean click(Minecraft mc, int mouseX, int mouseY, int button) {
         if (button == 0) {
             if (confirm.mousePressed(mc, mouseX, mouseY)) return apply();
             if (cancel.mousePressed(mc, mouseX, mouseY)) return true;
+            if (!stale() && changes[0] != null) {
+                for (GuiButton change : changes) {
+                    if (!change.mousePressed(mc, mouseX, mouseY)) continue;
+                    if (change.id == 0) input.setText(Long.toString(reset()));
+                    else adjust(change.id);
+                    return false;
+                }
+            }
         }
         if (input != null) input.mouseClicked(mouseX, mouseY, button);
         return false;
@@ -137,27 +183,30 @@ final class DeviceEditor extends Gui {
     }
 
     void step(int direction) {
-        if (input == null || option == DeviceOption.NAME) return;
-        Long value = parsed();
-        if (value != null) input.setText(Long.toString(adjust(value, direction, min, max)));
+        if (stale() || changes[0] == null) return;
+        adjust(stepSize(direction));
     }
 
-    static long adjust(long value, int direction, long min, long max) {
-        long by = GuiScreen.isCtrlKeyDown() ? 100 : GuiScreen.isShiftKeyDown() ? 10 : 1;
-        value = Math.max(min, Math.min(max, value));
-        if (direction > 0) return value > max - by ? max : value + by;
-        return value < min + by ? min : value - by;
+    private void adjust(int amount) {
+        Long value = parsed();
+        if (value != null) input.setText(Long.toString(DeviceOption.adjust(value, amount, min, max)));
+    }
+
+    static int stepSize(int direction) {
+        return direction * (GuiScreen.isCtrlKeyDown() ? 100 : GuiScreen.isShiftKeyDown() ? 10 : 1);
     }
 
     private boolean apply() {
         if (!valid()) return false;
         NBTTagCompound payload = new NBTTagCompound();
+        payload.setInteger("version", version);
         if (filter != null) {
             payload.setInteger("slot", slot);
             payload.setLong("amount", parsed());
             menu.send("amount", payload);
         } else {
             payload.setInteger("index", index);
+            payload.setInteger("direction", direction);
             if (option == DeviceOption.NAME) payload.setString(
                 "name",
                 input.getText()

@@ -21,6 +21,9 @@ public class FileCardTest {
     public void guestPathsBecomeLocalNamesOnly() {
         assertEquals("hello.lua", TransferPacket.basename("/home/scripts/hello.lua"));
         assertTrue(TransferPacket.validName("程序 01.lua"));
+        assertTrue(TransferPacket.validName("【测试】程序（副本）.lua"));
+        assertTrue(TransferPacket.validName("测".repeat(64)));
+        assertTrue(TransferPacket.validName("x".repeat(96)));
         for (String invalid : new String[] { "", ".", "..", ".profile", "../secret", "a\\b", "s:stream", "file.",
             "foo ", "CON.txt", "aux", "LPT2.dat", "desktop.INI", "mouse.LNk", "a\nb", "a\u202eb" }) {
             assertFalse(invalid, TransferPacket.validName(invalid));
@@ -31,7 +34,7 @@ public class FileCardTest {
 
     @Test
     public void exportLimitAndCancellationReleaseTheDevice() {
-        FileCard card = new FileCard(null, 1);
+        FileCard card = new FileCard(null, 1, null);
         try {
             assertThrows(IllegalStateException.class, () -> card.writeExportFile(new byte[0]));
             card.beginExportFile("/tmp/data");
@@ -59,6 +62,10 @@ public class FileCardTest {
                 assertEquals(length, header.value());
                 assertEquals("工作.lua", header.name());
                 assertEquals(91, header.window());
+                assertTrue(header.belongsTo(91, -73L));
+                assertFalse(header.belongsTo(91, 73L));
+                assertFalse(header.belongsTo(90, -73L));
+                assertFalse(header.belongsTo(91, 0));
                 assertEquals(1234L, header.token());
                 int offset = 0;
                 byte[] received = new byte[length];
@@ -88,9 +95,38 @@ public class FileCardTest {
         assertFalse(transmit(true, Op.DATA, 1, "", new byte[2]).chunkAt(0, 3));
     }
 
+    @Test
+    public void rejectStaleFormatsMissingIdsAndTruncatedHeaders() {
+        TransferPacket source = new TransferPacket.Clientbound();
+        TransferPacket target = new TransferPacket.Serverbound();
+        ByteBuf buffer = Unpooled.buffer();
+        try {
+            source.set(Op.NEXT, 91, -73L, 1234L, 0, "", null);
+            source.toBytes(buffer);
+            int size = buffer.readableBytes();
+            for (int length = 0; length < size; length++) {
+                target.fromBytes(buffer.slice(0, length));
+                assertNull(target.op());
+            }
+            target.fromBytes(buffer.duplicate());
+            assertEquals(Op.NEXT, target.op());
+            buffer.setByte(0, Op.NEXT.ordinal());
+            target.fromBytes(buffer.duplicate());
+            assertNull(target.op());
+            for (int i = 0; i < 2; i++) {
+                source.set(Op.NEXT, 91, i == 0 ? 0 : -73L, i == 1 ? 0 : 1234L, 0, "", null);
+                source.toBytes(buffer.clear());
+                target.fromBytes(buffer.duplicate());
+                assertNull(target.op());
+            }
+        } finally {
+            buffer.release();
+        }
+    }
+
     private static TransferPacket transmit(boolean server, Op op, int value, String name, byte[] payload) {
         TransferPacket source = new TransferPacket.Clientbound();
-        source.set(op, 91, 1234L, value, name, payload);
+        source.set(op, 91, -73L, 1234L, value, name, payload);
         TransferPacket target = server ? new TransferPacket.Serverbound() : new TransferPacket.Clientbound();
         ByteBuf buffer = Unpooled.buffer();
         try {

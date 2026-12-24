@@ -23,6 +23,8 @@
 
 磁盘接口的前 3 槽是输入，后 3 槽是输出。可将磁盘中的资源转入网络，或反向把网络中的资源转入磁盘。过滤器决定搬运范围。来源中没有符合条件的资源，或反向写入的磁盘已满时，磁盘移到空闲输出槽。网络暂时没有空间时会保留未转出的资源并稍后重试。
 
+在线的磁盘接口会独占输入和输出槽中的磁盘，磁盘内容不会直接出现在终端库存中。相同 UUID 正被其他设备使用时，该槽显示为未激活，待对方释放后重试。转出期间如果外部库存实际接收量少于模拟结果，接口会先把余量退回原盘，再释放占用。原盘上仍有该资源时保留最后一次玩家操作记录。
+
 每次工作合计搬运最多 1 个物品或 1,000 mB。安装堆叠升级后为 64 个物品或 16,000 mB。工作间隔为 `max(1, 9 - 2 × 速度升级数)` tick。共 4 个升级槽，最多装 1 个堆叠升级。
 
 已有内容的磁盘和存储方块可以直接扩容。手持同类型、容量更大的存储元件，任选一种操作。
@@ -42,5 +44,5 @@
 
 - [RSStorage](../../src/main/java/com/refinedmods/refinedstorage/legacy/storage/RSStorage.java) 管理容量、掉落物引用与挂载生命周期。[DiskMount](../../src/main/java/com/refinedmods/refinedstorage/legacy/storage/DiskMount.java) 处理过滤、访问模式和已接收量与实际库存的差异。指示灯阈值来自 `api/storage/StateTrackedStorage.computeState`。
 - [StorageDisk](../../src/main/java/com/refinedmods/refinedstorage/legacy/storage/StorageDisk.java) 与 [RSStorageData](../../src/main/java/com/refinedmods/refinedstorage/legacy/storage/RSStorageData.java) 负责资源、操作记录与世界存档。实际读写使用上游 `StorageImpl`、`LimitedStorageImpl` 和 `RootStorageImpl`。
-- [DiskInterface](../../src/main/java/com/refinedmods/refinedstorage/legacy/storage/DiskInterface.java) 和 [DiskUpgrade](../../src/main/java/com/refinedmods/refinedstorage/legacy/storage/DiskUpgrade.java) 对应上游 `StorageTransferNetworkNode`、`StorageTypes`、`UpgradeContainer` 和 `StorageContainerUpgradeRecipe`。参考源码在 `tmp/refinedstorage2-develop/`。
+- [DiskInterface](../../src/main/java/com/refinedmods/refinedstorage/legacy/storage/DiskInterface.java) 和 [DiskUpgrade](../../src/main/java/com/refinedmods/refinedstorage/legacy/storage/DiskUpgrade.java) 对应上游 `StorageTransferNetworkNode`、`StorageTypes`、`UpgradeContainer` 和 `StorageContainerUpgradeRecipe`。接口由 [RSNetworks](../../src/main/java/com/refinedmods/refinedstorage/legacy/network/RSNetworks.java) 统一挂载，转出时复用当前介质的有序资源列表，填入新资源或卸载后重新建立。参考源码在 `tmp/refinedstorage2-develop/`。
 - [RSStorageDataTest](../../src/test/java/com/refinedmods/refinedstorage/legacy/storage/RSStorageDataTest.java) 覆盖容量、重复挂载、模拟操作、白名单销毁、存档、扩容和损坏记录。跨维度搬运、方块掉落、漏斗操作与多人交互需要在实际世界中验证。

@@ -9,6 +9,7 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTBase;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.util.ChatComponentTranslation;
+import net.minecraftforge.common.config.Configuration;
 import net.minecraftforge.common.util.Constants.NBT;
 import net.minecraftforge.fluids.FluidStack;
 
@@ -29,6 +30,7 @@ public final class GridMatrix {
     private static final String DRAFT = "PatternDraft";
     private static final int MAX_DRAFT_BYTES = 192 * 1024;
     private static final int MAX_REQUEST_BYTES = 124 * 1024;
+    private static String closeBehavior = "NONE";
 
     final GridContainer menu;
     final RSContext context;
@@ -38,6 +40,7 @@ public final class GridMatrix {
     private ItemStack upper;
     private ItemStack lower;
     private boolean initialized;
+    private boolean closeRequested;
     private int revision;
 
     MatrixDraft draft = new MatrixDraft();
@@ -54,6 +57,32 @@ public final class GridMatrix {
         this.context = menu.context;
         pattern = context.id.equals("pattern_grid");
         manual = context.id.equals("crafting_grid") ? new ManualCrafting(context) : null;
+    }
+
+    public static void configure(Configuration config) {
+        closeBehavior = config.getString(
+            "craftingMatrixCloseBehavior",
+            "craftingGrid",
+            "NONE",
+            "On manually closing a crafting grid, keep ingredients in place or return them to storage or inventory.",
+            new String[] { "NONE", "CLEAR_TO_NETWORK", "CLEAR_TO_INVENTORY" });
+    }
+
+    /**
+     * A normal C0D close can overtake our scheduled action. Ask the server to clear and close together.
+     * A second key press always uses vanilla close, even if the request was dropped or rejected.
+     */
+    boolean requestClose() {
+        if (manual == null || closeRequested
+            || !initialized
+            || menu.windowId <= 0
+            || context.player.openContainer != menu
+            || !context.valid()) return false;
+        if (!"CLEAR_TO_NETWORK".equals(closeBehavior) && !"CLEAR_TO_INVENTORY".equals(closeBehavior)) return false;
+        NBTTagCompound payload = new NBTTagCompound();
+        payload.setBoolean("Inventory", "CLEAR_TO_INVENTORY".equals(closeBehavior));
+        closeRequested = send("close", payload);
+        return closeRequested;
     }
 
     boolean present() {
@@ -77,8 +106,8 @@ public final class GridMatrix {
                     if (context.player.worldObj.isRemote || !RSPattern.encoded(stack)
                         || !context.allows(Permission.CRAFT)) return;
                     MatrixDraft copy = current();
-                    copy.copyFrom(stack);
-                    save(copy);
+                    if (copy.copyFrom(stack)) save(copy);
+                    else rejected();
                 }
             });
         } else if (manual != null) {
@@ -163,7 +192,11 @@ public final class GridMatrix {
     }
 
     public boolean transferCrafting(List<? extends List<RSKey>> alternatives, boolean max) {
-        return send("recipe", MatrixTransfer.crafting(alternatives, max));
+        return transferCrafting(alternatives, max ? 64 : 1);
+    }
+
+    public boolean transferCrafting(List<? extends List<RSKey>> alternatives, int batches) {
+        return send("recipe", MatrixTransfer.crafting(alternatives, batches));
     }
 
     /** Match NEI presence hints to the server's allocation. Empty and unavailable slots remain null. */
@@ -182,20 +215,27 @@ public final class GridMatrix {
         if (!action.startsWith("mt.")) return false;
         if (!present() || context.player.worldObj.isRemote || !context.valid()) return true;
         detectChanges();
+        if (!payload.hasKey("Revision", NBT.TAG_INT)) return true;
         boolean current = payload.getInteger("Revision") == revision;
+        if (manual != null && action.equals("mt.close")) {
+            if (context.player.openContainer == menu) {
+                if (current) manual.clear(payload.getBoolean("Inventory"));
+                if (context.player.openContainer == menu) context.player.closeScreen();
+            }
+            return true;
+        }
         if (manual != null && (action.equals("mt.store") || action.equals("mt.return"))) {
             if (current) manual.clear(action.equals("mt.return"));
         } else if (context.allows(Permission.CRAFT)) {
             if (action.equals("mt.recipe")) {
-                transferRecipe(payload);
+                if (current) transferRecipe(payload);
             } else if (manual != null) {
                 if (current && action.equals("mt.craft")) manual.take(preview, payload.getBoolean("Quick"));
             } else if (action.equals("mt.encode")) {
                 if (current) encode();
-            } else if (current || action.equals("mt.process")
-                || action.equals("mt.cell") && payload.getBoolean("Processing") == draft.processing) {
-                    edit(action, payload);
-                }
+            } else if (current || action.equals("mt.cell") && payload.getBoolean("Processing") == draft.processing) {
+                edit(action, payload);
+            }
         }
         detectChanges();
         return true;
@@ -208,7 +248,7 @@ public final class GridMatrix {
             return;
         }
         if (manual != null) {
-            manual.fill(selection.keys(), selection.amount());
+            manual.fill(selection);
             return;
         }
         MatrixDraft next = current();
@@ -232,6 +272,10 @@ public final class GridMatrix {
             case "mt.mode" -> next.processing = !next.processing;
             case "mt.fuzzy" -> next.fuzzy = !next.fuzzy;
             case "mt.clear" -> next.clear();
+            case "mt.tag" -> {
+                if (!payload.hasKey("Index", NBT.TAG_INT)
+                    || !next.cycleTag(payload.getInteger("Index"), payload.getBoolean("Reverse"))) return;
+            }
             case "mt.cell" -> {
                 if (!cell(next, payload)) {
                     rejected();
@@ -239,6 +283,7 @@ public final class GridMatrix {
                 }
             }
             case "mt.count" -> {
+                if (!payload.hasKey("Index", NBT.TAG_INT) || !payload.hasKey("Count", NBT.TAG_LONG)) return;
                 int index = payload.getInteger("Index");
                 ResourceAmount old = next.get(index);
                 if (!next.processing || old == null) return;
@@ -289,12 +334,18 @@ public final class GridMatrix {
         ItemStack blank = context.node.getStackInSlot(0);
         if (existing == null) {
             if (!RSContent.id(blank)
-                .equals("pattern") || blank.stackSize < 1) return;
+                .equals("pattern") || blank.stackSize < 1 || RSPattern.encoded(blank)) return;
         } else if (existing.stackSize != 1 || !RSPattern.encoded(existing)) {
             return;
         }
         ItemStack encoded = draft.encode(context.player.worldObj);
         if (encoded == null || !RSPattern.encoded(encoded)) {
+            rejected();
+            return;
+        }
+        ItemStack original = existing == null ? blank : existing;
+        if (original.hasDisplayName()) encoded.setStackDisplayName(original.getDisplayName());
+        if (!RSContainer.fitsVanilla(encoded)) {
             rejected();
             return;
         }

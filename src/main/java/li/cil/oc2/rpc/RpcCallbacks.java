@@ -10,8 +10,12 @@ import java.lang.reflect.Type;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.function.Consumer;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
@@ -19,9 +23,27 @@ import com.google.gson.JsonObject;
 
 import li.cil.oc2.api.bus.device.object.Callback;
 import li.cil.oc2.api.bus.device.object.Parameter;
+import li.cil.oc2.api.bus.device.rpc.RPCInvocation;
+import li.cil.oc2.api.bus.device.rpc.RPCMethod;
+import li.cil.oc2.api.bus.device.rpc.RPCMethodGroup;
+import li.cil.oc2.api.bus.device.rpc.RPCParameter;
 
 /** An immutable, explicit allowlist. Neither discovery nor dispatch looks up a Java method by guest-supplied name. */
-final class RpcCallbacks {
+public final class RpcCallbacks {
+
+    /** Devices that allocate guest handles may reclaim them when a reply cannot be encoded. */
+    public interface ReplyOwner {
+
+        PendingReply beginReply();
+    }
+
+    public interface PendingReply extends AutoCloseable {
+
+        void commit();
+
+        @Override
+        void close();
+    }
 
     private static final ClassValue<List<RpcCallbacks>> BY_CLASS = new ClassValue<>() {
 
@@ -50,6 +72,9 @@ final class RpcCallbacks {
     private final int injected;
     private final int priority;
     private final int energy;
+    private final boolean publicApi;
+    private final boolean synchronizedCall;
+    private final RPCParameter[] parameters;
     private final JsonObject description;
 
     private RpcCallbacks(Method method, RpcMethod annotation, Callback external) {
@@ -61,6 +86,8 @@ final class RpcCallbacks {
             method.setAccessible(true);
         }
         String explicitName = annotation != null ? annotation.value() : external.name();
+        publicApi = external != null;
+        synchronizedCall = external == null || external.synchronize();
         name = explicitName.isEmpty() ? method.getName() : explicitName;
         energy = annotation != null ? annotation.energy() : external.energy();
         if (energy < 0 || (energy > 0 && annotation == null && !external.synchronize())) {
@@ -85,71 +112,240 @@ final class RpcCallbacks {
         String returns = annotation != null ? annotation.returnValueDescription() : external.returnValueDescription();
         if (!documentation.isEmpty()) description.addProperty("description", documentation);
         if (!returns.isEmpty()) description.addProperty("returnValueDescription", returns);
-        JsonArray parameters = new JsonArray();
+        JsonArray parameterDescriptions = new JsonArray();
         String[] names = annotation != null ? annotation.parameters() : new String[0];
         Class<?>[] classes = method.getParameterTypes();
         java.lang.reflect.Parameter[] declared = method.getParameters();
+        parameters = new RPCParameter[classes.length - injected];
         for (int i = injected; i < classes.length; i++) {
             JsonObject parameter = new JsonObject();
             parameter.addProperty("type", classes[i].getSimpleName());
             Parameter info = declared[i].getAnnotation(Parameter.class);
             if (info != null) {
-                parameter.addProperty("name", info.value());
+                if (!info.value()
+                    .isEmpty()) parameter.addProperty("name", info.value());
                 if (!info.description()
                     .isEmpty()) parameter.addProperty("description", info.description());
                 if (info.optional()) parameter.addProperty("optional", true);
             } else if (i - injected < names.length) parameter.addProperty("name", names[i - injected]);
             else if (method.isVarArgs() && i == classes.length - 1) parameter.addProperty("name", "...");
-            parameters.add(parameter);
+            if (!parameter.has("name") && declared[i].isNamePresent()) {
+                parameter.addProperty("name", declared[i].getName());
+            }
+            parameters[i - injected] = new ParameterInfo(classes[i], parameter);
+            parameterDescriptions.add(parameter);
         }
-        description.add("parameters", parameters);
+        description.add("parameters", parameterDescriptions);
     }
 
-    static List<RpcCallbacks> of(RpcDevice device) {
-        return BY_CLASS.get(
-            device.callbacks()
-                .getClass());
+    private record ParameterInfo(Class<?> type, JsonObject info) implements RPCParameter {
+
+        @Override
+        public Class<?> getType() {
+            return type;
+        }
+
+        @Override
+        public Optional<String> getName() {
+            return field(info, "name");
+        }
+
+        @Override
+        public Optional<String> getDescription() {
+            return field(info, "description");
+        }
+    }
+
+    private static Optional<String> field(JsonObject description, String key) {
+        return description.has(key) ? Optional.of(
+            description.get(key)
+                .getAsString())
+            : Optional.empty();
+    }
+
+    public static boolean hasPublicMethods(Class<?> type) {
+        for (RpcCallbacks method : BY_CLASS.get(type)) if (method.publicApi) return true;
+        return false;
+    }
+
+    public static List<RPCMethodGroup> collect(Object target, boolean publicOnly) {
+        List<RPCMethodGroup> result = new ArrayList<>();
+        for (RpcCallbacks method : BY_CLASS.get(target.getClass())) {
+            if (!publicOnly || method.publicApi) result.add(method.new Bound(target));
+        }
+        return Collections.unmodifiableList(result);
+    }
+
+    /** Binding a target never adds it to the metadata cache. */
+    private final class Bound implements RPCMethod {
+
+        private final Object target;
+
+        Bound(Object target) {
+            this.target = target;
+        }
+
+        @Override
+        public String getName() {
+            return name;
+        }
+
+        @Override
+        public boolean isSynchronized() {
+            return synchronizedCall;
+        }
+
+        @Override
+        public Class<?> getReturnType() {
+            return method.getReturnType();
+        }
+
+        @Override
+        public RPCParameter[] getParameters() {
+            return parameters.clone();
+        }
+
+        @Override
+        public Optional<String> getDescription() {
+            return field(description, "description");
+        }
+
+        @Override
+        public Optional<String> getReturnValueDescription() {
+            return field(description, "returnValueDescription");
+        }
+
+        @Override
+        public Optional<RPCMethod> findOverload(RPCInvocation invocation) {
+            if (invocation instanceof Invocation local) {
+                return local.bind(RpcCallbacks.this) == null ? Optional.empty() : Optional.of(this);
+            }
+            return RPCMethod.super.findOverload(invocation);
+        }
+
+        @Override
+        public Object invoke(RPCInvocation invocation) throws Throwable {
+            Object[] values = invocation instanceof Invocation local ? local.bind(RpcCallbacks.this)
+                : invocation.tryDeserializeParameters(parameters)
+                    .orElseThrow(IllegalArgumentException::new);
+            if (values == null) throw new IllegalArgumentException("invalid parameter signature");
+            if (energy > 0 && !invocation.consumeEnergy(energy)) {
+                throw new IllegalStateException("not enough energy");
+            }
+            try {
+                return method.invoke(target, values);
+            } catch (InvocationTargetException error) {
+                throw error.getCause();
+            }
+        }
+
+        JsonObject signature() {
+            return description;
+        }
+    }
+
+    /** Query an add-on on the server thread once. Only immutable metadata reaches the VM worker. */
+    static Map<String, List<RPCMethodGroup>> snapshot(List<RPCMethodGroup> methods, JsonArray result) {
+        Map<String, List<RPCMethodGroup>> index = new HashMap<>();
+        for (RPCMethodGroup group : methods) {
+            String name = group.getName();
+            if (name == null || name.isEmpty()) {
+                throw new IllegalArgumentException("Missing RPC method name");
+            }
+            index.computeIfAbsent(name, ignored -> new ArrayList<>())
+                .add(group);
+            Set<RPCMethod> overloads = group.getOverloads();
+            if (overloads.isEmpty()) {
+                JsonObject description = new JsonObject();
+                description.addProperty("name", name);
+                JsonObject variadic = new JsonObject();
+                variadic.addProperty("name", "...");
+                JsonArray arguments = new JsonArray();
+                arguments.add(variadic);
+                description.add("parameters", arguments);
+                result.add(description);
+            }
+            for (RPCMethod overload : overloads) {
+                if (overload instanceof Bound bound && name.equals(bound.getName())) result.add(bound.signature());
+                else result.add(describe(name, overload));
+            }
+        }
+        index.replaceAll((key, entries) -> Collections.unmodifiableList(entries));
+        return Collections.unmodifiableMap(index);
+    }
+
+    private static JsonObject describe(String name, RPCMethod method) {
+        JsonObject result = new JsonObject();
+        result.addProperty("name", name);
+        result.addProperty(
+            "returnType",
+            method.getReturnType()
+                .getSimpleName());
+        method.getDescription()
+            .ifPresent(s -> result.addProperty("description", s));
+        method.getReturnValueDescription()
+            .ifPresent(s -> result.addProperty("returnValueDescription", s));
+        JsonArray params = new JsonArray();
+        for (RPCParameter param : method.getParameters()) {
+            JsonObject info = new JsonObject();
+            info.addProperty(
+                "type",
+                param.getType()
+                    .getSimpleName());
+            param.getName()
+                .ifPresent(s -> info.addProperty("name", s));
+            param.getDescription()
+                .ifPresent(s -> info.addProperty("description", s));
+            params.add(info);
+        }
+        result.add("parameters", params);
+        return result;
     }
 
     static JsonArray describe(List<RpcDevice> devices) {
         JsonArray result = new JsonArray();
-        for (RpcDevice device : devices) {
-            for (RpcCallbacks callback : of(device)) {
-                result.add(callback.description);
-            }
-        }
+        for (RpcDevice device : devices) result.addAll(device.methodInfo());
         return result;
     }
 
-    static Object invoke(List<RpcDevice> devices, Map<RpcDevice, RpcContext> contexts, String name,
-        JsonArray parameters, byte[][] blobs) throws ReflectiveOperationException {
-        RpcArguments arguments = new RpcArguments(blobs);
+    static void invoke(List<RpcDevice> devices, Map<RpcDevice, RpcContext> contexts, String name, JsonArray parameters,
+        byte[][] blobs, Consumer<Object> respond) throws ReflectiveOperationException {
         boolean found = false;
         for (RpcDevice device : devices) {
-            for (RpcCallbacks callback : of(device)) {
-                if (!callback.name.equals(name)) continue;
-                found = true;
-                Object[] values;
+            List<RPCMethodGroup> candidates = device.methods()
+                .get(name);
+            if (candidates == null) continue;
+            found = true;
+            if (!device.canAccess()) throw new RpcException("target is unloaded or protected");
+            Invocation invocation = new Invocation(contexts.get(device), parameters, blobs);
+            for (RPCMethodGroup group : candidates) {
                 try {
-                    values = callback.arguments(contexts.get(device), arguments, parameters);
-                } catch (IllegalArgumentException | ArithmeticException e) {
-                    // This overload does not match. Callback errors must never cause an invocation to be retried.
-                    continue;
-                }
-                if (values != null) {
-                    if (!device.canAccess()) throw new RpcException("target is unloaded or protected");
-                    if (callback.energy > 0 && !contexts.get(device)
-                        .consumeEnergy(callback.energy)) {
-                        throw new RpcException("not enough energy");
+                    Optional<RPCMethod> overload = group.findOverload(invocation);
+                    if (overload.isEmpty()) continue;
+                    try (PendingReply pending = device.callbacks() instanceof ReplyOwner owner ? owner.beginReply()
+                        : null) {
+                        respond.accept(invocation.call(overload.get()));
+                        if (pending != null) pending.commit();
                     }
-                    return callback.call(device.callbacks(), values);
+                    return;
+                } catch (RpcException refusal) {
+                    throw refusal;
+                } catch (IllegalArgumentException | IllegalStateException e) {
+                    // Entering an add-on is a one-shot operation. Never try another method after a failure.
+                    throw new RpcException(
+                        e.getMessage() == null ? e.getClass()
+                            .getSimpleName() : e.getMessage());
+                } catch (ThreadDeath | VirtualMachineError fatal) {
+                    throw fatal;
+                } catch (Throwable failure) {
+                    throw new InvocationTargetException(failure);
                 }
             }
         }
         throw new RpcException(found ? "invalid parameter signature" : "unknown method");
     }
 
-    private Object[] arguments(RpcContext context, RpcArguments arguments, JsonArray parameters) {
+    Object[] arguments(RpcContext context, RpcArguments arguments, JsonArray parameters) {
         int fixed = types.length - injected - (method.isVarArgs() ? 1 : 0);
         if (parameters.size() < fixed || (!method.isVarArgs() && parameters.size() != fixed)) return null;
         Object[] values = new Object[types.length];
@@ -168,20 +364,4 @@ final class RpcCallbacks {
         return values;
     }
 
-    private Object call(Object target, Object[] values) throws ReflectiveOperationException {
-        try {
-            return method.invoke(target, values);
-        } catch (InvocationTargetException e) {
-            Throwable cause = e.getCause();
-            if (cause instanceof IllegalArgumentException || cause instanceof IllegalStateException) {
-                String message = cause.getMessage();
-                throw new RpcException(
-                    message == null ? cause.getClass()
-                        .getSimpleName() : message);
-            }
-            if (cause instanceof VirtualMachineError fatal) throw fatal;
-            if (cause instanceof ThreadDeath killed) throw killed;
-            throw e;
-        }
-    }
 }

@@ -12,55 +12,101 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
 import li.cil.oc2.api.bus.device.Device;
+import li.cil.oc2.api.bus.device.io.IODevice;
 import li.cil.oc2.api.bus.device.object.LifecycleAwareDevice;
+import li.cil.oc2.api.bus.device.rpc.RPCDevice;
 import li.cil.oc2.io.IOBusContext;
 import li.cil.oc2.io.IOEventSource;
 
-/** Both protocols may mount the same provider result. Release it once, after both have detached. */
+/** A provider may contribute to several protocols and survive unrelated topology changes. */
 final class DeviceAttachment implements RpcEventSource, IOEventSource {
 
     private static final Logger LOG = LogManager.getLogger(DeviceAttachment.class);
 
-    private final Device device;
+    final Device device;
+    final int slot;
+    private final BooleanSupplier present;
     private final BooleanSupplier access;
     private final LifecycleAwareDevice lifecycle;
     private final Set<Object> started = Collections.newSetFromMap(new IdentityHashMap<>());
     private int mounts;
     private boolean failed;
+    private boolean retained;
+    private boolean retired;
 
-    DeviceAttachment(Device device, Object callbacks, BooleanSupplier access) {
+    DeviceAttachment(Device device, Object callbacks, int slot, BooleanSupplier present, BooleanSupplier access) {
         this.device = device;
+        this.slot = slot;
+        this.present = Objects.requireNonNull(present, "present");
         this.access = Objects.requireNonNull(access, "access");
         lifecycle = callbacks instanceof LifecycleAwareDevice listener ? listener : null;
     }
 
+    boolean isPresent() {
+        return !retired && present.getAsBoolean();
+    }
+
     boolean canAccess() {
-        return mounts > 0 && !failed && access.getAsBoolean();
+        return !retired && !failed && access.getAsBoolean();
+    }
+
+    void retain() {
+        retained = true;
+    }
+
+    void release() {
+        if (retired) return;
+        retired = true;
+        retained = false;
+        if (mounts == 0) cleanup(device::dispose);
+    }
+
+    void mountVM() {
+        if (mounts++ == 0) failed = false;
+    }
+
+    void unmountVM() {
+        if (--mounts == 0) {
+            failed = false;
+            if (!retained) cleanup(device::dispose);
+        }
     }
 
     @Override
     public void mountRpc(RpcContext context) {
-        mount(context, () -> lifecycle.onDeviceMounted(context));
+        mount(context, () -> {
+            if (device instanceof RPCDevice rpc) rpc.mount(context);
+            else if (lifecycle != null) lifecycle.onDeviceMounted(context);
+        });
     }
 
     @Override
     public void unmountRpc(RpcContext context) {
-        unmount(context, () -> lifecycle.onDeviceUnmounted(context));
+        unmount(context, () -> {
+            if (device instanceof RPCDevice rpc) rpc.unmount(context);
+            else if (lifecycle != null) lifecycle.onDeviceUnmounted(context);
+        });
     }
 
     @Override
     public void mountIO(IOBusContext context) {
-        mount(context, () -> lifecycle.onIODeviceMounted(context));
+        mount(context, () -> {
+            if (device instanceof IODevice io) io.mountIO(context);
+            else if (lifecycle != null) lifecycle.onIODeviceMounted(context);
+        });
     }
 
     @Override
     public void unmountIO(IOBusContext context) {
-        unmount(context, () -> lifecycle.onIODeviceUnmounted(context));
+        unmount(context, () -> {
+            if (device instanceof IODevice io) io.unmountIO(context);
+            else if (lifecycle != null) lifecycle.onIODeviceUnmounted(context);
+        });
     }
 
     private void mount(Object context, Runnable hook) {
-        if (mounts++ == 0) failed = false;
-        if (lifecycle == null || failed) return;
+        mountVM();
+        if (failed || retired) return;
         try {
             if (!access.getAsBoolean()) {
                 failed = true;
@@ -80,7 +126,7 @@ final class DeviceAttachment implements RpcEventSource, IOEventSource {
 
     private void unmount(Object context, Runnable hook) {
         if (started.remove(context)) cleanup(hook);
-        if (--mounts == 0) cleanup(device::dispose);
+        unmountVM();
     }
 
     private void cleanup(Runnable hook) {

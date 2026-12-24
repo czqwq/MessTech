@@ -3,6 +3,8 @@
 package li.cil.oc2.io;
 
 import java.util.Arrays;
+import java.util.Collections;
+import java.util.Set;
 import java.util.UUID;
 
 import li.cil.ceres.api.Serialized;
@@ -73,7 +75,7 @@ final class IOEventQueue {
     void step() {
         if (firstStep) {
             firstStep = false;
-            dropEventsOfDroppedDevices();
+            dropEventsOfDroppedDevices(Collections.emptySet());
         }
         if (hasEnqueued) {
             synchronized (this) {
@@ -96,7 +98,9 @@ final class IOEventQueue {
     }
 
     synchronized int readData() {
-        if (cursor == 0 && count > 0 && !registry.contains(keys[head])) dropEventsOfDroppedDevices();
+        if (cursor == 0 && count > 0 && !registry.contains(keys[head])) {
+            dropEventsOfDroppedDevices(Collections.emptySet());
+        }
         if (count == 0) {
             return NO_EVENT;
         }
@@ -113,12 +117,12 @@ final class IOEventQueue {
         return value;
     }
 
-    synchronized void dropEventsOfDroppedDevices() {
+    synchronized void dropEventsOfDroppedDevices(Set<UUID> replaced) {
         int kept = 0;
         for (int i = 0; i < count; i++) {
             final int slot = (head + i) % CAPACITY;
             final boolean isPartiallyRead = i == 0 && cursor > 0;
-            if (!isPartiallyRead && !registry.contains(keys[slot])) {
+            if (!isPartiallyRead && (!registry.contains(keys[slot]) || replaced.contains(keys[slot]))) {
                 continue;
             }
 

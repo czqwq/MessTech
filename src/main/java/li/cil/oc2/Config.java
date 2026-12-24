@@ -14,6 +14,8 @@ import net.minecraftforge.common.config.Configuration;
 public final class Config {
 
     private static final int MIB = 1024 * 1024;
+    public static final int MEDIA_SIZE_LIMIT = 256 * MIB;
+    public static final int MAX_MEMORY_BANK_SIZE = 256 * MIB;
     public static long maxAllocatedMemory = 2048L * MIB;
     public static UUID fakePlayerUUID = UUID.fromString("e39dd9a7-514f-4a2d-aa5e-b6030621416d");
     public static boolean useEnergy = true;
@@ -102,7 +104,8 @@ public final class Config {
             "ownerOnly",
             "admin",
             true,
-            "Restrict access to placed devices and robots to their owners and administrators.");
+            "Restrict access to placed devices and robots to their owners and administrators. "
+                + "Block anonymous inventory automation for computer hardware and removable drives.");
         useEnergy = cfg.getBoolean("useEnergy", "energy", true, "Draw power from attached sources.");
         allowOCComponents = cfg.getBoolean(
             "allowOCComponents",
@@ -186,29 +189,41 @@ public final class Config {
             "maxBlobCapacity",
             "admin.storage",
             maxBlobCapacity,
-            8192,
-            268435456,
-            "Maximum size in bytes of a single storage medium.");
+            0,
+            MEDIA_SIZE_LIMIT,
+            "Per-medium byte quota. Set to 0 to use only the 256 MiB implementation limit.");
+        if (maxBlobCapacity > 0) maxBlobCapacity = Math.max(8192, maxBlobCapacity);
+        final int mediumLimit = maxBlobCapacity > 0 ? maxBlobCapacity : MEDIA_SIZE_LIMIT;
 
-        memorySmallSize = cfg
-            .getInt("memorySmallSize", "vm.sizes", memorySmallSize, 4096, 256 * MIB, "Capacity in bytes.");
-        memoryMediumSize = cfg
-            .getInt("memoryMediumSize", "vm.sizes", memoryMediumSize, 4096, 256 * MIB, "Capacity in bytes.");
-        memoryLargeSize = cfg
-            .getInt("memoryLargeSize", "vm.sizes", memoryLargeSize, 4096, 256 * MIB, "Capacity in bytes.");
-        hardDriveSmallSize = cfg
-            .getInt("hardDriveSmallSize", "vm.sizes", hardDriveSmallSize, 4096, maxBlobCapacity, "Capacity in bytes.");
-        hardDriveMediumSize = cfg.getInt(
-            "hardDriveMediumSize",
+        memorySmallSize = cfg.getInt(
+            "memorySmallSize",
             "vm.sizes",
-            hardDriveMediumSize,
+            memorySmallSize,
             4096,
-            maxBlobCapacity,
-            "Capacity in bytes.");
+            MAX_MEMORY_BANK_SIZE,
+            "Capacity in bytes, rounded down to a multiple of four.") & ~3;
+        memoryMediumSize = cfg.getInt(
+            "memoryMediumSize",
+            "vm.sizes",
+            memoryMediumSize,
+            4096,
+            MAX_MEMORY_BANK_SIZE,
+            "Capacity in bytes, rounded down to a multiple of four.") & ~3;
+        memoryLargeSize = cfg.getInt(
+            "memoryLargeSize",
+            "vm.sizes",
+            memoryLargeSize,
+            4096,
+            MAX_MEMORY_BANK_SIZE,
+            "Capacity in bytes, rounded down to a multiple of four.") & ~3;
+        hardDriveSmallSize = cfg
+            .getInt("hardDriveSmallSize", "vm.sizes", hardDriveSmallSize, 4096, mediumLimit, "Capacity in bytes.");
+        hardDriveMediumSize = cfg
+            .getInt("hardDriveMediumSize", "vm.sizes", hardDriveMediumSize, 4096, mediumLimit, "Capacity in bytes.");
         hardDriveLargeSize = cfg
-            .getInt("hardDriveLargeSize", "vm.sizes", hardDriveLargeSize, 4096, maxBlobCapacity, "Capacity in bytes.");
+            .getInt("hardDriveLargeSize", "vm.sizes", hardDriveLargeSize, 4096, mediumLimit, "Capacity in bytes.");
         floppySize = cfg
-            .getInt("floppySize", "vm.sizes", floppySize, 4096, maxBlobCapacity, "Floppy disk capacity in bytes.");
+            .getInt("floppySize", "vm.sizes", floppySize, 4096, mediumLimit, "Floppy disk capacity in bytes.");
 
         busCableEnergyPerTick = decimal(
             cfg,

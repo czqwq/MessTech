@@ -64,7 +64,7 @@ return function(term, history, dobreak, hint, pwchar, filter)
     local entry = text.trim(line)
     if not pwchar and entry ~= "" and entry ~= history[1] then
       table.insert(history, 1, entry)
-      local limit = math.max(0, math.floor(tonumber(os.getenv("HISTSIZE")) or 10))
+      local limit = math.max(0, math.floor(tonumber(require("oc1.os").getenv("HISTSIZE")) or 10))
       history[limit + 1] = nil
     end
     return line .. "\n"
@@ -92,9 +92,11 @@ return function(term, history, dobreak, hint, pwchar, filter)
       term.write("^C\n")
       return false, name
     elseif name == "clipboard" and address == term.keyboard() then
+      hints = nil
       if paste(char) then return save() end
       draw()
     elseif (name == "touch" or name == "drag") and address == term.screen() and code == window.dy+y then
+      hints = nil
       local col = math.max(0, char - window.dx - x)
       local fit = unicode.wtrunc(mask(unicode.sub(line, left+1)), col+1)
       index = math.min(unicode.len(line), left + unicode.len(fit))
@@ -102,7 +104,7 @@ return function(term, history, dobreak, hint, pwchar, filter)
     elseif name == "key_down" and address == term.keyboard() then
       local length = unicode.len(line)
       local ctrl = keyboard.isControlDown()
-      if code ~= keys.tab then hints = nil end
+      if code ~= keys.tab and code ~= keys.lshift and code ~= keys.rshift then hints = nil end
       if code == keys.enter or code == keys.numpadenter then
         if accept() then return save() end
         require("oc1.display").send("\7")
@@ -114,7 +116,11 @@ return function(term, history, dobreak, hint, pwchar, filter)
           choice = 0
         end
         if type(hints) == "table" and #hints > 0 then
-          choice = (choice - (keyboard.isShiftDown() and 2 or 0)) % #hints + 1
+          if keyboard.isShiftDown() then
+            choice = choice > 1 and choice - 1 or #hints
+          else
+            choice = choice % #hints + 1
+          end
           line = hints[choice]
           index = math.max(0, unicode.len(line) - (length - index))
         end

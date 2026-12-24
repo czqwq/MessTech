@@ -57,7 +57,7 @@ public final class MonitorScreen extends GuiContainer {
     public void initGui() {
         if (menu.manager) {
             xSize = MonitorContainer.SIDEBAR + 193;
-            ySize = MonitorContainer.INVENTORY_Y + 82;
+            ySize = crafters.resize(height);
             if (!initialized) restoreRepeat = Keyboard.areRepeatEventsEnabled();
             Keyboard.enableRepeatEvents(true);
             initialized = true;
@@ -72,7 +72,10 @@ public final class MonitorScreen extends GuiContainer {
 
     @Override
     public void onGuiClosed() {
-        if (initialized) Keyboard.enableRepeatEvents(restoreRepeat);
+        if (initialized) {
+            Keyboard.enableRepeatEvents(restoreRepeat);
+            crafters.closed();
+        }
         super.onGuiClosed();
     }
 
@@ -92,7 +95,7 @@ public final class MonitorScreen extends GuiContainer {
                 .bindTexture(MANAGER);
             int x = guiLeft + MonitorContainer.SIDEBAR;
             drawTexturedModalRect(x, guiTop, 0, 0, 193, 19);
-            int rows = MonitorContainer.CRAFTERS_VISIBLE * 2;
+            int rows = crafters.visibleRows;
             for (int i = 0; i < rows; ++i) {
                 int v = i == 0 ? 19 : (i == rows - 1 ? 55 : 37);
                 drawTexturedModalRect(x, guiTop + 19 + 18 * i, 0, v, 193, 18);
@@ -118,7 +121,7 @@ public final class MonitorScreen extends GuiContainer {
         else tasks.draw();
         if (menu.noticeTicks > 0) {
             String message = fit(t(menu.notice), xSize - 16);
-            int y = menu.manager ? 115 : 188;
+            int y = menu.manager ? ySize - 111 : 188;
             drawRect(4, y - 2, xSize - 4, y + 11, 0xE6332222);
             centered(message, xSize / 2, y, 0xFFFFC7);
         }

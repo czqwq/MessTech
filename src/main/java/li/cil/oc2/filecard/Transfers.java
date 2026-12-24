@@ -77,12 +77,7 @@ public final class Transfers {
     }
 
     private static boolean canTransfer(FileCard card, EntityPlayerMP player, Session session) {
-        return connected(player) && player.worldObj == card.host.world()
-            && player.openContainer == session
-            && (session.mode() == 1 || session.mode() == 3)
-            && session.host == card.host
-            && session.canInteractWith(player)
-            && card.host.canUse(player)
+        return connected(player) && session.canTransfer(player, card.host)
             && card.host.machine()
                 .isRunning()
             && card.installed();
@@ -96,7 +91,8 @@ public final class Transfers {
 
     static void receive(EntityPlayerMP player, TransferPacket packet) {
         Offer offer = OFFERS.get(player);
-        if (offer == null || offer.token != packet.token() || offer.session.windowId != packet.window()) return;
+        if (offer == null || offer.token != packet.token()
+            || !packet.belongsTo(offer.session.windowId, offer.sessionId)) return;
         long now = System.nanoTime();
         if (packet.op() == Op.CANCEL || !offer.current(now) || !offer.accept(packet)) {
             offer.decline();
@@ -105,9 +101,9 @@ public final class Transfers {
         offer.lastPacket = now;
     }
 
-    static void cancel(FileCard card) {
+    static void cancel(FileCard card, boolean includeDownloads) {
         for (Offer offer : new ArrayList<>(OFFERS.values())) {
-            if (offer.card == card) offer.end(Op.CANCEL);
+            if (offer.card == card && (includeDownloads || offer.upload)) offer.end(Op.CANCEL);
         }
     }
 
@@ -129,6 +125,7 @@ public final class Transfers {
         private final FileCard card;
         private final EntityPlayerMP player;
         private final Session session;
+        private final long sessionId;
         private final long token = ThreadLocalRandom.current()
             .nextLong(1, Long.MAX_VALUE);
         private final boolean upload;
@@ -141,12 +138,14 @@ public final class Transfers {
             this.card = card;
             this.player = player;
             this.session = session;
+            this.sessionId = session.transferSessionId();
             this.upload = exported == null;
             this.bytes = exported;
         }
 
         private boolean current(long now) {
-            return now - lastPacket <= TransferPacket.TIMEOUT && canTransfer(card, player, session);
+            return now - lastPacket <= TransferPacket.TIMEOUT && session.transferSessionId() == sessionId
+                && canTransfer(card, player, session);
         }
 
         private boolean accept(TransferPacket packet) {
@@ -198,7 +197,7 @@ public final class Transfers {
         }
 
         private void send(Op op, int value, String name, byte[] data) {
-            TransferPacket.send(player, session.windowId, token, op, value, name, data);
+            TransferPacket.send(player, session.windowId, sessionId, token, op, value, name, data);
         }
     }
 }

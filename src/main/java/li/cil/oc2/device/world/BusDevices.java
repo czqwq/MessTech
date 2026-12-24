@@ -6,6 +6,7 @@ import java.io.IOException;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.Supplier;
 
 import net.minecraft.block.Block;
 import net.minecraft.init.Blocks;
@@ -18,8 +19,11 @@ import cofh.api.energy.IEnergyProvider;
 import cofh.api.energy.IEnergyReceiver;
 import cpw.mods.fml.common.Loader;
 import cpw.mods.fml.common.ModAPIManager;
+import li.cil.oc2.Config;
 import li.cil.oc2.MachineHost;
+import li.cil.oc2.block.ComputerTile;
 import li.cil.oc2.block.DeviceTile;
+import li.cil.oc2.energy.EnergyTile;
 import li.cil.oc2.io.IOCallback;
 import li.cil.oc2.io.IODeviceDescription;
 import li.cil.oc2.io.IOInputStream;
@@ -37,8 +41,22 @@ public final class BusDevices {
     static void attach(WorldAccess at, UUID id, String[] aliases, List<RpcDevice> out) {
         if (!at.loaded()) return;
         TileEntity tile = at.tile();
-        if (tile instanceof DeviceTile) return;
         Binding binding = new Binding(at, at.block(), tile);
+        if (tile instanceof ComputerTile computer) {
+            if (!at.computerFront(computer)) return;
+            out.add(new RpcDevice(id, "item_handler", new Inventory(binding), aliases));
+            if (Config.computersUseEnergy() && computer.energyCapacity() > 0) {
+                out.add(new RpcDevice(id, "energy_storage", new Power(binding), aliases));
+            }
+            return;
+        }
+        if (tile instanceof DeviceTile device) {
+            // A drive's block-device mount is directional. Its read-only item handler is accessible on all faces.
+            if (device.isDrive()) {
+                out.add(new RpcDevice(id, "item_handler", new Inventory(binding), aliases));
+            }
+            return;
+        }
         if (tile instanceof IInventory) {
             out.add(new RpcDevice(id, "item_handler", new Inventory(binding), aliases));
         }
@@ -54,7 +72,9 @@ public final class BusDevices {
     private record Binding(WorldAccess at, Block block, TileEntity tile) {
 
         void check() {
-            if (!at.loaded() || at.block() != block || at.tile() != tile) {
+            if (!at.loaded() || at.block() != block
+                || at.tile() != tile
+                || tile instanceof ComputerTile computer && computer != at.host && !at.computerFront(computer)) {
                 throw new IllegalStateException("device removed");
             }
         }
@@ -63,17 +83,32 @@ public final class BusDevices {
     @IODeviceDescription(name = "ITEMS")
     public static final class Inventory {
 
-        private final Binding binding;
+        private final Supplier<Items.Port> source;
 
         Inventory(Binding binding) {
-            this.binding = binding;
+            this(() -> {
+                binding.check();
+                Items.Port port = binding.at.inventory();
+                binding.check();
+                return port;
+            });
+        }
+
+        Inventory(Supplier<Items.Port> source) {
+            this.source = source;
+        }
+
+        static Inventory hardware(MachineHost host, DeviceTile tile) {
+            WorldAccess at = new WorldAccess(host, tile.xCoord, tile.yCoord, tile.zCoord, tile.facing());
+            Binding binding = new Binding(at, at.block(), tile);
+            return new Inventory(() -> {
+                binding.check();
+                return Items.internal(host.hardware());
+            });
         }
 
         private Items.Port port() {
-            binding.check();
-            Items.Port port = binding.at.inventory();
-            binding.check();
-            return port;
+            return source.get();
         }
 
         @RpcMethod
@@ -110,17 +145,23 @@ public final class BusDevices {
     @IODeviceDescription(name = "FLUIDS")
     public static final class Tanks {
 
-        private final Binding binding;
+        private final Supplier<Fluids.Port> source;
 
         Tanks(Binding binding) {
-            this.binding = binding;
+            this(() -> {
+                binding.check();
+                Fluids.Port port = binding.at.tank();
+                binding.check();
+                return port;
+            });
+        }
+
+        Tanks(Supplier<Fluids.Port> source) {
+            this.source = source;
         }
 
         private Fluids.Port port() {
-            binding.check();
-            Fluids.Port port = binding.at.tank();
-            binding.check();
-            return port;
+            return source.get();
         }
 
         @RpcMethod
@@ -159,24 +200,34 @@ public final class BusDevices {
 
         private final Binding binding;
         private final DeviceTile local;
+        private final ItemDevices.Power item;
 
         Power(MachineHost host, DeviceTile tile) {
             WorldAccess at = new WorldAccess(host, tile.xCoord, tile.yCoord, tile.zCoord, tile.facing());
             this.binding = new Binding(at, at.block(), tile);
             this.local = tile;
+            this.item = null;
         }
 
         private Power(Binding binding) {
             this.binding = binding;
+            this.local = binding.tile instanceof ComputerTile computer ? computer : null;
+            this.item = null;
+        }
+
+        Power(ItemDevices.Power item) {
+            this.binding = null;
             this.local = null;
+            this.item = item;
         }
 
         private void check() {
             binding.check();
-            if (local == null) {
+            if (local == null || local instanceof ComputerTile && local != binding.at.host) {
                 binding.at.requireAccess();
                 binding.check();
-                if (!Flux.connects(binding.tile, binding.at.side)) {
+                if (local == null ? !Flux.connects(binding.tile, binding.at.side)
+                    : !Config.computersUseEnergy() || local.energyCapacity() <= 0) {
                     throw new IllegalStateException("energy input disconnected");
                 }
             }
@@ -184,24 +235,28 @@ public final class BusDevices {
 
         @RpcMethod
         public int getEnergyStored() {
+            if (item != null) return item.read(false);
             check();
             return Math.max(0, local == null ? Flux.read(binding, false) : local.energy());
         }
 
         @RpcMethod
         public int getMaxEnergyStored() {
+            if (item != null) return item.read(true);
             check();
             return Math.max(0, local == null ? Flux.read(binding, true) : local.energyCapacity());
         }
 
         @RpcMethod
         public boolean canExtractEnergy() {
+            if (item != null) return item.outputs();
             check();
-            return local == null && Flux.outputs(binding.tile);
+            return local == null ? Flux.outputs(binding.tile) : local.canExtractEnergy();
         }
 
         @RpcMethod
         public boolean canReceiveEnergy() {
+            if (item != null) return item.inputs();
             check();
             return local != null || Flux.inputs(binding.tile);
         }
@@ -249,6 +304,7 @@ public final class BusDevices {
         }
 
         static boolean outputs(TileEntity tile) {
+            if (tile instanceof EnergyTile energy) return energy.canExtractEnergy();
             return tile instanceof IEnergyProvider;
         }
     }

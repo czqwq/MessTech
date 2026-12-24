@@ -37,11 +37,13 @@ final class VmRunner implements Runnable {
                 1,
                 Runtime.getRuntime()
                     .availableProcessors() - 2);
-            workers = new ThreadPoolExecutor(count, count, 30, TimeUnit.SECONDS, new LinkedBlockingQueue<>(), job -> {
-                Thread thread = new Thread(job, "OC2 VM " + THREAD_ID.incrementAndGet());
-                thread.setDaemon(true);
-                return thread;
-            });
+            workers = new ThreadPoolExecutor(
+                count,
+                count,
+                30,
+                TimeUnit.SECONDS,
+                new LinkedBlockingQueue<>(),
+                Worker::new);
             workers.allowCoreThreadTimeOut(true);
         }
         return workers;
@@ -71,6 +73,9 @@ final class VmRunner implements Runnable {
     }
 
     void join() throws ExecutionException {
+        if (Thread.currentThread() instanceof Worker) {
+            throw new IllegalStateException("Cannot wait for a VM slice from a VM worker");
+        }
         if (pending == null) return;
         boolean restoreInterrupt = false;
         try {
@@ -110,6 +115,14 @@ final class VmRunner implements Runnable {
                 remaining -= count;
             }
             if (System.nanoTime() - start >= SLICE_NANOS) return;
+        }
+    }
+
+    private static final class Worker extends Thread {
+
+        Worker(Runnable job) {
+            super(job, "OC2 VM " + THREAD_ID.incrementAndGet());
+            setDaemon(true);
         }
     }
 }

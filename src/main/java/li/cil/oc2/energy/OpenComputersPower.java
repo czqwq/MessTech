@@ -56,7 +56,7 @@ public final class OpenComputersPower {
         return target instanceof Agent || target instanceof EntityPlayer player && Nanomachines.hasController(player);
     }
 
-    /** The robot proxy is a component, while the actual robot and drone batteries live on the machine node. */
+    /** OC zeroes the machine node's local buffer. Its private robot or drone network owns the batteries. */
     static int receive(Object target, int amount) {
         double ratio = ratio();
         double offered = amount * ratio;

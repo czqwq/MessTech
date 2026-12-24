@@ -21,6 +21,7 @@ import org.apache.logging.log4j.Logger;
 import li.cil.oc2.Config;
 import li.cil.oc2.Content;
 import li.cil.oc2.MachineHost;
+import li.cil.oc2.api.bus.device.vm.event.VMInitializationException;
 import li.cil.oc2.block.DeviceTile;
 import li.cil.oc2.ethernet.NetworkDevices;
 import li.cil.oc2.net.Packets;
@@ -38,6 +39,7 @@ public final class VirtualMachine {
 
     private static final Logger LOG = LogManager.getLogger(VirtualMachine.class);
     private static final String ERROR = "gui.oc2.computer.error.";
+    private static final int MOUNT_RETRY_TICKS = 10 * VmRunner.TICKS_PER_SECOND;
     private static final Set<VirtualMachine> ACTIVE = new HashSet<>();
 
     private final MachineHost host;
@@ -51,6 +53,8 @@ public final class VirtualMachine {
     private boolean starting;
     private boolean dirty;
     private boolean busChanged;
+    private int retryTicks;
+    private long bootRequest;
 
     public VirtualMachine(MachineHost host) {
         this.host = host;
@@ -68,7 +72,8 @@ public final class VirtualMachine {
             }
         }
         maximum = Math.max(VmRunner.TICKS_PER_SECOND, maximum);
-        if (!cpu.hasTagCompound()) return maximum;
+        if (!cpu.hasTagCompound() || !cpu.getTagCompound()
+            .hasKey("oc2", 10)) return maximum;
         NBTTagCompound data = cpu.getTagCompound()
             .getCompoundTag("oc2");
         if (!data.hasKey("frequency", 3)) return maximum;
@@ -102,6 +107,7 @@ public final class VirtualMachine {
         if (reference != null && !failure.isEmpty() && !retryable(failure)) release(true);
         failure = "";
         starting = true;
+        bootRequest++;
         host.changed();
     }
 
@@ -119,11 +125,14 @@ public final class VirtualMachine {
     }
 
     public void stop() {
+        boolean running = guest != null;
         join();
+        if (running && guest == null) return; // A worker failure has already powered off the machine.
         powerOff("");
     }
 
-    public void hardwareChanged() {
+    /** A removed case or replaced hardware cannot resume this guest on a later chunk load. */
+    public void discardState() {
         if (guest != null || starting || reference != null) stop();
     }
 
@@ -167,7 +176,7 @@ public final class VirtualMachine {
             if (!mountedDevices.contains(device)) return false;
             count++;
         }
-        return mountedDevices.size() == count;
+        return mountedDevices.size() == count && guest.context.extensions.unchanged(host.rpcDevices());
     }
 
     public void input(byte[] bytes) {
@@ -186,17 +195,19 @@ public final class VirtualMachine {
                 // A scan can detect an unloaded chunk before Forge invokes the tile unload hooks.
                 // Release mapped devices in that case as well. A new TE with the same stable ID is safe
                 // to restore, while a different disk or device still fails the boot-time identity check.
-                if (!mountedDevices.isEmpty()) suspend();
+                if (!mountedDevices.isEmpty() || guest != null && guest.context.extensions.hasDevices()) suspend();
                 else join();
                 return;
             }
             if (starting) {
+                if (retryTicks > 0 && --retryTicks > 0) return;
                 mount();
                 return;
             }
             if (runner.busy()) return;
-            join();
-            if (guest == null) return;
+            finishSlice(false);
+            GuestBoard current = guest;
+            if (current == null) return;
             if (guest.restarting()) {
                 powerOff("");
                 start();
@@ -207,7 +218,10 @@ public final class VirtualMachine {
                 return;
             }
             // RPC devices can be rebuilt in place. MMIO and port addresses are fixed in the boot device tree.
-            if (busChanged && !unchangedHardware()) {
+            boolean unchanged = current.context.extensions.present() && (!busChanged || unchangedHardware());
+            // A Forge access check may synchronously break the computer or remove a card.
+            if (guest != current) return;
+            if (!unchanged) {
                 powerOff(ERROR + "hardware_changed");
                 return;
             }
@@ -223,7 +237,9 @@ public final class VirtualMachine {
                     .getTotalWorldTime(),
                 refresh);
             // A callback may have stopped the machine or invalidated its bus.
-            if (isRunning() && !busChanged) runner.submit();
+            if (guest == current && isRunning() && !busChanged && current.context.extensions.present()) {
+                runner.submit();
+            }
         } catch (MountContext.Failure e) {
             powerOff(e.getMessage());
         } catch (IOException e) {
@@ -236,6 +252,7 @@ public final class VirtualMachine {
     }
 
     private void mount() throws IOException {
+        long request = bootRequest;
         IInventory hardware = host.hardware();
         ItemStack cpu = hardware.getStackInSlot(0);
         int frequency = frequency(cpu);
@@ -257,17 +274,24 @@ public final class VirtualMachine {
             for (DeviceTile device : host.peripherals()) {
                 if (mapped(device, z80)) mountedDevices.add(device);
             }
-            StorageDevices.mount(next.context);
+            StorageDevices.mount(next.context, reference != null);
             SerialDevices.mount(next.context);
             if (!z80) {
                 NetworkDevices.mount(next.context);
                 ProjectorDevices.mount(next.context);
                 SoundCards.mount(next.context);
             }
-            next.boot();
+            next.context.extensions.mount(host.rpcDevices());
+            // A mount callback can stop, restart, or unload the host. A stale attempt must never publish its board.
+            if (!starting || request != bootRequest
+                || !host.busError()
+                    .isEmpty())
+                return;
+            if (!next.context.extensions.present()) throw new MountContext.Failure("hardware_changed");
             if (reference != null) {
                 restore(next);
             } else {
+                next.boot();
                 host.terminal()
                     .reset();
                 Packets.refresh(host);
@@ -278,11 +302,21 @@ public final class VirtualMachine {
             busChanged = false;
             dirty = true;
             starting = false;
+            retryTicks = 0;
             failure = "";
             ACTIVE.add(this);
             mounted = true;
+        } catch (MountContext.Retry e) {
+            // Only retry an active mount request. The finally block releases the whole partial boot, including
+            // any earlier disk leases and RAM, while preserving the original snapshot reference.
+            if (!starting || request != bootRequest) return;
+            retryTicks = MOUNT_RETRY_TICKS;
+            failure = e.getMessage();
         } finally {
-            if (!mounted) next.close();
+            if (!mounted) {
+                mountedDevices.clear();
+                next.close();
+            }
         }
         host.changed();
     }
@@ -304,15 +338,28 @@ public final class VirtualMachine {
 
     /** Synchronously fence a pending slice before an inventory change, save or detach. */
     public void join() {
+        finishSlice(true);
+    }
+
+    private void finishSlice(boolean pause) {
         if (runner == null) return;
+        GuestBoard current = guest;
         try {
             runner.join();
+            if (pause) current.context.extensions.pause();
+            if (guest != current) return;
             instructions = guest.instructions();
             byte[] output = guest.drain();
             if (output.length > 0) host.output(output);
-        } catch (ExecutionException e) {
-            LOG.error("OC2 CPU worker failed", e.getCause());
-            powerOff(ERROR + "unknown");
+        } catch (ExecutionException | VMInitializationException e) {
+            if (guest != current) return;
+            Throwable cause = e instanceof ExecutionException ? e.getCause() : e;
+            LOG.error("OC2 CPU or VM device failed", cause);
+            powerOff(
+                ERROR + (cause instanceof VMInitializationException failed ? VMDevices.code(
+                    failed.getErrorMessage()
+                        .orElse(null),
+                    "vm_device_failed") : "unknown"));
         }
     }
 
@@ -320,12 +367,14 @@ public final class VirtualMachine {
         // Mount failures leave the original image untouched until the user can inspect the error.
         boolean keepPaused = starting && guest == null && reference != null && !cause.isEmpty();
         starting = false;
+        retryTicks = 0;
         failure = cause;
         release(!keepPaused);
         host.onOCShutdown();
         host.changed();
     }
 
+    /** Whether a later manual start should reuse the snapshot. Only MountContext.Retry schedules an automatic start. */
     private static boolean retryable(String error) {
         return (ERROR + "insufficient_memory").equals(error) || (ERROR + "not_enough_energy").equals(error)
             || (ERROR + "storage_full").equals(error)
@@ -346,7 +395,15 @@ public final class VirtualMachine {
                 LOG.error("OC2 CPU worker failed during shutdown", e.getCause());
             }
         }
-        if (previous != null) previous.close();
+        if (previous != null) {
+            try {
+                previous.context.extensions.pause();
+            } catch (RuntimeException | LinkageError e) {
+                LOG.error("OC2 VM device could not pause during shutdown", e);
+            } finally {
+                previous.close();
+            }
+        }
         if (snapshot != null) {
             try {
                 if (discard) snapshot.delete();
@@ -369,9 +426,28 @@ public final class VirtualMachine {
         dirty = false;
     }
 
+    /**
+     * Server-thread preflight before breaking a computer or collecting a robot. Flush the live media while
+     * the machine can still be kept in place on failure. Leave shutdown and snapshot retirement to the caller.
+     */
+    public boolean prepareRemoval() {
+        join();
+        GuestBoard current = guest;
+        if (current == null) return true;
+        try {
+            current.context.save();
+            return true;
+        } catch (IOException | RuntimeException | LinkageError error) {
+            LOG.error("Cannot save OC2 media before removal", error);
+            dirty = true;
+            host.changed();
+            return false;
+        }
+    }
+
     private void checkpoint() {
         join();
-        if (guest == null || !dirty) return;
+        if (guest == null || !dirty && !guest.context.extensions.hasDevices()) return;
         try {
             guest.context.save();
             if (snapshot == null) snapshot = SnapshotStore.open(host.world(), null);
@@ -393,11 +469,14 @@ public final class VirtualMachine {
         checkpoint();
         tag.setBoolean("powered", starting || guest != null && reference != null);
         tag.setString("error", failure);
+        if (starting && retryTicks > 0) tag.setInteger("retryTicks", retryTicks);
+        else tag.removeTag("retryTicks");
         if (reference != null) tag.setTag("snapshot", reference.copy());
         else tag.removeTag("snapshot");
     }
 
     public void read(NBTTagCompound tag) {
+        bootRequest++;
         if (guest != null) {
             join();
             release(false);
@@ -406,7 +485,7 @@ public final class VirtualMachine {
         String error = tag.getString("error");
         failure = error.startsWith(ERROR) && error.length() < 96 ? error : "";
         boolean hasImage = (starting || !failure.isEmpty()) && tag.hasKey("snapshot");
-        reference = hasImage ? (NBTTagCompound) tag.getCompoundTag("snapshot")
+        reference = hasImage && tag.hasKey("snapshot", 10) ? (NBTTagCompound) tag.getCompoundTag("snapshot")
             .copy() : null;
         instructions = 0;
         if (hasImage && !SnapshotStore.validReference(reference)) {
@@ -414,10 +493,14 @@ public final class VirtualMachine {
             reference = null;
             failure = ERROR + "state_lost";
         }
+        retryTicks = starting && !failure.isEmpty() && tag.hasKey("retryTicks", 3)
+            ? Math.max(0, Math.min(MOUNT_RETRY_TICKS, tag.getInteger("retryTicks")))
+            : 0;
     }
 
     /** Unload can precede NBT serialization and Forge may later reuse a dormant chunk object. */
     public void dispose() {
+        bootRequest++;
         if (guest == null) return;
         checkpoint();
         starting = reference != null;

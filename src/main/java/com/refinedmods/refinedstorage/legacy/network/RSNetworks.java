@@ -57,6 +57,12 @@ public final class RSNetworks {
         return !node.is("relay") || node.facing != side.ordinal() || (RSRelay.through(node) && node.enabled());
     }
 
+    /** Recheck a pending redstone edit without polling all neighboring blocks for every transferred item. */
+    public static boolean exporting(RSNode relay) {
+        NetworkEntry entry = GRAPH.entry(relay);
+        return entry != null && relay.online() && (!CHANGED.contains(entry) || relay.enabled());
+    }
+
     public static void register(RSNode node) {
         if (node == null || node.isInvalid()
             || node.getWorldObj() == null
@@ -75,7 +81,7 @@ public final class RSNetworks {
         if (existing != null) remove(node);
         Position position = new Position(node);
         NetworkEntry previous = GRAPH.at(position);
-        if (previous != null) remove(previous.node);
+        if (previous != null) previous.node.disconnect();
         NetworkEntry entry = new NetworkEntry(node, position);
         GRAPH.register(entry);
         CHANGED.add(entry);
@@ -85,6 +91,11 @@ public final class RSNetworks {
         if (node == null || node.getWorldObj() == null || node.getWorldObj().isRemote) return;
         NetworkEntry entry = GRAPH.entry(node);
         if (entry == null) return;
+        if ((node.is("relay") && (node.revision != entry.revision || entry.enabled != node.enabled()))
+            || (node.is("security_manager") && node.revision != entry.revision)) {
+            RSRelay.invalidateCrafting();
+            relayDirty = true;
+        }
         // A moved disk or rotated cable may no longer be reachable even within the current server tick.
         // Marking only genuine port edits avoids rebuilding the graph on every interface inventory change.
         if (entry.facing != node.facing || entry.color != node.color
@@ -110,8 +121,10 @@ public final class RSNetworks {
 
     public static void unload(World world) {
         if (world == null || world.isRemote) return;
+        // DimensionManager can unload a world before World.updateEntities drains its deferred tile list.
+        // Close crafting leases and energy registrations as well as removing the graph memberships.
         for (NetworkEntry entry : new ArrayList<>(GRAPH.entries())) {
-            if (entry.position.world() == world) remove(entry.node);
+            if (entry.position.world() == world) entry.node.disconnect();
         }
     }
 
@@ -120,6 +133,7 @@ public final class RSNetworks {
         for (NetworkEntry entry : new ArrayList<>(GRAPH.entries())) {
             detach(entry);
             entry.node.network = null;
+            entry.node.active = false;
         }
         GRAPH.clear();
         CHANGED.clear();
@@ -185,8 +199,12 @@ public final class RSNetworks {
         if (node.network != null && RSContent.isController(node.id) && entry.enabled != enabled)
             node.network.relinkPower();
         if (node.is("security_manager") && entry.revision != node.revision) RSAccess.changed(node);
+        if (node.is("network_receiver") && node.network != null && enabled && !entry.enabled) GRAPH.receiverAvailable();
         if (node.is("network_transmitter") && entry.revision != node.revision) entry.retryAfter = 0;
-        if (node.is("relay") || node.is("security_manager")) relayDirty = true;
+        if (node.is("security_manager")
+            || (node.is("relay") && (ports || entry.revision != node.revision || enabled != entry.enabled))) {
+            relayDirty = true;
+        }
         long cost = enabled ? RSEnergy.usage(node) : 0;
         if (node.network != null && (cost != entry.usage || enabled != entry.enabled
             || (node.is("autocrafter") && entry.revision != node.revision))) {
@@ -224,7 +242,7 @@ public final class RSNetworks {
         for (NetworkEntry entry : pending) {
             RSNode node = entry.node;
             if (entry.mounted || GRAPH.entry(node) != entry || !node.online()) continue;
-            if (node.is("disk_drive") || RSContent.isStorageBlock(node.id)) {
+            if (node.is("disk_drive") || node.is("disk_interface") || RSContent.isStorageBlock(node.id)) {
                 RSStorage.mount(node.network, node);
                 entry.mounted = true;
             } else if (node.is("external_storage")) {

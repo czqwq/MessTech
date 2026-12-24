@@ -88,7 +88,7 @@ public final class ProjectorStreams {
             .getLong(STATE) : 0L;
     }
 
-    static void watch(DeviceTile tile, long session, EntityPlayerMP player, int[] seen) {
+    static void watch(DeviceTile tile, long session, EntityPlayerMP player, int[] seen, boolean framed) {
         Screen screen = SCREENS.get(tile);
         if (screen == null || !screen.powered
             || session != screen.token
@@ -99,12 +99,13 @@ public final class ProjectorStreams {
         for (View view : VIEWS) {
             if (view.player != player) continue;
             if (view.screen == screen) {
+                view.framed |= framed;
                 if (clock - view.lastWatch >= 5) view.acknowledge(seen);
                 return;
             }
             count++;
         }
-        if (count < MAX_VIEWS_PER_PLAYER) VIEWS.addLast(new View(screen, player, seen));
+        if (count < MAX_VIEWS_PER_PLAYER) VIEWS.addLast(new View(screen, player, seen, framed));
     }
 
     @SubscribeEvent
@@ -130,6 +131,13 @@ public final class ProjectorStreams {
                 idle++;
             }
         }
+        // A newly arrived player may still require every strip while another needed only a single one.
+        // Give each a chance to finish the current image before replacing it. Do not wait for an ACK.
+        for (View view : VIEWS) {
+            if (view.screen.encoded[0] != null && !view.delivery.offered(view.screen.revisions)) {
+                view.screen.requested = false;
+            }
+        }
     }
 
     private static ThreadPoolExecutor pool() {
@@ -148,15 +156,20 @@ public final class ProjectorStreams {
 
         private final DeviceTile tile;
         private final Framebuffer framebuffer = new Framebuffer();
-        private final long token = ThreadLocalRandom.current()
-            .nextLong(1, Long.MAX_VALUE);
+        private long token = newToken();
         private final byte[][] encoded = new byte[Framebuffer.BAND_COUNT][];
-        private final int[] revisions = new int[Framebuffer.BAND_COUNT];
+        private int[] revisions = new int[Framebuffer.BAND_COUNT];
         private Future<byte[][]> job;
         private int warmup;
         private boolean powered;
         private boolean requested;
+        private boolean invalidate;
         private long lastWatch = -1;
+
+        private static long newToken() {
+            return ThreadLocalRandom.current()
+                .nextLong(1, Long.MAX_VALUE);
+        }
 
         private Screen(DeviceTile tile) {
             this.tile = tile;
@@ -184,23 +197,37 @@ public final class ProjectorStreams {
         }
 
         private void updatePower() {
-            if (!ProjectorDevices.loaded(tile)) {
-                powered = false;
-                warmup = 0;
-                return;
+            boolean loaded = ProjectorDevices.loaded(tile);
+            boolean next = loaded && drawPower();
+            if (!loaded) warmup = 0;
+            if (powered && !next) {
+                // Discard any completion from the previous power cycle, including delayed client packets.
+                token = newToken();
+                if (job != null) job.cancel(false);
+                job = null;
+                Arrays.fill(encoded, null);
+                revisions = new int[Framebuffer.BAND_COUNT];
+                requested = false;
+                lastWatch = -1;
+                invalidate = true;
             }
-            powered = drawPower();
-            publish(powered ? token : -token);
+            powered = next;
+            if (loaded) publish(powered ? token : -token);
         }
 
         // Called with this VM paused. Never hand a World or the live MMIO buffer to the worker.
         private void capture() {
+            if (invalidate) {
+                framebuffer.invalidate();
+                invalidate = false;
+            }
             if (job != null && job.isDone()) complete();
             if (lastWatch < 0) return;
             if (clock - lastWatch > LEASE_TICKS && job == null) {
                 Arrays.fill(encoded, null);
-                framebuffer.invalidate();
+                // Keep the counters monotonic for clients returning to this same session.
                 requested = false;
+                framebuffer.invalidate();
                 lastWatch = -1;
                 return;
             }
@@ -218,12 +245,15 @@ public final class ProjectorStreams {
         private void complete() {
             try {
                 byte[][] changed = job.get();
+                int[] next = revisions;
                 for (int i = 0; i < changed.length; i++) {
                     if (changed[i] != null && !Arrays.equals(changed[i], encoded[i])) {
+                        if (next == revisions) next = revisions.clone();
                         encoded[i] = changed[i];
-                        if (++revisions[i] == 0) revisions[i]++;
+                        if (++next[i] == 0) next[i]++;
                     }
                 }
+                revisions = next;
             } catch (InterruptedException interrupted) {
                 Thread.currentThread()
                     .interrupt();
@@ -248,20 +278,23 @@ public final class ProjectorStreams {
 
         private final Screen screen;
         private final EntityPlayerMP player;
+        private final FrameDelivery delivery;
         private long lastWatch;
-        private int[] sent;
-        private int cursor;
+        private boolean framed;
 
-        private View(Screen screen, EntityPlayerMP player, int[] seen) {
+        private View(Screen screen, EntityPlayerMP player, int[] seen, boolean framed) {
             this.screen = screen;
             this.player = player;
-            acknowledge(seen);
+            this.framed = framed;
+            delivery = new FrameDelivery(seen);
+            lastWatch = clock;
+            screen.lastWatch = clock;
         }
 
         private void acknowledge(int[] seen) {
             lastWatch = clock;
             screen.lastWatch = clock;
-            sent = seen;
+            delivery.acknowledge(seen, clock);
         }
 
         private boolean valid() {
@@ -277,17 +310,24 @@ public final class ProjectorStreams {
         }
 
         private int sendNext() {
-            for (int i = 0; i < sent.length; i++) {
-                int band = cursor;
-                cursor = (cursor + 1) % sent.length;
-                int revision = screen.revisions[band];
-                if (revision == sent[band] || screen.encoded[band] == null) continue;
-                sent[band] = revision;
-                return ProjectorNetwork.send(screen.tile, screen.token, band, revision, screen.encoded[band], player);
+            if (screen.encoded[0] == null) {
+                // A new display or an expired cache needs a full capture before its first packet.
+                screen.requested = true;
+                return 0;
             }
-            // Avoid re-encoding a busy framebuffer while viewers are still draining the previous frame.
-            screen.requested = true;
-            return 0;
+            int band = delivery.next(screen.revisions, clock);
+            if (delivery.lastInBatch()) screen.requested = true;
+            if (band < 0) return 0;
+            int[] commit = framed && delivery.lastInBatch() ? screen.revisions : null;
+            return ProjectorNetwork.send(
+                screen.tile,
+                screen.token,
+                band,
+                screen.revisions[band],
+                screen.encoded[band],
+                player,
+                framed,
+                commit);
         }
     }
 }

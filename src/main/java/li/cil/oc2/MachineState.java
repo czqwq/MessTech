@@ -22,6 +22,7 @@ import li.cil.oc2.filecard.FileCard;
 import li.cil.oc2.integration.drivers.DriverTarget;
 import li.cil.oc2.net.Packets;
 import li.cil.oc2.robot.RobotEntity;
+import li.cil.oc2.rpc.ProviderState;
 import li.cil.oc2.rpc.RpcDevice;
 import li.cil.oc2.rpc.SystemDevice;
 import li.cil.oc2.serial.SerialDevices;
@@ -37,6 +38,7 @@ public final class MachineState {
     private final VirtualMachine machine;
     private final HardwareInventory hardware;
     private final DeviceBus bus;
+    private final ProviderState providers = new ProviderState();
     private final List<DeviceTile> attached = new ArrayList<>();
     private List<RpcDevice> rpcDevices = Collections.emptyList();
     private UUID id = UUID.randomUUID();
@@ -68,6 +70,14 @@ public final class MachineState {
 
     public IInventory hardware() {
         return hardware;
+    }
+
+    public boolean hasInactiveHardware() {
+        return hardware.hasInactiveHardware();
+    }
+
+    public boolean hardwareIdle() {
+        return !disposed && !machine.isStarting() && !machine.isRunning();
     }
 
     public VirtualMachine machine() {
@@ -123,6 +133,10 @@ public final class MachineState {
         return bus.error();
     }
 
+    public boolean busReady() {
+        return bus.ready();
+    }
+
     public double busEnergyPerTick() {
         return bus.energyPerTick();
     }
@@ -133,6 +147,16 @@ public final class MachineState {
 
     public List<RpcDevice> rpcDevices() {
         return rpcDevices;
+    }
+
+    public ProviderState providers() {
+        return providers;
+    }
+
+    /** Flush the current card objects before the inventory can detach or copy their stacks. */
+    public void exportCards() {
+        machine.join();
+        providers.exportCards();
     }
 
     public List<DriverTarget> driverTargets() {
@@ -155,13 +179,16 @@ public final class MachineState {
                 attached.addAll(bus.peripherals());
                 attached.addAll(bus.cables());
                 for (DeviceTile tile : attached) tile.setController(host);
+            } else {
+                rpcDevices = Collections.emptyList();
             }
-            if (host instanceof ComputerTile computer) computer.syncOCDevices();
+            host.syncOCDevices();
             rebuild = true;
         }
         if (rebuild && bus.error()
             .isEmpty()) {
             rebuild = false;
+            machine.join();
             rpcDevices = collectDevices();
             machine.busChanged();
         }
@@ -172,10 +199,11 @@ public final class MachineState {
     private List<RpcDevice> collectDevices() {
         List<RpcDevice> out = new ArrayList<>();
         out.add(SystemDevice.create(host));
+        host.addOCDevices(out);
         if (host instanceof RobotEntity robot) {
             robot.addRobotDevices(out);
-        } else if (host instanceof ComputerTile computer) {
-            computer.addOCDevices(out);
+        } else if (host instanceof ComputerTile) {
+            WorldDevices.addComputerDevices(host, out);
             RedstoneDevices.addDevices(host, out);
             SerialDevices.addDevices(host, out);
             FileCard.addDevices(host, out);
@@ -191,8 +219,11 @@ public final class MachineState {
             Energy.addDevices(host, tile, out);
             bus.applyAliases(tile, out, first);
         }
-        itemEnergy = API.addItemDevices(host, out);
+        WorldDevices.addItemDevices(host, out);
+        providers.begin();
+        itemEnergy = API.addItemDevices(host, out, providers);
         bus.addExternalDevices(out);
+        providers.finish();
         return Collections.unmodifiableList(out);
     }
 
@@ -213,7 +244,7 @@ public final class MachineState {
 
     public void hardwareChanged() {
         rebuild = true;
-        if (host instanceof ComputerTile computer) computer.syncOCDevices();
+        host.syncOCDevices();
         if (!host.robot()) RedstoneDevices.hardwareChanged(host);
         host.changed();
     }
@@ -222,6 +253,7 @@ public final class MachineState {
         if (disposed) return;
         disposed = true;
         machine.dispose();
+        providers.unload();
         detach();
         bus.reset();
         itemEnergy = 0;
@@ -231,6 +263,8 @@ public final class MachineState {
     public void write(NBTTagCompound tag) {
         NBTTagCompound vmTag = new NBTTagCompound();
         machine.write(vmTag);
+        providers.exportCards();
+        providers.write(tag, hardware);
         tag.setTag("VM", vmTag);
         tag.setLong("MachineMost", id.getMostSignificantBits());
         tag.setLong("MachineLeast", id.getLeastSignificantBits());
@@ -251,21 +285,28 @@ public final class MachineState {
         rpcDevices = Collections.emptyList();
         if (tag.hasKey("MachineMost")) id = new UUID(tag.getLong("MachineMost"), tag.getLong("MachineLeast"));
         owner = tag.hasKey("OwnerMost") ? new UUID(tag.getLong("OwnerMost"), tag.getLong("OwnerLeast")) : null;
-        readPortable(tag);
+        restoreHardware(tag, true);
+        providers.read(tag, hardware);
         terminal = null;
         if (tag.hasKey("oc2Terminal")) terminal().read(tag);
         disposed = false;
         bus.invalidate();
     }
 
-    // Only physical items and charge move with a broken block. No owner, snapshots or network addresses.
+    // Drop previews must not pause a guest. Actual harvest and robot pickup call saveInstalledDevices first.
     public void writePortable(NBTTagCompound tag) {
         hardware.write(tag);
         if (energy > 0) tag.setInteger("Energy", energy);
+        else tag.removeTag("Energy");
     }
 
     public void readPortable(NBTTagCompound tag) {
-        hardware.read(tag);
+        restoreHardware(tag, false);
+    }
+
+    private void restoreHardware(NBTTagCompound tag, boolean fromWorld) {
+        providers.clear();
+        hardware.read(tag, fromWorld);
         energy = Math.max(0, Math.min(energyCapacity(), tag.getInteger("Energy")));
         rebuild = true;
     }

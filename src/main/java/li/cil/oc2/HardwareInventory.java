@@ -8,9 +8,7 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagList;
 
-import li.cil.oc2.block.ComputerTile;
-
-/** Hardware is changed via the owner's inventory screen. It is not exposed as an automation inventory. */
+/** Physical slots. The screen, world devices and optional sided inventory enforce their own access checks. */
 final class HardwareInventory implements IInventory {
 
     private final MachineHost host;
@@ -86,9 +84,9 @@ final class HardwareInventory implements IInventory {
         boolean server = host.world() != null && !host.world().isRemote;
         // Flush the old device before clearing its slot so a moved disk always carries the latest reference.
         if (server) {
-            if (slot >= 10 && parts[slot] != null && host instanceof ComputerTile computer) computer.saveOCDevices();
+            if (slot == 0 || slot >= parts.length - 4 && parts[slot] != null) host.saveInstalledDevices();
             host.machine()
-                .hardwareChanged();
+                .discardState();
         }
         parts[slot] = stack;
         if (stack != null && stack.stackSize > 1) stack.stackSize = 1;
@@ -96,16 +94,26 @@ final class HardwareInventory implements IInventory {
             .hardwareChanged();
     }
 
-    void read(NBTTagCompound tag) {
+    boolean hasInactiveHardware() {
+        for (int i = parts.length - 4; i < parts.length; i++) {
+            if (parts[i] != null && !isItemValidForSlot(i, parts[i])) return true;
+        }
+        return false;
+    }
+
+    void read(NBTTagCompound tag, boolean fromWorld) {
         java.util.Arrays.fill(parts, null);
-        NBTTagList list = tag.getTagList("Hardware", 10);
+        if (!(tag.getTag("Hardware") instanceof NBTTagList list) || list.func_150303_d() != 10) return;
         for (int i = 0; i < list.tagCount(); ++i) {
             NBTTagCompound entry = list.getCompoundTagAt(i);
+            if (!Content.validHardwareEntry(entry)) continue;
             int slot = entry.getByte("Slot") & 255;
-            if (slot >= parts.length) continue;
-            ItemStack stack = ItemStack.loadItemStackFromNBT(entry);
-            if (stack == null || stack.stackSize < 1 || !isItemValidForSlot(slot, stack)) continue;
-            stack.stackSize = 1;
+            if (slot >= parts.length || parts[slot] != null) continue;
+            ItemStack stack = Content.readHardwareItem(entry);
+            if (stack == null) continue;
+            // An addon can be switched off while its items are still registered. Keep the physical
+            // stack available for removal, without allowing it through the normal insertion rules.
+            if (!isItemValidForSlot(slot, stack) && !(fromWorld && slot >= parts.length - 4)) continue;
             parts[slot] = stack;
         }
     }
@@ -118,7 +126,8 @@ final class HardwareInventory implements IInventory {
         NBTTagList list = new NBTTagList();
         for (int i = 0; i < parts.length; ++i) {
             if (parts[i] == null) continue;
-            NBTTagCompound entry = parts[i].writeToNBT(new NBTTagCompound());
+            NBTTagCompound entry = parts[i].copy()
+                .writeToNBT(new NBTTagCompound());
             entry.setByte("Slot", (byte) i);
             list.appendTag(entry);
         }

@@ -107,6 +107,7 @@ public final class RSNetwork {
 
     void invalidate() {
         rebuilding = true;
+        RSRelay.invalidateCrafting();
     }
 
     void relinkPower() {

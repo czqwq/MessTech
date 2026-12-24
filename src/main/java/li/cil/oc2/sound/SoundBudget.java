@@ -14,7 +14,7 @@ final class SoundBudget {
             limit = 0;
             available = 0;
         } else {
-            double ceiling = Math.max(SoundStream.MAX_SAMPLES + 32, bytesPerSecond / 2.0);
+            double ceiling = Math.max(SoundStream.MAX_SAMPLES + 2 * SoundMessage.HEADER_BYTES, bytesPerSecond / 2.0);
             if (limit == 0) {
                 available = bytesPerSecond / 2.0;
             } else {
@@ -30,5 +30,18 @@ final class SoundBudget {
         if (bytes <= 0 || bytes > available) return false;
         available -= bytes;
         return true;
+    }
+
+    /** Prepay the eventual STOP when a listener first hears this card, so stopping never waits on the budget. */
+    int payload(boolean newListener) {
+        return (int) available - overhead(newListener);
+    }
+
+    boolean takeFrame(int samples, boolean newListener) {
+        return samples > 0 && take(samples + overhead(newListener));
+    }
+
+    private static int overhead(boolean newListener) {
+        return SoundMessage.HEADER_BYTES * (newListener ? 2 : 1);
     }
 }

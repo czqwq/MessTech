@@ -55,10 +55,13 @@ import com.gtnewhorizon.structurelib.structure.StructureDefinition;
 
 import appeng.api.networking.IGrid;
 import appeng.me.GridAccessException;
+import cpw.mods.fml.relauncher.Side;
+import cpw.mods.fml.relauncher.SideOnly;
 import goodgenerator.items.GGMaterial;
 import gregtech.api.casing.Casings;
 import gregtech.api.enums.HatchElement;
 import gregtech.api.enums.Materials;
+import gregtech.api.enums.SoundResource;
 import gregtech.api.interfaces.ITexture;
 import gregtech.api.interfaces.metatileentity.IMetaTileEntity;
 import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
@@ -1845,6 +1848,12 @@ public class MTNanoScaleFoundry extends MTMultiThreadMachineBase<MTNanoScaleFoun
     @Override
     public IMetaTileEntity newMetaEntity(IGregTechTileEntity aTileEntity) {
         return new MTNanoScaleFoundry(mName);
+    }
+
+    @Override
+    @SideOnly(Side.CLIENT)
+    protected SoundResource getActivitySoundLoop() {
+        return SoundResource.GT_MACHINES_NANOCHIP;
     }
 
     @Override

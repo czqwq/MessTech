@@ -7,6 +7,10 @@ Process rules for anyone working in this repo - human or agent. The detailed, pe
 
 ## Docs index
 
+- [docs/oc2/README.md](docs/oc2/README.md) - OpenComputers II 独立子模组、RISC-V／Z80、OC1 Lua、原生 OC 与 Computronics 联动。
+
+- [docs/refinedstorage/README.md](docs/refinedstorage/README.md) - Refined Storage 2 独立子模组、GTNH 配方阶段、终端与自动合成、存储和权限迁移。
+
 - [docs/omega-lhc/README.md](docs/omega-lhc/README.md) - Ω 强子对撞机：双环结构与仓位、UEV 造价、UIV 回流、四线程束流合成与区块加载。
 - docs/machine-pattern-integration.md - 样板集成核心、机器样板输入总成／总线：NEI 配方池标记、AE 直发、催化剂与连接 GUI。
 

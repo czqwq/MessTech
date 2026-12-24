@@ -25,35 +25,52 @@ import li.cil.oc2.robot.RobotEntity;
 /** Keep optional API types out of the call sites loaded without the respective mod. */
 final class PowerAdapters {
 
-    static final String RF_API = "CoFHAPI|energy";
     static final String IC2_MOD = "IC2";
-    static final boolean HAS_IC2 = Loader.isModLoaded(IC2_MOD);
-    static final boolean HAS_OC = Loader.isModLoaded("OpenComputers");
-    private static final boolean HAS_RF = ModAPIManager.INSTANCE.hasAPI(RF_API) || Loader.isModLoaded(RF_API);
-    private static final boolean HAS_GT = Loader.isModLoaded("gregtech");
+    private static boolean hasIC2;
+    private static boolean hasOC;
+    private static boolean hasRF;
+    private static boolean hasGT;
 
     private PowerAdapters() {}
 
+    static void initialize() {
+        hasIC2 = Loader.isModLoaded(IC2_MOD);
+        hasOC = Loader.isModLoaded("OpenComputers");
+        hasRF = ModAPIManager.INSTANCE.hasAPI(Energy.RF_API) || Loader.isModLoaded(Energy.RF_API);
+        hasGT = Loader.isModLoaded("gregtech");
+        if (hasOC) OpenComputersPower.initialize();
+    }
+
+    static boolean hasIndustrialPower() {
+        return hasIC2;
+    }
+
+    static boolean chargerOutputEnabled() {
+        return !hasGT || GregTechRates.allowsOutput();
+    }
+
     static int euToRf() {
-        return HAS_GT ? GregTechRates.euToRf() : 360;
+        return hasGT ? GregTechRates.euToRf() : 360;
     }
 
     static int receive(Object target, ForgeDirection side, int amount) {
         if (amount <= 0) return 0;
         if (target instanceof EnergyTile tile) return tile.receiveEnergy(side, amount, false);
+        // These methods survive Forge stripping the optional RF interface. Do not retry via MachineHost or RF.
+        if (target instanceof RobotEntity robot) return robot.receiveEnergy(side, amount, false);
         if (target instanceof MachineHost host) return host.receiveEnergy(amount, false);
-        if (HAS_OC && OpenComputersPower.supports(target)) return OpenComputersPower.receive(target, amount);
-        return HAS_RF ? Flux.receive(target, side, amount) : 0;
+        if (hasOC && OpenComputersPower.supports(target)) return OpenComputersPower.receive(target, amount);
+        return hasRF ? Flux.receive(target, side, amount) : 0;
     }
 
     static int charge(ItemStack stack, int amount) {
-        if (stack == null || stack.stackSize != 1 || amount <= 0) return 0;
+        if (stack == null || stack.stackSize != 1 || amount <= 0 || stack.getItem() == null) return 0;
         if (stack.getItem() == Content.item("robot")) {
             return Config.robotsUseEnergy() ? RobotEntity.chargeItem(stack, amount, false) : 0;
         }
-        if (HAS_OC && OpenComputersPower.supports(stack)) return OpenComputersPower.receive(stack, amount);
-        if (HAS_RF && Flux.supports(stack)) return Flux.charge(stack, amount);
-        return HAS_IC2 ? Industrial.charge(stack, amount) : 0;
+        if (hasOC && OpenComputersPower.supports(stack)) return OpenComputersPower.receive(stack, amount);
+        if (hasRF && Flux.supports(stack)) return Flux.charge(stack, amount);
+        return hasIC2 ? Industrial.charge(stack, amount) : 0;
     }
 
     private static final class GregTechRates {
@@ -64,6 +81,11 @@ final class PowerAdapters {
 
         static int rfToEu() {
             return GregTechAPI.mRFtoEU;
+        }
+
+        static boolean allowsOutput() {
+            // External transformers determine the reverse conversion. We cannot cap their EU like an item charge.
+            return !GregTechAPI.mInputRF || EnergyMath.safeTransformerRate(rfToEu(), euToRf());
         }
     }
 
@@ -96,8 +118,10 @@ final class PowerAdapters {
         }
 
         static int charge(ItemStack stack, int amount) {
-            if (!(stack.getItem() instanceof IElectricItem) || ElectricItem.manager == null) return 0;
-            int ratio = HAS_GT ? GregTechRates.rfToEu() : 20;
+            // GT uses the electric item interface on metaitems which also contain non-electric variants.
+            if (!(stack.getItem() instanceof IElectricItem item) || ElectricItem.manager == null
+                || !(item.getMaxCharge(stack) > 0)) return 0;
+            double ratio = EnergyMath.batteryRate(hasGT ? GregTechRates.rfToEu() : 20, euToRf());
             if (ratio <= 0) return 0;
             double offered = (double) amount * ratio / 100.0;
             double charged = ElectricItem.manager.charge(stack, offered, Integer.MAX_VALUE, false, false);

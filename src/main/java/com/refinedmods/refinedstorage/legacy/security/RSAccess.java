@@ -10,7 +10,10 @@ import java.util.UUID;
 import java.util.WeakHashMap;
 
 import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.item.ItemStack;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.management.ServerConfigurationManager;
 import net.minecraft.util.ChatComponentTranslation;
 import net.minecraft.util.EnumChatFormatting;
 import net.minecraft.util.StatCollector;
@@ -101,24 +104,50 @@ public final class RSAccess {
     public static boolean allows(RSNode node, EntityPlayer player, Permission permission) {
         if (node == null || player == null || permission == null || node.isInvalid()) return false;
         if (player.worldObj.isRemote) return true;
-        return authorizes(node, player.getUniqueID(), permission);
+        UUID actor = actor(player);
+        if (node.is("security_manager") && canManageOwnDevice(node.owner, actor, permission)) return true;
+        return authorizes(node, actor, permission) || operator(player);
+    }
+
+    private static UUID actor(EntityPlayer player) {
+        return player instanceof FakePlayer ? null : player.getUniqueID();
+    }
+
+    private static boolean operator(EntityPlayer player) {
+        if (!(player instanceof EntityPlayerMP) || player instanceof FakePlayer) return false;
+        MinecraftServer server = MinecraftServer.getServer();
+        if (server == null) return false;
+        ServerConfigurationManager players = server.getConfigurationManager();
+        if (players == null || player.getGameProfile()
+            .getId() == null
+            || !players.func_152596_g(player.getGameProfile())
+            || !players.playerEntityList.contains(player)) return false;
+        // Vanilla's command permission check also accepts every LAN guest when commands are shared.
+        return (server.isSinglePlayer() && player.getCommandSenderName()
+            .equalsIgnoreCase(server.getServerOwner())) || players.func_152603_m()
+                .func_152683_b(player.getGameProfile()) != null;
+    }
+
+    /** Recovery applies only to the manager being edited, never to devices sharing its network. */
+    static boolean canManageOwnDevice(UUID owner, UUID actor, Permission permission) {
+        return actor != null && actor.equals(owner)
+            && (permission == Permission.OPEN || permission == Permission.SECURITY
+                || permission == Permission.BUILD
+                || permission == Permission.CONFIGURE);
+    }
+
+    /** A player acting directly may be an operator. Equipment with a recorded owner never inherits OP. */
+    public static boolean allowsPlayerNetwork(RSNetwork network, EntityPlayer player, Permission permission) {
+        if (network == null || player == null || permission == null) return false;
+        return player.worldObj.isRemote || allowsNetwork(network, actor(player), permission) || operator(player);
     }
 
     /** Also used by devices acting on another network for an offline owner. Never resolves a player by username. */
     public static boolean authorizes(RSNode node, UUID actor, Permission permission) {
         if (node == null || permission == null || node.isInvalid()) return false;
-        boolean manager = node.is("security_manager");
-        if (manager && actor != null
-            && actor.equals(node.owner)
-            && (permission == Permission.OPEN || permission == Permission.SECURITY
-                || permission == Permission.BUILD
-                || permission == Permission.CONFIGURE)) {
-            // A second manager must never make this manager inaccessible to its owner.
-            return true;
-        }
         if (node.network == null) return RSContent.isPortable(node.id);
         if (!allowsNetwork(node.network, actor, permission)) return false;
-        if (manager && (permission == Permission.OPEN || permission == Permission.BUILD
+        if (node.is("security_manager") && (permission == Permission.OPEN || permission == Permission.BUILD
             || permission == Permission.CONFIGURE)) {
             return allowsNetwork(node.network, actor, Permission.SECURITY);
         }
@@ -136,13 +165,14 @@ public final class RSAccess {
     }
 
     private static boolean local(RSNetwork network, UUID actor, Permission permission) {
-        if (!SecurityHistory.allows(network, actor, permission)) return false;
+        List<SecurityData.Account> detached = SecurityHistory.detachedAccounts(network);
+        if (detached == null) return false;
         Collection<RSNode> managers = network.securityManagers();
-        if (managers.isEmpty()) return true;
+        if (managers.isEmpty() && detached.isEmpty()) return true;
         if (actor == null) return false;
         Snapshot snapshot = POLICIES.get(network);
-        if (snapshot == null || !snapshot.current(managers)) {
-            snapshot = new Snapshot(managers);
+        if (snapshot == null || !snapshot.current(managers, detached)) {
+            snapshot = new Snapshot(managers, detached);
             POLICIES.put(network, snapshot);
         }
         return snapshot.policies.allows(actor, permission);
@@ -167,6 +197,7 @@ public final class RSAccess {
     public static boolean canConnect(RSNode node, EntityPlayer player) {
         if (node == null || player == null || node.isInvalid()) return false;
         if (player.worldObj.isRemote) return true;
+        if (node.is("security_manager") && player instanceof FakePlayer) return false;
         for (ForgeDirection side : ForgeDirection.VALID_DIRECTIONS) {
             RSNode other = RSNode.at(
                 node.getWorldObj(),
@@ -174,8 +205,8 @@ public final class RSAccess {
                 node.yCoord + side.offsetY,
                 node.zCoord + side.offsetZ);
             if (other == null || !RSNetworks.connects(node, side, other)) continue;
-            if (!allowsNetwork(other.network, player.getUniqueID(), Permission.BUILD)) return false;
-            if (node.is("security_manager") && !allowsNetwork(other.network, player.getUniqueID(), Permission.SECURITY))
+            if (!allowsPlayerNetwork(other.network, player, Permission.BUILD)) return false;
+            if (node.is("security_manager") && !allowsPlayerNetwork(other.network, player, Permission.SECURITY))
                 return false;
         }
         return true;
@@ -230,7 +261,7 @@ public final class RSAccess {
                 state + StatCollector.translateToLocal(permission.key)
                     + (SecurityCards.modified(stack, permission) ? " *" : ""));
         }
-        lines.add(EnumChatFormatting.GRAY + StatCollector.translateToLocal("refinedstorage.security.edit"));
+        lines.add(EnumChatFormatting.GRAY + StatCollector.translateToLocal("refinedstorage.security.reset_hint"));
     }
 
     /** Keep only UUIDs, grants and weak references. A cached policy must not retain an unloaded world. */
@@ -238,8 +269,14 @@ public final class RSAccess {
 
         private final ManagerPolicies policies = new ManagerPolicies();
         private final List<Version> versions = new ArrayList<>();
+        private final List<SecurityData.Account> detached;
 
-        Snapshot(Collection<RSNode> managers) {
+        Snapshot(Collection<RSNode> managers, List<SecurityData.Account> detached) {
+            this.detached = detached;
+            // A chunk unload must not cause a fallback card to override another manager's explicit player card.
+            for (SecurityData.Account account : detached) {
+                policies.add(account.owner(), account.cards(), account.fallback());
+            }
             for (RSNode manager : managers) {
                 versions.add(new Version(new WeakReference<>(manager), manager.revision, manager.owner));
                 // A command-placed manager with no owner must never lock a network permanently.
@@ -249,8 +286,8 @@ public final class RSAccess {
             }
         }
 
-        boolean current(Collection<RSNode> managers) {
-            if (versions.size() != managers.size()) return false;
+        boolean current(Collection<RSNode> managers, List<SecurityData.Account> detached) {
+            if (this.detached != detached || versions.size() != managers.size()) return false;
             int index = 0;
             for (RSNode manager : managers) {
                 Version version = versions.get(index++);

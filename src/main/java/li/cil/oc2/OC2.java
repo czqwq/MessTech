@@ -16,16 +16,19 @@ import cpw.mods.fml.common.Mod;
 import cpw.mods.fml.common.SidedProxy;
 import cpw.mods.fml.common.event.FMLInitializationEvent;
 import cpw.mods.fml.common.event.FMLPreInitializationEvent;
+import cpw.mods.fml.common.event.FMLServerStartingEvent;
 import cpw.mods.fml.common.event.FMLServerStoppedEvent;
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import cpw.mods.fml.common.network.NetworkRegistry;
 import li.cil.oc2.bus.BusCable;
 import li.cil.oc2.device.vanilla.VanillaDevices;
 import li.cil.oc2.energy.Energy;
+import li.cil.oc2.entity.CatBehavior;
 import li.cil.oc2.ethernet.NetworkDevices;
 import li.cil.oc2.filecard.FileCard;
 import li.cil.oc2.fs.BuiltinFileSystem;
 import li.cil.oc2.inet.InternetGateway;
+import li.cil.oc2.integration.computercraft.ComputerCraft;
 import li.cil.oc2.integration.oc.OCWrench;
 import li.cil.oc2.media.MediaImages;
 import li.cil.oc2.media.MediaSync;
@@ -40,12 +43,14 @@ import li.cil.oc2.vm.VirtualMachine;
 @Mod(
     modid = OC2.MOD_ID,
     name = "OpenComputers II",
-    version = "1.0.0-mc1.7.10",
+    version = OC2.VERSION,
+    acceptableRemoteVersions = "[" + OC2.VERSION + "]",
     acceptedMinecraftVersions = "[1.7.10]",
-    dependencies = "after:OpenComputers;after:computronics;after:IC2")
+    dependencies = "after:OpenComputers;after:computronics;after:IC2;after:ComputerCraft")
 public final class OC2 {
 
     public static final String MOD_ID = "oc2";
+    public static final String VERSION = "1.1.0-mc1.7.10";
     public static final Logger LOG = LogManager.getLogger(MOD_ID);
 
     @Mod.Instance(MOD_ID)
@@ -75,7 +80,9 @@ public final class OC2 {
         Recipes.register();
         MediaState.initialize();
         Energy.initialize();
+        CatBehavior.initialize();
         OCWrench.initialize();
+        ComputerCraft.initialize();
         VanillaDevices.initialize();
         InternetGateway.initialize();
         PROXY.init();
@@ -87,8 +94,14 @@ public final class OC2 {
     }
 
     @Mod.EventHandler
+    public void starting(FMLServerStartingEvent event) {
+        BuiltinFileSystem.serverStarted(event);
+    }
+
+    @Mod.EventHandler
     public void stopped(FMLServerStoppedEvent event) {
         VirtualMachine.shutdownWorkers();
+        BuiltinFileSystem.serverStopped();
         FileCard.shutdown();
         SoundCards.shutdown();
         ProjectorDevices.shutdown();

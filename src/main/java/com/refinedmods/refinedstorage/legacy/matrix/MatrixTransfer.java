@@ -57,7 +57,7 @@ final class MatrixTransfer {
         return RSPattern.safe(key);
     }
 
-    static NBTTagCompound crafting(List<? extends List<RSKey>> slots, boolean max) {
+    static NBTTagCompound crafting(List<? extends List<RSKey>> slots, int batches) {
         if (slots == null || slots.size() != MatrixDraft.CRAFT) return null;
         NBTTagList cells = new NBTTagList();
         for (List<RSKey> variants : slots) {
@@ -73,7 +73,7 @@ final class MatrixTransfer {
         }
         NBTTagCompound payload = new NBTTagCompound();
         payload.setTag("Cells", cells);
-        payload.setBoolean("Max", max);
+        payload.setInteger("Batches", Math.max(1, Math.min(64, batches)));
         return payload;
     }
 
@@ -97,8 +97,9 @@ final class MatrixTransfer {
             }
             choices.add(keys);
         }
-        return IngredientPlan
-            .choose(choices, this::available, payload.getBoolean("Max"), context.id.equals("pattern_grid"));
+        boolean pattern = context.id.equals("pattern_grid");
+        int batches = payload.hasKey("Batches") ? payload.getInteger("Batches") : payload.getBoolean("Max") ? 64 : 1;
+        return IngredientPlan.choose(choices, this::available, pattern ? 1 : batches, pattern);
     }
 
     static NBTTagCompound processing(List<ResourceAmount> inputs, List<ResourceAmount> outputs) {

@@ -11,6 +11,7 @@ import net.minecraft.entity.item.EntityItem;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.inventory.IInventory;
+import net.minecraft.inventory.ISidedInventory;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.util.AxisAlignedBB;
@@ -24,6 +25,8 @@ import net.minecraftforge.common.util.ForgeDirection;
 import net.minecraftforge.event.world.ChunkEvent;
 import net.minecraftforge.fluids.FluidTank;
 
+import cofh.api.energy.IEnergyReceiver;
+import cpw.mods.fml.common.Optional;
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import cpw.mods.fml.common.registry.EntityRegistry;
 import cpw.mods.fml.relauncher.Side;
@@ -33,13 +36,19 @@ import li.cil.oc2.Content;
 import li.cil.oc2.MachineHost;
 import li.cil.oc2.MachineState;
 import li.cil.oc2.OC2;
+import li.cil.oc2.energy.Energy;
+import li.cil.oc2.integration.computronics.ComputronicsCards;
+import li.cil.oc2.integration.oc.RobotConnection;
 import li.cil.oc2.net.Session;
 import li.cil.oc2.robot.modules.RobotModules;
+import li.cil.oc2.robot.modules.RobotObstructions;
 import li.cil.oc2.robot.modules.RobotPlayer;
 import li.cil.oc2.rpc.RpcDevice;
 
 /** A mobile computer. Only the server runs a VM, services its peripherals and advances the action queue. */
-public final class RobotEntity extends Entity implements MachineHost {
+@Optional.Interface(iface = "cofh.api.energy.IEnergyReceiver", modid = Energy.RF_API)
+public final class RobotEntity extends Entity
+    implements MachineHost, ComputronicsCards.ColorTarget, IEnergyReceiver, ISidedInventory {
 
     static final float SIZE = 14f / 16f;
     static final double BASE_OFFSET = (1 - SIZE) / 2;
@@ -47,6 +56,7 @@ public final class RobotEntity extends Entity implements MachineHost {
     private static final int SLOT = 17;
     private static final int COLOR = 18;
     private static final int VALUE = 19;
+    private static final int SHELL_COLOR = 20;
     private static final int DEFAULT_COLOR = 0xEEEEFF;
     private static final ForgeDirection[] YAW_TO_FACE = { ForgeDirection.SOUTH, ForgeDirection.WEST,
         ForgeDirection.NORTH, ForgeDirection.EAST };
@@ -54,9 +64,12 @@ public final class RobotEntity extends Entity implements MachineHost {
     private final RobotInventory cargo = new RobotInventory(this);
     private final RobotMotion motion = new RobotMotion();
     private final RobotAnimation animation = new RobotAnimation();
+    private final RobotObstructions obstructions = new RobotObstructions();
     private MachineState state = new MachineState(this);
+    private final RobotConnection oc = new RobotConnection(this);
     private RobotDevice device;
     private NBTTagCompound suspended;
+    private boolean suspending;
     private boolean packing;
     private boolean disposed;
     private boolean hasOrigin;
@@ -122,6 +135,7 @@ public final class RobotEntity extends Entity implements MachineHost {
         if (world.isRemote) return true;
         robot.state.owner(placingOwner(player));
         robot.calibrate();
+        robot.obstructions.observe(robot);
         if (stack.hasDisplayName()) robot.name = stack.getDisplayName();
         if (!robot.cargo.unpack(stack) || !world.spawnEntityInWorld(robot)) {
             robot.setDead();
@@ -145,8 +159,16 @@ public final class RobotEntity extends Entity implements MachineHost {
         return RobotInventory.readCargo(stack);
     }
 
+    public static ItemStack itemTool(ItemStack stack) {
+        return RobotInventory.readTool(stack);
+    }
+
     public static int itemEnergy(ItemStack stack) {
         return RobotInventory.itemEnergy(stack);
+    }
+
+    public static int itemEnergy(ItemStack stack, int capacity) {
+        return RobotInventory.itemEnergy(stack, capacity);
     }
 
     public static int chargeItem(ItemStack stack, int amount, boolean simulate) {
@@ -189,8 +211,181 @@ public final class RobotEntity extends Entity implements MachineHost {
     }
 
     @Override
+    public boolean canConnectEnergy(ForgeDirection from) {
+        return Config.robotsUseEnergy() && canAccessCargo()
+            && !worldObj.isRemote
+            && worldObj.blockExists(x(), y(), z());
+    }
+
+    @Override
+    public int receiveEnergy(ForgeDirection from, int maxReceive, boolean simulate) {
+        if (maxReceive <= 0 || !canConnectEnergy(from)) return 0;
+        return Math.max(0, receiveEnergy(maxReceive, simulate));
+    }
+
+    @Override
+    public int getEnergyStored(ForgeDirection from) {
+        return canConnectEnergy(from) ? energy() : 0;
+    }
+
+    @Override
+    public int getMaxEnergyStored(ForgeDirection from) {
+        return canConnectEnergy(from) ? energyCapacity() : 0;
+    }
+
+    @Override
     public IInventory robotCargo() {
         return cargo;
+    }
+
+    /** External transfers must also recheck the caller's permissions and this robot's current cell. */
+    public boolean canAccessCargo() {
+        return available() && addedToChunk;
+    }
+
+    private boolean available() {
+        return worldObj != null && isEntityAlive() && !packing && !suspending && suspended == null && !disposed;
+    }
+
+    // Hoppers supply neither an owner nor their target coordinates. While the robot straddles two
+    // cells either hopper could find it. OC2's authenticated RobotPort uses robotCargo() directly.
+    private boolean allowsAutomation() {
+        if (Config.ownerOnly || !canAccessCargo()
+            || worldObj.isRemote
+            || worldObj.captureBlockSnapshots
+            || worldObj.restoringBlockSnapshots
+            || worldObj.getEntityByID(getEntityId()) != this) return false;
+        int x = x();
+        int y = y();
+        int z = z();
+        return chunkCoordX == (x >> 4) && chunkCoordZ == (z >> 4)
+            && worldObj.blockExists(x, y, z)
+            && boundingBox.minX >= x
+            && boundingBox.maxX <= x + 1
+            && boundingBox.minY >= y
+            && boundingBox.maxY <= y + 1
+            && boundingBox.minZ >= z
+            && boundingBox.maxZ <= z + 1;
+    }
+
+    @Override
+    public int getSizeInventory() {
+        return allowsAutomation() ? cargo.getSizeInventory() : 0;
+    }
+
+    @Override
+    public int[] getAccessibleSlotsFromSide(int side) {
+        int[] slots = new int[side >= 0 && side < 6 ? getSizeInventory() : 0];
+        for (int i = 0; i < slots.length; i++) slots[i] = i;
+        return slots;
+    }
+
+    @Override
+    public ItemStack getStackInSlot(int slot) {
+        return slot >= 0 && slot < getSizeInventory() ? cargo.getStackInSlot(slot) : null;
+    }
+
+    @Override
+    public boolean isItemValidForSlot(int slot, ItemStack stack) {
+        // Forge's hopper asks about the whole source stack before splitting it to fit each slot.
+        return slot >= 0 && slot < getSizeInventory()
+            && stack != null
+            && stack.getItem() != null
+            && stack.stackSize > 0
+            && cargo.isItemValidForSlot(slot, stack);
+    }
+
+    @Override
+    public boolean canInsertItem(int slot, ItemStack stack, int side) {
+        if (side < 0 || side >= 6 || !isItemValidForSlot(slot, stack)) return false;
+        ItemStack stored = cargo.getStackInSlot(slot);
+        return stored == null || stored.isItemEqual(stack) && ItemStack.areItemStackTagsEqual(stored, stack)
+            && stored.stackSize < Math.min(getInventoryStackLimit(), stored.getMaxStackSize());
+    }
+
+    @Override
+    public boolean canExtractItem(int slot, ItemStack stack, int side) {
+        if (side < 0 || side >= 6 || !isItemValidForSlot(slot, stack)) return false;
+        ItemStack stored = cargo.getStackInSlot(slot);
+        return stored != null && stored.stackSize >= stack.stackSize
+            && stored.isItemEqual(stack)
+            && ItemStack.areItemStackTagsEqual(stored, stack);
+    }
+
+    @Override
+    public ItemStack decrStackSize(int slot, int count) {
+        return count > 0 && slot >= 0 && slot < getSizeInventory() ? cargo.decrStackSize(slot, count) : null;
+    }
+
+    @Override
+    public ItemStack getStackInSlotOnClosing(int slot) {
+        return decrStackSize(slot, Integer.MAX_VALUE);
+    }
+
+    @Override
+    public void setInventorySlotContents(int slot, ItemStack stack) {
+        if (slot < 0 || slot >= getSizeInventory() || stack != null && !RobotInventory.validCargo(stack)) return;
+        cargo.setInventorySlotContents(slot, stack);
+    }
+
+    @Override
+    public String getInventoryName() {
+        return hasCustomInventoryName() ? name : cargo.getInventoryName();
+    }
+
+    @Override
+    public boolean hasCustomInventoryName() {
+        return !name.isEmpty();
+    }
+
+    @Override
+    public int getInventoryStackLimit() {
+        return cargo.getInventoryStackLimit();
+    }
+
+    @Override
+    public void markDirty() {
+        if (allowsAutomation()) cargo.markDirty();
+    }
+
+    @Override
+    public boolean isUseableByPlayer(EntityPlayer player) {
+        return allowsAutomation() && canUse(player);
+    }
+
+    @Override
+    public void openInventory() {}
+
+    @Override
+    public void closeInventory() {}
+
+    public IInventory robotTool() {
+        return cargo.tool;
+    }
+
+    @Override
+    public void saveOCDevices() {
+        oc.saveCards();
+    }
+
+    @Override
+    public void syncOCDevices() {
+        oc.sync();
+    }
+
+    @Override
+    public void addOCDevices(List<RpcDevice> out) {
+        oc.addDevices(out);
+    }
+
+    @Override
+    public void onOCShutdown() {
+        oc.shutdown();
+    }
+
+    @Override
+    public Object visibleDatabase(String address) {
+        return oc.visibleDatabase(address);
     }
 
     public FluidTank tank() {
@@ -214,6 +409,17 @@ public final class RobotEntity extends Entity implements MachineHost {
 
     public int getStatusColor() {
         return dataWatcher.getWatchableObjectInt(COLOR);
+    }
+
+    // The upgrade's native item NBT owns the tint. A watcher only mirrors the active upgrades to tracking clients.
+    public int getShellColor() {
+        return dataWatcher.getWatchableObjectInt(SHELL_COLOR);
+    }
+
+    @Override
+    public void setShellColor(int color) {
+        int next = color < 0 ? -1 : color & 0xFFFFFF;
+        if (getShellColor() != next) dataWatcher.updateObject(SHELL_COLOR, next);
     }
 
     void setStatusColor(int color) {
@@ -263,10 +469,7 @@ public final class RobotEntity extends Entity implements MachineHost {
 
     @Override
     public boolean canUse(EntityPlayer player) {
-        return player != null && !isDead
-            && !packing
-            && suspended == null
-            && !disposed
+        return player != null && available()
             && player.isEntityAlive()
             && worldObj == player.worldObj
             && getDistanceSqToEntity(player) <= 64
@@ -297,6 +500,7 @@ public final class RobotEntity extends Entity implements MachineHost {
         dataWatcher.addObject(SLOT, (byte) 0);
         dataWatcher.addObject(COLOR, DEFAULT_COLOR);
         dataWatcher.addObject(VALUE, 1f);
+        dataWatcher.addObject(SHELL_COLOR, -1);
     }
 
     @Override
@@ -328,12 +532,17 @@ public final class RobotEntity extends Entity implements MachineHost {
     private void pack(EntityPlayer player) {
         packing = true;
         try {
+            if (!machine().prepareRemoval()) {
+                player.addChatMessage(new ChatComponentTranslation("message.oc2.machine_write_failed"));
+                return;
+            }
             // Close every container before copying its slots. No stale C0E packet may take a second copy.
             for (Object viewer : worldObj.playerEntities.toArray()) {
                 if (viewer instanceof EntityPlayerMP user && user.openContainer instanceof Session session
                     && session.host == this) user.closeScreen();
             }
             machine().stop();
+            saveInstalledDevices();
             ItemStack item = cargo.pack(name);
             if (item == null) {
                 player.addChatMessage(new ChatComponentTranslation("message.oc2.robot.too_large"));
@@ -364,12 +573,14 @@ public final class RobotEntity extends Entity implements MachineHost {
             state = new MachineState(this);
             device = null;
             state.read(suspended);
+            oc.read(suspended);
             suspended = null;
         }
         if (!hasOrigin || dimension != originDimension) {
             calibrate();
             motion.reset();
         }
+        oc.tick();
         state.tick();
         if (isDead || suspended != null) return;
         boolean active = machine().isRunning() || machine().isStarting();
@@ -386,6 +597,7 @@ public final class RobotEntity extends Entity implements MachineHost {
             motion.tick(this);
             changed();
         }
+        if (!isDead && suspended == null) obstructions.observe(this);
     }
 
     @Override
@@ -439,15 +651,24 @@ public final class RobotEntity extends Entity implements MachineHost {
             disposed = true;
             machine().stop();
             state.dispose();
+            oc.dispose();
         }
     }
 
     private void suspend() {
-        if (!isDead && !disposed && suspended == null) {
+        if (isDead || disposed || suspending || suspended != null) return;
+        // OC and module save callbacks may attempt a transfer before the snapshot is complete.
+        suspending = true;
+        try {
+            obstructions.reset();
             NBTTagCompound snapshot = new NBTTagCompound();
+            oc.write(snapshot);
             state.write(snapshot);
             suspended = snapshot;
             state.dispose();
+            oc.dispose();
+        } finally {
+            suspending = false;
         }
     }
 
@@ -463,6 +684,7 @@ public final class RobotEntity extends Entity implements MachineHost {
         NBTTagCompound machine = suspended;
         if (machine == null) {
             machine = new NBTTagCompound();
+            oc.write(machine);
             state.write(machine);
         }
         tag.setTag("Machine", machine);
@@ -482,22 +704,33 @@ public final class RobotEntity extends Entity implements MachineHost {
 
     @Override
     protected void readEntityFromNBT(NBTTagCompound tag) {
+        obstructions.reset();
         suspended = null;
         packing = false;
         disposed = false;
         device = null;
-        state.read(tag.getCompoundTag("Machine"));
+        NBTTagCompound machine = tag.getCompoundTag("Machine");
+        state.read(machine);
+        oc.read(machine);
         cargo.read(tag);
         motion.read(tag.getCompoundTag("Commands"));
         setSelectedSlot(tag.getByte("Selected"));
         setStatusColor(tag.hasKey("Color") ? tag.getInteger("Color") : DEFAULT_COLOR);
         setStatusValue(tag.hasKey("Value") ? tag.getFloat("Value") : 1f);
         name = tag.getString("RobotName");
-        hasOrigin = tag.hasKey("OriginDimension");
+        hasOrigin = validOrigin(tag);
         originDimension = tag.getInteger("OriginDimension");
         originX = tag.getInteger("OriginX");
         originY = tag.getInteger("OriginY");
         originZ = tag.getInteger("OriginZ");
+    }
+
+    static boolean validOrigin(NBTTagCompound tag) {
+        return tag.hasKey("OriginDimension", 3) && tag.hasKey("OriginX", 3)
+            && tag.hasKey("OriginY", 3)
+            && tag.hasKey("OriginZ", 3)
+            && Math.abs((long) tag.getInteger("OriginX")) <= 30_000_000L
+            && Math.abs((long) tag.getInteger("OriginZ")) <= 30_000_000L;
     }
 
     /** In 1.7.10 chunk unload is not an entity removal; it happens immediately before the final save. */

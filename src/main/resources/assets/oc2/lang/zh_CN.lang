@@ -17,9 +17,9 @@ block.oc2.redstone_interface.desc=读取和输出红石信号。
 block.oc2.transposer=转运器
 block.oc2.transposer.desc=在相邻容器之间转移物品，在相邻储罐之间转移流体。
 block.oc2.disk_drive=软盘驱动器
-block.oc2.disk_drive.desc=用于读写软盘。
+block.oc2.disk_drive.desc=从背面连接设备总线。潜行右击可弹出软盘。
 block.oc2.flash_drive=闪存驱动器
-block.oc2.flash_drive.desc=用于访问闪存。
+block.oc2.flash_drive.desc=从背面连接设备总线。潜行右击可弹出闪存。
 block.oc2.terminal=终端
 block.oc2.terminal.desc=通过串口发送键盘输入并显示输出。
 block.oc2.charger=充电器
@@ -361,6 +361,33 @@ gui.oc2.serial_card.automatic=首次使用时自动分配地址
 gui.oc2.computer.error.hardware_changed=硬件已更换，请重新开机检测设备。
 
 tooltip.oc2.unknown_image=§e此服务器缺少镜像 %s。
-tooltip.oc2.case_controls=右键打开终端，使用扳手打开硬件槽位。
+tooltip.oc2.case_controls=空手潜行右击开机，普通右击打开终端，手持扳手右击侧面打开硬件槽位。
 message.oc2.case_invalid=电脑中的硬件缺失或不兼容，无法放置。
+message.oc2.media_write_failed=介质写入失败，已将介质留在驱动器中。
+message.oc2.media_no_space=背包已满，介质仍在驱动器中。请腾出一个槽位再退盘。
+message.oc2.machine_write_failed=存储设备写入失败，机器已留在原处。请检查存档空间后重试。
+tooltip.oc2.case_z80_disk=请连接软盘驱动器并插入 CP/M 系统软盘启动。
+tooltip.oc2.robot_tool=已装备工具 %s
 message.oc2.access_denied=仅设备主人或服务器管理员可操作此设备。
+
+commands.oc2.reload.usage=/oc2reload <scripts|media>
+commands.oc2.reload.busy=OC2 正在重载，请稍后再试。
+commands.oc2.reload.started=正在后台读取 OC2 文件……
+commands.oc2.reload.scripts=已加载 %s 个脚本层。重启虚拟机后即可使用更新的文件。
+commands.oc2.reload.media=已加载 %s 份介质镜像。已经写入的磁盘会保留原有数据。
+commands.oc2.reload.failed=OC2 重载失败，请查看服务端日志。
+
+oc2.nei.crafting=OC2 工作台合成
+oc2.nei.hardware=OC2 硬件装配
+oc2.nei.install=在硬件界面中手动安装
+oc2.nei.tool=合成后返还工具
+oc2.nei.write=请手动选择介质。刻录会覆盖所有数据。
+oc2.nei.erase=请手动选择介质。擦除会清除所有数据。
+oc2.nei.repair=移除损坏的数据，保留原预装镜像。
+oc2.nei.confirm=确认使用现有数据，保留原预装镜像。
+
+gui.oc2.robot.tool=装备工具
+gui.oc2.robot.tool_hint=机器人挖掘或使用物品时会优先使用此槽。放置方块始终取自选中的货舱槽位。
+
+gui.oc2.computer.error.vm_device_failed=无法启动虚拟机设备。
+gui.oc2.computer.error.vm_device_retry=虚拟机设备暂时不可用，将在 10 秒后重试。

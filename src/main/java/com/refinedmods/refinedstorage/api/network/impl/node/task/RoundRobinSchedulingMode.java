@@ -14,18 +14,29 @@ public class RoundRobinSchedulingMode implements SchedulingMode {
 
     @Override
     public void execute(final List<? extends ScheduledTask> tasks) {
-        if (tasks.isEmpty()) {
+        final int size = tasks.size();
+        if (size == 0) {
+            state.setIndex(0);
             return;
         }
-        final int startIndex = state.getIndex() % tasks.size();
-        for (int i = startIndex; i < tasks.size(); ++i) {
-            final ScheduledTask task = tasks.get(i);
-            if (task.run()) {
-                state.setIndex((state.getIndex() + 1) % tasks.size());
+        // A missing resource must neither waste the rest of the tick nor give the next resource a second turn.
+        final int start = Math.floorMod(state.getIndex(), size);
+        int index = start;
+        do {
+            final boolean success = tasks.get(index)
+                .run();
+            if (++index == size) index = 0;
+            if (tasks.size() != size) {
+                // A transfer callback replaced the filters. Resume on the new list next tick.
+                state.setIndex(0);
                 return;
             }
-        }
-        state.setIndex(0);
+            if (success) {
+                state.setIndex(index);
+                return;
+            }
+        } while (index != start);
+        state.setIndex(start);
     }
 
     public int getIndex() {

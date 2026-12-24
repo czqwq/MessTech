@@ -23,7 +23,14 @@ public final class VirtIOKeyboardDevice extends AbstractVirtIOInputDevice {
     }
 
     public void sendKeyEvent(final int keycode, final boolean isDown) {
-        putEvents(packEvent(EvdevEvents.EV_KEY, keycode, isDown ? 1 : 0), packEvent(EvdevEvents.EV_SYN, 0, 0));
+        trySendKeyEvent(keycode, isDown);
+    }
+
+    /** False when both the key event and its SYN marker must be retried. */
+    public boolean trySendKeyEvent(final int keycode, final boolean isDown) {
+        return tryPutEvents(
+            packEvent(EvdevEvents.EV_KEY, keycode, isDown ? 1 : 0),
+            packEvent(EvdevEvents.EV_SYN, 0, 0));
     }
 
     @Override

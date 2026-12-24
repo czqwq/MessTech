@@ -11,9 +11,13 @@ import net.minecraft.entity.item.EntityFireworkRocket;
 import net.minecraft.entity.item.EntityItem;
 import net.minecraft.init.Blocks;
 import net.minecraft.init.Items;
+import net.minecraft.item.Item;
 import net.minecraft.item.ItemBlock;
+import net.minecraft.item.ItemSeedFood;
+import net.minecraft.item.ItemSeeds;
 import net.minecraft.item.ItemStack;
 import net.minecraft.world.WorldServer;
+import net.minecraftforge.common.IPlantable;
 import net.minecraftforge.common.util.ForgeDirection;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
 import net.minecraftforge.fluids.FluidContainerRegistry;
@@ -27,7 +31,7 @@ import com.refinedmods.refinedstorage.api.resource.ResourceAmount;
 import com.refinedmods.refinedstorage.legacy.RSContent;
 import com.refinedmods.refinedstorage.legacy.RSKey;
 import com.refinedmods.refinedstorage.legacy.RSNode;
-import com.refinedmods.refinedstorage.legacy.craft.RSCrafting;
+import com.refinedmods.refinedstorage.legacy.automation.RSAutomation;
 
 /** Block placement, fireworks, loose items and buckets selected by the original RS scheduling modes. */
 final class WorldConstructor {
@@ -41,8 +45,11 @@ final class WorldConstructor {
     static void run(RSWorld at) {
         RSNode node = at.node;
         List<SchedulingMode.ScheduledTask> tasks = new ArrayList<>(node.filters.length);
-        for (RSKey filter : node.filters) {
-            if (filter != null) tasks.add(() -> construct(at, filter));
+        for (int i = 0; i < node.filterSlots(); i++) {
+            int slot = i;
+            RSKey filter = node.filters[slot];
+            if (filter != null) tasks.add(() -> construct(at, slot, filter));
+            else RSAutomation.result(node, slot, RSAutomation.OK);
         }
         if (tasks.isEmpty()) return;
         switch (node.config.getInteger("schedule")) {
@@ -57,39 +64,45 @@ final class WorldConstructor {
         }
     }
 
-    private static boolean construct(RSWorld at, RSKey filter) {
+    private static boolean construct(RSWorld at, int slot, RSKey filter) {
         if (!at.loaded() || at.pending()) return true;
+        if (!filter.equals(at.node.filters[slot])) return false;
         boolean drop = !filter.isFluid() && at.node.config.getInteger("mode") == 1;
-        if (filter.isFluid()) {
-            if (!WorldFluids.canPlace(at, filter)) return false;
-        } else if (!drop) {
-            ItemStack stack = filter.item(1);
-            if (stack.getItem() != Items.fireworks && !canPlace(at, stack)) return false;
+        if (!drop && !canConstruct(at, filter)) {
+            RSAutomation.result(at.node, slot, RSAutomation.OK);
+            return false;
         }
         int minimum = filter.isFluid() ? BUCKET : 1;
         RSKey key = available(at, filter, minimum);
         if (key == null) {
-            if (at.requestCrafting && at.node.upgrades("autocrafting_upgrade") > 0) {
-                long missing = minimum - at.storage.extract(filter, minimum, Action.SIMULATE, at.actor);
-                if (missing > 0) RSCrafting.ensure(at.node, filter, missing);
-            }
+            long missing = filter.isFluid() ? minimum - at.storage.extract(filter, minimum, Action.SIMULATE, at.actor)
+                : 1;
+            if (at.loaded()) RSAutomation.request(at.node, slot, filter, missing);
             return false;
         }
+        RSAutomation.result(at.node, slot, RSAutomation.OK);
         int requested = drop && at.node.upgrades("stack_upgrade") > 0 ? Math.min(64, key.limit()) : minimum;
         // Check spawn protection before withdrawing from e.g. an extract-only external inventory.
         // Give interaction events the actual debit, never a copy of an item still in storage.
         ItemStack held = key.isFluid() ? WorldFluids.bucket(key) : key.item(requested);
         if (!at.canEdit(held)) return true;
         int taken = (int) at.storage.extract(key, requested, Action.EXECUTE, at.actor);
-        if (taken <= 0) return false;
+        if (taken <= 0) {
+            RSAutomation.result(at.node, slot, RSAutomation.MISSING);
+            return false;
+        }
 
         // Never place a simulated stack. Neighbor callbacks can disconnect the source during a successful placement.
         boolean success = false;
-        if (!key.isFluid()) held.stackSize = taken;
-        at.player.hold(held);
+        if (key.isFluid()) at.player.holdBucket(held);
+        else {
+            held.stackSize = taken;
+            at.player.hold(held);
+        }
         try {
             if (taken < minimum || !at.loaded()) return true;
-            if (!at.allowed(PlayerInteractEvent.Action.RIGHT_CLICK_BLOCK) || at.player.getHeldItem() != held
+            boolean support = !drop && !key.isFluid() && usesSupport(held.getItem());
+            if (!at.allowed(PlayerInteractEvent.Action.RIGHT_CLICK_BLOCK, support) || at.player.getHeldItem() != held
                 || (!key.isFluid() && (held.stackSize != taken || !key.sameItem(held)))) return true;
             if (key.isFluid()) {
                 success = WorldFluids.place(at, key);
@@ -103,7 +116,9 @@ final class WorldConstructor {
         } finally {
             if (!success) {
                 if (key.isFluid()) at.returnResource(key, taken);
-                else if (at.player.getHeldItem() == held) at.returnResource(key, Math.min(taken, held.stackSize));
+                else if (at.player.reclaim(held)) at.returnResource(key, Math.min(taken, held.stackSize));
+                if (at.pending()) RSAutomation.result(at.node, slot, RSAutomation.RETURN_BLOCKED);
+                else if (taken < minimum) RSAutomation.result(at.node, slot, RSAutomation.MISSING);
             }
         }
     }
@@ -121,26 +136,63 @@ final class WorldConstructor {
         return null;
     }
 
+    private static boolean canConstruct(RSWorld at, RSKey filter) {
+        if (filter.isFluid()) return WorldFluids.canPlace(at, filter);
+        ItemStack stack = filter.item(1);
+        return stack.getItem() == Items.fireworks || canPlace(at, stack);
+    }
+
+    // Modern block items such as wheat seeds are separate classes in 1.7.10. Their onItemUse expects
+    // the block BELOW the destination, unlike ItemBlock which accepts a replaceable air destination.
+    private static boolean usesSupport(Item item) {
+        return item instanceof ItemSeeds || item instanceof ItemSeedFood
+            || item == Items.redstone
+            || item == Items.reeds
+            || item == Items.cauldron
+            || item == Items.string
+            || item == Items.cake
+            || item == Items.flower_pot
+            || item == Items.comparator
+            || item == Items.repeater
+            || item == Items.brewing_stand;
+    }
+
     private static boolean canPlace(RSWorld at, ItemStack stack) {
+        if (!at.mayChangeBlock() || at.world.getBlock(at.x, at.y, at.z) != Blocks.air) return false;
+        Item item = stack.getItem();
+        if (usesSupport(item)) {
+            if (at.y <= 0 || !at.world.canMineBlock(at.player, at.x, at.y - 1, at.z)
+                || !at.player.canPlayerEdit(at.x, at.y - 1, at.z, ForgeDirection.UP.ordinal(), stack)) return false;
+            Block below = at.world.getBlock(at.x, at.y - 1, at.z);
+            if (item instanceof IPlantable plant) {
+                Block crop = plant.getPlant(at.world, at.x, at.y, at.z);
+                return crop != null && !(crop instanceof BlockCommandBlock)
+                    && crop != RSContent.block("security_manager")
+                    && below.canSustainPlant(at.world, at.x, at.y - 1, at.z, ForgeDirection.UP, plant);
+            }
+            // ItemReed and ItemRedstone can replace their clicked block instead of placing above it.
+            if (below == Blocks.snow_layer || below == Blocks.vine
+                || below == Blocks.tallgrass
+                || below == Blocks.deadbush) return false;
+            return item != Items.redstone || Blocks.redstone_wire.canPlaceBlockAt(at.world, at.x, at.y, at.z);
+        }
         // A fake player must never become the owner of the network's security manager.
-        return stack.getItem() instanceof ItemBlock
-            && !(Block.getBlockFromItem(stack.getItem()) instanceof BlockCommandBlock)
-            && !"security_manager".equals(RSContent.id(stack))
-            && at.mayChangeBlock()
-            && at.world.getBlock(at.x, at.y, at.z) == Blocks.air;
+        return item instanceof ItemBlock && !(Block.getBlockFromItem(item) instanceof BlockCommandBlock)
+            && !"security_manager".equals(RSContent.id(stack));
     }
 
     private static boolean place(RSWorld at, ItemStack stack) {
         if (!canPlace(at, stack)) return false;
         WorldServer world = at.world;
-        ForgeDirection face = at.direction;
+        boolean support = usesSupport(stack.getItem());
+        ForgeDirection face = support ? ForgeDirection.UP : at.direction;
         try {
             // Forge posts PlaceEvent/MultiPlaceEvent and restores snapshots + the hand on cancellation.
             boolean used = stack.tryPlaceItemIntoWorld(
                 at.player,
                 world,
                 at.x,
-                at.y,
+                support ? at.y - 1 : at.y,
                 at.z,
                 face.ordinal(),
                 (face.offsetX + 1) * 0.5f,

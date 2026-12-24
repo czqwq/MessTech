@@ -10,6 +10,7 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AccessDeniedException;
 import java.nio.file.DirectoryNotEmptyException;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.NoSuchFileException;
@@ -127,6 +128,8 @@ public final class P9Server {
             return lerror(tag, P9.ERRNO_EINVAL);
         } catch (final NoSuchFileException e) {
             return lerror(tag, P9.ERRNO_ENOENT);
+        } catch (final AccessDeniedException e) {
+            return lerror(tag, P9.ERRNO_EACCES);
         } catch (final FileAlreadyExistsException e) {
             return lerror(tag, P9.ERRNO_EEXIST);
         } catch (final NotDirectoryException e) {
@@ -188,8 +191,8 @@ public final class P9Server {
         if (file.isOpen()) {
             throw new IOException();
         }
-        // walk(5): if newfid is in use or otherwise illegal, an Rerror is returned.
-        if (files.containsKey(newfid)) {
+        // A client may reuse its own fid for an in-place walk, never a different live fid.
+        if (newfid != fid && files.containsKey(newfid)) {
             throw new IOException();
         }
 
@@ -208,7 +211,7 @@ public final class P9Server {
             if (!fileSystem.isDirectory(path)) {
                 // walk(5): If the first element cannot be walked for any reason, Rerror is returned.
                 if (i == 0) {
-                    throw new IOException();
+                    throw new NotDirectoryException(path.toString());
                 }
                 break;
             }
@@ -229,7 +232,11 @@ public final class P9Server {
         // walk(5): If the full sequence of nwname elements is walked successfully,
         // newfid will represent the file that results.
         if (i == nwname) {
-            establishFID(newfid, path);
+            if (newfid == fid) {
+                file.setPath(path);
+            } else {
+                establishFID(newfid, path);
+            }
         }
 
         reply.putShort((short) i);
@@ -323,11 +330,14 @@ public final class P9Server {
 
         final FileSystemFile file = getFile(fid);
         checkOpenFileBudget(file);
-        file.close();
 
         final Path path = file.getPath();
+        if ((flags & P9.OPEN_DIRECTORY) != 0 && !fileSystem.isDirectory(path)) {
+            throw new NotDirectoryException(path.toString());
+        }
         final int convertedFlags = convertFlags(flags);
         final FileHandle handle = fileSystem.open(path, convertedFlags);
+        // setHandle closes the previous handle. A failed open leaves it usable.
         file.setHandle(handle, convertedFlags);
 
         putQID(reply, getQID(file));
@@ -580,7 +590,7 @@ public final class P9Server {
             result = FileMode.READ;
         }
 
-        if ((flags & P9.OPEN_TRUNC) != 0 && (result & FileMode.WRITE) != 0) {
+        if ((flags & P9.OPEN_TRUNC) != 0) {
             result |= FileMode.TRUNCATE;
         }
 
@@ -593,7 +603,7 @@ public final class P9Server {
 
     private QID getQID(final Path path) throws IOException {
         if (!fileSystem.exists(path)) {
-            throw new IOException();
+            throw new NoSuchFileException(path.toString());
         }
         final QID qid = new QID();
         if (fileSystem.isDirectory(path)) {

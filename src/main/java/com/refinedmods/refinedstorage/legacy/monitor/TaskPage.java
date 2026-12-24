@@ -51,11 +51,14 @@ final class TaskPage {
         if (view == menu.state) return;
         NBTTagCompound next = menu.state;
         NBTTagCompound current = next.getCompoundTag("selected");
-        if (view == null || view.getLong("generation") != next.getLong("generation")
-            || selected == null
-            || !selected.id()
-                .equals(current.getString("id"))) {
+        boolean switched = selected == null || !selected.id()
+            .equals(current.getString("id"));
+        if (switched || view == null || view.getLong("generation") != next.getLong("generation")) {
             confirmTicks = 0;
+        }
+        if (switched) {
+            if (drag == 2) drag = 0;
+            sendRows = false;
         }
         view = next;
         selected = current.hasNoTags() ? null : new Cell(current);
@@ -63,8 +66,8 @@ final class TaskPage {
         fill(items, view.getTagList("items", 10));
         maxTasks = Math.max(0, view.getInteger("total") - TASKS);
         maxRows = Math.max(0, view.getInteger("rows") - ROWS);
-        if (drag != 1 && !sendTasks) taskOffset = view.getInteger("taskOffset");
-        if (drag != 2 && !sendRows) rowOffset = view.getInteger("rowOffset");
+        taskOffset = drag == 1 || sendTasks ? Math.min(taskOffset, maxTasks) : view.getInteger("taskOffset");
+        rowOffset = drag == 2 || sendRows ? Math.min(rowOffset, maxRows) : view.getInteger("rowOffset");
     }
 
     private static void fill(List<Cell> cells, NBTTagList list) {
@@ -83,6 +86,7 @@ final class TaskPage {
     private void sendOffset(String action, int offset) {
         NBTTagCompound payload = new NBTTagCompound();
         payload.setInteger("offset", offset);
+        if (selected != null) payload.setString("id", selected.id());
         menu.send(action, payload);
     }
 
@@ -102,19 +106,28 @@ final class TaskPage {
             .drawString(counter, right, 6, TEXT);
         if (selected == null) {
             if (!active) drawRect(panel + 8, 20, panel + 229, 199, 0xFF5B5B5B);
-            ui.centered(t(active ? "idle" : "offline"), panel + 118, 105, active ? TEXT : 0xEEEEEE);
+            ui.centered(
+                t(view.getBoolean("denied") ? "denied" : active ? "idle" : "offline"),
+                panel + 118,
+                105,
+                active ? TEXT : 0xEEEEEE);
         } else {
             drawTasks();
             drawDetails();
         }
         ui.scrollbar(panel - 13, 8, 168, taskOffset, maxTasks, drag == 1);
         ui.scrollbar(panel + 235, 20, 179, rowOffset, maxRows, drag == 2);
-        boolean enabled = selected != null && view.getBoolean("cancel");
-        ui.button(panel + 7, 205, 56, t("cancel"), enabled);
-        ui.button(panel + 66, 205, 72, t(confirmTicks > 0 ? "confirm_all" : "cancel_all"), enabled);
-        if (!enabled && selected != null && ui.hit(panel + 7, 205, 131, 18)) ui.tip.add(t("denied"));
+        boolean allowed = selected != null && view.getBoolean("cancel");
+        boolean single = allowed && selected.tag.getBoolean("cancellable");
+        boolean all = allowed && view.getInteger("cancellable") > 0;
+        ui.button(panel + 7, 205, 56, t("cancel"), single);
+        ui.button(panel + 66, 205, 72, t(confirmTicks > 0 ? "confirm_all" : "cancel_all"), all);
+        if (selected != null
+            && ((!single && ui.hit(panel + 7, 205, 56, 18)) || (!all && ui.hit(panel + 66, 205, 72, 18))))
+            ui.tip.add(t(allowed ? "returning" : "denied"));
+        if (all && ui.hit(panel + 66, 205, 72, 18)) ui.tip.add(t("cancel_count", view.getInteger("cancellable")));
         if (selected != null) {
-            String status = selected.state() + " " + selected.percent();
+            String status = selected.percent() + " " + selected.state();
             ui.font()
                 .drawString(ui.fit(status, 83), panel + 143, 210, TEXT);
             if (ui.hit(panel + 143, 205, 83, 18)) selected.taskTip(ui.tip, menu.serverOffset);
@@ -143,7 +156,7 @@ final class TaskPage {
                 ui.font()
                     .drawString(ui.fit(task.name(), textWidth), 29, y + 3, 0xFFFFFF);
                 ui.font()
-                    .drawString(ui.fit(task.percent(), textWidth), 29, y + 12, 0xBFF4F4);
+                    .drawString(ui.fit(task.state(), textWidth), 29, y + 12, 0xBFF4F4);
             } else {
                 ui.centered(
                     Integer.toString(task.tag.getInteger("progress") / 10),
@@ -191,7 +204,13 @@ final class TaskPage {
                 t(
                     "error." + item.tag.getString("type")
                         .toLowerCase(Locale.ROOT)));
-            if (hover && item.abridged()) ui.tip.add(t("abridged"));
+            if (hover) {
+                int[] location = item.tag.getIntArray("machine");
+                if (location.length == 4) {
+                    ui.tip.add(t("machine", t("location", location[0], location[1], location[2], location[3])));
+                }
+                if (item.abridged()) ui.tip.add(t("abridged"));
+            }
         }
         if (items.isEmpty()) {
             ui.centered(ui.fit(selected.name(), 202), panel + 118, 94, TEXT);
@@ -228,8 +247,8 @@ final class TaskPage {
             confirmTicks = 0;
             menu.send("select", payload);
         } else if (selected != null && view.getBoolean("cancel")) {
-            if (ui.hit(panel + 7, 205, 56, 18)) cancel("cancel");
-            else if (ui.hit(panel + 66, 205, 72, 18)) {
+            if (ui.hit(panel + 7, 205, 56, 18) && selected.tag.getBoolean("cancellable")) cancel("cancel");
+            else if (ui.hit(panel + 66, 205, 72, 18) && view.getInteger("cancellable") > 0) {
                 if (confirmTicks > 0) cancel("all");
                 else confirmTicks = 60;
             }
@@ -296,7 +315,8 @@ final class TaskPage {
         }
 
         private String percent() {
-            return (tag.getInteger("progress") / 10) + "%";
+            int value = tag.getInteger("progress");
+            return (value / 10) + (value % 10 == 0 ? "" : "." + value % 10) + "%";
         }
 
         private String amount(long value) {

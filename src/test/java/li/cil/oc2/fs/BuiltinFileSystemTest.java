@@ -5,6 +5,7 @@ package li.cil.oc2.fs;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
@@ -14,6 +15,7 @@ import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.file.Files;
 import java.util.Arrays;
+import java.util.function.IntSupplier;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
@@ -99,6 +101,63 @@ public class BuiltinFileSystemTest {
         }
         byte[] zip = archive("compressed", new byte[4 * 1024 * 1024 + 1]);
         assertThrows(IOException.class, () -> new LayerReader().readArchive(new ByteArrayInputStream(zip)));
+    }
+
+    @Test
+    public void reloadIsAtomicAndAlreadyMountedBoardsKeepTheirTree() throws IOException {
+        java.nio.file.Path packs = config.newFolder("oc2", "data", "sample", "file_systems")
+            .toPath();
+        java.nio.file.Path zip = packs.resolve("boot.zip");
+        Files.write(packs.resolve("boot.json"), "{\"order\":1}".getBytes(UTF_8));
+        Files.write(zip, archive("bin/demo.lua", "old".getBytes(UTF_8)));
+        BuiltinFileSystem.initialize(config.getRoot());
+        try {
+            FileSystem before = BuiltinFileSystem.current();
+            Path path = before.getRoot()
+                .resolve("bin")
+                .resolve("demo.lua");
+            try (FileHandle previous = before.open(path, FileMode.READ)) {
+                byte[] next = archive("bin/demo.lua", "new".getBytes(UTF_8));
+                // End of archive missing. All local entries would still be accepted by ZipInputStream.
+                Files.write(zip, Arrays.copyOf(next, next.length - ZipEntry.ENDHDR));
+                assertThrows(IOException.class, () -> BuiltinFileSystem.prepareReload(config.getRoot()));
+                assertSame(before, BuiltinFileSystem.current());
+                Files.write(zip, next);
+                IntSupplier publish = BuiltinFileSystem.prepareReload(config.getRoot());
+                assertSame(before, BuiltinFileSystem.current());
+                assertEquals(2, publish.getAsInt());
+                try (FileHandle updated = BuiltinFileSystem.current()
+                    .open(path, FileMode.READ)) {
+                    assertEquals("new", readThree(updated));
+                }
+                assertEquals("old", readThree(previous));
+                try (FileHandle reopened = before.open(path, FileMode.READ)) {
+                    assertEquals("old", readThree(reopened));
+                }
+            }
+        } finally {
+            BuiltinFileSystem.initialize(null);
+        }
+    }
+
+    @Test
+    public void archivesWithCommentsAndEmptyDirectoriesAreValid() throws IOException {
+        java.nio.file.Path zip = config.newFile("script.zip")
+            .toPath();
+        try (ZipOutputStream archive = new ZipOutputStream(Files.newOutputStream(zip))) {
+            archive.setComment("测试 9P");
+            archive.putNextEntry(new ZipEntry("./empty/"));
+            archive.closeEntry();
+        }
+        assertTrue(
+            new LayerReader().readPack(zip)
+                .containsKey("empty"));
+    }
+
+    private static String readThree(FileHandle handle) throws IOException {
+        ByteBuffer data = ByteBuffer.allocate(3);
+        assertEquals(3, handle.read(0, data));
+        return new String(data.array(), UTF_8);
     }
 
     private static byte[] archive(String name, byte[] contents) throws IOException {

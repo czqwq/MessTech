@@ -41,9 +41,11 @@ public final class Sensor {
 out.add(new RpcDevice(tile.deviceId(), "sensor", new Sensor()));
 ```
 
-只有显式标注 `@RpcMethod` 的 public 实例方法能被调用。注解支持覆盖方法名、参数名、说明、返回说明及固定 `energy` 费用。方法可重载，首参数可选用自动注入的 `RpcContext`。可变能耗用 `context.consumeEnergy(amount)`，同一费用避免重复扣除。回调在服务器主线程执行，需检查世界权限、区块是否已加载和设备是否仍有效，避免阻塞操作。`IllegalArgumentException` 和 `IllegalStateException` 的消息会交给客体，勿写入宿主路径等敏感信息。
+内置设备通过 `@RpcMethod` 暴露 public 实例方法。第三方设备可使用公开的 `@Callback` 或显式实现 `RPCDevice`，详见[附属模组接口](api.md)。注解支持覆盖方法名、参数名、说明、返回说明及固定 `energy` 费用。方法可重载，首参数可选用自动注入的 `RpcContext`。可变能耗用 `context.consumeEnergy(amount)`，同一费用避免重复扣除。回调在服务器主线程执行，需检查世界权限、区块是否已加载和设备是否仍有效，避免阻塞操作。`IllegalArgumentException` 和 `IllegalStateException` 的消息会交给客体，勿写入宿主路径等敏感信息。
 
-支持布尔值、数值、字符串、UUID、枚举、数组、列表、字符串键映射和 Gson JSON 元素。任意游戏对象需先转换为这些类型。`RpcSide` 接受方向名、首字母以及数字 0 至 5，对应下、上、后、前、左、右。东西南北为绝对朝向。`ForgeDirection` 使用绝对方向和 Forge 序号。
+支持布尔值、数值、字符串、UUID、枚举、数组、列表、字符串键映射和 Gson JSON 元素。`RpcSide` 和公开的 `api.util.Side` 接受方向名、首字母以及数字 0 至 5，对应下、上、后、前、左、右。东西南北为绝对朝向。`RobotOperationSide` 接受前、上、下及对应的数字 0 至 2。`ForgeDirection` 使用绝对方向和 Forge 序号。
+
+返回 `ItemStack` 和 `FluidStack` 时通过 `WorldDevices.item` 和 `WorldDevices.fluid` 生成筛选后的字段，保留数量、名称等常用信息。原始 NBT 不作为 RPC 值公开。自定义值可通过 `API.registerRPCTypeAdapter("example:reading", new RPCTypeAdapter(Reading.class, adapter))` 注册精确类型。输入方向需要 Gson `JsonDeserializer`，输出方向需要 `JsonSerializer`，也可使用双向 `TypeAdapter`。不允许覆盖内置类型。使用 `RPCInvocation.getGson()` 时应由附属模组固定目标类型，二进制引用仅在当前调用内有效。
 
 事件通过 `device.sendEvent(type, data)` 发送。需要区分多台主机时实现 `RpcEventSource`，在 `mountRpc` 和 `unmountRpc` 维护连接，再调用 `context.sendEvent`。事件不携带二进制，设备可另设读取方法。原生 OpenComputers 联动见 [opencomputers.md](opencomputers.md)。
 

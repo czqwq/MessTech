@@ -9,6 +9,7 @@ import java.util.WeakHashMap;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.entity.player.InventoryPlayer;
+import net.minecraft.init.Items;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.MovingObjectPosition;
 import net.minecraft.util.Vec3;
@@ -16,11 +17,13 @@ import net.minecraftforge.fluids.FluidStack;
 
 import com.refinedmods.refinedstorage.api.core.Action;
 import com.refinedmods.refinedstorage.api.storage.Actor;
+import com.refinedmods.refinedstorage.api.storage.Storage;
 import com.refinedmods.refinedstorage.api.storage.root.RootStorage;
 import com.refinedmods.refinedstorage.legacy.RSFluids;
 import com.refinedmods.refinedstorage.legacy.RSKey;
 import com.refinedmods.refinedstorage.legacy.RSNode;
 import com.refinedmods.refinedstorage.legacy.craft.RSCrafting;
+import com.refinedmods.refinedstorage.legacy.menu.RSContainer;
 import com.refinedmods.refinedstorage.legacy.menu.RSMenu;
 import com.refinedmods.refinedstorage.legacy.security.RSAccess.Permission;
 import com.refinedmods.refinedstorage.legacy.storage.RSPlayerActor;
@@ -61,7 +64,7 @@ final class RSStorageMonitor {
             // Double right-click with the now empty hand to move only identical stacks from main inventory.
             Interaction previous = INTERACTIONS.remove(player);
             if (previous == null || !previous.matches(node) || previous.item() == null) return;
-            for (int i = 0; i < inventory.mainInventory.length && !RSAutomation.pending(node); i++) {
+            for (int i = 0; i < inventory.mainInventory.length && node.online() && !RSAutomation.pending(node); i++) {
                 if (previous.item()
                     .sameItem(inventory.mainInventory[i])) moved |= insertSlot(node, player, i);
             }
@@ -99,7 +102,8 @@ final class RSStorageMonitor {
         RSKey actual = RSKey.of(fluid);
         if (fluid == null || !filter.matches(actual, fuzzy)) return false;
         ItemStack empty = RSFluids.empty(held);
-        if (empty == null || storage.insert(actual, fluid.amount, Action.SIMULATE, actor) != fluid.amount) return false;
+        if (empty == null || !RSContainer.fitsVanilla(empty)
+            || storage.insert(actual, fluid.amount, Action.SIMULATE, actor) != fluid.amount) return false;
         long inserted = storage.insert(actual, fluid.amount, Action.EXECUTE, actor);
         if (inserted <= 0) return false;
         // A filled discrete container cannot represent a partial drain. Retain the balance on the monitor.
@@ -118,7 +122,7 @@ final class RSStorageMonitor {
                 changed(node, player);
                 return;
             }
-            if (RSAutomation.pending(node)) return;
+            if (!node.online() || RSAutomation.pending(node)) return;
         }
         Interaction previous = INTERACTIONS.get(player);
         if (previous != null && previous.item() == null && previous.matches(node)) return;
@@ -146,6 +150,7 @@ final class RSStorageMonitor {
 
     private static boolean extractItem(RSNode node, EntityPlayer player, RSKey key) {
         int wanted = player.isSneaking() ? 1 : Math.min(key.limit(), player.inventory.getInventoryStackLimit());
+        if (!RSContainer.fitsVanilla(key.item(wanted))) return false;
         long extracted = node.network.storage()
             .extract(key, wanted, Action.EXECUTE, RSPlayerActor.of(player));
         if (extracted <= 0) return false;
@@ -164,7 +169,7 @@ final class RSStorageMonitor {
             ItemStack empty = inventory.mainInventory[slot];
             if (empty == null) continue;
             ItemStack filled = RSFluids.fill(empty, key.fluid(available));
-            if (filled == null) continue;
+            if (filled == null || !RSContainer.fitsVanilla(filled)) continue;
             FluidStack fluid = RSFluids.contained(filled);
             if (fluid == null || fluid.amount > available || !key.equals(RSKey.of(fluid))) continue;
             long extracted = storage.extract(key, fluid.amount, Action.EXECUTE, actor);
@@ -175,6 +180,27 @@ final class RSStorageMonitor {
             exchange(player, slot, filled);
             return true;
         }
+        // As in RS2's BucketPlayerInventoryInsertableStorage, the network is a second source of empty buckets.
+        // Do not debit a bucket until Forge confirms that this exact fluid (including tags) fits it.
+        if (available < BUCKET_VOLUME) return false;
+        ItemStack bucket = new ItemStack(Items.bucket);
+        RSKey bucketKey = RSKey.of(bucket);
+        if (bucketKey == null) return false;
+        ItemStack filled = RSFluids.fill(bucket, key.fluid(available));
+        FluidStack fluid = RSFluids.contained(filled);
+        if (fluid == null || fluid.amount != BUCKET_VOLUME || !key.sameFluid(fluid) || !RSContainer.fitsVanilla(filled))
+            return false;
+        if (!takeBucket(node, storage, actor, key, bucketKey)) return false;
+        give(player, filled);
+        return true;
+    }
+
+    static boolean takeBucket(RSNode node, Storage storage, Actor actor, RSKey fluid, RSKey bucket) {
+        if (RSAutomation.pending(node) || storage.extract(bucket, 1, Action.SIMULATE, actor) != 1) return false;
+        long extracted = storage.extract(fluid, BUCKET_VOLUME, Action.EXECUTE, actor);
+        // Debit the bucket last, so a failed exchange can only owe one kind of resource.
+        if (extracted == BUCKET_VOLUME && storage.extract(bucket, 1, Action.EXECUTE, actor) == 1) return true;
+        RSAutomation.refund(node, fluid, extracted, storage, actor);
         return false;
     }
 
@@ -188,9 +214,9 @@ final class RSStorageMonitor {
         // Vanilla's creative-mode addItemStackToInventory discards overflow. Keep it as a physical drop instead.
         InventoryPlayer inventory = player.inventory;
         if (stack.isStackable()) {
+            RSKey key = RSKey.of(stack);
             for (ItemStack existing : inventory.mainInventory) {
-                if (existing == null || !existing.isItemEqual(stack)
-                    || !ItemStack.areItemStackTagsEqual(existing, stack)) {
+                if (key == null || !key.sameItem(existing)) {
                     continue;
                 }
                 int capacity = Math.min(existing.getMaxStackSize(), inventory.getInventoryStackLimit());

@@ -25,6 +25,7 @@ public final class ClientProxy extends CommonProxy {
     @Override
     public void init() {
         OC2Renderers.initialize();
+        MachineGui.initialize();
         ProjectorRenderer.initialize();
         SoundPlayer.initialize();
     }
@@ -47,12 +48,14 @@ public final class ClientProxy extends CommonProxy {
 
     @Override
     public Object getClientGuiElement(int id, EntityPlayer player, World world, int x, int y, int z) {
-        return switch (id) {
+        Object gui = switch (id) {
             case 0, 1, 2, 3, 4, 5, 6 -> MachineGui.open(id, player, world, x, y, z);
             case NetworkDevices.GUI_ID -> x >= 0 && x < 9 ? new GuiNetwork(player, x) : null;
             case SerialDevices.GUI_ID -> x >= 0 && x < 9 ? new GuiSerialCard(player, x) : null;
             case InternetGateway.GUI_ID -> GuiGateway.open(player, world, x, y, z);
             default -> null;
         };
+        // Even a late open packet gets a fresh window so FML cannot overwrite the player inventory's window ID.
+        return gui != null ? gui : MachineGui.unavailable();
     }
 }

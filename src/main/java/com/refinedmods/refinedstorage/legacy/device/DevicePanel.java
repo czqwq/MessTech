@@ -148,15 +148,16 @@ final class DevicePanel {
                 screen.tip("§c" + tr("disk.inactive"));
             }
         }
-        if (drive) {
-            int mask = info.getInteger("inactiveMask");
-            for (int i = 0; i < node.slots(); i++) {
-                if ((mask & (1 << i)) != 0) {
-                    int x = menu.layout.slotX(i);
-                    int y = menu.layout.slotY(i);
-                    drawRect(x + 12, y, x + 16, y + 4, 0xFFED4A30);
-                }
-            }
+        if (drive) inactiveDisks();
+    }
+
+    private void inactiveDisks() {
+        int mask = info.getInteger("inactiveMask");
+        for (int i = 0; i < node.slots(); i++) {
+            if ((mask & (1 << i)) == 0) continue;
+            int x = menu.layout.slotX(i);
+            int y = menu.layout.slotY(i);
+            screen.indicator(x, y, 0xFFED4A30);
         }
     }
 
@@ -167,11 +168,13 @@ final class DevicePanel {
     }
 
     private void transfer() {
+        inactiveDisks();
         screen.text(tr("disk.in"), 10, 43, 76, TEXT);
         screen.text(tr("disk.out"), 103, 43, 65, TEXT);
         if (screen.over(LEFT + 70, 67, 36, 34)) {
             screen.tip(tr("transfer." + node.config.getInteger("mode")));
             capacityTooltip(info.getLong("itemsMax"), info.getLong("fluidsMax"));
+            if (info.getInteger("inactiveMask") != 0) screen.tip("§c" + tr("disk.inactive"));
         }
     }
 

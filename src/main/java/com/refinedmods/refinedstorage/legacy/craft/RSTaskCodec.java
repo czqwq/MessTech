@@ -39,6 +39,7 @@ import com.refinedmods.refinedstorage.api.resource.list.MutableResourceListImpl;
 import com.refinedmods.refinedstorage.api.resource.list.ResourceList;
 import com.refinedmods.refinedstorage.api.storage.Actor;
 import com.refinedmods.refinedstorage.legacy.RSKey;
+import com.refinedmods.refinedstorage.legacy.craft.RSCrafting.CraftLocation;
 import com.refinedmods.refinedstorage.legacy.craft.patterns.PatternData;
 
 /**
@@ -73,6 +74,34 @@ public final class RSTaskCodec {
 
     public static TaskSnapshot read(NBTTagCompound tag) {
         return read(tag, RSKey::read);
+    }
+
+    /** Inspect only task and sink ids when a machine reloads before its task owner. */
+    static boolean pending(NBTTagList jobs, TaskId task, ExternalPatternSinkId sink) {
+        for (int i = 0; i < jobs.tagCount(); ++i) {
+            NBTTagCompound tag = jobs.getCompoundTagAt(i)
+                .getCompoundTag("Task");
+            if (!matches(tag, task.id())) continue;
+            if (tag.getBoolean("Cancelled") || !TaskState.RUNNING.name()
+                .equals(tag.getString("State"))) return false;
+            NBTTagList patterns = tag.getTagList("Patterns", NBT.TAG_COMPOUND);
+            for (int j = 0; j < patterns.tagCount(); ++j) {
+                NBTTagCompound pattern = patterns.getCompoundTagAt(j);
+                if (!pattern.hasKey("External", NBT.TAG_COMPOUND)) continue;
+                NBTTagList sinks = pattern.getCompoundTag("External")
+                    .getTagList("Pending", NBT.TAG_COMPOUND);
+                for (int k = 0; k < sinks.tagCount(); ++k) {
+                    if (matches(sinks.getCompoundTagAt(k), sink.id())) return true;
+                }
+            }
+            return false;
+        }
+        return false;
+    }
+
+    private static boolean matches(NBTTagCompound tag, UUID id) {
+        return tag.getLong("Most") == id.getMostSignificantBits()
+            && tag.getLong("Least") == id.getLeastSignificantBits();
     }
 
     static NBTTagCompound write(TaskSnapshot task, Function<ResourceKey, NBTTagCompound> encodeKey) {
@@ -149,7 +178,7 @@ public final class RSTaskCodec {
         List<PatternSnapshot> completed = new ArrayList<>();
         NBTTagList done = list(tag, "Completed", MAX_PATTERNS - active.tagCount());
         for (int i = 0; i < done.tagCount(); ++i) completed.add(codec.readPattern(done.getCompoundTagAt(i), true));
-        return new TaskSnapshot(
+        TaskSnapshot snapshot = new TaskSnapshot(
             new TaskId(uuid(tag)),
             codec.key(integer(tag, "Resource")),
             amount,
@@ -162,6 +191,18 @@ public final class RSTaskCodec {
             codec.readResources(tag, "Stored", MAX_KEYS),
             TaskState.valueOf(string(tag, "State")),
             flag(tag, "Cancelled"));
+        // A terminal task is removed immediately on the next tick. Never discard inventory on a broken state tag.
+        if (snapshot.cancelled() && snapshot.state() != TaskState.RETURNING_INTERNAL_STORAGE
+            && snapshot.state() != TaskState.COMPLETED) throw invalid("cancellation state");
+        if (snapshot.state() == TaskState.COMPLETED && !snapshot.internalStorage()
+            .isEmpty()) {
+            throw invalid("completed inventory");
+        }
+        if (snapshot.state() == TaskState.RUNNING && !snapshot.initialRequirements()
+            .isEmpty()) {
+            throw invalid("initial extraction");
+        }
+        return snapshot;
     }
 
     private NBTTagCompound writePattern(PatternSnapshot step, boolean completed) {
@@ -281,6 +322,9 @@ public final class RSTaskCodec {
             "Result",
             state.lastSinkResult()
                 .name());
+        if (state.lastSinkDetails() instanceof CraftLocation location) {
+            tag.setIntArray("Location", new int[] { location.dimension(), location.x(), location.y(), location.z() });
+        }
         // The same machine often processes thousands of iterations. Preserve the FIFO order even across runs.
         NBTTagList queue = new NBTTagList();
         ExternalPatternSinkId previous = null;
@@ -307,6 +351,12 @@ public final class RSTaskCodec {
             ExternalPatternSinkId sink = new ExternalPatternSinkId(uuid(run));
             for (int j = 0; j < count; ++j) queue.addLast(sink);
         }
+        CraftLocation location = null;
+        if (tag.hasKey("Location")) {
+            int[] coordinates = tag.getIntArray("Location");
+            if (coordinates.length != 4) throw invalid("sink location");
+            location = new CraftLocation(coordinates[0], coordinates[1], coordinates[2], coordinates[3]);
+        }
         return new ExternalPatternSnapshot(
             readResources(tag, "Expected", MAX_SLOTS),
             readResources(tag, "Simulated", MAX_SLOTS * MAX_ALTERNATIVES),
@@ -315,7 +365,7 @@ public final class RSTaskCodec {
             number(tag, "Received"),
             flag(tag, "Intercepted"),
             tag.hasKey("Result") ? ExternalPatternSink.Result.valueOf(string(tag, "Result")) : null,
-            null,
+            location,
             queue);
     }
 
@@ -388,8 +438,9 @@ public final class RSTaskCodec {
         long sent = total - remaining;
         int queued = state.pendingSinkIds()
             .size();
-        // Legacy sinks only expose a persistent sink UUID. Refuse unknown extension data instead of discarding it.
-        if (state.lastSinkDetails() != null || queued > MAX_PENDING - pending
+        // Refuse unknown extension data instead of silently discarding it.
+        if (state.lastSinkDetails() != null && !(state.lastSinkDetails() instanceof CraftLocation)
+            || queued > MAX_PENDING - pending
             || queued > sent
             || state.simulatedIterationInputs()
                 .getAll()
@@ -494,7 +545,7 @@ public final class RSTaskCodec {
         return new UUID(number(tag, "Most"), number(tag, "Least"));
     }
 
-    private static NBTTagList list(NBTTagCompound tag, String name, int maximum) {
+    static NBTTagList list(NBTTagCompound tag, String name, int maximum) {
         require(tag, name, NBT.TAG_LIST);
         NBTTagList values = (NBTTagList) tag.getTag(name);
         if (values.tagCount() > maximum || (values.tagCount() > 0 && values.func_150303_d() != NBT.TAG_COMPOUND)) {

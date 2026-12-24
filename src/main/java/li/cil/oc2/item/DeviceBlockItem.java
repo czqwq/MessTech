@@ -17,6 +17,8 @@ import net.minecraftforge.common.util.ForgeDirection;
 import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
 import li.cil.oc2.Content;
+import li.cil.oc2.block.DeviceBlock;
+import li.cil.oc2.block.DevicePlacement;
 import li.cil.oc2.bus.BusCable;
 
 public final class DeviceBlockItem extends ItemBlock {
@@ -34,6 +36,23 @@ public final class DeviceBlockItem extends ItemBlock {
     }
 
     @Override
+    public boolean placeBlockAt(ItemStack stack, EntityPlayer player, World world, int x, int y, int z, int side,
+        float hitX, float hitY, float hitZ, int metadata) {
+        if ("computer".equals(kind) && !validParts(stack)) {
+            if (!world.isRemote && player != null)
+                player.addChatMessage(new net.minecraft.util.ChatComponentTranslation("message.oc2.case_invalid"));
+            return false;
+        }
+        if (player != null) {
+            metadata = DevicePlacement
+                .metadata(kind, world, x, y, z, side, hitX, hitY, hitZ, player.rotationYaw, player.rotationPitch);
+        }
+        if (field_150939_a instanceof DeviceBlock device && !device.canFit(world, x, y, z, metadata, player))
+            return false;
+        return super.placeBlockAt(stack, player, world, x, y, z, side, hitX, hitY, hitZ, metadata);
+    }
+
+    @Override
     public boolean onItemUse(ItemStack stack, EntityPlayer player, World world, int x, int y, int z, int side,
         float hitX, float hitY, float hitZ) {
         if ("bus_cable".equals(kind)) {
@@ -42,27 +61,48 @@ public final class DeviceBlockItem extends ItemBlock {
                 || BusCable.addCore(stack, player, world, x + face.offsetX, y + face.offsetY, z + face.offsetZ))
                 return true;
         }
-        if ("computer".equals(kind) && !validParts(stack)) {
-            if (!world.isRemote)
-                player.addChatMessage(new net.minecraft.util.ChatComponentTranslation("message.oc2.case_invalid"));
-            return true;
-        }
         return super.onItemUse(stack, player, world, x, y, z, side, hitX, hitY, hitZ);
     }
 
-    private static boolean validParts(ItemStack stack) {
+    static boolean validParts(ItemStack stack) {
+        if (stack == null || stack.stackSize != 1) return false;
         if (!stack.hasTagCompound()) return true;
-        NBTTagList parts = stack.getTagCompound()
-            .getTagList("Hardware", 10);
+        NBTTagCompound tag = stack.getTagCompound();
+        return validStructure(tag) && Content.fitsPacket(stack) && validItems(tag, null);
+    }
+
+    static boolean validStructure(NBTTagCompound tag) {
+        if (tag.hasKey("Energy") && (!tag.hasKey("Energy", 3) || tag.getInteger("Energy") < 0)) return false;
+        if (!tag.hasKey("Hardware")) return true;
+        if (!(tag.getTag("Hardware") instanceof NBTTagList parts) || parts.tagCount() > 14
+            || parts.tagCount() > 0 && parts.func_150303_d() != 10) return false;
         int occupied = 0;
         for (int i = 0; i < parts.tagCount(); ++i) {
             NBTTagCompound part = parts.getCompoundTagAt(i);
-            ItemStack item = ItemStack.loadItemStackFromNBT(part);
+            if (!Content.validHardwareEntry(part)) return false;
             int slot = part.getByte("Slot") & 255;
-            if (item == null || item.stackSize != 1
-                || !Content.accepts(false, slot, item)
-                || (occupied & (1 << slot)) != 0) return false;
+            if (slot >= 14 || (occupied & (1 << slot)) != 0) return false;
             occupied |= 1 << slot;
+        }
+        return true;
+    }
+
+    private static boolean validItems(NBTTagCompound tag, List<String> lines) {
+        NBTTagList parts = tag.getTagList("Hardware", 10);
+        for (int i = 0; i < parts.tagCount(); ++i) {
+            NBTTagCompound part = parts.getCompoundTagAt(i);
+            ItemStack item = Content.readHardwareItem(part);
+            if (item == null) return false;
+            try {
+                if (!Content.accepts(false, part.getByte("Slot") & 255, item)) return false;
+            } catch (RuntimeException invalidItemData) {
+                return false;
+            }
+            if (lines != null) {
+                lines.add("  " + Content.hardwareName(item));
+                if ("cpu_z80".equals(Content.id(item)))
+                    lines.add(StatCollector.translateToLocal("tooltip.oc2.case_z80_disk"));
+            }
         }
         return true;
     }
@@ -98,11 +138,7 @@ public final class DeviceBlockItem extends ItemBlock {
         if (tag.hasKey("Energy", 3))
             lines.add(StatCollector.translateToLocalFormatted("tooltip.oc2.energy", tag.getInteger("Energy") + " RF"));
         if (!"computer".equals(kind)) return;
-        NBTTagList parts = tag.getTagList("Hardware", 10);
-        for (int i = 0; i < Math.min(parts.tagCount(), 14); ++i) {
-            NBTTagCompound part = parts.getCompoundTagAt(i);
-            ItemStack item = ItemStack.loadItemStackFromNBT(part);
-            if (Content.accepts(false, part.getByte("Slot") & 255, item)) lines.add("  " + item.getDisplayName());
-        }
+        if (!validStructure(tag) || !validItems(tag, lines))
+            lines.add(StatCollector.translateToLocal("message.oc2.case_invalid"));
     }
 }

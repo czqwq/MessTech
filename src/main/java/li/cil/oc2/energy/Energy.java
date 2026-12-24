@@ -21,10 +21,36 @@ import li.cil.oc2.vm.VirtualMachine;
 /** OC2's CPU and device bus draw, in RF per tick. The charger and projector have separate buffers. */
 public final class Energy {
 
+    public static final String RF_API = "CoFHAPI|energy";
+
+    /** Server rates are fixed at startup. Client tooltips receive a separate snapshot without changing the VM. */
+    public record ItemCosts(boolean enabled, int riscv, int z80, double memory, double drive, int redstone, int serial,
+        int network, int tunnel, int file, int sound, int block) {
+
+        public static ItemCosts current() {
+            return new ItemCosts(
+                Config.useEnergy,
+                Config.riscvCpuEnergyPerTick,
+                Config.z80CpuEnergyPerTick,
+                Config.memoryEnergyPerMegabytePerTick,
+                Config.hardDriveEnergyPerMegabytePerTick,
+                Config.redstoneInterfaceCardEnergyPerTick,
+                Config.serialInterfaceCardEnergyPerTick,
+                Config.networkInterfaceEnergyPerTick,
+                Config.networkTunnelEnergyPerTick,
+                Config.fileImportExportCardEnergyPerTick,
+                Config.soundCardEnergyPerTick,
+                Config.blockOperationsModuleEnergyPerTick);
+        }
+    }
+
+    private static ItemCosts serverCosts = ItemCosts.current();
+
     private Energy() {}
 
     public static void initialize() {
-        if (PowerAdapters.HAS_OC) OpenComputersPower.initialize();
+        serverCosts = ItemCosts.current();
+        PowerAdapters.initialize();
     }
 
     public static int cost(MachineHost host) {
@@ -50,25 +76,49 @@ public final class Energy {
 
     public static int itemCost(ItemStack stack) {
         if (stack == null || !Config.useEnergy) return 0;
-        int cost = switch (Content.id(stack)) {
-            case "cpu_riscv", "cpu_creative" -> EnergyMath
-                .cpu(Config.riscvCpuEnergyPerTick, VirtualMachine.frequency(stack), Config.riscvCycleBudgetPerSecond);
-            case "cpu_z80" -> EnergyMath
-                .cpu(Config.z80CpuEnergyPerTick, VirtualMachine.frequency(stack), Config.z80CycleBudgetPerSecond);
-            case "memory_small", "memory_medium", "memory_large" -> EnergyMath
-                .storage(Content.capacity(stack), Config.memoryEnergyPerMegabytePerTick);
+        String kind = Content.id(stack);
+        boolean cpu = kind.startsWith("cpu_");
+        int nominal = "cpu_z80".equals(kind) ? Config.z80CycleBudgetPerSecond : Config.riscvCycleBudgetPerSecond;
+        int capacity = kind.startsWith("memory_") || kind.startsWith("hard_drive_") || "floppy".equals(kind)
+            ? Content.capacity(stack)
+            : 0;
+        return costFor(kind, serverCosts, capacity, cpu ? VirtualMachine.frequency(stack) : 0, nominal);
+    }
+
+    public static int itemCost(ItemStack stack, ItemCosts costs, int capacity, int frequency, int baseFrequency) {
+        return costFor(Content.id(stack), costs, capacity, frequency, baseFrequency);
+    }
+
+    static int costFor(String kind, ItemCosts costs, int capacity, int frequency, int baseFrequency) {
+        if (!costs.enabled) return 0;
+        int cost = switch (kind) {
+            case "cpu_riscv", "cpu_creative" -> EnergyMath.cpu(costs.riscv, frequency, baseFrequency);
+            case "cpu_z80" -> EnergyMath.cpu(costs.z80, frequency, baseFrequency);
+            case "memory_small", "memory_medium", "memory_large" -> EnergyMath.storage(capacity, costs.memory);
             case "hard_drive_small", "hard_drive_medium", "hard_drive_large", "floppy" -> EnergyMath
-                .storage(Content.capacity(stack), Config.hardDriveEnergyPerMegabytePerTick);
-            case "redstone_interface_card" -> Config.redstoneInterfaceCardEnergyPerTick;
-            case "serial_interface_card" -> Config.serialInterfaceCardEnergyPerTick;
-            case "network_interface_card" -> Config.networkInterfaceEnergyPerTick;
-            case "network_tunnel_card", "network_tunnel_module" -> Config.networkTunnelEnergyPerTick;
-            case "file_import_export_card" -> Config.fileImportExportCardEnergyPerTick;
-            case "sound_card" -> Config.soundCardEnergyPerTick;
-            case "block_operations_module" -> Config.blockOperationsModuleEnergyPerTick;
+                .storage(capacity, costs.drive);
+            case "redstone_interface_card" -> costs.redstone;
+            case "serial_interface_card" -> costs.serial;
+            case "network_interface_card" -> costs.network;
+            case "network_tunnel_card", "network_tunnel_module" -> costs.tunnel;
+            case "file_import_export_card" -> costs.file;
+            case "sound_card" -> costs.sound;
+            case "block_operations_module" -> costs.block;
             default -> 0;
         };
         return Math.max(0, cost);
+    }
+
+    static boolean inputEnabled(EnergyTile tile) {
+        if (!Config.useEnergy || tile.energyCapacity() <= 0) return false;
+        if (!(tile instanceof DeviceTile device)) return true;
+        // A disabled accessory must not keep pulling power into a buffer it can never use.
+        return switch (device.kind()) {
+            case "charger" -> Config.chargersUseEnergy();
+            case "projector" -> Config.projectorsUseEnergy();
+            case "internet_gateway" -> Config.internetGatewaysUseEnergy();
+            default -> true;
+        };
     }
 
     public static void addDevices(MachineHost host, DeviceTile tile, List<RpcDevice> out) {
@@ -76,7 +126,7 @@ public final class Energy {
             EnergyTile power = tile;
             out.add(new RpcDevice(tile.deviceId(), "charger", power.charger()));
         }
-        if (Config.useEnergy && tile.energyCapacity() > 0) WorldDevices.addEnergy(host, tile, out);
+        if (inputEnabled(tile)) WorldDevices.addEnergy(host, tile, out);
     }
 
     public static void tick(DeviceTile tile) {

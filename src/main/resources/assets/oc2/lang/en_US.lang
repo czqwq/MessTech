@@ -17,9 +17,9 @@ block.oc2.redstone_interface.desc=Emits and reads redstone signals.
 block.oc2.transposer=Transposer
 block.oc2.transposer.desc=Moves items and fluids between adjacent inventories and tanks.
 block.oc2.disk_drive=Disk Drive
-block.oc2.disk_drive.desc=Reads and writes floppy disks.
+block.oc2.disk_drive.desc=Connect the bus at the back. Sneak and right-click to eject the floppy disk.
 block.oc2.flash_drive=Flash Drive
-block.oc2.flash_drive.desc=Provides access to flash memory.
+block.oc2.flash_drive.desc=Connect the bus at the back. Sneak and right-click to eject flash memory.
 block.oc2.terminal=Terminal
 block.oc2.terminal.desc=Sends keyboard input and displays output over a serial connection.
 block.oc2.charger=Charger
@@ -361,6 +361,33 @@ gui.oc2.serial_card.automatic=Automatic address on first use
 gui.oc2.computer.error.hardware_changed=Hardware changed. Power on again to detect devices.
 
 tooltip.oc2.unknown_image=§eDisk image unavailable on this server (%s).
-tooltip.oc2.case_controls=Right-click for the terminal. Use a wrench to install hardware.
+tooltip.oc2.case_controls=Sneak and right-click empty-handed to start. Right-click for the terminal. Use a wrench on a side for hardware.
 message.oc2.case_invalid=A hardware item is missing or incompatible. This computer cannot be placed.
+message.oc2.media_write_failed=Could not save the disk. It is still in the drive.
+message.oc2.media_no_space=Free an inventory slot before ejecting the disk. It is still in the drive.
+message.oc2.machine_write_failed=Could not save the machine's storage. The machine was left in place. Check disk space and try again.
+tooltip.oc2.case_z80_disk=Connect a floppy drive and insert a CP/M system disk to boot.
+tooltip.oc2.robot_tool=Equipped tool %s
 message.oc2.access_denied=Only the owner or a server administrator can use this device.
+
+commands.oc2.reload.usage=/oc2reload <scripts|media>
+commands.oc2.reload.busy=An OC2 reload is already in progress.
+commands.oc2.reload.started=Reading OC2 files in the background…
+commands.oc2.reload.scripts=Loaded %s script layers. Restart the guest to use the updated files.
+commands.oc2.reload.media=Loaded %s media images. Written disks retain their data.
+commands.oc2.reload.failed=OC2 reload failed. Check the server log for details.
+
+oc2.nei.crafting=OC2 Crafting
+oc2.nei.hardware=OC2 Hardware
+oc2.nei.install=Install in the hardware menu
+oc2.nei.tool=Returned after crafting
+oc2.nei.write=Select the disk by hand. Writing replaces all data.
+oc2.nei.erase=Select the disk by hand. Erasing clears all data.
+oc2.nei.repair=Discard the damaged data and keep the original image.
+oc2.nei.confirm=Confirm the existing data and keep the original image.
+
+gui.oc2.robot.tool=Equipped tool
+gui.oc2.robot.tool_hint=The robot uses this slot first when mining or using items. It always places blocks from the selected cargo slot.
+
+gui.oc2.computer.error.vm_device_failed=A virtual machine device could not start.
+gui.oc2.computer.error.vm_device_retry=A virtual machine device is busy. Retrying in 10 seconds.

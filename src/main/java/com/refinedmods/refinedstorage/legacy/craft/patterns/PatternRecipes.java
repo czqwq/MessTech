@@ -24,6 +24,10 @@ public final class PatternRecipes {
 
     private PatternRecipes() {}
 
+    public static List<String> availableTags(RSKey key) {
+        return PatternAlternatives.availableTags(key);
+    }
+
     public static PatternLayout resolve(PatternData data, World world) {
         return resolveWith(data, inputs -> find(world, inputs, true));
     }
@@ -43,11 +47,14 @@ public final class PatternRecipes {
     private static List<Ingredient> ingredients(PatternData data, Function<ResourceAmount[], Craft> recipe,
         Craft craft) {
         Map<List<ResourceKey>, Long> totals = new LinkedHashMap<>();
-        PatternAlternatives alternatives = data.fuzzy() ? new PatternAlternatives(recipe, data.inputs(), craft) : null;
+        PatternAlternatives alternatives = data.fuzzy() || data.processing()
+            ? new PatternAlternatives(recipe, data.inputs(), craft)
+            : null;
         for (int i = 0; i < data.inputs().length; ++i) {
             ResourceAmount input = data.inputs()[i];
             if (input == null) continue;
-            List<ResourceKey> choices = alternatives == null ? List.of(input.resource()) : alternatives.forSlot(i);
+            List<ResourceKey> choices = alternatives == null ? List.of(input.resource())
+                : alternatives.forSlot(i, data.tags()[i], data.fuzzy());
             totals.merge(choices, input.amount(), Math::addExact);
         }
         List<Ingredient> result = new ArrayList<>();

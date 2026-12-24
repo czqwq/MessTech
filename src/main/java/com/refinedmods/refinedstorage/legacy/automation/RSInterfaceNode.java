@@ -16,10 +16,13 @@ import net.minecraftforge.fluids.FluidTankInfo;
 import net.minecraftforge.fluids.IFluidHandler;
 
 import com.refinedmods.refinedstorage.api.core.Action;
+import com.refinedmods.refinedstorage.api.storage.Actor;
 import com.refinedmods.refinedstorage.api.storage.root.RootStorage;
 import com.refinedmods.refinedstorage.legacy.RSFluids;
 import com.refinedmods.refinedstorage.legacy.RSKey;
 import com.refinedmods.refinedstorage.legacy.RSNode;
+import com.refinedmods.refinedstorage.legacy.external.RSExternal;
+import com.refinedmods.refinedstorage.legacy.menu.RSContainer;
 
 /**
  * An interface owns its exported resources, not just a view into network storage. The upper nine slots hold
@@ -30,8 +33,10 @@ public final class RSInterfaceNode extends RSNode implements IFluidHandler {
     public static final int CAPACITY = 16 * BUCKET_VOLUME;
     private static final String FLUIDS = "InterfaceTanks";
     private static final int EXPORTS = 9;
+    private static final Actor EXPOSED_INTERFACE = () -> "Refined Storage Interface";
     private final FluidStack[] buffers = new FluidStack[EXPORTS * 2];
     private boolean balancing;
+    private Actor actor = RSAutomation.MACHINE;
 
     public RSInterfaceNode() {
         this("interface");
@@ -39,6 +44,21 @@ public final class RSInterfaceNode extends RSNode implements IFluidHandler {
 
     public RSInterfaceNode(String id) {
         super(id);
+    }
+
+    /** ForgeStorage must not let two externally exposed interfaces feed each other during balancing. */
+    public static boolean isBalancingTransfer(Actor actor) {
+        return actor == EXPOSED_INTERFACE;
+    }
+
+    @Override
+    public boolean canInsertItem(int index, ItemStack stack, int side) {
+        return !balancing && !isInvalid() && super.canInsertItem(index, stack, side);
+    }
+
+    @Override
+    public boolean canExtractItem(int index, ItemStack stack, int side) {
+        return !balancing && !isInvalid() && super.canExtractItem(index, stack, side);
     }
 
     @Override
@@ -57,13 +77,19 @@ public final class RSInterfaceNode extends RSNode implements IFluidHandler {
         if (balancing) return;
         balancing = true;
         try {
+            actor = RSExternal.exposed(this) ? EXPOSED_INTERFACE : RSAutomation.MACHINE;
             RootStorage storage = network.storage();
             for (int i = EXPORTS; i < buffers.length; i++) {
+                if (!online() || network.storage() != storage) return;
                 RSKey key = resource(i);
                 if (key != null) sendToStorage(storage, i, key, amount(i));
             }
-            for (int i = 0; i < EXPORTS; i++) stock(storage, i);
+            for (int i = 0; i < EXPORTS; i++) {
+                if (!online() || network.storage() != storage) return;
+                stock(storage, i);
+            }
         } finally {
+            actor = RSAutomation.MACHINE;
             balancing = false;
         }
     }
@@ -91,8 +117,11 @@ public final class RSInterfaceNode extends RSNode implements IFluidHandler {
 
     private void sendToStorage(RootStorage storage, int slot, RSKey key, int surplus) {
         if (surplus <= 0) return;
-        int inserted = (int) storage.insert(key, surplus, Action.EXECUTE, RSAutomation.MACHINE);
+        int inserted = (int) storage.insert(key, surplus, Action.EXECUTE, actor);
         if (inserted > 0) replace(slot, key, amount(slot) - inserted);
+        if (slot < EXPORTS) {
+            RSAutomation.result(this, slot, inserted < surplus ? RSAutomation.RETURN_BLOCKED : RSAutomation.OK);
+        }
     }
 
     private static int limit(RSKey key) {
@@ -108,28 +137,35 @@ public final class RSInterfaceNode extends RSNode implements IFluidHandler {
             sendToStorage(storage, slot, got, current);
             return;
         }
-        if (want == null || got == null && current > 0) return;
+        if (want == null || got == null && current > 0) {
+            RSAutomation.result(this, slot, RSAutomation.OK);
+            return;
+        }
         RSKey key = got != null ? got : want;
         int desired = (int) Math.min(limit(key), Math.max(1L, amounts[slot]));
         if (current > desired) {
             sendToStorage(storage, slot, key, current - desired);
             return;
         }
-        if (current == desired) return;
+        if (current == desired) {
+            RSAutomation.result(this, slot, RSAutomation.OK);
+            return;
+        }
         // A fuzzy filter may pick a different variant only on an empty slot. Never merge unlike tags.
         if (got == null) {
             for (RSKey candidate : RSAutomation.candidates(this, want)) {
                 if (restock(storage, slot, candidate, 0, Math.min(desired, limit(candidate)))) return;
             }
         } else if (restock(storage, slot, got, current, desired - current)) return;
-        RSAutomation.request(this, key, desired - current, 1);
+        RSAutomation.request(this, slot, key, desired - current);
     }
 
     private boolean restock(RootStorage storage, int slot, RSKey key, int current, int need) {
         if (need <= 0) return false;
-        int extracted = (int) storage.extract(key, need, Action.EXECUTE, RSAutomation.MACHINE);
+        int extracted = (int) storage.extract(key, need, Action.EXECUTE, actor);
         if (extracted <= 0) return false;
         replace(slot, key, current + extracted);
+        RSAutomation.result(this, slot, RSAutomation.OK);
         return true;
     }
 
@@ -228,14 +264,15 @@ public final class RSInterfaceNode extends RSNode implements IFluidHandler {
         ItemStack result;
         if (held != null) {
             result = RSFluids.empty(cursor);
-            if (result == null || held.amount <= 0 || offer(slot, held, held.amount, false) != held.amount)
-                return false;
+            if (result == null || !RSContainer.fitsVanilla(result)
+                || held.amount <= 0
+                || offer(slot, held, held.amount, false) != held.amount) return false;
             offer(slot, held, held.amount, true);
         } else {
             FluidStack available = contents(slot);
             if (available == null) return false;
             result = RSFluids.fill(cursor, available);
-            if (result == null) return false;
+            if (result == null || !RSContainer.fitsVanilla(result)) return false;
             FluidStack filled = RSFluids.contained(result);
             if (filled == null || filled.amount <= 0 || !buffers[slot].containsFluid(filled)) return false;
             remove(slot, filled.amount);

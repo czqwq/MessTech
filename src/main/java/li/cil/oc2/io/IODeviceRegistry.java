@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
@@ -20,6 +21,8 @@ import java.util.UUID;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
+import li.cil.oc2.api.bus.device.io.IODevice;
+import li.cil.oc2.api.bus.device.object.IOCallbacks;
 import li.cil.oc2.rpc.RpcDevice;
 import li.cil.sedna.api.device.bus.DeviceDescription;
 
@@ -52,8 +55,9 @@ final class IODeviceRegistry {
 
     private static final Logger LOG = LogManager.getLogger(IODeviceRegistry.class);
     private static final int MAX_DEVICES = 254;
-    private static final Comparator<Binding> ORDER = Comparator
-        .comparing((Binding device) -> !"SYSTEM".equals(device.name()))
+    private static final Comparator<Binding> ORDER = Comparator.comparing(
+        (Binding device) -> device.device()
+            .guarded() || !"SYSTEM".equals(device.name()))
         .thenComparing(Binding::id)
         .thenComparing(Binding::name)
         .thenComparing(
@@ -93,7 +97,7 @@ final class IODeviceRegistry {
     }
 
     /** Called with the VM worker stopped. Event senders may still be on other threads. */
-    void rebuild(List<RpcDevice> devices) {
+    void rebuild(List<RpcDevice> devices, IOEventQueue queue) {
         // A single peripheral can be reached via several interfaces. Merge aliases for its whole group,
         // and choose the lowest id so traversal order cannot change the identity.
         Map<Object, RpcDevice> primary = new IdentityHashMap<>();
@@ -121,9 +125,9 @@ final class IODeviceRegistry {
         for (Object target : targets) {
             RpcDevice device = primary.get(target);
             try {
-                Map<Integer, IOFunction> methods = IOFunction.of(device.callbacks());
+                Map<Integer, IOFunction> methods = device.ioMethods().functions;
                 if (methods.isEmpty()) continue;
-                String name = nameOf(device);
+                String name = device.ioMethods().name;
                 List<String> names = new ArrayList<>();
                 names.add(name);
                 names.addAll(allAliases.get(target));
@@ -154,11 +158,24 @@ final class IODeviceRegistry {
                         .toString(),
                     index));
         }
+        Set<UUID> replaced = new HashSet<>();
+        bindings.forEach((key, old) -> {
+            Binding now = next.get(key);
+            if (now != null && (old.device()
+                .guarded()
+                || now.device()
+                    .guarded())
+                && old.device()
+                    .identity()
+                    != now.device()
+                        .identity())
+                replaced.add(key);
+        });
         bindings = next;
         keys = new ArrayList<>(next.keySet());
         descriptions = Collections.unmodifiableList(entries);
         indices = positions;
-        updateContexts();
+        updateContexts(queue, replaced);
     }
 
     void close() {
@@ -175,20 +192,16 @@ final class IODeviceRegistry {
             .getClass()
             .getAnnotation(IODeviceDescription.class);
         String name;
-        if (definition != null) {
+        if (device.externalDevice() instanceof IODevice external) {
+            name = external.getIOName();
+        } else if (definition != null) {
             name = definition.name()
                 .isEmpty() ? definition.value() : definition.name();
         } else {
-            li.cil.oc2.api.bus.device.object.IODeviceDescription external = device.callbacks()
-                .getClass()
-                .getAnnotation(li.cil.oc2.api.bus.device.object.IODeviceDescription.class);
-            if (device.guarded() && external == null) {
-                throw new IllegalArgumentException(
-                    "Expected @IODeviceDescription on " + device.callbacks()
-                        .getClass());
-            }
-            name = external == null ? device.type()
-                .toUpperCase(Locale.ROOT) : external.name();
+            name = device.guarded() || IOCallbacks.hasMethods(device.callbacks())
+                ? IOCallbacks.getName(device.callbacks())
+                : device.type()
+                    .toUpperCase(Locale.ROOT);
         }
         if (name.length() > IODeviceDescription.MAX_NAME_LENGTH || !DeviceDescription.isValidName(name)) {
             throw new IllegalArgumentException("Invalid short device name " + name);
@@ -196,7 +209,7 @@ final class IODeviceRegistry {
         return name;
     }
 
-    private void updateContexts() {
+    private void updateContexts(IOEventQueue queue, Set<UUID> replaced) {
         Iterator<MountedContext> previous = mounted.values()
             .iterator();
         while (previous.hasNext()) {
@@ -208,6 +221,8 @@ final class IODeviceRegistry {
                 context.detach();
             }
         }
+        // Old event sources are detached. Drop their unread records before a new mount can enqueue.
+        queue.dropEventsOfDroppedDevices(replaced);
         bindings.forEach((key, binding) -> {
             IOEventSource source = binding.device()
                 .ioEvents();

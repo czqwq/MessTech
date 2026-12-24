@@ -22,18 +22,39 @@ final class RobotInventory extends InventoryBasic {
 
     private static final int CARGO_SLOTS = 12;
     private static final int HARDWARE_SLOTS = 12;
+    private static final int FIRST_MODULE = 8;
     private static final String ROBOT = "Robot";
     private static final String CARGO = "Cargo";
+    private static final String TOOL = "Tool";
     private static final String HARDWARE = "Hardware";
     private static final String ENERGY = "Energy";
     private static final String TANK = "Tank";
 
     final FluidTank tank = new FluidTank(12 * FluidContainerRegistry.BUCKET_VOLUME);
+    final IInventory tool;
     private final RobotEntity robot;
 
     RobotInventory(RobotEntity robot) {
         super("item.oc2.robot.name", false, CARGO_SLOTS);
         this.robot = robot;
+        tool = new InventoryBasic("item.oc2.robot.name", false, 1) {
+
+            @Override
+            public boolean isUseableByPlayer(EntityPlayer player) {
+                return robot.canUse(player);
+            }
+
+            @Override
+            public boolean isItemValidForSlot(int index, ItemStack stack) {
+                return index == 0 && RobotInventory.this.isItemValidForSlot(0, stack);
+            }
+
+            @Override
+            public void markDirty() {
+                super.markDirty();
+                robot.changed();
+            }
+        };
     }
 
     @Override
@@ -54,21 +75,25 @@ final class RobotInventory extends InventoryBasic {
 
     void write(NBTTagCompound tag) {
         tag.setTag(CARGO, serialize(this));
+        if (tool.getStackInSlot(0) == null) tag.removeTag(TOOL);
+        else tag.setTag(TOOL, serialize(tool));
         tag.setTag(TANK, tank.writeToNBT(new NBTTagCompound()));
     }
 
     void read(NBTTagCompound tag) {
         ItemStack[] contents = contents(tag, CARGO, CARGO_SLOTS);
         for (int i = 0; i < contents.length; i++) setInventorySlotContents(i, contents[i]);
+        tool.setInventorySlotContents(0, contents(tag, TOOL, 1)[0]);
         tank.readFromNBT(tag.getCompoundTag(TANK));
         if (tank.getFluidAmount() <= 0) tank.setFluid(null);
         else if (tank.getFluidAmount() > tank.getCapacity()) tank.getFluid().amount = tank.getCapacity();
     }
 
     ItemStack pack(String name) {
+        if (tool.getStackInSlot(0) != null && !validCargo(tool.getStackInSlot(0))) return null;
         for (int i = 0; i < getSizeInventory(); i++) {
             ItemStack stack = getStackInSlot(i);
-            if (stack != null && !validCargo(i, stack)) return null;
+            if (stack != null && !validCargo(stack)) return null;
         }
         ItemStack item = Content.stack("robot");
         if (!name.isEmpty()) item.setStackDisplayName(name);
@@ -77,16 +102,19 @@ final class RobotInventory extends InventoryBasic {
         robot.state()
             .writePortable(tag);
         // ItemStack.writeToNBT and FluidStack.writeToNBT keep live references to their nested tags.
-        return Content.fitsPacket(item) ? item.copy() : null;
+        item = item.copy();
+        return preparePortable(readable(item)) && Content.fitsPacket(item) ? item : null;
     }
 
     boolean unpack(ItemStack item) {
-        if (!validRoot(item) || !Content.fitsPacket(item)) return false;
+        if (item == null || item.stackSize != 1
+            || !"robot".equals(Content.id(item))
+            || !validRoot(item)
+            || !Content.fitsPacket(item)) return false;
         // A creative player keeps the original packed item. Disk and tank tags must belong to this robot only.
         NBTTagCompound tag = (NBTTagCompound) readable(item).copy();
         // Reject unrecognized slots or unavailable items before consuming a packed robot.
-        if (!valid(tag, HARDWARE, HARDWARE_SLOTS, true) || !valid(tag, CARGO, CARGO_SLOTS, false)
-            || !validTank(tag, tank.getCapacity())) return false;
+        if (!preparePortable(tag) || !validTank(tag, tank.getCapacity())) return false;
         robot.state()
             .readPortable(tag);
         read(tag);
@@ -105,41 +133,100 @@ final class RobotInventory extends InventoryBasic {
             && FluidRegistry.getFluid(fluid.getString("FluidName")) != null;
     }
 
-    private boolean validCargo(int slot, ItemStack stack) {
-        return stack.getItem() != null && isItemValidForSlot(slot, stack)
-            && stack.stackSize > 0
-            && stack.stackSize <= Math.min(getInventoryStackLimit(), stack.getMaxStackSize());
+    static boolean validCargo(ItemStack stack) {
+        if (stack == null || stack.getItem() == null || "robot".equals(Content.id(stack))) return false;
+        try {
+            return stack.stackSize > 0 && stack.stackSize <= Math.min(64, stack.getMaxStackSize());
+        } catch (RuntimeException invalidItemData) {
+            return false;
+        }
     }
 
-    private boolean valid(NBTTagCompound tag, String key, int size, boolean hardware) {
+    /**
+     * Work on a private copy only. A removed integration can leave a registered item in a module slot.
+     * Preserve it as ordinary cargo, never as mounted hardware. A full robot must stay recoverable in place.
+     */
+    private static boolean preparePortable(NBTTagCompound tag) {
+        if (!validCargo(tag, CARGO, CARGO_SLOTS) || !validCargo(tag, TOOL, 1)) return false;
+        if (!tag.hasKey(HARDWARE)) return true;
+        if (!(tag.getTag(HARDWARE) instanceof NBTTagList entries) || !validSlots(entries, HARDWARE_SLOTS)) return false;
+        NBTTagList hardware = new NBTTagList();
+        NBTTagList cargo = tag.getTagList(CARGO, 10);
+        for (int i = 0; i < entries.tagCount(); ++i) {
+            NBTTagCompound entry = entries.getCompoundTagAt(i);
+            int slot = entry.getByte("Slot") & 0xFF;
+            ItemStack stack = Content.readHardwareItem(entry);
+            if (stack == null) return false;
+            try {
+                if (Content.accepts(true, slot, stack)) {
+                    hardware.appendTag(entry);
+                    continue;
+                }
+            } catch (RuntimeException invalidExtension) {
+                return false;
+            }
+            if (slot < FIRST_MODULE || !validCargo(stack) || !recoverModule(cargo, entry)) return false;
+        }
+        if (hardware.tagCount() != entries.tagCount()) {
+            tag.setTag(CARGO, cargo);
+            tag.setTag(HARDWARE, hardware);
+        }
+        return true;
+    }
+
+    static boolean recoverModule(NBTTagList cargo, NBTTagCompound module) {
+        if (!Content.validHardwareEntry(module) || !validSlots(cargo, CARGO_SLOTS)) return false;
+        int slot = module.getByte("Slot") & 0xFF;
+        if (slot < FIRST_MODULE || slot >= HARDWARE_SLOTS) return false;
+        boolean[] used = new boolean[CARGO_SLOTS];
+        for (int i = 0; i < cargo.tagCount(); i++) used[cargo.getCompoundTagAt(i)
+            .getByte("Slot") & 0xFF] = true;
+        for (int i = 0; i < used.length; i++) {
+            if (used[i]) continue;
+            NBTTagCompound recovered = (NBTTagCompound) module.copy();
+            recovered.setByte("Slot", (byte) i);
+            cargo.appendTag(recovered);
+            return true;
+        }
+        return false;
+    }
+
+    private static boolean validCargo(NBTTagCompound tag, String key, int size) {
         if (!tag.hasKey(key)) return true;
         if (!(tag.getTag(key) instanceof NBTTagList entries) || !validSlots(entries, size)) return false;
         for (int i = 0; i < entries.tagCount(); i++) {
-            NBTTagCompound entry = entries.getCompoundTagAt(i);
-            int slot = entry.getByte("Slot") & 0xFF;
-            ItemStack stack = ItemStack.loadItemStackFromNBT(entry);
-            if (stack == null) return false;
-            if (hardware) {
-                if (stack.stackSize != 1 || !Content.accepts(true, slot, stack)) return false;
-            } else if (!validCargo(slot, stack)) return false;
+            if (!validCargo(decode(entries.getCompoundTagAt(i)))) return false;
         }
         return true;
     }
 
     static boolean validSlots(NBTTagList entries, int size) {
-        if (entries.tagCount() > size || entries.tagCount() > 0 && entries.func_150303_d() != 10) return false;
+        if (entries.tagCount() > size || entries.func_150303_d() != 0 && entries.func_150303_d() != 10) return false;
         boolean[] seen = new boolean[size];
         for (int i = 0; i < entries.tagCount(); i++) {
             NBTTagCompound entry = entries.getCompoundTagAt(i);
-            if (!entry.hasKey("Slot", 1) || !entry.hasKey("id", 2)
-                || !entry.hasKey("Count", 1)
-                || !entry.hasKey("Damage", 2)
-                || entry.hasKey("tag") && !entry.hasKey("tag", 10)) return false;
+            if (!validEntry(entry)) return false;
             int slot = entry.getByte("Slot") & 0xFF;
-            if (slot >= size || seen[slot] || entry.getByte("Count") <= 0) return false;
+            if (slot >= size || seen[slot]) return false;
             seen[slot] = true;
         }
         return true;
+    }
+
+    private static boolean validEntry(NBTTagCompound entry) {
+        return entry.hasKey("Slot", 1) && entry.hasKey("id", 2)
+            && entry.hasKey("Count", 1)
+            && entry.getByte("Count") > 0
+            && entry.hasKey("Damage", 2)
+            && (!entry.hasKey("tag") || entry.hasKey("tag", 10));
+    }
+
+    private static ItemStack decode(NBTTagCompound entry) {
+        try {
+            return ItemStack.loadItemStackFromNBT((NBTTagCompound) entry.copy());
+        } catch (RuntimeException invalidItemData) {
+            return null;
+        }
     }
 
     static ItemStack preconfigured() {
@@ -169,8 +256,17 @@ final class RobotInventory extends InventoryBasic {
         return contents(readable(item), CARGO, CARGO_SLOTS);
     }
 
+    static ItemStack readTool(ItemStack item) {
+        return contents(readable(item), TOOL, 1)[0];
+    }
+
     static int itemEnergy(ItemStack item) {
-        return Math.max(0, Math.min(Config.robotEnergyStorage, readable(item).getInteger(ENERGY)));
+        return itemEnergy(item, Config.robotEnergyStorage);
+    }
+
+    static int itemEnergy(ItemStack item, int capacity) {
+        if (item == null || item.stackSize != 1 || !"robot".equals(Content.id(item)) || !validRoot(item)) return 0;
+        return Math.max(0, Math.min(capacity, readable(item).getInteger(ENERGY)));
     }
 
     static int charge(ItemStack item, int amount, boolean simulate) {
@@ -254,10 +350,13 @@ final class RobotInventory extends InventoryBasic {
         for (int i = 0; i < Math.min(size, entries.tagCount()); i++) {
             NBTTagCompound entry = entries.getCompoundTagAt(i);
             int slot = entry.getByte("Slot") & 0xFF;
-            if (slot >= items.length || !entry.hasKey("Slot", 1) || entry.hasKey("tag") && !entry.hasKey("tag", 10)) {
-                continue;
+            if (slot >= items.length || items[slot] != null || !validEntry(entry)) continue;
+            if (HARDWARE.equals(name)) {
+                items[slot] = Content.readHardwareItem(entry);
+            } else {
+                ItemStack value = decode(entry);
+                if (validCargo(value)) items[slot] = value;
             }
-            items[slot] = ItemStack.loadItemStackFromNBT((NBTTagCompound) entry.copy());
         }
         return items;
     }

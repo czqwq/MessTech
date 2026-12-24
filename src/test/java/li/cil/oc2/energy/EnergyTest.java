@@ -3,6 +3,8 @@
 package li.cil.oc2.energy;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
 
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -11,6 +13,21 @@ import org.junit.Test;
 public class EnergyTest {
 
     private static final double EPSILON = 1e-10;
+
+    @Test
+    public void remoteHardwareCostsUseTheServersClockAndCapacities() {
+        Energy.ItemCosts server = new Energy.ItemCosts(true, 12, 4, 0.75, 2.5, 6, 9, 8, 4, 18, 8, 5);
+        assertEquals(120, Energy.costFor("cpu_creative", server, 0, 100_000_000, 10_000_000));
+        assertEquals(4, Energy.costFor("cpu_z80", server, 0, 2_000_000, 4_000_000));
+        assertEquals(6, Energy.costFor("memory_small", server, 8 * 1024 * 1024, 0, 0));
+        assertEquals(10, Energy.costFor("hard_drive_small", server, 4 * 1024 * 1024, 0, 0));
+        assertEquals(18, Energy.costFor("file_import_export_card", server, 0, 0, 0));
+        assertEquals(4, Energy.costFor("network_tunnel_module", server, 0, 0, 0));
+        assertEquals(4, Energy.costFor("network_tunnel_card", server, 0, 0, 0));
+        assertEquals(0, Energy.costFor("flash_memory", server, 8192, 0, 0));
+        Energy.ItemCosts disabled = new Energy.ItemCosts(false, 12, 4, 0.75, 2.5, 6, 9, 8, 4, 18, 8, 5);
+        assertEquals(0, Energy.costFor("memory_small", disabled, 8 * 1024 * 1024, 0, 0));
+    }
 
     @Test
     public void cpuScalesWithClockWithoutUnderclockDiscount() {
@@ -96,6 +113,33 @@ public class EnergyTest {
         assertEquals(0, EnergyMath.chargeCost(1, 0, 2500));
         assertEquals(0, EnergyMath.chargeCost(Double.NaN, 20, 2500));
         assertEquals(3, EnergyMath.chargeCost(1, 20, 3));
+    }
+
+    @Test
+    public void gtTransformerProbesCannotEnableZeroDivisionOrProfitableConversion() {
+        assertTrue(EnergyMath.safeTransformerRate(20, 360));
+        assertTrue(EnergyMath.safeTransformerRate(25, 400));
+        assertFalse(EnergyMath.safeTransformerRate(0, 360));
+        assertFalse(EnergyMath.safeTransformerRate(-1, 360));
+        assertFalse(EnergyMath.safeTransformerRate(25, 401));
+        assertFalse(EnergyMath.safeTransformerRate(Integer.MAX_VALUE, Integer.MAX_VALUE));
+    }
+
+    @Test
+    public void conflictingGregTechRatesCannotCreatePowerViaBatteryCharging() {
+        assertEquals(20, EnergyMath.batteryRate(20, 360), EPSILON);
+        assertEquals(0, EnergyMath.batteryRate(0, 360), EPSILON);
+        assertEquals(20, EnergyMath.batteryRate(20, 0), EPSILON);
+        for (int input : new int[] { 1, 200, 360, 500, 512, 10_001, Integer.MAX_VALUE }) {
+            double rate = EnergyMath.batteryRate(50, input);
+            assertEquals(Math.min(50d, 10_000.0 / input), rate, EPSILON);
+            for (int offered : new int[] { 1, 13, 2500, 10000 }) {
+                double charged = offered * rate / 100.0;
+                int debit = EnergyMath.chargeCost(charged, rate, offered);
+                assertEquals(offered, debit);
+                assertTrue(charged * input / 100.0 <= debit + EPSILON);
+            }
+        }
     }
 
     @Test

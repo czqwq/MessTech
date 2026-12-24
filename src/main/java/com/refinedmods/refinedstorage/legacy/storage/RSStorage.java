@@ -166,20 +166,22 @@ public final class RSStorage {
         boolean active = portable ? !RSEnergy.required() || RSEnergy.energy(node) > 0 : node.active;
         if (!active) return StorageState.INACTIVE.ordinal();
         DiskMount mount = MOUNTS.get(node);
-        if (mount == null && (block || node.is("disk_drive"))) return StorageState.INACTIVE.ordinal();
+        if (mount == null && !portable) return StorageState.INACTIVE.ordinal();
         if (mount != null && !mount.present(slot)) return StorageState.INACTIVE.ordinal();
         return block ? light(node.id, stored(node)) : light(RSContent.id(stack), stored(stack));
     }
 
     public static void mount(RSNetwork network, RSNode node) {
-        if (network == null || (!node.is("disk_drive") && !RSContent.isStorageBlock(node.id))) return;
+        if (network == null
+            || (!node.is("disk_drive") && !node.is("disk_interface") && !RSContent.isStorageBlock(node.id))) return;
         detach(node);
         RSStorageData data = RSStorageData.get(node.getWorldObj());
         if (data == null) return;
         DiskMount mount = new DiskMount(node, network, data);
         MOUNTS.put(node, mount);
         if (mount.load()) WAITING.add(mount);
-        mount.root.addSource(mount);
+        // Interface slots reserve their media but are never part of the network's visible stock.
+        if (!node.is("disk_interface")) mount.root.addSource(mount);
     }
 
     public static void unmount(RSNetwork network, RSNode node) {
@@ -229,14 +231,16 @@ public final class RSStorage {
     }
 
     /**
-     * Drive removal belongs to the network's two-pass unmount/mount operation. Interfaces lock only during transfer.
+     * Drives and disk interfaces participate in the network's two-pass unmount/mount operation.
      */
     public static void disconnected(RSNode node) {
         closePortable(node);
     }
 
     public static void tick(RSNode node) {
-        if (node.is("disk_interface") && node.online()) DiskInterface.tick(node);
+        if (!node.is("disk_interface") || !node.online()) return;
+        DiskMount mount = MOUNTS.get(node);
+        if (mount != null && mount.network == node.network) DiskInterface.tick(node, mount);
     }
 
     public static void clear() {

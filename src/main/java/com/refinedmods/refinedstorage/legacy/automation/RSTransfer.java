@@ -30,9 +30,16 @@ final class RSTransfer {
         int interval = interval(node.upgrades("speed_upgrade"));
         if (RSAutomation.clock(node) % interval != 0) return;
         Storage adjacent = RSExternal.adjacent(node);
-        if (adjacent == null) return;
+        if (adjacent == null) {
+            if (node.is("exporter")) {
+                for (int i = 0; i < node.filters.length; i++) {
+                    if (node.filters[i] != null) RSAutomation.result(node, i, RSAutomation.DESTINATION_BLOCKED);
+                }
+            }
+            return;
+        }
         if (node.is("importer")) importOne(node, adjacent);
-        else export(node, adjacent, interval);
+        else export(node, adjacent);
     }
 
     static int interval(int upgrades) {
@@ -46,29 +53,42 @@ final class RSTransfer {
         return current >= desired ? 0 : Math.min(maximum, desired - current);
     }
 
-    private static long quota(RSNode node, RSKey key) {
-        long desired = RSRegulator.desired(node, key);
-        long current = desired > 0 ? RSExternal.count(node, key, node.config.getBoolean("fuzzy")) : 0;
-        return quota(node.is("importer"), key.isFluid(), node.upgrades("stack_upgrade") > 0, desired, current);
+    // Speed and stack upgrades limit throughput. A regulated craft request covers the outstanding target.
+    static long requestLimit(long limit, long desired, long current) {
+        return desired <= 0 ? limit : Math.min(Integer.MAX_VALUE, Math.max(0, desired - current));
+    }
+
+    private static long current(RSNode node, RSKey key, long desired) {
+        return desired > 0 ? RSExternal.count(node, key, node.config.getBoolean("fuzzy")) : 0;
     }
 
     private static void importOne(RSNode node, Storage adjacent) {
         RSExternal.importOne(adjacent, actual -> {
+            if (!node.online()) return true;
             if (!node.matches(actual)) return false;
-            long moved = RSAutomation.move(node, actual, quota(node, actual), adjacent, node.network.storage());
+            long desired = RSRegulator.desired(node, actual);
+            long limit = quota(
+                true,
+                actual.isFluid(),
+                node.upgrades("stack_upgrade") > 0,
+                desired,
+                current(node, actual, desired));
+            long moved = RSAutomation.move(node, actual, limit, adjacent, node.network.storage());
             return moved > 0 || RSAutomation.pending(node);
         });
     }
 
-    private static void export(RSNode node, Storage adjacent, int interval) {
+    private static void export(RSNode node, Storage adjacent) {
         List<SchedulingMode.ScheduledTask> tasks = new ArrayList<>();
-        for (RSKey filter : node.filters) {
-            if (filter != null) tasks.add(() -> exportOne(node, adjacent, filter, interval));
+        for (int i = 0; i < node.filters.length; i++) {
+            int slot = i;
+            RSKey filter = node.filters[slot];
+            if (filter != null) tasks.add(() -> exportOne(node, adjacent, filter, slot));
         }
         if (tasks.isEmpty()) return;
         switch (node.config.getInteger("schedule")) {
             case 1 -> {
-                int index = Math.floorMod(node.data.getInteger(NEXT), tasks.size());
+                int index = node.data.getInteger(NEXT);
                 RoundRobinSchedulingMode.State state = new RoundRobinSchedulingMode.State(node::markDirty, index);
                 new RoundRobinSchedulingMode(state).execute(tasks);
                 if (state.getIndex() != index) node.data.setInteger(NEXT, state.getIndex());
@@ -78,19 +98,39 @@ final class RSTransfer {
         }
     }
 
-    private static boolean exportOne(RSNode node, Storage adjacent, RSKey filter, int interval) {
-        long limit = quota(node, filter);
-        if (limit == 0) return false;
+    private static boolean exportOne(RSNode node, Storage adjacent, RSKey filter, int slot) {
+        if (!node.online()) return true;
+        long desired = RSRegulator.desired(node, filter);
+        long current = current(node, filter, desired);
+        if (desired > 0 && !node.online()) return true;
+        long limit = quota(false, filter.isFluid(), node.upgrades("stack_upgrade") > 0, desired, current);
+        if (limit == 0) {
+            RSAutomation.result(node, slot, RSAutomation.OK);
+            return false;
+        }
         RootStorage source = node.network.storage();
         boolean available = false;
         for (RSKey actual : RSAutomation.candidates(node, filter)) {
             long moved = RSAutomation.move(node, actual, limit, source, adjacent);
-            if (moved > 0 || RSAutomation.pending(node)) return true;
-            available |= source.get(actual) > 0;
+            if (!node.online() || node.network.storage() != source) return true;
+            if (moved > 0 || RSAutomation.pending(node)) {
+                RSAutomation.result(node, slot, moved > 0 ? RSAutomation.OK : RSAutomation.DESTINATION_BLOCKED);
+                return true;
+            }
+            if (!available && source.get(actual) > 0) {
+                available = source.extract(actual, limit, Action.SIMULATE, RSAutomation.MACHINE) > 0;
+            }
         }
-        if (!available && node.upgrades("autocrafting_upgrade") > 0) {
-            long shortage = adjacent.insert(filter, limit, Action.SIMULATE, RSAutomation.MACHINE);
-            RSAutomation.request(node, filter, shortage, interval);
+        if (available) {
+            RSAutomation.result(node, slot, RSAutomation.DESTINATION_BLOCKED);
+        } else if (node.upgrades("autocrafting_upgrade") > 0) {
+            long target = requestLimit(limit, desired, current);
+            long shortage = adjacent.insert(filter, target, Action.SIMULATE, RSAutomation.MACHINE);
+            if (!node.online() || node.network.storage() != source) return true;
+            if (shortage > 0) RSAutomation.request(node, slot, filter, Math.min(shortage, target));
+            else RSAutomation.result(node, slot, RSAutomation.DESTINATION_BLOCKED);
+        } else {
+            RSAutomation.result(node, slot, RSAutomation.MISSING);
         }
         return false;
     }

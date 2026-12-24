@@ -11,6 +11,8 @@ import net.minecraft.world.World;
 import net.minecraft.world.WorldSavedData;
 import net.minecraftforge.common.util.Constants.NBT;
 
+import com.refinedmods.refinedstorage.api.autocrafting.task.ExternalPatternSinkId;
+import com.refinedmods.refinedstorage.api.autocrafting.task.TaskId;
 import com.refinedmods.refinedstorage.legacy.RSNode;
 import com.refinedmods.refinedstorage.legacy.RefinedStorage;
 
@@ -53,6 +55,7 @@ public final class CraftData extends WorldSavedData {
             entry = new NBTTagCompound();
             entry.setString("Block", node.id);
             entry.setString("Id", handle);
+            entry.setTag("Tasks", new NBTTagList());
             records.put(handle, entry);
             bind(entry, node);
         } else {
@@ -64,6 +67,26 @@ public final class CraftData extends WorldSavedData {
         CraftQueue queue = new CraftQueue(node, this, entry);
         mounted.put(handle, queue);
         return queue;
+    }
+
+    /**
+     * A chained or remote machine can be unloaded when the owner cancels a task or receives its last outputs.
+     * Check the queue that issued the lock once when the machine rejoins. Do not load its chunk or mount it.
+     */
+    boolean pending(String handle, TaskId task, ExternalPatternSinkId sink) {
+        NBTTagCompound record = records.get(handle);
+        if (record == null || record.getBoolean("Packed")) return false;
+        CraftQueue loaded = mounted.get(handle);
+        if (loaded != null) return loaded.pending(task, sink);
+        return RSTaskCodec.pending(record.getTagList("Tasks", NBT.TAG_COMPOUND), task, sink);
+    }
+
+    /** One-time migration of older LockTask tags which did not record their queue handle. */
+    String findLockQueue(TaskId task, ExternalPatternSinkId sink) {
+        for (String handle : records.keySet()) {
+            if (pending(handle, task, sink)) return handle;
+        }
+        return null;
     }
 
     private static boolean belongsTo(NBTTagCompound entry, RSNode node) {

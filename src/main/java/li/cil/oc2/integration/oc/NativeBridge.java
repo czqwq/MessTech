@@ -2,6 +2,8 @@
 
 package li.cil.oc2.integration.oc;
 
+import java.io.FileNotFoundException;
+import java.io.IOException;
 import java.util.ArrayDeque;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -19,6 +21,7 @@ import li.cil.oc.Settings;
 import li.cil.oc.api.API;
 import li.cil.oc.api.Network;
 import li.cil.oc.api.driver.DeviceInfo;
+import li.cil.oc.api.internal.Database;
 import li.cil.oc.api.machine.Arguments;
 import li.cil.oc.api.machine.Callback;
 import li.cil.oc.api.machine.Context;
@@ -30,6 +33,7 @@ import li.cil.oc.api.network.Message;
 import li.cil.oc.api.network.Node;
 import li.cil.oc.api.network.Packet;
 import li.cil.oc.api.network.Visibility;
+import li.cil.oc.server.component.NetworkCard;
 import li.cil.oc2.Config;
 import li.cil.oc2.MachineHost;
 import li.cil.oc2.OC2;
@@ -43,12 +47,12 @@ import li.cil.oc2.vm.VirtualMachine;
  */
 public final class NativeBridge implements OCEnvironment.Connection, Environment, DeviceInfo, Context {
 
-    private static final int MAX_SIGNALS = 64;
     private static final int MAX_CALLS = 64;
 
     final MachineHost host;
     final ComponentConnector node;
     final NativeDrivers drivers;
+    private final NativeDatabases databases;
     private final OCEnvironment tile;
     private final Thread serverThread = Thread.currentThread();
     private final GuestDevice guest;
@@ -68,18 +72,25 @@ public final class NativeBridge implements OCEnvironment.Connection, Environment
 
     static NativeBridge create(OCEnvironment tile) {
         if (API.network == null) return null;
-        NativeBridge bridge = new NativeBridge(tile);
+        NativeBridge bridge = new NativeBridge((MachineHost) tile, tile);
         return bridge.node != null ? bridge : null;
     }
 
-    private NativeBridge(OCEnvironment tile) {
+    static NativeBridge createRobot(MachineHost host) {
+        if (API.network == null || !host.robot()) return null;
+        NativeBridge bridge = new NativeBridge(host, null);
+        return bridge.node != null ? bridge : null;
+    }
+
+    private NativeBridge(MachineHost host, OCEnvironment tile) {
         this.tile = tile;
-        host = (MachineHost) tile;
+        this.host = host;
         node = Network.newNode(this, Visibility.Network)
-            .withComponent("oc2_computer")
+            .withComponent("oc2_computer", tile == null ? Visibility.None : Visibility.Network)
             .withConnector()
             .create();
         drivers = node == null ? null : new NativeDrivers(host, node);
+        databases = node == null ? null : new NativeDatabases(host, node);
         guest = new GuestDevice(this);
         device = new RpcDevice(host.machineId() + ":opencomputers", "opencomputers", guest);
     }
@@ -94,15 +105,54 @@ public final class NativeBridge implements OCEnvironment.Connection, Environment
         return device;
     }
 
+    boolean wired() {
+        return tile != null;
+    }
+
+    private Component database(String address) {
+        if (!isRunning() || inCall) return null;
+        try {
+            Component target = guest.get(address);
+            return "database".equals(target.name()) && target.host() instanceof Database ? target : null;
+        } catch (IllegalArgumentException | IllegalStateException ignored) {
+            return null;
+        }
+    }
+
+    int databaseWaitTicks(String address) {
+        // A preflight for a local OC2 device, never a lease on the database or a call-budget reservation.
+        if (!connected()) return 0;
+        int ticks = remainingPause();
+        return ticks > 0 && database(address) != null ? ticks : 0;
+    }
+
+    @Override
+    public Object visibleDatabase(String address) {
+        Component target = database(address);
+        if (target == null) return null;
+        Paused.check(remainingPause());
+        drivers.check(target);
+        if (!guest.visible(target)) return null;
+        reserveCall();
+        return target.host();
+    }
+
     @Override
     public void sync() {
         drivers.sync();
+        databases.sync();
         networkChanged = true;
     }
 
     @Override
     public void saveCards() {
         drivers.saveCards();
+        databases.save();
+    }
+
+    int slot(String address) {
+        int slot = databases.slot(address);
+        return slot >= 0 ? slot : drivers.slot(address);
     }
 
     @Override
@@ -117,13 +167,16 @@ public final class NativeBridge implements OCEnvironment.Connection, Environment
 
     @Override
     public void tick() {
+        if (removed) return;
         if (node.network() == null) {
-            Network.joinOrCreateNetwork(tile);
+            if (wired()) Network.joinOrCreateNetwork(tile);
+            else Network.joinNewNetwork(node);
             if (node.network() == null) return;
-            tile.markDirty();
+            host.changed();
         }
         drivers.tick();
-        charge();
+        databases.sync();
+        if (wired()) charge();
         guest.resetFrameBudget();
         if (!isRunning()) {
             if (running) shutdown();
@@ -133,8 +186,11 @@ public final class NativeBridge implements OCEnvironment.Connection, Environment
             networkChanged = true;
         }
         // Some OC components can change visibility without physically disconnecting.
-        if (running && (networkChanged || host.world()
-            .getTotalWorldTime() % 20L == 0)) {
+        // The bus scans after this tick. Diffing a restored network sooner would report every adapter as removed.
+        if (running && host.state()
+            .busReady()
+            && (networkChanged || host.world()
+                .getTotalWorldTime() % 20L == 0)) {
             networkChanged = false;
             guest.refresh();
         }
@@ -159,12 +215,17 @@ public final class NativeBridge implements OCEnvironment.Connection, Environment
 
     @Override
     public void remove() {
+        if (removed) return;
         removed = true;
         reset();
         try {
             drivers.remove();
         } finally {
-            node.remove();
+            try {
+                databases.remove();
+            } finally {
+                node.remove();
+            }
         }
     }
 
@@ -187,7 +248,17 @@ public final class NativeBridge implements OCEnvironment.Connection, Environment
         NBTTagCompound tag = new NBTTagCompound();
         node.save(tag);
         guest.save(tag);
+        if (running) {
+            tag.setBoolean("running", true);
+            GuestSnapshot.saveSignals(tag, signals);
+            guest.saveKnown(tag);
+            if (connected()) {
+                int pause = remainingPause();
+                if (pause > 0) tag.setInteger("pause", pause);
+            }
+        }
         drivers.save(tag);
+        databases.save();
         return tag;
     }
 
@@ -200,11 +271,20 @@ public final class NativeBridge implements OCEnvironment.Connection, Environment
             id.setString("address", address);
             node.load(id);
         }
-        if (host.machine()
+        boolean powered = host.machine()
             .isStarting()
             || host.machine()
-                .isRunning())
-            guest.restore(tag);
+                .isRunning();
+        guest.restore(tag, powered);
+        // Re-announcing computer.started when resuming closes the guest's existing OC filesystem descriptors.
+        running = powered && tag.getBoolean("running");
+        if (running) {
+            GuestSnapshot.restoreSignals(tag, signals);
+            guest.restoreKnown(tag);
+            int pause = tag.getInteger("pause");
+            if (pause > 0) pauseUntil = host.world()
+                .getTotalWorldTime() + pause;
+        }
         drivers.restore(tag);
     }
 
@@ -221,31 +301,32 @@ public final class NativeBridge implements OCEnvironment.Connection, Environment
     }
 
     boolean connected() {
-        return Thread.currentThread() == serverThread && !removed && !tile.isInvalid() && node.network() != null;
+        return Thread.currentThread() == serverThread && !removed
+            && (tile == null || !tile.isInvalid())
+            && node.network() != null;
     }
 
     @Override
     public boolean sendFrame(byte[] frame) {
-        return isRunning() && guest.sendFrame(frame);
+        return wired() && isRunning() && guest.sendFrame(frame);
     }
 
     @Override
     public void onMessage(Message message) {
-        if (!isRunning()) return;
+        if (!connected()) return;
         Node source = message.source();
         if (source == null || source == node || source.network() != node.network()) return;
         Object[] data = message.data();
         if (data == null) return;
         if ("network.message".equals(message.name())) {
             // Modems are deliberately reachable over the network even when their callbacks are neighbour-only.
-            if (data.length == 1 && data[0] instanceof Packet packet) guest.receive(packet);
+            if (wired() && data.length == 1 && data[0] instanceof Packet packet) guest.receive(source, packet);
             return;
         }
         // CompoundBlockEnvironment deliberately hides its child callbacks but their events (e.g. AE2 updates)
         // still reach native computers. Use message reachability here, component visibility only for callbacks.
-        if (!Config.allowOCComponents || !node.canBeReachedFrom(source)) return;
-        if (source instanceof Component component && (!drivers.valid(component) || !GuestCalls.allowed(component)))
-            return;
+        if (!isRunning() || !Config.allowOCComponents || !node.canBeReachedFrom(source)) return;
+        if (!drivers.valid(source) || source instanceof Component component && !GuestCalls.allowed(component)) return;
         int start;
         if ("computer.signal".equals(message.name())) start = 0;
         else if ("computer.checked_signal".equals(message.name()) && data.length >= 2
@@ -265,7 +346,7 @@ public final class NativeBridge implements OCEnvironment.Connection, Environment
 
     @Override
     public boolean signal(String name, Object... args) {
-        if (!isRunning() || signals.size() >= MAX_SIGNALS
+        if (!isRunning() || signals.size() >= GuestSnapshot.MAX_SIGNALS
             || name == null
             || name.isEmpty()
             || name.length() > 128
@@ -299,13 +380,17 @@ public final class NativeBridge implements OCEnvironment.Connection, Environment
     }
 
     private boolean reachable(Context context) {
-        if (!connected() || context == null) return false;
+        if (!wired() || !connected() || context == null) return false;
         Node source = context.node();
         return source != null && source != node && source.network() == node.network() && node.canBeSeenFrom(source);
     }
 
     private boolean authorized(Context context) {
         if (!Config.allowOCControl || !reachable(context)) return false;
+        return owns(context);
+    }
+
+    private boolean owns(Context context) {
         UUID owner = host.owner();
         if (owner == null || !Config.ownerOnly) return true;
         if (context instanceof NativeBridge bridge) return owner.equals(bridge.host.owner());
@@ -317,6 +402,26 @@ public final class NativeBridge implements OCEnvironment.Connection, Environment
             if (ownerName.equalsIgnoreCase(user)) return machine.canInteract(ownerName);
         }
         return false;
+    }
+
+    /** A switched packet's source address is data, never proof that the sender controls this case. */
+    boolean mayWake(Node source, Packet packet) {
+        if (!wired() || !Config.allowOCControl || !connected()) return false;
+        if (!Config.ownerOnly || host.owner() == null) return true;
+        if (!packet.source()
+            .equals(source.address())) return false;
+        if (source.host() instanceof NativeBridge peer) return peer.node == source && owns(peer);
+        if (!(source.host() instanceof NetworkCard card) || card.node() != source
+            || !(card.host() instanceof li.cil.oc.api.machine.MachineHost sender)) return false;
+        // A wired card can be shared. Only a card with a single identifiable computer is unambiguous.
+        Machine machine = sender.machine();
+        if (machine == null || machine.node() == null || !source.isNeighborOf(machine.node())) return false;
+        for (Node neighbor : source.neighbors()) {
+            if (!(neighbor.host() instanceof Context caller)) continue;
+            if (caller != machine || caller.node() != neighbor) return false;
+        }
+        return machine.node()
+            .host() == machine && owns(machine);
     }
 
     boolean canAccess(Machine machine) {
@@ -430,7 +535,7 @@ public final class NativeBridge implements OCEnvironment.Connection, Environment
 
     @Override
     public boolean start() {
-        if (!Config.allowOCControl || !connected() || inCall || isRunning()) return false;
+        if (!wired() || !Config.allowOCControl || !connected() || inCall || isRunning()) return false;
         host.machine()
             .start();
         return isRunning();
@@ -438,7 +543,7 @@ public final class NativeBridge implements OCEnvironment.Connection, Environment
 
     @Override
     public boolean stop() {
-        if (!Config.allowOCControl || inCall || !isRunning()) return false;
+        if (!wired() || !Config.allowOCControl || inCall || !isRunning()) return false;
         host.machine()
             .stop();
         return true;
@@ -446,8 +551,13 @@ public final class NativeBridge implements OCEnvironment.Connection, Environment
 
     @Override
     public boolean isPaused() {
-        return connected() && host.world()
-            .getTotalWorldTime() < pauseUntil;
+        return connected() && remainingPause() > 0;
+    }
+
+    private int remainingPause() {
+        long ticks = pauseUntil - host.world()
+            .getTotalWorldTime();
+        return (int) Math.max(0, Math.min(Integer.MAX_VALUE, ticks));
     }
 
     @Override
@@ -478,9 +588,7 @@ public final class NativeBridge implements OCEnvironment.Connection, Environment
         budget -= cost;
     }
 
-    Object[] invoke(Component target, Callback callback, Callable<Object[]> action) {
-        if (inCall || !isRunning() || isPaused()) throw new IllegalStateException("OC component busy");
-        drivers.check(target);
+    private void reserveCall() {
         long tick = host.world()
             .getTotalWorldTime();
         if (callTick != tick) {
@@ -490,6 +598,29 @@ public final class NativeBridge implements OCEnvironment.Connection, Environment
             synchronousCall = false;
         }
         if (++calls > MAX_CALLS) throw new IllegalStateException("OC call budget exhausted");
+    }
+
+    /** Only the gate before a native call can issue this refusal. No error from the callback itself qualifies. */
+    static final class Paused extends IllegalStateException {
+
+        private static final long serialVersionUID = 1L;
+        final int ticks;
+
+        private Paused(int ticks) {
+            super("OC component busy");
+            this.ticks = ticks;
+        }
+
+        static void check(int ticks) {
+            if (ticks > 0) throw new Paused(ticks);
+        }
+    }
+
+    Object[] invoke(Component target, Callback callback, Callable<Object[]> action) {
+        if (inCall || !isRunning()) throw new IllegalStateException("OC component busy");
+        Paused.check(remainingPause());
+        drivers.check(target);
+        reserveCall();
         direct = callback == null || callback.direct();
         if (!direct && synchronousCall) throw new IllegalStateException("OC synchronous call limit");
         if (!direct) synchronousCall = true;
@@ -498,16 +629,27 @@ public final class NativeBridge implements OCEnvironment.Connection, Environment
             if (direct && callback != null && callback.limit() != Integer.MAX_VALUE) {
                 consumeCallBudget(1.0 / Math.max(1, callback.limit()));
             }
-            Object[] result;
-            try {
-                result = action.call();
-            } catch (Exception | LinkageError error) {
-                // Other mods can include paths, Java objects, or implementation details in their exceptions.
-                throw new IllegalStateException("OC component call failed");
-            }
-            return OCValues.results(guest.values, target, result);
+            return OCValues.results(guest.values, target, runCallback(action));
         } finally {
             inCall = false;
+        }
+    }
+
+    static Object[] runCallback(Callable<Object[]> action) {
+        try {
+            return action.call();
+        } catch (FileNotFoundException missing) {
+            return new Object[] { null, "file not found" };
+        } catch (SecurityException denied) {
+            return new Object[] { null, "access denied" };
+        } catch (IOException failed) {
+            return new Object[] { null, "i/o error" };
+        } catch (IllegalArgumentException invalid) {
+            throw new IllegalArgumentException("bad argument");
+        } catch (Exception | LinkageError error) {
+            // Never forward native exception text. It can contain server paths, private data or a misleading
+            // busy message after the callback already modified an inventory or advanced a file descriptor.
+            throw new IllegalStateException("OC component call failed");
         }
     }
 }

@@ -13,6 +13,7 @@ import net.minecraft.network.NetworkManager;
 import net.minecraft.network.Packet;
 import net.minecraft.network.play.server.S35PacketUpdateTileEntity;
 import net.minecraft.util.AxisAlignedBB;
+import net.minecraft.world.EnumSkyBlock;
 import net.minecraft.world.World;
 import net.minecraftforge.common.util.ForgeDirection;
 
@@ -21,11 +22,14 @@ import cpw.mods.fml.relauncher.SideOnly;
 import li.cil.oc2.Config;
 import li.cil.oc2.Content;
 import li.cil.oc2.MachineHost;
+import li.cil.oc2.bus.DeviceBus;
 import li.cil.oc2.device.redstone.RedstoneDevices;
 import li.cil.oc2.energy.Energy;
 import li.cil.oc2.energy.EnergyTile;
+import li.cil.oc2.entity.CatBehavior;
 import li.cil.oc2.ethernet.NetworkDevices;
 import li.cil.oc2.inet.InternetGateway;
+import li.cil.oc2.integration.oc.TransposerRate;
 import li.cil.oc2.item.HardwareItem;
 import li.cil.oc2.media.MediaImages;
 import li.cil.oc2.projector.ProjectorDevices;
@@ -34,7 +38,7 @@ import li.cil.oc2.serial.SerialDevices;
 import li.cil.oc2.sound.MachineSounds;
 import li.cil.oc2.storage.StorageDevices;
 
-/** Shared persistent block state. Only the two removable drives expose a slot to automation. */
+/** Shared persistent block state. The two removable drives each have a separate medium slot. */
 public class DeviceTile extends EnergyTile implements IInventory {
 
     private UUID id = UUID.randomUUID();
@@ -44,7 +48,9 @@ public class DeviceTile extends EnergyTile implements IInventory {
     private int energy;
     private boolean active;
     private boolean initialized;
+    private boolean lampPending;
     private ItemStack medium;
+    private IInventory driveInventory;
     private NBTTagCompound data = new NBTTagCompound();
     private NBTTagCompound privateData = new NBTTagCompound();
 
@@ -66,7 +72,12 @@ public class DeviceTile extends EnergyTile implements IInventory {
     }
 
     public ForgeDirection facing() {
-        return DeviceBlock.facing(kind(), getBlockMetadata());
+        return DeviceOrientation.facing(kind(), getBlockMetadata());
+    }
+
+    public boolean keyboardBlocked() {
+        return worldObj != null && "keyboard".equals(kind())
+            && CatBehavior.isCatSittingAt(worldObj, xCoord, yCoord, zCoord);
     }
 
     public UUID owner() {
@@ -90,6 +101,7 @@ public class DeviceTile extends EnergyTile implements IInventory {
     }
 
     public void setController(MachineHost value) {
+        if (controller != null && controller != value) DeviceBus.elementChanged(this);
         controller = value;
     }
 
@@ -100,10 +112,21 @@ public class DeviceTile extends EnergyTile implements IInventory {
     public void setActive(boolean value) {
         if (active == value) return;
         active = value;
+        updateLamp();
         sync();
     }
 
+    private void updateLamp() {
+        if ("projector".equals(kind) && worldObj != null
+            && !isInvalid()
+            && worldObj.blockExists(xCoord, yCoord, zCoord)) {
+            // Vanilla defers relighting until the surrounding chunks are present.
+            lampPending = !worldObj.updateLightByType(EnumSkyBlock.Block, xCoord, yCoord, zCoord);
+        }
+    }
+
     public void busChanged() {
+        if (worldObj != null && !worldObj.isRemote) DeviceBus.elementChanged(this);
         if (controller != null) controller.state()
             .busChanged();
         if (this instanceof MachineHost host) host.state()
@@ -126,6 +149,7 @@ public class DeviceTile extends EnergyTile implements IInventory {
             NBTTagCompound tag = stack.getTagCompound();
             if (!(this instanceof MachineHost))
                 energy = Math.max(0, Math.min(energyCapacity(), tag.getInteger("Energy")));
+            if ("transposer".equals(kind())) TransposerRate.copy(tag, privateData);
             if ("transposer".equals(kind()) && tag.hasKey("transposerFluid", 10)) {
                 privateData.setTag(
                     "transposerFluid",
@@ -144,6 +168,7 @@ public class DeviceTile extends EnergyTile implements IInventory {
 
     protected void writePortable(NBTTagCompound tag) {
         if (energy > 0) tag.setInteger("Energy", energy);
+        if ("transposer".equals(kind())) TransposerRate.copy(privateData, tag);
         if ("transposer".equals(kind()) && privateData.hasKey("transposerFluid", 10)) {
             tag.setTag(
                 "transposerFluid",
@@ -199,7 +224,9 @@ public class DeviceTile extends EnergyTile implements IInventory {
     @Override
     public void updateEntity() {
         super.updateEntity();
-        if (worldObj == null || worldObj.isRemote || isInvalid()) return;
+        if (worldObj == null || isInvalid()) return;
+        if (lampPending && (worldObj.getTotalWorldTime() + xCoord + zCoord) % 20L == 0) updateLamp();
+        if (worldObj.isRemote) return;
         if (!initialized) {
             initialized = true;
             String actual = Content.id(getBlockType());
@@ -208,6 +235,7 @@ public class DeviceTile extends EnergyTile implements IInventory {
             if ("projector".equals(kind) && !ProjectorDevices.mounted(this)) {
                 data.removeTag("projection");
                 setActive(false);
+                updateLamp();
             }
         }
         switch (kind) {
@@ -225,6 +253,7 @@ public class DeviceTile extends EnergyTile implements IInventory {
         controller = null;
         switch (kind) {
             case "terminal" -> SerialDevices.unload(this);
+            case "network_connector" -> NetworkDevices.unload(this);
             case "internet_gateway" -> InternetGateway.unload(this);
             case "disk_drive", "flash_drive" -> StorageDevices.eject(this);
         }
@@ -258,14 +287,36 @@ public class DeviceTile extends EnergyTile implements IInventory {
         if (worldObj != null && !worldObj.isRemote && !isInvalid()) worldObj.markBlockForUpdate(xCoord, yCoord, zCoord);
     }
 
+    public final boolean isDrive() {
+        return "disk_drive".equals(kind()) || "flash_drive".equals(kind());
+    }
+
+    /** The public inventory has no caller identity, even when a player placed the hopper. */
+    protected final boolean allowsExternalInventory() {
+        return !Config.ownerOnly && worldObj != null
+            && !worldObj.isRemote
+            && !isInvalid()
+            && !worldObj.captureBlockSnapshots
+            && !worldObj.restoringBlockSnapshots
+            && worldObj.blockExists(xCoord, yCoord, zCoord)
+            && worldObj.getTileEntity(xCoord, yCoord, zCoord) == this;
+    }
+
+    /** Internal drive slot for mounting, harvesting and interactions that have already checked the owner. */
+    public final IInventory driveInventory() {
+        if (!isDrive()) throw new IllegalStateException("Not a removable drive");
+        if (driveInventory == null) driveInventory = new DriveInventory();
+        return driveInventory;
+    }
+
     @Override
     public int getSizeInventory() {
-        return "disk_drive".equals(kind()) || "flash_drive".equals(kind()) ? 1 : 0;
+        return isDrive() && allowsExternalInventory() ? 1 : 0;
     }
 
     @Override
     public ItemStack getStackInSlot(int slot) {
-        return slot == 0 ? medium : null;
+        return slot == 0 && getSizeInventory() > 0 ? medium : null;
     }
 
     @Override
@@ -296,19 +347,19 @@ public class DeviceTile extends EnergyTile implements IInventory {
 
     @Override
     public boolean isItemValidForSlot(int slot, ItemStack stack) {
-        return slot == 0 && switch (kind()) {
-            case "disk_drive" -> "floppy".equals(Content.id(stack));
-            case "flash_drive" -> "flash_memory".equals(Content.id(stack));
-            default -> false;
-        };
+        return getSizeInventory() > 0 && driveInventory().isItemValidForSlot(slot, stack);
     }
 
     @Override
     public ItemStack decrStackSize(int slot, int count) {
-        if (slot != 0 || medium == null || count <= 0) return null;
-        ItemStack result = medium;
-        setInventorySlotContents(0, null);
-        return result;
+        return getSizeInventory() > 0 ? driveInventory().decrStackSize(slot, count) : null;
+    }
+
+    /** The world has already removed this drive. Preserve the actual item even if the last write failed. */
+    ItemStack removeMediumOnBreak() {
+        if (medium == null) return null;
+        StorageDevices.eject(this);
+        return driveInventory().decrStackSize(0, 1);
     }
 
     @Override
@@ -318,18 +369,100 @@ public class DeviceTile extends EnergyTile implements IInventory {
 
     @Override
     public void setInventorySlotContents(int slot, ItemStack stack) {
-        if (slot != 0 || getSizeInventory() == 0 || stack == medium) return;
-        if (stack != null && (!isItemValidForSlot(slot, stack) || stack.stackSize != 1)) return;
+        if (getSizeInventory() > 0) driveInventory().setInventorySlotContents(slot, stack);
+    }
+
+    private void replaceMedium(ItemStack stack) {
+        if (stack == medium) return;
         boolean server = worldObj != null && !worldObj.isRemote;
-        if (server && medium != null) StorageDevices.eject(this);
+        boolean eject = medium != null;
+        if (server && eject) {
+            if (!StorageDevices.prepareRemoval(this)) return;
+            StorageDevices.eject(this);
+        }
         medium = stack;
         active = stack != null;
         if (server) {
+            StorageDevices.mediumChanged(this);
             if (controller != null) controller.machine()
                 .mediaChanged(this);
-            MachineSounds.media(this, active);
+            if (eject) MachineSounds.media(this, false);
+            if (active) MachineSounds.media(this, true);
             sync();
         }
+    }
+
+    private final class DriveInventory implements IInventory {
+
+        @Override
+        public int getSizeInventory() {
+            return 1;
+        }
+
+        @Override
+        public ItemStack getStackInSlot(int slot) {
+            return slot == 0 ? medium : null;
+        }
+
+        @Override
+        public boolean isItemValidForSlot(int slot, ItemStack stack) {
+            return slot == 0 && stack != null && stack.stackSize > 0 && switch (kind()) {
+                case "disk_drive" -> "floppy".equals(Content.id(stack));
+                case "flash_drive" -> "flash_memory".equals(Content.id(stack));
+                default -> false;
+            };
+        }
+
+        @Override
+        public ItemStack decrStackSize(int slot, int count) {
+            if (slot != 0 || medium == null || count <= 0) return null;
+            ItemStack result = medium;
+            replaceMedium(null);
+            // A failed flush leaves the disk in the drive. Never also give a copy to the extractor.
+            return medium == null ? result : null;
+        }
+
+        @Override
+        public ItemStack getStackInSlotOnClosing(int slot) {
+            return decrStackSize(slot, 1);
+        }
+
+        @Override
+        public void setInventorySlotContents(int slot, ItemStack stack) {
+            if (slot != 0 || stack != null && (stack.stackSize != 1 || !isItemValidForSlot(slot, stack))) return;
+            replaceMedium(stack);
+        }
+
+        @Override
+        public int getInventoryStackLimit() {
+            return 1;
+        }
+
+        @Override
+        public String getInventoryName() {
+            return DeviceTile.this.getInventoryName();
+        }
+
+        @Override
+        public boolean hasCustomInventoryName() {
+            return false;
+        }
+
+        @Override
+        public boolean isUseableByPlayer(EntityPlayer player) {
+            return canUse(player);
+        }
+
+        @Override
+        public void markDirty() {
+            DeviceTile.this.markDirty();
+        }
+
+        @Override
+        public void openInventory() {}
+
+        @Override
+        public void closeInventory() {}
     }
 
     @Override
@@ -347,9 +480,12 @@ public class DeviceTile extends EnergyTile implements IInventory {
         copy.removeTag("projection");
         copy.removeTag("oc2Error");
         if (!copy.hasNoTags()) tag.setTag("Data", copy);
-        if (!privateData.hasNoTags()) tag.setTag("Private", privateData.copy());
+        // A newly inserted disk may acquire a storage ID or a rejection status during this save.
         if (medium != null) StorageDevices.beforeSave(this);
+        if (!privateData.hasNoTags()) tag.setTag("Private", privateData.copy());
+        else tag.removeTag("Private");
         if (medium != null) tag.setTag("Medium", medium.writeToNBT(new NBTTagCompound()));
+        else tag.removeTag("Medium");
         if ("terminal".equals(kind)) SerialDevices.write(this, tag);
     }
 
@@ -385,19 +521,31 @@ public class DeviceTile extends EnergyTile implements IInventory {
     }
 
     @Override
+    @SideOnly(Side.CLIENT)
     public void onDataPacket(NetworkManager network, S35PacketUpdateTileEntity packet) {
         NBTTagCompound view = packet.func_148857_g();
         data = view.getCompoundTag("Data");
+        boolean oldActive = active;
         active = view.getBoolean("Active");
         kind = view.getString("Kind");
+        if (!initialized || oldActive != active) updateLamp();
+        initialized = true;
         worldObj.markBlockRangeForRenderUpdate(xCoord - 1, yCoord - 1, zCoord - 1, xCoord + 1, yCoord + 1, zCoord + 1);
+    }
+
+    @Override
+    @SideOnly(Side.CLIENT)
+    public double getMaxRenderDistanceSquared() {
+        if (!"network_connector".equals(kind())) return super.getMaxRenderDistanceSquared();
+        double distance = NetworkDevices.MAX_CABLE_DISTANCE + NetworkDevices.CABLE_RENDER_DISTANCE;
+        return distance * distance;
     }
 
     @Override
     @SideOnly(Side.CLIENT)
     public AxisAlignedBB getRenderBoundingBox() {
         int reach = switch (kind()) {
-            case "network_connector" -> 32;
+            case "network_connector" -> NetworkDevices.MAX_CABLE_DISTANCE;
             case "projector" -> 17;
             case "charger" -> 1;
             default -> 0;

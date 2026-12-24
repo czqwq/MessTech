@@ -46,8 +46,28 @@ final class CraftMachines {
                     .getLeastSignificantBits());
             node.markDirty();
         }
-        LOADED.put(id, node);
+        if (LOADED.put(id, node) != node) checkOutputLock(node, id);
         return id;
+    }
+
+    private static void checkOutputLock(RSNode node, ExternalPatternSinkId id) {
+        if (node.config.getInteger("lock") != 3 || !node.data.hasKey("LockTask")) return;
+        String queue = node.data.getString("LockQueue");
+        CraftData data = CraftData.get(node.getWorldObj());
+        if (data == null) return;
+        try {
+            TaskId task = new TaskId(UUID.fromString(node.data.getString("LockTask")));
+            if (queue.isEmpty()) {
+                String migrated = data.findLockQueue(task, id);
+                if (migrated == null) unlock(node);
+                else {
+                    node.data.setString("LockQueue", migrated);
+                    node.markDirty();
+                }
+            } else if (!data.pending(queue, task, id)) unlock(node);
+        } catch (IllegalArgumentException malformedTask) {
+            unlock(node);
+        }
     }
 
     static RSNode lookup(ExternalPatternSinkId id) {
@@ -93,10 +113,11 @@ final class CraftMachines {
         };
     }
 
-    static void accepted(RSNode node, TaskId task) {
+    static void accepted(RSNode node, TaskId task, String queue) {
         int mode = node.config.getInteger("lock");
         if (mode == 1 || mode == 3) {
             node.data.setString("LockTask", task.toString());
+            if (mode == 3) node.data.setString("LockQueue", queue);
             node.data.setInteger("LockMode", mode);
             node.markDirty();
         }
@@ -114,6 +135,7 @@ final class CraftMachines {
     static void unlock(RSNode node) {
         if (node == null || !node.data.hasKey("LockTask")) return;
         node.data.removeTag("LockTask");
+        node.data.removeTag("LockQueue");
         node.markDirty();
     }
 }

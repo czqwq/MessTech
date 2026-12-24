@@ -20,6 +20,9 @@ import org.junit.BeforeClass;
 import org.junit.Test;
 
 import li.cil.ceres.BinarySerialization;
+import li.cil.oc2.api.bus.device.io.IODevice;
+import li.cil.oc2.api.bus.device.io.IOInvocation;
+import li.cil.oc2.api.bus.device.io.IOMethod;
 import li.cil.oc2.api.bus.device.object.LifecycleAwareDevice;
 import li.cil.oc2.api.bus.device.object.ObjectDevice;
 import li.cil.oc2.rpc.RpcDevice;
@@ -99,6 +102,46 @@ public class MlapiBusTest {
         bus.close();
         assertFalse(peripheral.context.sendEvent(1, 0));
         assertEquals(1, peripheral.disposals);
+    }
+
+    @Test
+    public void programmableMethodsConsumeEnergyOnlyOnceAndNeverRedirectAfterReplacement() {
+        Programmable first = new Programmable();
+        RpcDevice binding = RpcDevice.external(ID, first, () -> true);
+        bus.rebuild(List.of(binding));
+        assertEquals(1, first.mounts);
+        write(SELECT, 0);
+        write(FUNCTION, 42);
+        write(DATA, 10);
+        write(STATUS, 1);
+        assertEquals(BUSY, read(STATUS));
+        bus.rebuild(List.of(binding.withAlias("new")));
+        bus.tick();
+        assertEquals(READABLE, read(STATUS));
+        assertEquals(11, read(DATA));
+        assertEquals(1, first.mounts);
+        assertEquals(1, first.calls);
+        assertEquals(1, energy);
+        write(FUNCTION, 42);
+        write(DATA, 7);
+        write(STATUS, 1);
+        write(EVENTS, 1);
+        assertTrue(first.context.sendEvent(1, 2));
+        Programmable replacement = new Programmable();
+        bus.rebuild(List.of(RpcDevice.external(ID, replacement, () -> true)));
+        assertEquals(0xFF, read(EVENT_DATA));
+        assertFalse(first.context.sendEvent(1, 2));
+        assertTrue(replacement.context.sendEvent(3, 4));
+        assertEquals(0, read(EVENT_DATA));
+        assertEquals(3, read(EVENT_DATA));
+        bus.tick();
+        assertError(1);
+        assertEquals(1, first.unmounts);
+        assertEquals(1, first.calls);
+        assertEquals(0, replacement.calls);
+        assertEquals(1, energy);
+        bus.close();
+        assertEquals(1, replacement.unmounts);
     }
 
     @Test
@@ -217,6 +260,31 @@ public class MlapiBusTest {
         assertError(1);
         assertEquals(0, other.calls);
         assertEquals(2, energy);
+    }
+
+    @Test
+    public void fullItemRegistryNameRemainsASecondaryMlapiName() {
+        RpcDevice redstone = new RpcDevice(ID, "redstone", new Redstone(), "oc2:redstone_interface_card");
+        bus.rebuild(List.of(redstone));
+        assertEquals(
+            1,
+            bus.getDescriptions()
+                .size());
+        assertEquals(
+            List.of("REDSTN", "oc2:redstone_interface_card"),
+            bus.getDescriptions()
+                .get(0)
+                .names());
+        assertEquals(
+            ID.toString(),
+            bus.getDescriptions()
+                .get(0)
+                .id());
+        assertEquals(
+            0,
+            bus.getDescriptions()
+                .get(0)
+                .attributes());
     }
 
     @Test
@@ -401,6 +469,63 @@ public class MlapiBusTest {
         @Override
         public void onDeviceDisposed() {
             disposals++;
+        }
+    }
+
+    @IODeviceDescription(name = "REDSTN")
+    private static final class Redstone {
+
+        @IOCallback(0)
+        public void read() {}
+    }
+
+    private static final class Programmable implements IODevice {
+
+        li.cil.oc2.api.bus.device.io.IOBusContext context;
+        int calls;
+        int mounts;
+        int unmounts;
+
+        @Override
+        public String getIOName() {
+            return "INPUT";
+        }
+
+        @Override
+        public void mountIO(li.cil.oc2.api.bus.device.io.IOBusContext context) {
+            this.context = context;
+            mounts++;
+        }
+
+        @Override
+        public void unmountIO(li.cil.oc2.api.bus.device.io.IOBusContext context) {
+            unmounts++;
+        }
+
+        @Override
+        public List<IOMethod> getIOMethods() {
+            return List.of(new IOMethod() {
+
+                @Override
+                public int getCode() {
+                    return 42;
+                }
+
+                @Override
+                public boolean isSynchronized() {
+                    return true;
+                }
+
+                @Override
+                public void invoke(IOInvocation invocation) throws IOException {
+                    if (!invocation.consumeEnergy(1)) throw new IllegalStateException();
+                    calls++;
+                    invocation.getOutput()
+                        .write(
+                            invocation.getInput()
+                                .read() + 1);
+                }
+            });
         }
     }
 

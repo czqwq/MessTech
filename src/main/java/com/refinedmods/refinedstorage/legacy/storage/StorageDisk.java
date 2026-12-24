@@ -3,6 +3,8 @@ package com.refinedmods.refinedstorage.legacy.storage;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.Iterator;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -17,7 +19,9 @@ import com.refinedmods.refinedstorage.api.resource.ResourceKey;
 import com.refinedmods.refinedstorage.api.resource.list.MutableResourceList;
 import com.refinedmods.refinedstorage.api.resource.list.MutableResourceListImpl;
 import com.refinedmods.refinedstorage.api.storage.Actor;
+import com.refinedmods.refinedstorage.api.storage.Storage;
 import com.refinedmods.refinedstorage.api.storage.StorageImpl;
+import com.refinedmods.refinedstorage.api.storage.TransferHelper;
 import com.refinedmods.refinedstorage.api.storage.limited.LimitedStorage;
 import com.refinedmods.refinedstorage.api.storage.limited.LimitedStorageImpl;
 import com.refinedmods.refinedstorage.api.storage.tracked.TrackedResource;
@@ -39,6 +43,7 @@ final class StorageDisk implements LimitedStorage, TrackedStorage {
     private LimitedStorageImpl available;
     private long reserved;
     private boolean inUse;
+    private LinkedHashSet<ResourceKey> exportKeys;
 
     StorageDisk(RSStorageData repository, String id, String kind) {
         this.repository = repository;
@@ -56,11 +61,12 @@ final class StorageDisk implements LimitedStorage, TrackedStorage {
     }
 
     boolean inUse() {
-        return inUse;
+        return inUse && repository.current(this);
     }
 
     void release() {
         inUse = false;
+        exportKeys = null;
         repository.released(this);
     }
 
@@ -70,7 +76,8 @@ final class StorageDisk implements LimitedStorage, TrackedStorage {
         if (newCapacity <= capacity || newCapacity == Long.MAX_VALUE
             || fluid != RSStorage.isFluid(newKind)
             || kind.endsWith("_disk") != newKind.endsWith("_disk")
-            || kind.endsWith("_block") != newKind.endsWith("_block")) return false;
+            || kind.endsWith("_block") != newKind.endsWith("_block")
+            || !repository.current(this)) return false;
         capacity = newCapacity;
         kind = newKind;
         available = new LimitedStorageImpl(contents, capacity - reserved);
@@ -95,7 +102,12 @@ final class StorageDisk implements LimitedStorage, TrackedStorage {
             }
             contents.insert(key, amount, Action.EXECUTE, Actor.EMPTY);
             if (entry.hasKey("By", NBT.TAG_STRING)) {
-                lastPlayer.put(key, new TrackedResource(entry.getString("By"), entry.getLong("At")));
+                // An FML remap may coalesce multiple old registry names into a single resource.
+                TrackedResource old = lastPlayer.get(key);
+                long time = entry.getLong("At");
+                if (old == null || time >= old.getTime()) {
+                    lastPlayer.put(key, new TrackedResource(entry.getString("By"), time));
+                }
             }
         }
         available = new LimitedStorageImpl(contents, capacity - reserved);
@@ -124,15 +136,18 @@ final class StorageDisk implements LimitedStorage, TrackedStorage {
 
     @Override
     public long insert(ResourceKey resource, long amount, Action action, Actor actor) {
-        if (!inUse || !(resource instanceof RSKey key) || key.isFluid() != fluid || amount <= 0) return 0;
+        if (!inUse() || !(resource instanceof RSKey key) || key.isFluid() != fluid || amount <= 0) return 0;
         long inserted = available.insert(resource, amount, action, actor);
-        if (inserted > 0 && action == Action.EXECUTE) changed(resource, actor);
+        if (inserted > 0 && action == Action.EXECUTE) {
+            exportKeys = null;
+            changed(resource, actor);
+        }
         return inserted;
     }
 
     @Override
     public long extract(ResourceKey resource, long amount, Action action, Actor actor) {
-        if (!inUse || !(resource instanceof RSKey key) || key.isFluid() != fluid || amount <= 0) return 0;
+        if (!inUse() || !(resource instanceof RSKey key) || key.isFluid() != fluid || amount <= 0) return 0;
         long extracted = available.extract(resource, amount, action, actor);
         if (extracted > 0 && action == Action.EXECUTE) changed(resource, actor);
         return extracted;
@@ -145,6 +160,29 @@ final class StorageDisk implements LimitedStorage, TrackedStorage {
         } else if (actor instanceof RSPlayerActor player) {
             lastPlayer.put(resource, new TrackedResource(player.getName(), System.currentTimeMillis()));
         }
+    }
+
+    /**
+     * An interface owns its disk for the entire drain. Iterate a single ordered snapshot of the keys
+     * and look up live amounts, instead of allocating every remaining stack on each one-item transfer.
+     * The caller removes depleted keys via this iterator. Inserting or releasing invalidates the snapshot.
+     */
+    Iterator<ResourceKey> exportKeys() {
+        if (exportKeys == null) exportKeys = new LinkedHashSet<>(index.getAll());
+        return exportKeys.iterator();
+    }
+
+    long amount(ResourceKey key) {
+        return index.get(key);
+    }
+
+    long exportTo(RSKey key, long quantity, Actor actor, Storage destination) {
+        if (!inUse() || key.isFluid() != fluid || quantity <= 0) return 0;
+        // Debit and refund against the leased contents. Only commit the net change to player history:
+        // a rejected insert of the last stack must not erase the player who stored it.
+        long moved = TransferHelper.transfer(key, quantity, actor, available, destination, available);
+        if (moved > 0) changed(key, actor);
+        return moved;
     }
 
     @Override

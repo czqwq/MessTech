@@ -21,6 +21,7 @@ import net.minecraft.world.World;
 import net.minecraftforge.common.util.ForgeDirection;
 import net.minecraftforge.fluids.IFluidBlock;
 
+import cpw.mods.fml.common.Loader;
 import li.cil.oc2.device.world.WorldDevices;
 import li.cil.oc2.io.IOBusContext;
 import li.cil.oc2.io.IOCallback;
@@ -111,6 +112,22 @@ public final class RobotDevice implements IOEventSource {
     @RpcMethod(parameters = "slot")
     public Map<String, Object> getStackInSlot(int slot) {
         return WorldDevices.item(stack(slot));
+    }
+
+    @RpcMethod
+    public Map<String, Object> getEquippedTool() {
+        return WorldDevices.item(
+            robot.robotTool()
+                .getStackInSlot(0));
+    }
+
+    @RpcMethod
+    public Map<String, Object> getToolDurability() {
+        return ToolDurability.read(
+            robot.robotTool()
+                .getStackInSlot(0),
+            stack(getSelectedSlot()),
+            Loader::isModLoaded);
     }
 
     @RpcMethod

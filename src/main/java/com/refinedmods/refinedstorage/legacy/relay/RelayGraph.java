@@ -4,6 +4,7 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -80,5 +81,20 @@ final class RelayGraph<N> {
     boolean cyclic(N from, N to) {
         return component.getOrDefault(from, from)
             .equals(component.getOrDefault(to, to));
+    }
+
+    /**
+     * Even storage-only exports incur an output-side charge when their input is online. Resolve the
+     * input first whenever possible, with power suppliers taking precedence in mixed-channel cycles.
+     * Stable sorting by component preserves the energy supply order within each cyclic group.
+     */
+    List<N> paymentOrder(List<N> suppliersFirst) {
+        Map<N, Integer> rank = new HashMap<>();
+        List<N> ordered = sort(suppliersFirst);
+        for (N vertex : ordered) rank.putIfAbsent(component.getOrDefault(vertex, vertex), rank.size());
+        if (rank.size() == ordered.size()) return ordered;
+        List<N> order = new ArrayList<>(suppliersFirst);
+        order.sort(Comparator.comparingInt(vertex -> rank.get(component.get(vertex))));
+        return Collections.unmodifiableList(order);
     }
 }

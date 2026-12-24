@@ -12,9 +12,11 @@ import net.minecraftforge.event.world.BlockEvent;
 
 import com.refinedmods.refinedstorage.legacy.RSBlock;
 import com.refinedmods.refinedstorage.legacy.RSContent;
+import com.refinedmods.refinedstorage.legacy.RSInteraction;
 import com.refinedmods.refinedstorage.legacy.RSNode;
 import com.refinedmods.refinedstorage.legacy.security.RSAccess.Permission;
 
+import cpw.mods.fml.common.eventhandler.Event;
 import cpw.mods.fml.common.eventhandler.EventPriority;
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 
@@ -45,12 +47,20 @@ public final class SecurityEvents {
             && "network_card".equals(RSContent.id(held));
         Permission permission = placing || breaking || pairing ? Permission.BUILD : Permission.OPEN;
         boolean binding = permission == Permission.OPEN && RSContent.isWireless(RSContent.id(held));
-        boolean allowed = binding ? RSAccess.allowsNetwork(node.network, player.getUniqueID(), permission)
+        boolean allowed = binding ? RSAccess.allowsPlayerNetwork(node.network, player, permission)
             : RSAccess.allows(node, player, permission);
         if (!allowed) {
             event.setCanceled(true);
             denied(player);
-        }
+        } else if (event.action == PlayerInteractEvent.Action.RIGHT_CLICK_BLOCK && held != null
+            && RSContent.id(held)
+                .isEmpty()
+            && event.useBlock != Event.Result.DENY
+            && event.useItem != Event.Result.DENY
+            && RSInteraction.use(node, player, held, event.face)) {
+                // Sneaking bypasses Block.onBlockActivated for vanilla dyes and most third-party wrenches.
+                event.setCanceled(true);
+            }
     }
 
     @SubscribeEvent(priority = EventPriority.HIGHEST)

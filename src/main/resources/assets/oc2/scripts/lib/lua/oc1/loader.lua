@@ -3,7 +3,7 @@
 -- names in the script and its own required files, never in the guest globals.
 local loader = {}
 local aliases = {
-  buffer = "oc1.buffer", computer = "oc1.computer", event = "oc1.event",
+  buffer = "oc1.buffer", computer = "oc1.computer", devfs = "oc1.devfs", event = "oc1.event",
   filesystem = "oc1.filesystem", io = "oc1.io", keyboard = "oc1.keyboard",
   os = "oc1.os", robot = "oc1.robot", shell = "oc1.shell", sh = "oc1.sh", term = "oc1.term",
   ["tools/transfer"] = "oc1.transfer", ["tools.transfer"] = "oc1.transfer",
@@ -176,8 +176,27 @@ function loader.environment(base)
   for _, name in ipairs({"math", "table", "string", "coroutine"}) do pkg.loaded[name] = env[name] end
   env.os, env.io = env.require("os"), env.require("io")
   env.print = env.io.print
+  local runtime = env.os
+  -- The process library is lazy. Even before it is imported, plain Lua
+  -- coroutines belong to their creator's shell and must not edit the guest.
+  function env.coroutine.create(fn, standalone)
+    local co = coroutine.create(fn)
+    if not standalone then runtime._bind(co, runtime._context()) end
+    return co
+  end
+  function env.coroutine.wrap(fn)
+    env.checkArg(1, fn, "function")
+    local data = runtime._context()
+    return coroutine.wrap(function(...)
+      runtime._bind(coroutine.running(), data)
+      return fn(...)
+    end)
+  end
   for name, value in pairs(base or {}) do
-    if name ~= "_G" and name ~= "package" and name ~= "require" then env[name] = value end
+    -- shell.execute(command, _ENV) inherits user globals. The parent's load
+    -- and coroutine functions close over its own package and process tables.
+    if name ~= "_G" and name ~= "package" and name ~= "require"
+        and (base._G ~= base or rawget(env, name) == nil) then env[name] = value end
   end
   return setmetatable(env, {__index = function(t, name)
     if name == "component" or name == "computer" or name == "unicode" or name == "bit32" then
@@ -192,11 +211,27 @@ end
 local cleanup = {__close = function(self)
   local process = self.loaded.process
   if process and process._restore then process._restore() end
+  self.runtime._bind(self.co, self.previous)
 end}
+
+local function enter(env)
+  local runtime = require("oc1.os")
+  local guard = setmetatable({loaded = env.package.loaded, co = coroutine.running(),
+    runtime = runtime, previous = runtime._context()}, cleanup)
+  runtime._bind(guard.co, runtime._child())
+  if not guard.previous then require("oc1.shell").prime() end
+  return guard
+end
+
+function loader.repl()
+  local env = loader.environment()
+  local guard <close> = enter(env)
+  return require("repl").run(env)
+end
 
 function loader.run(path, base, ...)
   local env = loader.environment(base)
-  local guard <close> = setmetatable({loaded = env.package.loaded}, cleanup)
+  local guard <close> = enter(env)
   env.arg = {[0] = path, ...}
   local folder = absolute(path):match("^(.*[/])")
   if folder then env.package.path = folder .. "?.lua;" .. folder .. "?/init.lua;" .. env.package.path end

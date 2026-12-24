@@ -5,10 +5,13 @@ package li.cil.oc2.storage;
 import java.io.ByteArrayInputStream;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
+import java.io.EOFException;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.io.StreamCorruptedException;
 import java.io.UncheckedIOException;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.BitSet;
@@ -43,8 +46,10 @@ final class Medium implements BlockDevice {
     private final BitSet changedPages = new BitSet();
     private long generation;
     private long revision;
+    private long flushedRevision;
     private int checksum;
     private boolean dirty;
+    private boolean cleanupPending;
     private boolean accessed;
     private boolean closed;
 
@@ -78,6 +83,13 @@ final class Medium implements BlockDevice {
 
         NBTTagCompound tag = stack.getTagCompound();
         boolean existing = tag != null && tag.hasKey(MediaState.BLOB);
+        if (tag != null && (existing ? !tag.hasKey(MediaState.BLOB, 8) || !tag.hasKey(MediaState.CAPACITY, 3)
+            : tag.hasKey(MediaState.REVISION) || tag.hasKey(MediaState.PREVIOUS))) {
+            // An incomplete reference is not an uninitialized disk. Never silently replace its data.
+            MediaState.flag(stack, false);
+            changed.run();
+            throw new MountContext.Failure("storage_corrupted");
+        }
         WorldBlob lease = null;
         Medium disk;
         boolean mounted = false;
@@ -92,7 +104,8 @@ final class Medium implements BlockDevice {
                         changed.run();
                     }
                     throw e;
-                } catch (IOException e) {
+                } catch (NoSuchFileException | StreamCorruptedException | EOFException e) {
+                    // A temporarily inaccessible file or other I/O failure is not proof of corruption.
                     MediaState.flag(stack, false);
                     changed.run();
                     MountContext.Failure error = new MountContext.Failure("storage_corrupted");
@@ -104,9 +117,13 @@ final class Medium implements BlockDevice {
                     changed.run();
                     throw new MountContext.Failure("storage_inconsistent");
                 }
+                // Recover a retired disk only after verifying its header, contents and stack revision.
+                lease.claim();
             } else {
                 lease = WorldBlob.open(world, false, null);
-                disk = initialize(lease, image, kind, reservation);
+                int capacity = tag != null && tag.hasKey(MediaState.CAPACITY, 3) ? tag.getInteger(MediaState.CAPACITY)
+                    : 0;
+                disk = initialize(lease, image, kind, capacity, reservation);
                 disk.revision = token();
                 disk.dirty = true;
                 disk.save();
@@ -115,6 +132,7 @@ final class Medium implements BlockDevice {
             // The new token is in the actual stack *before* it can be copied by a hopper or ejection.
             // Until the first write, the file still has its previous token. No disk rewrite on a read-only boot.
             long previous = disk.revision;
+            disk.flushedRevision = previous;
             disk.revision = token();
             MediaState.mounted(stack, lease.id.toString(), previous, disk.revision, disk.bytes.length);
             changed.run();
@@ -137,6 +155,7 @@ final class Medium implements BlockDevice {
 
     /** A stale copy that was never mounted must not retire someone else's more recent data. */
     static boolean mayRetire(WorldBlob file, NBTTagCompound tag) throws IOException {
+        if (!tag.hasKey(MediaState.CAPACITY, 3) || tag.getInteger(MediaState.CAPACITY) <= 0) return false;
         try (DataInputStream in = file.input(Integer.MAX_VALUE)) {
             if (in.readInt() != MAGIC || in.readLong() != file.id.getMostSignificantBits()
                 || in.readLong() != file.id.getLeastSignificantBits()) return false;
@@ -145,7 +164,7 @@ final class Medium implements BlockDevice {
         }
     }
 
-    private static Medium initialize(WorldBlob file, String image, int kind, Reservation reservation)
+    private static Medium initialize(WorldBlob file, String image, int kind, int capacity, Reservation reservation)
         throws IOException {
         String type = kind == 1 ? "flash" : kind == 2 ? "floppy" : "hdd";
         int size = switch (kind) {
@@ -155,6 +174,7 @@ final class Medium implements BlockDevice {
             case 4 -> Config.hardDriveMediumSize;
             default -> Config.hardDriveLargeSize;
         };
+        if (kind != 1 && capacity >= 4096) size = capacity;
 
         // Resolve images only for a new disk. Missing optional OS data must never create a permanent empty disk.
         if (!image.isEmpty()) {
@@ -187,8 +207,8 @@ final class Medium implements BlockDevice {
     }
 
     private static void checkSize(int kind, int size) throws IOException {
-        if (size <= 0 || kind == 1 && size != FLASH_SIZE) throw new IOException("Invalid OC2 media size");
-        if (Config.maxBlobCapacity > 0 && size > Config.maxBlobCapacity) throw new MountContext.Failure("storage_full");
+        if (size <= 0 || kind == 1 && size != FLASH_SIZE) throw new StreamCorruptedException("Invalid OC2 media size");
+        if (size > MediaImages.capacityLimit(Config.maxBlobCapacity)) throw new MountContext.Failure("storage_full");
     }
 
     private static Medium restore(WorldBlob file, int kind, NBTTagCompound tag, Reservation reservation)
@@ -196,13 +216,13 @@ final class Medium implements BlockDevice {
         int size = tag.getInteger(MediaState.CAPACITY);
         checkSize(kind, size);
         long length = HEADER_SIZE + (long) size;
-        if (file.size() != length) throw new IOException("OC2 media length mismatch");
+        if (file.size() != length) throw new StreamCorruptedException("OC2 media length mismatch");
         try (DataInputStream in = file.input(length)) {
             if (in.readInt() != MAGIC || in.readLong() != file.id.getMostSignificantBits()
                 || in.readLong() != file.id.getLeastSignificantBits()
                 || in.readInt() != kind
                 || in.readInt() != size) {
-                throw new IOException("OC2 media header mismatch");
+                throw new StreamCorruptedException("OC2 media header mismatch");
             }
             long token = in.readLong();
             long generation = in.readLong();
@@ -210,7 +230,7 @@ final class Medium implements BlockDevice {
             int checksum = in.readInt();
             Medium result = new Medium(file, kind, allocate(size, "", reservation));
             in.readFully(result.bytes);
-            if (result.calculateChecksum() != checksum) throw new IOException("Corrupt OC2 medium");
+            if (result.calculateChecksum() != checksum) throw new StreamCorruptedException("Corrupt OC2 medium");
             result.revision = token;
             result.generation = generation;
             result.checksum = checksum;
@@ -241,6 +261,9 @@ final class Medium implements BlockDevice {
     }
 
     void save() throws IOException {
+        // Never advance the base twice past the same overlay. If removing a committed overlay failed,
+        // retry that step before rewriting the generation which records where the overlay came from.
+        if (cleanupPending) discardCommittedPages();
         if (!dirty && changedPages.isEmpty()) return;
         int crc = calculateChecksum();
         long nextGeneration = token();
@@ -250,7 +273,8 @@ final class Medium implements BlockDevice {
             out.writeLong(file.id.getLeastSignificantBits());
             out.writeInt(kind);
             out.writeInt(bytes.length);
-            out.writeLong(revision);
+            // Merging a recovered overlay on a read-only boot must not invalidate the last saved item NBT.
+            out.writeLong(dirty ? revision : flushedRevision);
             out.writeLong(nextGeneration);
             out.writeLong(generation);
             out.writeInt(crc);
@@ -260,7 +284,13 @@ final class Medium implements BlockDevice {
         checksum = crc;
         dirty = false;
         changedPages.clear();
+        cleanupPending = true;
+        discardCommittedPages();
+    }
+
+    private void discardCommittedPages() throws IOException {
         file.discardPages();
+        cleanupPending = false;
     }
 
     /**
@@ -289,6 +319,8 @@ final class Medium implements BlockDevice {
             }
             raw.writeInt((int) crc.getValue());
         });
+        cleanupPending = false;
+        flushedRevision = revision;
         dirty = false;
     }
 
@@ -297,30 +329,30 @@ final class Medium implements BlockDevice {
             if (raw == null) return;
             CRC32 crc = new CRC32();
             DataInputStream in = new DataInputStream(new CheckedInputStream(raw, crc));
-            if (in.readInt() != PAGE_MAGIC) throw new IOException("Invalid OC2 page header");
+            if (in.readInt() != PAGE_MAGIC) throw new StreamCorruptedException("Invalid OC2 page header");
             long source = in.readLong();
             if (source == generation) {
                 revision = in.readLong();
                 int count = in.readInt();
                 if (count < 1 || (long) count * PAGE_SIZE * 2 >= bytes.length) {
-                    throw new IOException("Invalid OC2 page count");
+                    throw new StreamCorruptedException("Invalid OC2 page count");
                 }
                 for (int i = 0; i < count; ++i) {
                     int page = in.readInt();
                     if (page < 0 || page > (bytes.length - 1) / PAGE_SIZE || changedPages.get(page)) {
-                        throw new IOException("Invalid OC2 page index");
+                        throw new StreamCorruptedException("Invalid OC2 page index");
                     }
                     changedPages.set(page);
                     int start = page * PAGE_SIZE;
                     in.readFully(bytes, start, Math.min(PAGE_SIZE, bytes.length - start));
                 }
                 if (raw.readInt() != (int) crc.getValue() || raw.read() != -1) {
-                    throw new IOException("Corrupt OC2 pages");
+                    throw new StreamCorruptedException("Corrupt OC2 pages");
                 }
                 return;
             }
             if (mergedGeneration == 0 || source != mergedGeneration) {
-                throw new IOException("OC2 pages belong to a different disk generation");
+                throw new StreamCorruptedException("OC2 pages belong to a different disk generation");
             }
         }
         // A crash after the new base was committed but before removal of the old overlay.
@@ -391,6 +423,18 @@ final class Medium implements BlockDevice {
         if (closed) return;
         try {
             save();
+        } catch (IOException failure) {
+            // Forced unload cannot leave a mounted device alive. If the base is temporarily locked, the
+            // same bounded, checksummed page overlay used by a guest flush can still preserve small writes.
+            if (!dirty || changedPages.isEmpty() || (long) changedPages.cardinality() * PAGE_SIZE * 2 >= bytes.length) {
+                throw failure;
+            }
+            try {
+                savePages();
+            } catch (IOException overlayFailure) {
+                failure.addSuppressed(overlayFailure);
+                throw failure;
+            }
         } finally {
             closed = true;
             file.close();

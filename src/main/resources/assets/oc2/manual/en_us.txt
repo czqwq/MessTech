@@ -7,18 +7,21 @@ Choose OpenOS II to run Lua, Linux for Ethernet, or CP/M to write Z80 assembly. 
 > cpm
 
 ## Connect a device
+> wiring
 > redstone_interface
 > opencomputers
 > oc1
 > robot
+> file_import_export_card
 > troubleshooting
 
 ## Reading this book
+Right-click in the air with the handbook to open this page. Right-click an OC2 block with the book to go straight to its topic. Craft a Scrench with a book for another copy. You keep the Scrench.
 Press / or Ctrl+F to search titles, registry names and text. Pick a result with Up or Down and press Enter. Esc clears the search.
 Scroll either column with the mouse. Page Up, Page Down, Home and End move through the article. The arrows at the top and the Left and Right keys step through your history.
-Select a green link to read a related topic. Click a shaded command to copy it. Nothing runs until you paste it into the appropriate shell and submit it.
+Follow green links to related topics. Right-click to go back. Click any part of a shaded command to copy the whole line. Paste it at the right prompt, check it and press Enter.
 
-# computer|First computer|cpu_riscv cpu_z80 cpu_creative wrench circuit_board transistor
+# computer|First computer|cpu_riscv cpu_z80 cpu_creative circuit_board transistor
 ## 1. Pick a processor
 A RISC-V processor boots OpenOS II or Sedna Linux. A Z80 runs CP/M. The processor, firmware and boot medium must belong to the same setup.
 > openos2
@@ -26,9 +29,9 @@ A RISC-V processor boots OpenOS II or Sedna Linux. A Z80 runs CP/M. The processo
 > cpm
 
 ## 2. Install the parts
-Place the computer. Right-click it with an empty hand to open the terminal and use the inventory button to see the hardware slots. Right-click with a Scrench to open the hardware screen directly.
+Place the computer. Right-click it with an empty hand to open the terminal and use the inventory button to see the hardware slots. Right-click a side with a Scrench to open the hardware screen directly.
 Install the processor, flash memory and the other parts from your system's page. A blank chip or disk has no boot code. Use NEI to find the image-bearing variant.
-Circuit boards and transistors are crafting materials. Use a Scrench and a book to craft another handbook.
+The case takes one processor, up to four memory modules, up to four hard drives, one flash chip and four cards. Circuit boards and transistors are crafting materials.
 > flash_memory
 
 ## 3. Start up
@@ -36,16 +39,38 @@ Connect power and press the power button in the terminal, or sneak and right-cli
 Shut down from the operating system before changing hardware or moving the computer. Sneak and right-click with a Scrench to dismantle it. If the hardware data is too large to pack into the case, collect the parts that drop separately.
 > power
 > console
+> wiring
 > troubleshooting
 
-# power|Power & charging|charger creative_energy
+# wiring|Wiring & tools|wrench scrench placement
+## Which cable?
+For local peripherals, use bus interfaces and bus cables. Use the back of a projector or drive and the underside of a keyboard.
+> bus_cable
+For Ethernet or serial data, use network connectors and network cable. Connect to the back of an external terminal and to an enabled face of the card in the computer.
+> network_connector
+> terminal
+For native OC components, use OC cable. A machine with an OC block driver and no built-in OC node can use the OC2 device bus.
+> oc_drivers
+
+## Placement and rotation
+A terminal or flash drive placed on the floor faces you. On a wall, click near different edges to change the orientation. Place a flash drive directly on a bus interface to align its back with the interface.
+Use an OC2 Scrench on a computer, internet gateway, drive or projector. Viewed from above, clicking the top turns it clockwise and clicking the bottom turns it counterclockwise. Check the cable connections after rotating a block.
+
+## Setup and removal
+Use a Scrench on a side of the computer or on the robot to inspect hardware. You can also use it to configure a serial terminal or name a bus interface.
+Shut down before dismantling a machine. Sneak and right-click with the Scrench. On a bus, remove the cover first, then aim at the part to remove. On a wired connector, the first click disconnects all cables and the next removes the connector.
+> disk_drive
+> projector
+> robot
+
+# power|Power|charger creative_energy
 ## Computers
-When energy use is enabled, connect a steady RF or IC2 power source. The gauge reports RF. A powered OpenComputers network can also supply the computer through its OC node. A charged buffer may let a computer start even if its power supply cannot keep up. If it stops after booting, check the buffer while it runs.
-In creative mode, place an Infinite Energy Cube next to a machine to check its setup. Projectors need their own supply.
+When energy use is enabled, supply the computer, charger, projector and internet gateway separately. Any face accepts RF or IC2 EU. GT5U cables can feed the EU input. A powered OpenComputers network can also supply the computer.
+The gauge reports RF. If a computer stops soon after booting, watch the buffer while it runs and check the power costs on the hardware tooltips. In creative mode you can test with an Infinite Energy Cube next to the device.
 
 ## Robots
-Power a charger and park the robot on top. Charging begins after five consecutive powered ticks. Leave enough charge for the return trip.
-The space directly above the charger also accepts compatible RF blocks and chargeable items in inventories. To monitor actual energy transfer, attach the charger to the device bus and run these lines in Lua.
+Park the robot directly above the charger. After five consecutive powered ticks the charger can recharge both the robot and compatible items in its cargo. You can also put a robot in item form in an RF charger. Leave enough power for the return trip.
+The charger also checks RF blocks and inventories directly above it. For sided inventories it checks slots accessible from below. The lamp indicates that power is ready. To check for actual energy transfer, attach the charger to the device bus and run these lines in Lua.
     c = assert(require("devices"):find("charger"))
     print(c:isCharging())
 
@@ -53,6 +78,7 @@ The space directly above the charger also accepts compatible RF blocks and charg
 With energy use enabled in both mods, the OC2 charger can replenish OC robots and tablets. An original OC charger can recharge an OC2 robot in item form.
 > robot
 > projector
+> internet_gateway
 
 # openos2|OpenOS II|openos lua
 ## Parts at default capacities
@@ -69,13 +95,17 @@ For a saved program, run edit demo.lua at the shell, enter the print line, save 
     lua demo.lua
 Use shutdown to turn off the computer. OpenOS II has no Ethernet driver. Use a serial card to communicate with a terminal.
 > hlapi
+> oc1
 > terminal
+> builtin
+> file_import_export_card
 
 # linux|Sedna Linux|sedna buildroot
 ## Before crafting
-The administrator installs the Linux image separately. In single player this is your own instance. One supported path under the instance directory is
+The server administrator installs the Linux image separately. Players joining the server do not need a local copy. For single player, put it in your game instance. One supported path is
     config/oc2/media/sedna-buildroot-0.2.12.jar
-If the image is missing, choose OpenOS II or ask the administrator to check the media installation.
+After adding or updating the image, the administrator can reload the media list. You can use OpenOS II while the Linux image is unavailable.
+> builtin
 
 ## Parts at default capacities
 Use a RISC-V processor, Sedna firmware, an 8 MiB Sedna Linux hard drive and three 4 MiB memory modules. Make the Linux hard drive the first drive.
@@ -134,44 +164,74 @@ Formatting a disk destroys its files. Back up anything important first.
 > disk_drive
 > troubleshooting
 
+# builtin|Reload data|9p oc2reload scripts media
+## Built-in scripts
+OpenOS II and Sedna Linux mount the server's scripts on a read-only file system. Copy a script to a writable disk before editing it.
+    ls /mnt/builtin/bin
+Single player uses your game instance's configuration directory. On a multiplayer server, ask the administrator to install extra script packs or images.
+
+## Add a script pack
+To add a pack, place programs.json and programs.zip together in the directory below. Save the example JSON as UTF-8.
+    config/oc2/data/example/file_systems/
+    {"order": 100}
+Put the bin folder at the root of the ZIP. A file named bin/hello.lua will appear at /mnt/builtin/bin/hello.lua.
+
+## Run in game chat
+These commands require permission level 4. Finish writing the files first, then run one command at a time and wait for confirmation.
+    /oc2reload scripts
+Reload script packs. Shut down the RISC-V computer cleanly and power it back on to mount the updated files.
+    /oc2reload media
+Refresh image templates and extra CP/M files. Initialized disks keep their contents. Write the new image to a spare blank disk to try it.
+> flash_memory
+> linux
+> file_import_export_card
+
 # disk_drive|Removable media|floppy flash_drive
 ## Disk drive
-Connect the drive to the computer's device bus. Insert a floppy before starting a Z80 machine that boots CP/M. Keep a second floppy for data.
+Fit the bus interface to the rear of the drive. Right-click the empty drive with a floppy to insert it. Insert the CP/M system floppy before starting a Z80 computer. Keep a second floppy for data.
 
 ## Flash drive
 A flash chip in the external drive can supply firmware at boot. An internal chip with firmware takes priority. On a RISC-V machine, software can also access the chip as a disk.
+Both drives expose a read-only view of the media slot on every face. Only the rear interface mounts the medium. If the item is visible but the system cannot boot, check which face is connected.
+Owner protection blocks ordinary hoppers from accessing drives and case hardware by default. An OC2 transposer with the same owner can access the drive. Shut down the computer before replacing case hardware.
 
 ## Safe removal
 Close files and finish writes before ejecting media. On Linux, check the mounted devices and unmount the right one. If your volume is mounted at /mnt/data, use
     mount
     umount /mnt/data
-Wait for success before removing the disk.
+Once the volume is unmounted, right-click with another floppy or flash chip of the same type to swap it in. In survival the old medium takes the place of the new one in your hand.
+To eject without replacing it, sneak and right-click with an empty hand. If your inventory is full in survival, pick up the dropped medium. In creative, leave an empty slot for the old medium before swapping or ejecting.
+If saving fails, the old medium stays in the drive and you keep the new one. Check free disk space and the server storage limit before retrying.
 > storage
 > bus_cable
 > cpm
 
-# console|Using the console|terminal_input keyboard_input
+# console|Console|terminal_input keyboard_input
 ## Which prompt?
 A computer has a built-in terminal. Use it for your first boot. OpenOS II starts at a shell, Linux shows a login prompt and CP/M starts at A>.
 Type shell commands at the system prompt. To try Lua examples, enter lua first. Lines starting with print or require belong in the Lua interpreter. To use a sample, click its shaded row in this book, then press Ctrl+V in the terminal. Check the pasted text before pressing Enter.
 
 ## Controls
-The 80 by 24 terminal keeps a scrollback buffer. Use the mouse wheel or Shift+Page Up and Shift+Page Down to read it. Enable input capture to send Esc to the current program. Each paste accepts up to 4096 bytes. Use the toolbar to switch between terminal and hardware.
+The console has 80 columns and 24 rows. Scroll back with the mouse wheel or Shift+Page Up and Shift+Page Down. The input buffer holds up to 4096 bytes. For longer text, use file transfer.
+With input capture enabled, keep the pointer over the terminal to send Esc to the program. Move it off the display and press Esc to exit. Use the toolbar to switch between terminal and hardware.
 On a running computer, the power button requests shutdown. Shift-click it to reboot. Ctrl-click forces power off and can lose unsaved data.
 
 ## Changing hardware
 Save your work, shut down the guest and wait for it to stop. Changing a processor, a disk or a card while the machine runs may stop the guest and lose unsaved work.
 > terminal
 > projector
+> file_import_export_card
 > troubleshooting
 
 # bus_cable|Device bus|bus_interface
 ## Wiring peripherals
-Use bus cables and bus interfaces for local peripherals such as a disk drive, a redstone interface or a transposer. Network cables carry a different kind of traffic.
-Use a bus interface on a side of the computer other than the front. Fit a second interface on the peripheral facing the cable. If both interfaces share a block space, they already meet. For a longer run, add a cable core to every space along the route, including the spaces with interfaces.
-Keep the whole route loaded. Use one computer per device bus.
+Leave one space between the computer and the peripheral. Place a bus interface on the back or side of the computer, then fit another to the peripheral facing the gap. Two interfaces in the same space communicate directly.
+For a longer run, right-click each end interface with a bus cable to add a core. Fill the intervening spaces with bus cable. Adjacent cores connect through faces without interface plates.
+Two interface plates facing each other across the boundary of adjacent spaces also connect directly without cores. A plate facing a bare core has no matching connection.
+Keep the front of the computer free. Connect one computer per bus. Keep the entire route loaded and check access to the devices.
 Dye changes cable color. A solid block can hide a cable core that has no interfaces. Sneak and use the Scrench to remove the cover.
 Shut down before adding a device that needs a native driver. Restart the computer and check for the device. Linux and OpenOS II can list high-level devices with lsdev. In CP/M run DEVS.
+
 ## Tell devices apart
 Use the Scrench on an interface to give it a name such as stock. In Lua you can then look up that specific inventory.
     d = require("devices")
@@ -179,18 +239,20 @@ Use the Scrench on an interface to give it a name such as stock. In Lua you can 
 > hlapi
 > mlapi
 > oc_drivers
+> wiring
 > network_connector
 
 # hlapi|Lua devices|rpc devices api
 ## Find a device
 In OpenOS II or Sedna Linux, run lua and load the devices library. It talks to the high-level API, or HLAPI. Print the names of all visible devices.
     d = require("devices")
-    for _,v in ipairs(d:list()) do print(table.concat(v.typeNames, ", ")) end
+    for _,v in ipairs(d:list()) do print(table.concat(v.typeNames,",")) end
 Install a redstone card or attach a redstone interface, then look up its methods.
     r = assert(d:find("redstone"))
     print(tostring(r))
 Use a colon when calling a device method. A missing device gives nil from find. With several matches, look at the deviceId fields returned by list and use d:get(id) to pick one.
 > events
+> sensors
 > vanilla
 > redstone_interface
 > transposer
@@ -208,6 +270,7 @@ Check OCERR first. Read bytes from OCDAT while OCDAV is set. Multi-byte integers
 
 ## Example
 On REDSTN, function 1 reads input, 2 reads output and 3 sets output. To set a signal, supply a side byte and a level byte. Check REDSTN.Z80 on the system disk.
+
 ## On RISC-V
 Linux also exposes the MLAPI through UIO. The mlapi.h header in the built-in file system provides C helpers. The first four registers select the device, choose the function, transfer data and report status. Registers 4 and 5 control events and read their bytes.
 > cpm
@@ -249,20 +312,38 @@ In Lua, check both chests and make sure each reports slots. Then move the item.
     print(t:getItemSlotCount("north"))
     print(t:getItemSlotCount("south"))
     print(t:moveItems("north", 0, "south", 0, 1))
-Slot indices start at zero. Check the returned count before requesting another transfer.
+A transposer uses world directions. Sides 0 through 5 mean down, up, north, south, west and east. OC2 numbers accessible slots on each face from zero. Check how many items moved before requesting another transfer.
 
 ## Fluids
 With tanks in place, inspect them using getFluidTankCount(side). The method moveFluid(from, to, amount) returns the volume moved in millibuckets. A machine may restrict access on particular faces.
+
+## From oc1
+Run oc1 at the OpenOS II shell. Read the item count in the first physical slot of the north chest. OC1 item slots start at one. The face touching the transposer still limits transfers.
+    t = require("component").transposer
+    s = require("sides")
+    print(t.getSlotStackSize(s.north, 1))
+Use getContainerLevelInSlot to inspect the fluid level of one container. Use transferFluidFromTankToContainer to fill it or transferFluidFromContainerToTank to drain it. Use transferFluidBetweenContainers to move fluid between two containers.
+Tank queries count from one. The optional source tank argument of transferFluid counts from zero.
+> database
 > sensors
 > hlapi
 
 # sensors|Read a machine|item_handler fluid_handler energy_storage furnace
 ## Inventory
-Connect a chest through a bus interface. In Lua, read the slot count and inspect its first slot. A vacant slot can return nil.
+Attach a bus interface to a chest and use a Scrench to name that interface stock. Start lua on the computer and select the chest by its label.
     d = require("devices")
-    i = assert(d:find("item_handler"))
+    i = assert(d:find("stock", "item_handler"))
     print(i:getItemSlotCount())
-    print(i:getItemStackInSlot(0))
+    item = i:getItemStackInSlot(0)
+    print(item and item.label)
+
+## Inspect the case
+The case also exposes a read-only item_handler. Include oc2:computer in the lookup to select the case even when other inventories are connected. Slot 0 holds the processor.
+    d = require("devices")
+    pc = assert(d:find("oc2:computer", "item_handler"))
+    cpu = pc:getItemStackInSlot(0)
+    print(cpu and cpu.label)
+When power use is enabled and the case has a buffer, the same address also provides energy_storage. Some installed cards or robot modules expose read-only inventory, fluid or energy data.
 
 ## Tanks and energy
 For a compatible tank, find fluid_handler and call getFluidTankCount() or getFluidInTank(0). For an energy_storage device, compare getEnergyStored() and getMaxEnergyStored().
@@ -274,7 +355,7 @@ Run lsdev again after changing the wiring. A machine may expose several types on
 > bus_cable
 > transposer
 
-# vanilla|Vanilla blocks|note_block jukebox beacon sign comparator spawner brewing_stand
+# vanilla|Block devices|note_block jukebox beacon sign comparator spawner brewing_stand beehive composter etfuturum
 ## Inspect a sign
 Attach a sign to the device bus and start Lua. Signs in this version display text only on the front.
     d = require("devices")
@@ -286,6 +367,13 @@ For another block, replace sign in the lookup and call the method shown here. Us
 furnace reports getCookTime() and isBurning(). brewing_stand has getBrewTime(). It needs no fuel in Minecraft 1.7.10.
 beacon has getLevels(), spawner has getEntityType() and comparator has getOutputSignal().
 note_block has getNote() and getInstrument(). jukebox has isPlaying() and getSong().
+
+## Et Futurum
+Connect a beehive to read its honey level, bee count and smoke status. Use these lines in Lua.
+    hive = assert(require("devices"):find("beehive"))
+    print(hive:getHoneyLevel(), hive:getBeeCount())
+    print(hive:isSedated())
+For a composter, use getLevel() to read the current compost level.
 > bus_cable
 > sensors
 
@@ -296,6 +384,7 @@ With OpenComputers installed, connect a native OC cable to the OC2 computer. On 
     print(c.isRunning())
     print(c.getEnergy(), c.getMaxEnergy())
 The server setting allowOCControl defaults to off. When enabled for an authorized machine, c.start() and c.shutdown() turn the OC2 computer on and request a clean shutdown.
+With ownerOnly enabled, remote power control of an owned case requires an OC computer whose user list includes the owner and permits them to interact. An empty public user list does not grant this access.
 
 ## From OpenComputers II
 At the OC2 Lua prompt use the devices library. No OC2 network card is required for the component bridge.
@@ -303,8 +392,10 @@ At the OC2 Lua prompt use the devices library. No OC2 network card is required f
     print(b:getAddress())
     print(tostring(b))
 The server setting allowOCComponents defaults to on. When enabled, use b:list() to discover addresses and b:methods(address) to inspect one. Use b:call(address, method, args) with an array of arguments.
+You can use oc1 with supported OC2 devices even without OpenComputers. Native components require their original mods and drivers.
 > oc_components
 > oc_drivers
+> database
 > computronics
 > oc_messages
 > oc1
@@ -326,31 +417,80 @@ Call b:call(addr, name) for a method without arguments. To pass values, supply a
 > computronics
 > oc1
 
-# oc_drivers|OC block drivers|me_controller ae2 gregtech ic2
+# oc_drivers|OC block drivers|me_controller ae2 gregtech ic2 enderio cofh
 ## Connecting a machine
 Install OpenComputers and enable allowOCComponents. For a block with an OC driver but no native OC node, put a bus interface on the block and another on a non-front face of the OC2 computer. Join the interfaces on the same OC2 device bus. You can leave out the separate OC adapter.
+For a block with its own OC node, use native OC cable. To share a block driver's components with the wider OC network, use an OC adapter.
 
 ## Example with AE2
 Use a powered ME Controller. In the OpenOS II shell, start the OC compatibility prompt and list the methods provided by the driver.
     oc1
     c = require("component")
-    for a,t in c.list("me_controller", true) do print(a,t) for m in pairs(c.methods(a)) do print(m) end end
-You can use c.list() to see other types. AE2, GregTech and IC2 integrations depend on the installed OC drivers. If a device disappears, check its exposed face, access permissions and loaded chunks.
+    a = assert(c.list("me_controller", true)())
+    print(a)
+    for m in pairs(c.methods(a)) do print(m) end
+Use c.list() to see other types. AE2, GregTech, IC2 and Ender IO support depends on the OC drivers registered on this server. After replacing a machine or cable part, call c.refresh() and look up its address again.
+If a device is missing, check its exposed face, access rights and loaded chunks. AE2 security and claim protection still apply.
 > bus_cable
 > oc1
 > computronics
 
-# computronics|Computronics|tape_drive chat_box radar particle beep noise
+# database|OC database|store storeInternal compareStackToDatabase compareToDatabase
+## Install the upgrade
+Install OpenComputers and enable allowOCComponents. All three database tiers fit a case card slot or a robot module slot. The upgrade keeps its samples and component address when moved back to an OC machine.
+Run oc1 in OpenOS II. Use an empty database for this exercise so you can keep any existing samples.
+    c = require("component")
+    db = c.database
+    print(db.address, db.get(1))
+
+## Sample a chest
+Wire a transposer to the same computer. Put a basic item in the first slot of a chest north of the transposer. Write a sample to database slot one and compare the item with it.
+    t = c.transposer
+    n = require("sides").north
+    print(t.store(n, 1, db.address, 1))
+    print(t.compareStackToDatabase(n, 1, db.address, 1))
+The return value from store tells you whether a previous sample was replaced. Expect false for the first write to an empty slot and true for a successful comparison. The item stays in the chest.
+
+## Sample robot cargo
+Install an Inventory Operations Module and a database upgrade together in the robot. Put a basic item in the first cargo slot. In the robot's own oc1 prompt, enter the first three lines above, then run these commands.
+    ic = c.inventory_controller
+    print(ic.storeInternal(1, db.address, 1))
+    print(ic.compareToDatabase(1, db.address, 1))
+A robot can only access its own internal upgrades. OC2 items containing disk data references or internal machine state cannot be stored as samples.
+> transposer
+> modules
+> oc1
+> opencomputers
+
+# computronics|Computronics|tape_drive chat_box radar particle beep noise chat camera speech colors
 ## External devices
-Install OpenComputers and Computronics. Keep allowOCComponents enabled. Connect a tape drive, chat box or radar to the OC2 computer with a native OC cable. Their component names are tape_drive, chat_box and radar.
+Install OpenComputers, Computronics and its dependency AsieLib. Enable allowOCComponents and the relevant OC features in Computronics.
+Use native OC cable to connect a tape drive, chat box or radar to the OC2 computer. Their component names are tape_drive, chat_box and radar.
 In the OpenOS II shell, start the OC compatibility prompt. Check whether a connected tape drive has a tape inserted.
     oc1
     c = require("component")
-    if c.isAvailable("tape_drive") then print(c.tape_drive.isReady()) end
+    print(c.isAvailable("tape_drive"))
+If this returns true, check the tape. Reading advances the tape head, with a maximum of 128 KiB per read.
+    print(c.tape_drive.isReady())
 
 ## Expansion cards
-Install a supported Computronics card in an OC2 computer's card slot. The component names are particle, beep, noise and sound. These cards are visible only to their immediate neighbor, so a card in another OC case cannot be shared over the cable.
+The OC2 computer accepts the Particle Effects Card, Beep Card, Noise Card and Sound Card. Their component names are particle, beep, noise and sound. These cards are visible only to their immediate neighbor, so a card in another OC case cannot be shared over the cable.
 With energy use enabled in both mods, local cards draw from the OC network first and use the case's RF buffer to cover any shortfall. A case with enough RF can run these cards without an external OC power supply. Power external devices according to their own requirements.
+
+## Robot upgrades
+Install these upgrades in the robot's module slots. They use its private OC network and need no external cable. At this robot's oc1 prompt, run this line first.
+    c = require("component")
+The camera follows the robot's facing. Use distance() for the front, distanceUp() for above and distanceDown() for below.
+    print(c.camera.distance())
+Use chat on the robot and chat_box for an external chat box. Use say to send a message or wait for a player to speak. The event gives its name, component address, player and text.
+    print(require("event").pull(30, "chat_message"))
+The radar offers getPlayers(), getMobs(), getEntities() and getItems(). If you supply a range, use a positive integer.
+The speech upgrade provides setVolume and say. Playback requires working speech synthesis in Computronics.
+The Colorful Upgrade tints the robot's shell. Each upgrade stores its own RGB value. If several are installed, the largest value wins. Use resetColor() to clear a tint. Both changing and resetting the color use power.
+    print(c.colors.setColor(0x24A1DF))
+    print(c.colors.getColor())
+    print(c.colors.resetColor())
+> modules
 > oc_components
 > oc1
 > sound_card
@@ -365,11 +505,22 @@ Read the next signal on OC2. The first field is the signal name. An empty table 
     e = b:pullSignal()
     print(e[1], e[2], e[3])
 Look for oc2_message. Other events may arrive first. For OC modem traffic, open the required port with b:open(port) and check for modem_message.
+
 ## Reply from OC2
 Start a listener on the original OC computer. Within 30 seconds, send the second line from OC2.
     print(require("event").pull(30, "oc2_message"))
     print(b:signal({"reply"}))
 This signal reaches the OC network. Use b:send(address, port, args) for a directed modem packet. Ethernet frames over OC are controlled separately by allowOCFrames, which defaults to off.
+
+## Wake a case
+With allowOCControl enabled, set a wake message at the OC2 case's oc1 prompt. Note the modem address and shut down normally.
+    m = require("component").modem
+    m.setWakeMessage("wake", false)
+    print(m.address)
+On an authorized OC computer, send one string using its directly connected wired modem. Replace ADDRESS inside the quotes with the address you recorded.
+    m = require("component").modem
+    m.send("ADDRESS", 123, "wake")
+You can wake the machine without opening that port first. With owner checks enabled, use a modem dedicated to the sending computer and avoid switch relays. To clear the wake message on OC2, use m.setWakeMessage(nil).
 > opencomputers
 > network_connector
 
@@ -383,15 +534,42 @@ Write these lines and save with Ctrl+S. Close the editor with Ctrl+W.
     for address, kind in c.list() do print(kind, address) end
 At the shell, run
     oc1 demo.lua
-Use oc1 for these scripts so names such as event, term and shell resolve to their compatibility modules. Hardware, connected OC components and server permissions determine which calls are available. Some programs need changes.
+Pass arguments after the filename and read them with ... in your script. Use oc1 for OC1 programs that rely on event, robot, term, shell, filesystem or thread.
+
+## Compatibility
+OpenOS II provides common Lua 5.2 functions and OpenOS APIs in Lua 5.4. Use Lua source files. Old bytecode and the original OC boot kernel cannot run directly.
+The virtual GPU draws text on an 80 by 24 terminal. In long loops, call event.pull or os.sleep regularly so other tasks can run.
+Use a dot for OC component methods, as in c.gpu.getResolution(). Use a colon for OC2 devices found through the devices library.
+> oc_files
 > opencomputers
 > oc_drivers
+> database
 > computronics
 > hlapi
 
+# oc_files|OC files|filesystem mount umount
+## Mount an OC disk
+Connect a native OC Disk Drive with a floppy to the case's OC network. Check that allowOCComponents is enabled. Run oc1 in OpenOS II, then list the addresses of visible file systems.
+    c = require("component")
+    for a in c.list("filesystem", true) do print(a) end
+Identify the disk and replace ADDRESS below. This example mounts it read-only and lists its root directory.
+    fs = require("filesystem")
+    disk = assert(fs.proxy("ADDRESS", {readonly=true}))
+    assert(fs.mount(disk, "/mnt/oc"))
+    for f in fs.list("/mnt/oc") do print(f) end
+If you saved your own demo.lua on the disk, run it in the same oc1 environment. Only run code you trust.
+    dofile("/mnt/oc/demo.lua")
+Close any open files and unmount before removing the disk.
+    assert(fs.umount("/mnt/oc"))
+> oc1
+> oc_components
+> file_import_export_card
+
 # robot|First robot|robotics
 ## Prepare a robot
-Choose the processor and boot media as for a computer. The robot has a floppy slot of its own for CP/M. It takes modules instead of expansion cards. Keep your cargo in the separate inventory.
+Right-click a block with the robot to place it. Right-click the robot with an empty hand to open its terminal, or with a Scrench to see hardware and cargo. Sneak and right-click with an empty hand to start it.
+Choose a processor and boot media as for a computer. The robot has one hard drive slot and one floppy slot, which accepts a CP/M disk directly. It also has four module slots, 12 cargo slots, a separate tool slot and a 12,000 mB tank.
+If the server disables owner protection, hoppers can access the 12 cargo slots while the robot fits inside one block. The tool and hardware stay private.
 Charge the robot before starting. Use its terminal to boot OpenOS II and run lua. Read the stored energy, facing and space ahead.
     bot = require("robot")
     print(bot.energy(), bot.capacity())
@@ -402,9 +580,16 @@ Charge the robot before starting. Use its terminal to boot OpenOS II and run lua
 Check that the route ahead is clear and the robot has enough energy. The following command requests one step forward and waits for its result.
     print(bot.move("forward"))
 The movement direction is called forward. To examine or interact with the same side, use front.
+Leave headroom for any rider on top. If the robot gets stuck, clear the obstruction before moving or pick up the robot with a Scrench.
+
+## Pick up the robot
+Save your work, shut down, then sneak and right-click with a Scrench. The robot keeps its hardware, tool, cargo, tank contents and charge. Placing it again clears pending actions and terminal history.
+If the item data is too large, unload some cargo first. When a disabled integration leaves an unsupported upgrade in the robot, it needs a free cargo slot for that item during pickup or placement.
 > modules
 > power
 > openos2
+> database
+> computronics
 
 # modules|Robot modules|scanner_module inventory_operations_module block_operations_module crafting_module tank_operations_module
 ## Choose a module
@@ -415,8 +600,23 @@ Install the module before starting the robot. In Lua, use the devices library to
     print(tostring(s))
 
 ## Device names
-inventory_operations moves items between cargo slots and adjacent inventories. tank_operations handles fluids. crafting uses the items in the robot's cargo. block_operations places or breaks blocks where permitted.
+The inventory_operations module moves cargo and can access supported inventories inside items. The tank_operations module moves fluid between tanks and containers.
+The crafting module uses the first nine cargo slots as a 3 by 3 grid and puts products in the last three. Leave room for returned tools and empty containers.
+The block_operations module can dig, place blocks and use items where permitted. Digging and using an item take the equipped tool first, falling back to the selected cargo slot. Placement always uses the selected cargo slot.
 Inspect the individual methods with tostring before moving a stack or changing a block. For side arguments on the robot use front, up or down.
+
+## Equip a tool from oc1
+Install the Inventory Operations Module and put a tool in the first cargo slot. At the oc1 prompt, swap the entire selected stack with the contents of the tool slot.
+    r = require("robot")
+    r.select(1)
+    ic = require("component").inventory_controller
+    print(ic.equip())
+Native OC2 programs count from zero. Cargo slots in oc1 start at one. The tool slot stays separate from cargo numbering and crafting.
+
+## OC upgrades
+Supported upgrades create a private OC network inside the robot. It serves only those upgrades. A robot cannot attach to OC cables or scan external OC block drivers.
+> database
+> computronics
 > robot
 > network_tunnel_card
 > hlapi
@@ -425,6 +625,7 @@ Inspect the individual methods with tostring before moving a stack or changing a
 ## Link two computers
 Install a network interface card in each RISC-V computer and boot Linux. Use a card while holding it to configure its enabled sides. Orientations are relative to the case.
 Mount a network connector on each enabled face you want to use. With a network cable, click the first connector and then the second. Keep them less than 16 blocks apart with a clear line between them. Each connector takes up to two cables.
+Mount a connector against a solid face or on top of a fence or wall. Keep the route clear after wiring. Obstructions can break the link.
 Use a network hub with several connectors to branch. Avoid loops. A serial terminal can share this wiring with a serial card.
 Sneak and use the cable in the air to clear its starting point. Sneak and use a Scrench on a connector to disconnect all its cables.
 
@@ -446,6 +647,7 @@ Install one end in each machine before starting Linux. Configure their network i
 # terminal|Serial terminal|serial_interface_card serial tty
 ## Wiring
 Use a serial interface card in hand to check its enabled sides and address. Install it while the computer is off. Attach a network connector to an enabled face of the computer and another to the rear of the terminal. Join them with a network cable and use matching baud rates. Use different addresses for the card and the terminal. Both ends default to 9600 baud.
+Right-click the terminal with a Scrench to set the address and baud rate. Pick an address from 0 to 254. Each serial port on the segment receives broadcasts and ignores frames from its own address. Use separate wiring for a private console.
 The external terminal displays serial traffic. If its screen stays blank, check that the guest is actually sending output to the card.
 
 ## OpenOS II
@@ -458,10 +660,28 @@ Type the next command at the external terminal to move back.
 Switch the console to the serial card, then restore it from the external terminal.
     STAT CON:=TTY:
     STAT CON:=CRT:
+> computercraft
 > console
 > network_connector
 
-# internet_gateway|Internet gateway|gateway
+# computercraft|CC serial|cc oc2_serial_interface oc2_serial_data peripheral
+## Connect ComputerCraft 1.75
+Fit an OC2 network connector directly to the right of a normal, advanced or command computer. Cable it to a connector on the back of an external terminal. Use a Scrench to set the terminal to address 1 and 9600 baud.
+ComputerCraft sees the oc2_serial_interface peripheral on that side. The other end can also be an OC2 computer with a serial card.
+
+## Send and receive
+Start lua on the ComputerCraft computer and enter these lines. Look for ping on the external terminal.
+    p = assert(peripheral.wrap("right"))
+    p.setAddress(2)
+    p.setBaudRate(9600)
+    print(p.write("ping"))
+Type a few characters on the terminal. Back on the ComputerCraft computer, read the text and the number of bytes with frame errors.
+    print(p.read())
+In a script, wait for new input with os.pullEvent("oc2_serial_data"). The second return value names the side. Use read(n, true) for a byte array. The return value from write counts bytes accepted into the send queue.
+> terminal
+> network_connector
+
+# internet_gateway|Gateway|gateway internet
 ## Check server policy
 The gateway starts disabled. The administrator must enable it and list individual public IPv4 addresses. Only outbound TCP on 80, 443 and 53 and UDP on 53 are available. Localhost and private networks are excluded.
 
@@ -471,41 +691,55 @@ The gateway provides neither DHCP nor DNS. If you only need to connect two in-ga
 > network_connector
 > network_tunnel_card
 
-# projector|Video & keyboard|keyboard framebuffer
+# projector|Projector|keyboard framebuffer
 ## Video
+The projector follows your viewing direction when placed. For a horizontal projection, leave space in front of the lens and use a solid opaque wall. The picture extends up from the lens, or down from a ceiling mount. You can also project onto the floor or ceiling.
+At 12 blocks from the lens the image is 12 blocks wide and 9 high. Maximum range is 16 blocks. A red lens indicates a mounted projector waiting for power. Other nearby players can see the picture.
 Before startup, attach the device bus to the rear of the projector and the bottom of the keyboard. Power the projector directly. On a RISC-V system, look for a framebuffer device.
     ls /dev/fb*
 Programs write 640 x 480 pixels in RGB565 format to the framebuffer. A blank OpenOS II projection can be normal when no graphics program is running. Use the computer's own terminal for its shell.
 
 ## Input
+Right-click the keyboard to start typing and move the mouse to look at the projection. Esc goes to the guest. Right-click again to exit. A cat sitting on the keyboard blocks input.
 The keyboard sends key positions. Your guest's keyboard layout determines which characters those positions produce. On OpenOS II the following command shows the events received by an application.
     keytest
 > bus_cable
 > console
+> file_import_export_card
 
 # sound_card|Sound card|audio dsp
 ## Test tone
-Install the sound card before starting a RISC-V computer. In Lua, play a short tone at 440 Hz for 200 milliseconds.
+Shut down the RISC-V computer and install an OC2 sound card. Lower the records volume before using Lua to play a 440 Hz tone for 200 milliseconds.
     s = assert(require("devices"):find("sound_card"))
     print(s:beep(440, 200))
 A busy card can return false. To clear its output, call s:stop().
+If this returns true but you hear nothing, check master and records volume and your distance from the computer. In oc1, computer.beep takes its duration in seconds.
 
 ## Raw audio
 On OpenOS II, /dev/dspW takes signed 16-bit little-endian mono samples at 11025 Hz. If sound.raw is already in that format, play it with
     cat sound.raw > /dev/dspW
-Use low volume when testing. A compressed music file must be decoded into the right sample format before playback.
+Use /dev/dsp for unsigned 8-bit PCM and /dev/audio for mu-law. All three take 11025 Hz mono samples. Remove WAV headers and decode compressed audio before playback.
 > openos2
+> computronics
 
 # file_import_export_card|File transfer|file_import_export
 ## Transfer a file
-Install the file import/export card and boot OpenOS II or Sedna Linux. Transfers are limited to 512 KiB. CP/M does not support this card.
-Place a file in oc2/import/ under your local game folder. In the computer's terminal, request a file for the current guest directory, select it and confirm the upload.
+Fit a File Import/Export Card in a computer and boot OpenOS II or Sedna Linux. Each transfer accepts up to 512 KiB. Keep the built-in terminal or a connected keyboard open. For keyboard access you need permission to use both keyboard and case.
+A serial terminal cannot confirm transfers. Robots have no slot for this card. The server and other users of the computer may read uploaded files. Keep private files out of the exchange folder.
+
+## Import from your computer
+Put the file in oc2/import/ under your local game folder. Run the following command at the OC2 shell.
     import
+Click Choose file, then browse with the arrow keys or mouse wheel. Click Review file, check the name and size, then click Send to server. The picker lists up to 512 eligible files. Press Esc to cancel. If several players respond, the first complete upload wins.
+The guest saves to its current directory by default. Use import demo.lua to specify a destination. If it exists, enter u to rename or c to cancel. Enter o to replace an existing regular file.
+
+## Export from OC2
 To export a program named demo.lua from the guest, run
     export demo.lua
-Choose an unused filename and confirm the save to oc2/export/ under your local game folder. Do not send sensitive files to shared computers.
+Check the filename and extension, then click Save new file. Look in oc2/export/ under your local game folder. Existing files are preserved. If the name is taken, choose a new one without a path.
 > openos2
 > storage
+> projector
 
 # troubleshooting|Troubleshooting|error missing boot
 ## No prompt
@@ -515,10 +749,13 @@ Check power first. Confirm that the processor and firmware match, that a boot im
 
 ## Missing device
 Check the interfaces at both ends of a device bus. Keep the route loaded. For a card, confirm that it is installed in the right slot and the operating system supports it. Reboot after changing native hardware.
+For OC components, check the OC cable, allowOCComponents and the relevant mod setting. If a disabled integration leaves an old card in an expansion slot, shut down before removing it.
 > bus_cable
 > hlapi
+> oc_drivers
 
 ## Storage warning
 Stop before formatting anything. Record the error and ask the server owner to check the world backup and storage limits. Test with another known-good disk to preserve the original. Check the boot media section for the different Scrench recovery actions.
 > flash_memory
 > storage
+> builtin

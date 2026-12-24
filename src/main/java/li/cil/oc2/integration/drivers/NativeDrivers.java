@@ -20,19 +20,20 @@ import net.minecraft.tileentity.TileEntity;
 import net.minecraft.tileentity.TileEntityCommandBlock;
 import net.minecraft.world.World;
 
+import cpw.mods.fml.common.Loader;
 import li.cil.oc.api.Driver;
 import li.cil.oc.api.driver.SidedBlock;
 import li.cil.oc.api.network.Component;
 import li.cil.oc.api.network.Environment;
 import li.cil.oc.api.network.ManagedEnvironment;
 import li.cil.oc.api.network.Node;
-import li.cil.oc.api.network.SidedComponent;
 import li.cil.oc.api.network.SidedEnvironment;
-import li.cil.oc.api.network.Visibility;
+import li.cil.oc.server.network.Network;
 import li.cil.oc2.Config;
 import li.cil.oc2.MachineHost;
 import li.cil.oc2.OC2;
 import li.cil.oc2.block.DeviceTile;
+import li.cil.oc2.bus.DeviceBus;
 import li.cil.oc2.device.world.WorldDevices;
 import li.cil.oc2.integration.computronics.ComputronicsRack;
 
@@ -51,7 +52,7 @@ public final class NativeDrivers {
     private final Node computer;
     private final ComputronicsRack rack;
     private final Map<UUID, Binding> mounted = new LinkedHashMap<>();
-    private final Map<Component, Binding> components = new IdentityHashMap<>();
+    private final Map<Node, Binding> nodes = new IdentityHashMap<>();
     private final Map<UUID, NBTTagCompound> pending = new LinkedHashMap<>();
     private List<DriverTarget> scanned;
     private int recheck;
@@ -76,18 +77,29 @@ public final class NativeDrivers {
         return rack.withPower(component, method, action);
     }
 
+    public <T> T withPower(Component component, String method, Object[] args, Callable<T> action) throws Exception {
+        return rack.withPower(component, method, args, action);
+    }
+
     public void tick() {
         rack.tick();
+        if (host.robot()) return; // Robots have a private network for internal upgrades only.
         if (recheck > 0) recheck--;
         syncDrivers();
         if (mounted.isEmpty()) return;
         for (var it = mounted.values()
             .iterator(); it.hasNext();) {
             Binding binding = it.next();
+            boolean preserve = false;
             try {
-                if (binding.present(host.world()) && binding.attachment.connected(computer)) {
-                    binding.attachment.tick();
-                    continue;
+                preserve = !loaded(host.world(), binding.attachment.target);
+                if (!preserve && binding.present(host.world())) {
+                    if (binding.attachment.connected(computer)) {
+                        binding.attachment.tick();
+                        continue;
+                    }
+                    // The wire graph can split or be rebuilt while the physical device stays put.
+                    preserve = true;
                 }
                 recheck = 0;
             } catch (Exception | LinkageError error) {
@@ -95,21 +107,22 @@ public final class NativeDrivers {
             }
             it.remove();
             // Bus scanning follows the OC tick. In particular a neighboring chunk may already have unloaded.
-            detach(binding, !loaded(host.world(), binding.attachment.target));
+            detach(binding, preserve);
         }
     }
 
     /** After a bus scan or inventory change, retire stale cards without ticking any driver a second time. */
     public void sync() {
         rack.detachMissing();
-        syncDrivers();
+        if (!host.robot()) syncDrivers();
     }
 
     private void syncDrivers() {
         if (!Config.allowOCComponents || computer.network() == null
-            || !host.busError()
-                .isEmpty()) {
-            // An unloaded section of wire must suspend the entire graph, preserving addresses for its return.
+            || !host.state()
+                .busReady()) {
+            // The first OC tick runs before DeviceBus has scanned, and some external chunks may take longer.
+            // Only a completed scan can decide that a saved port is really gone.
             if (!mounted.isEmpty()) clear(true);
             scanned = null;
             return;
@@ -146,8 +159,7 @@ public final class NativeDrivers {
             it.remove();
             detach(binding, false);
         }
-        // The first OC tick runs before DeviceBus has populated its initial target list.
-        if (scanned != null || !targets.isEmpty()) pending.keySet()
+        pending.keySet()
             .retainAll(wanted);
     }
 
@@ -169,52 +181,59 @@ public final class NativeDrivers {
             unbind(target.id());
             return;
         }
+        // Matching, Forge's right-click event and creating the environment all run third-party code. The event
+        // may replace a GT machine or an AE2 part without changing its host block or tile entity.
+        DriverContents contents = DriverContents.capture(tile);
         SidedBlock driver = Driver.driverFor(world, x, y, z, target.side());
-        if (driver == null || !allowed(target) || !present(world, target, block, tile)) {
+        if (driver == null || !allowed(target)
+            || !present(world, target, block, tile)
+            || !contents.current()
+            || hasNativeNode(tile, target)) {
             unbind(target.id());
             return;
         }
         Binding previous = mounted.get(target.id());
         if (previous != null) {
-            if (previous.attachment.target.equals(target) && previous.block == block
-                && previous.tile == tile
+            if (previous.attachment.target.equals(target)
+                && DeviceBus.sameTarget(previous.block, previous.tile, block, tile)
                 && previous.contents.current()
-                && previous.driver.equals(driver)
-                && previous.attachment.connected(computer)) return;
-            unbind(target.id());
+                && previous.driver.equals(driver)) {
+                if (previous.attachment.connected(computer)) return;
+                mounted.remove(target.id());
+                detach(previous, true);
+            } else unbind(target.id());
         }
-        DriverContents contents = DriverContents.capture(tile);
         ManagedEnvironment environment = driver.createEnvironment(world, x, y, z, target.side());
-        DriverAttachment attachment = DriverAttachment
-            .attach(target, name, computer, environment, pending.remove(target.id()));
-        if (attachment == null) return;
-        Binding binding = new Binding(block, tile, contents, driver, attachment, new ArrayList<>());
+        if (environment == null) return;
+        // Consume a bad snapshot if load throws, allowing a clean retry. A temporary connection failure
+        // must keep the original snapshot until the native network is ready.
+        NBTTagCompound saved = pending.remove(target.id());
+        if (saved != null && !contents.matches(saved)) saved = null;
+        DriverAttachment attachment = DriverAttachment.attach(target, name, computer, environment, saved);
+        if (attachment == null) {
+            if (saved != null) pending.put(target.id(), saved);
+            return;
+        }
+        Binding binding = new Binding(block, tile, contents, driver, attachment);
         mounted.put(target.id(), binding);
-        components.put(attachment.component, binding);
+        nodes.put(attachment.component, binding);
         if (!binding.present(world)) {
             unbind(target.id());
             return;
         }
         // OC's compound wrapper hides its individual components. Their signals can still arrive with their own
         // source addresses. Remember them for the same stale-target checks without making them guest-callable.
-        for (Node adjacent : attachment.component.neighbors()) {
-            if (adjacent != computer && adjacent instanceof Component child
-                && child.host() instanceof ManagedEnvironment
-                && child.visibility() != Visibility.Network
-                && !components.containsKey(child)) {
-                components.put(child, binding);
-                binding.children.add(child);
-            }
-        }
+        for (Node child : attachment.children) nodes.put(child, binding);
         host.changed();
     }
 
     static boolean hasNativeNode(TileEntity tile, DriverTarget target) {
-        // An AE cable can implement SidedEnvironment on every face but only expose an OC P2P node on one of them.
-        if (tile instanceof SidedEnvironment sided) return sided.sidedNode(target.side()) != null;
-        // OC's getNetworkNode also asks an injected SimpleComponent whether this side is wired.
-        if (tile instanceof SidedComponent sided && !sided.canConnectNode(target.side())) return false;
-        return tile instanceof Environment environment && environment.node() != null;
+        // Consult OC's own face lookup: an AE cable can expose an OC P2P node on just one side, a
+        // SimpleComponent can reject faces, and a ForgeMultipart host may carry an OC cable part.
+        return tile != null
+            && (tile instanceof Environment || tile instanceof SidedEnvironment || Loader.isModLoaded("ForgeMultipart"))
+            && Network.getNetworkNode(tile, target.side())
+                .isDefined();
     }
 
     private boolean allowed(DriverTarget target) {
@@ -222,14 +241,14 @@ public final class NativeDrivers {
     }
 
     /** Cheap discovery and event filter. Native components already on the wire use normal OC visibility rules. */
-    public boolean valid(Component component) {
-        Binding binding = components.get(component);
+    public boolean valid(Node node) {
+        Binding binding = nodes.get(node);
         if (binding == null) return true;
         try {
             List<DriverTarget> targets = host.state()
                 .driverTargets();
-            return Config.allowOCComponents && host.busError()
-                .isEmpty()
+            return Config.allowOCComponents && host.state()
+                .busReady()
                 && (targets == scanned || targets.contains(binding.attachment.target))
                 && binding.attachment.connected(computer)
                 && binding.present(host.world());
@@ -242,11 +261,11 @@ public final class NativeDrivers {
 
     /** Re-check Forge permissions immediately before dispatching an OC callback, including on an existing proxy. */
     public void check(Component component) {
-        Binding binding = components.get(component);
+        Binding binding = nodes.get(component);
         if (binding == null) return;
         // A Forge interaction listener may have replaced the tile or invalidated the bus during the permission check.
         if (!valid(component) || !allowed(binding.attachment.target)
-            || components.get(component) != binding
+            || nodes.get(component) != binding
             || !valid(component)) {
             throw new IllegalStateException("OC adapter target is unloaded or protected");
         }
@@ -258,17 +277,22 @@ public final class NativeDrivers {
 
     private static boolean present(World world, DriverTarget target, Block block, TileEntity tile) {
         return loaded(world, target) && (tile == null || !tile.isInvalid())
-            && world.getBlock(target.x(), target.y(), target.z()) == block
-            && world.getTileEntity(target.x(), target.y(), target.z()) == tile;
+            && DeviceBus.sameTarget(
+                block,
+                tile,
+                world.getBlock(target.x(), target.y(), target.z()),
+                world.getTileEntity(target.x(), target.y(), target.z()));
     }
 
     public void restore(NBTTagCompound tag) {
         pending.clear();
+        if (host.robot() || !tag.hasKey(TAG, 9)) return;
         NBTTagList list = tag.getTagList(TAG, 10);
         for (int i = 0; i < Math.min(list.tagCount(), MAX_SAVED); i++) {
             NBTTagCompound entry = list.getCompoundTagAt(i);
+            if (!entry.hasKey("id", 8) || !entry.hasKey("data", 10)) continue;
             String id = entry.getString("id");
-            if (id.length() != 36 || !entry.hasKey("data", 10)) continue;
+            if (id.length() != 36) continue;
             try {
                 pending.put(UUID.fromString(id), (NBTTagCompound) entry.copy());
             } catch (IllegalArgumentException ignored) {
@@ -279,6 +303,7 @@ public final class NativeDrivers {
 
     public void save(NBTTagCompound tag) {
         saveCards();
+        if (host.robot()) return;
         NBTTagList list = new NBTTagList();
         for (Binding binding : mounted.values()) {
             NBTTagCompound data = snapshot(binding);
@@ -293,7 +318,9 @@ public final class NativeDrivers {
 
     private NBTTagCompound snapshot(Binding binding) {
         try {
-            return binding.attachment.save();
+            NBTTagCompound saved = binding.attachment.save();
+            binding.contents.save(saved);
+            return saved;
         } catch (Exception | LinkageError error) {
             warn(binding.attachment.target, error);
             return null;
@@ -315,15 +342,15 @@ public final class NativeDrivers {
         } catch (Exception | LinkageError error) {
             warn(binding.attachment.target, error);
         } finally {
-            components.remove(binding.attachment.component);
-            for (Component child : binding.children) components.remove(child);
+            nodes.remove(binding.attachment.component);
+            for (Node child : binding.attachment.children) nodes.remove(child);
         }
     }
 
     private void clear(boolean preserve) {
         for (Binding binding : new ArrayList<>(mounted.values())) detach(binding, preserve);
         mounted.clear();
-        components.clear();
+        nodes.clear();
     }
 
     public void remove() {
@@ -345,7 +372,7 @@ public final class NativeDrivers {
     }
 
     private record Binding(Block block, TileEntity tile, DriverContents contents, SidedBlock driver,
-        DriverAttachment attachment, List<Component> children) {
+        DriverAttachment attachment) {
 
         boolean present(World world) {
             return NativeDrivers.present(world, attachment.target, block, tile) && contents.current()

@@ -1,14 +1,13 @@
 package com.refinedmods.refinedstorage.legacy.craft;
 
-import java.util.ArrayList;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
 
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagList;
 import net.minecraftforge.common.util.Constants.NBT;
 
+import com.refinedmods.refinedstorage.api.autocrafting.task.ExternalPatternSinkId;
 import com.refinedmods.refinedstorage.api.autocrafting.task.TaskId;
 import com.refinedmods.refinedstorage.api.autocrafting.task.TaskState;
 import com.refinedmods.refinedstorage.api.resource.ResourceKey;
@@ -27,7 +26,7 @@ final class CraftQueue implements RootStorageListener {
     final CraftData data;
     final NBTTagCompound entry;
     final Map<TaskId, CraftJob> jobs = new LinkedHashMap<>();
-    private final List<NBTTagCompound> unreadable = new ArrayList<>();
+    private final NBTTagList unreadable = new NBTTagList();
     private RSNetwork network;
     private RootStorage storage;
     private boolean dirty;
@@ -40,13 +39,13 @@ final class CraftQueue implements RootStorageListener {
         for (int i = 0; i < list.tagCount(); ++i) {
             NBTTagCompound tag = list.getCompoundTagAt(i);
             try {
-                CraftJob job = CraftJob.read(tag);
+                CraftJob job = CraftJob.read(tag, entry.getString("Id"));
                 if (jobs.putIfAbsent(job.task.getId(), job) != null) {
                     throw new IllegalArgumentException("Duplicate crafting job");
                 }
             } catch (RuntimeException exception) {
                 // A missing item or fluid after a pack update must not erase the other jobs or this reservation.
-                unreadable.add(tag);
+                unreadable.appendTag(tag);
                 RefinedStorage.LOG.error(
                     "Retaining unreadable crafting task at {}, {}, {}",
                     node.xCoord,
@@ -58,7 +57,12 @@ final class CraftQueue implements RootStorageListener {
     }
 
     boolean empty() {
-        return jobs.isEmpty() && unreadable.isEmpty();
+        return jobs.isEmpty() && unreadable.tagCount() == 0;
+    }
+
+    boolean pending(TaskId task, ExternalPatternSinkId sink) {
+        CraftJob job = jobs.get(task);
+        return job == null ? RSTaskCodec.pending(unreadable, task, sink) : job.pending(sink);
     }
 
     void markChanged() {
@@ -71,7 +75,7 @@ final class CraftQueue implements RootStorageListener {
         if (!dirty) return;
         NBTTagList list = new NBTTagList();
         for (CraftJob job : jobs.values()) list.appendTag(job.write());
-        for (NBTTagCompound tag : unreadable) list.appendTag(tag);
+        for (int i = 0; i < unreadable.tagCount(); ++i) list.appendTag(unreadable.getCompoundTagAt(i));
         entry.setTag("Tasks", list);
         dirty = false;
     }
@@ -121,6 +125,7 @@ final class CraftQueue implements RootStorageListener {
             if (job.finished()) {
                 iterator.remove();
                 markChanged();
+                RSCrafting.completed(job);
             }
         }
     }
@@ -149,6 +154,7 @@ final class CraftQueue implements RootStorageListener {
             if (job.finished()) {
                 iterator.remove();
                 markChanged();
+                RSCrafting.completed(job);
             }
         }
     }
@@ -164,7 +170,7 @@ final class CraftQueue implements RootStorageListener {
     }
 
     private long claim(ResourceKey resource, long amount, boolean intercept) {
-        if (!attached(node.network)) return 0;
+        if (amount <= 0 || !attached(node.network)) return 0;
         long remaining = amount;
         for (CraftJob job : jobs.values()) {
             if (job.cancelled() || job.task.getState() != TaskState.RUNNING) continue;

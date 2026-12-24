@@ -2,7 +2,6 @@ package com.refinedmods.refinedstorage.legacy;
 
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.EntityPlayerMP;
-import net.minecraft.init.Items;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagList;
@@ -10,19 +9,27 @@ import net.minecraft.util.ChatComponentTranslation;
 import net.minecraft.world.World;
 import net.minecraftforge.common.ForgeHooks;
 import net.minecraftforge.common.util.ForgeDirection;
+import net.minecraftforge.event.ForgeEventFactory;
 
+import com.refinedmods.refinedstorage.legacy.recipe.RecoloringRecipe;
 import com.refinedmods.refinedstorage.legacy.security.RSAccess;
 import com.refinedmods.refinedstorage.legacy.security.RSAccess.Permission;
 
-final class RSInteraction {
+import gregtech.api.GregTechAPI;
+import gregtech.api.util.GTModHandler;
+import gregtech.api.util.GTUtility;
+
+public final class RSInteraction {
 
     private RSInteraction() {}
 
-    static boolean use(RSNode node, EntityPlayer player, ItemStack held, int side) {
+    public static boolean use(RSNode node, EntityPlayer player, ItemStack held, int side) {
         if (held == null) return false;
         String id = RSContent.id(held);
-        boolean dye = held.getItem() == Items.dye && RSContent.colorable(node.id);
-        boolean wrench = id.equals("wrench");
+        int dyeColor = player.isSneaking() && RSContent.colorable(node.id) ? RecoloringRecipe.dyeColor(held) : -1;
+        boolean dye = dyeColor >= 0;
+        boolean gtWrench = !dye && id.isEmpty() && GTUtility.isStackInList(held, GregTechAPI.sWrenchList);
+        boolean wrench = id.equals("wrench") || gtWrench;
         boolean card = id.equals("configuration_card");
         boolean debug = id.equals("debug_stick") && player.capabilities.isCreativeMode;
         if (!dye && !wrench && !card && !debug) return false;
@@ -60,6 +67,7 @@ final class RSInteraction {
                         node.zCoord)
                     .isCanceled()
                 || RSNode.at(world, node.xCoord, node.yCoord, node.zCoord) != node) return true;
+            if (gtWrench && !payWrench(player, held)) return true;
             node.wrenched = true;
             try {
                 world.setBlockToAir(node.xCoord, node.yCoord, node.zCoord);
@@ -71,7 +79,7 @@ final class RSInteraction {
             int oldFacing = node.facing;
             int oldRoll = node.roll;
             if (dye) {
-                node.color = 15 - (held.getItemDamage() & 15);
+                node.color = dyeColor;
                 if (oldColor == node.color) return true;
             } else {
                 ForgeDirection axis = ForgeDirection.getOrientation(side);
@@ -85,11 +93,12 @@ final class RSInteraction {
                 }
                 node.facing = next.ordinal();
             }
-            if (!RSAccess.canConnect(node, player)) {
+            boolean allowed = RSAccess.canConnect(node, player);
+            if (!allowed || gtWrench && !payWrench(player, held)) {
                 node.color = oldColor;
                 node.facing = oldFacing;
                 node.roll = oldRoll;
-                player.addChatMessage(new ChatComponentTranslation("refinedstorage.security.denied"));
+                if (!allowed) player.addChatMessage(new ChatComponentTranslation("refinedstorage.security.denied"));
                 return true;
             }
             if (dye && !player.capabilities.isCreativeMode)
@@ -98,6 +107,13 @@ final class RSInteraction {
         }
         if (wrench)
             world.playSoundEffect(node.xCoord + .5, node.yCoord + .5, node.zCoord + .5, "refinedstorage:wrench", 1, 1);
+        return true;
+    }
+
+    private static boolean payWrench(EntityPlayer player, ItemStack held) {
+        if (player.capabilities.isCreativeMode) return true;
+        if (!GTModHandler.damageOrDechargeItem(held, 1, 1000, player)) return false;
+        if (held.stackSize <= 0) ForgeEventFactory.onPlayerDestroyItem(player, held);
         return true;
     }
 

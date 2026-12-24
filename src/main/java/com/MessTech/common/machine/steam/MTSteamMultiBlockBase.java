@@ -24,7 +24,6 @@ import gregtech.api.metatileentity.implementations.MTEHatchInputBus;
 import gregtech.api.metatileentity.implementations.MTEHatchInputDebug;
 import gregtech.api.metatileentity.implementations.MTEHatchMultiInput;
 import gregtech.api.metatileentity.implementations.MTEHatchOutputBus;
-import gregtech.api.metatileentity.implementations.MTEHatchVoidBus;
 import gregtech.api.util.GTUtility;
 import gregtech.common.tileentities.machines.MTEHatchCraftingInputME;
 import gregtech.common.tileentities.machines.MTEHatchInputBusME;
@@ -232,10 +231,7 @@ public abstract class MTSteamMultiBlockBase<T extends MTSteamMultiBlockBase<T>> 
 
     @Override
     public List<IOutputBus> getOutputBusses() {
-        List<IOutputBus> outputs = super.getOutputBusses();
-        for (MTEHatchOutputBus bus : validMTEList(mOutputBusses)) outputs.add(bus);
-        outputs.removeIf(bus -> bus instanceof MTEHatchVoidBus voidBus && !voidBus.isLocked());
-        return outputs;
+        return MTSteamItemOutput.collect(mSteamOutputs, mOutputBusses);
     }
 
     @Override

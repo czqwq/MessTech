@@ -48,7 +48,10 @@ public abstract class TransferPacket implements IMessage {
     public static final long TIMEOUT = TimeUnit.MINUTES.toNanos(2);
     public static final int MAX_NAME_CHARS = 96;
     private static final int MAX_NAME_BYTES = 192;
-    private static final int HEADER = 15;
+    // A window ID can be reused. Bind the stream to both its current terminal session and its offer.
+    // Mark the format in the opcode so an older client cannot confuse either identifier for a length.
+    private static final int VERSION = 0x10;
+    private static final int HEADER = 23;
     private static final byte[] EMPTY = new byte[0];
     private static final Op[] OPERATIONS = Op.values();
     private static final Pattern RESERVED = Pattern.compile(
@@ -59,6 +62,7 @@ public abstract class TransferPacket implements IMessage {
 
     private Op op;
     private int window;
+    private long sessionId;
     private long token;
     private int value;
     private String name;
@@ -107,21 +111,23 @@ public abstract class TransferPacket implements IMessage {
         }
     }
 
-    static void send(EntityPlayerMP player, int window, long token, Op op, int value, String name, byte[] bytes) {
+    static void send(EntityPlayerMP player, int window, long sessionId, long token, Op op, int value, String name,
+        byte[] bytes) {
         TransferPacket packet = new Clientbound();
-        packet.set(op, window, token, value, name, bytes);
+        packet.set(op, window, sessionId, token, value, name, bytes);
         channel.sendTo(packet, player);
     }
 
     public void reply(Op command, int number, String file, byte[] data) {
         TransferPacket packet = new Serverbound();
-        packet.set(command, window, token, number, file, data);
+        packet.set(command, window, sessionId, token, number, file, data);
         channel.sendToServer(packet);
     }
 
-    void set(Op op, int window, long token, int value, String name, byte[] bytes) {
+    void set(Op op, int window, long sessionId, long token, int value, String name, byte[] bytes) {
         this.op = op;
         this.window = window;
+        this.sessionId = sessionId;
         this.token = token;
         this.value = value;
         this.name = name;
@@ -134,6 +140,10 @@ public abstract class TransferPacket implements IMessage {
 
     public int window() {
         return window;
+    }
+
+    public boolean belongsTo(int window, long sessionId) {
+        return op != null && window == this.window && sessionId != 0 && sessionId == this.sessionId;
     }
 
     public long token() {
@@ -163,8 +173,9 @@ public abstract class TransferPacket implements IMessage {
     @Override
     public void toBytes(ByteBuf out) {
         byte[] text = name.getBytes(StandardCharsets.UTF_8);
-        out.writeByte(op.ordinal());
+        out.writeByte(VERSION + op.ordinal());
         out.writeByte(window);
+        out.writeLong(sessionId);
         out.writeLong(token);
         out.writeInt(value);
         out.writeByte(text.length);
@@ -176,17 +187,18 @@ public abstract class TransferPacket implements IMessage {
     public void fromBytes(ByteBuf in) {
         op = null;
         if (in.readableBytes() < HEADER || in.readableBytes() > HEADER + CHUNK) return;
-        int ordinal = in.readUnsignedByte();
-        if (ordinal >= OPERATIONS.length) return;
+        int ordinal = in.readUnsignedByte() - VERSION;
+        if (ordinal < 0 || ordinal >= OPERATIONS.length) return;
         Op command = OPERATIONS[ordinal];
         boolean server = this instanceof Serverbound;
         if (server && (command == Op.ASK_UPLOAD || command == Op.OFFER_DOWNLOAD || command == Op.DONE)) return;
         if (!server && command == Op.START_UPLOAD) return;
         int window = in.readUnsignedByte();
+        long sessionId = in.readLong();
         long token = in.readLong();
         int value = in.readInt();
         int count = in.readUnsignedByte();
-        if (token == 0 || count > MAX_NAME_BYTES || count > in.readableBytes()) return;
+        if (sessionId == 0 || token == 0 || count > MAX_NAME_BYTES || count > in.readableBytes()) return;
         if (value < 0 || value > FileCard.MAX_SIZE) return;
         if ((command == Op.ASK_UPLOAD || command == Op.CANCEL || command == Op.DONE) && value != 0) return;
         boolean hasName = command == Op.OFFER_DOWNLOAD || command == Op.START_UPLOAD;
@@ -205,7 +217,7 @@ public abstract class TransferPacket implements IMessage {
             data = new byte[in.readableBytes()];
             in.readBytes(data);
         }
-        set(command, window, token, value, text, data);
+        set(command, window, sessionId, token, value, text, data);
     }
 
     static String basename(String path) {
@@ -222,7 +234,7 @@ public abstract class TransferPacket implements IMessage {
         if (name.getBytes(StandardCharsets.UTF_8).length > MAX_NAME_BYTES) return false;
         for (int i = 0; i < name.length(); i++) {
             char c = name.charAt(i);
-            if (!Character.isLetterOrDigit(c) && " _-+.,()[]@!#".indexOf(c) < 0) return false;
+            if (!Character.isLetterOrDigit(c) && " _-+.,()[]@!#（）【】《》、，。「」『』·—".indexOf(c) < 0) return false;
         }
         return !RESERVED.matcher(name.toLowerCase(Locale.ROOT))
             .matches();

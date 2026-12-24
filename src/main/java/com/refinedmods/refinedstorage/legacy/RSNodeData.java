@@ -160,6 +160,8 @@ final class RSNodeData {
 
     static void applyVisuals(RSNode node, NBTTagCompound packet) {
         if (packet == null || !node.is(packet.getString("Device"))) return;
+        int facing = node.facing, roll = node.roll, color = node.color;
+        boolean active = node.active;
         readOrientation(node, packet);
         node.active = packet.getBoolean("Active");
         node.signal = packet.getBoolean("Signal");
@@ -168,7 +170,11 @@ final class RSNodeData {
         RSEnergy.readClient(node, packet);
         node.diskStates = packet.getInteger("Lights");
         node.displayAmount = packet.getLong("Displayed");
-        if (node.is("storage_monitor")) node.filters[0] = RSKey.read(packet.getCompoundTag("Icon"));
+        if (node.is("storage_monitor")) {
+            node.filters[0] = RSKey.read(packet.getCompoundTag("Icon"));
+            // The TESR draws the live resource and count independently of the chunk mesh.
+            if (node.facing == facing && node.roll == roll && node.color == color && node.active == active) return;
+        }
         if (node.getWorldObj() != null) {
             node.getWorldObj()
                 .markBlockRangeForRenderUpdate(

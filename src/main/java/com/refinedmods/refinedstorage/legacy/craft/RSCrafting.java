@@ -3,16 +3,26 @@ package com.refinedmods.refinedstorage.legacy.craft;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.IdentityHashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 
 import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.item.ItemStack;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.util.ChatComponentTranslation;
+
+import org.jetbrains.annotations.Nullable;
 
 import com.refinedmods.refinedstorage.api.autocrafting.preview.Preview;
+import com.refinedmods.refinedstorage.api.autocrafting.preview.TreePreview;
 import com.refinedmods.refinedstorage.api.autocrafting.status.TaskStatus;
+import com.refinedmods.refinedstorage.api.autocrafting.task.ExternalPatternSinkDetails;
 import com.refinedmods.refinedstorage.api.autocrafting.task.TaskId;
 import com.refinedmods.refinedstorage.api.autocrafting.task.TaskImpl;
 import com.refinedmods.refinedstorage.api.autocrafting.task.TaskPlan;
@@ -34,6 +44,9 @@ public final class RSCrafting {
 
     private static final Map<RSNode, CraftQueue> OPEN = new IdentityHashMap<>();
 
+    /** The head of the chain at dispatch time. Coordinates are informational and never used to deliver resources. */
+    public record CraftLocation(int dimension, int x, int y, int z) implements ExternalPatternSinkDetails {}
+
     private RSCrafting() {}
 
     public static Collection<RSKey> outputs(RSNetwork network) {
@@ -52,9 +65,35 @@ public final class RSCrafting {
         return CraftPlanner.preview(CraftCatalog.get(network), network.storage(), key, amount);
     }
 
+    public static TreePreview tree(RSNode anchor, RSKey key, long amount) {
+        if (!valid(anchor, key, amount)) return CraftPlanner.TREE_UNAVAILABLE;
+        RSNetwork network = anchor.network;
+        return CraftPlanner.tree(CraftCatalog.get(network), network.storage(), key, amount);
+    }
+
     public static boolean request(RSNode anchor, RSKey key, long amount, EntityPlayer player) {
-        if (!valid(anchor, key, amount) || !anchor.allows(player, Permission.CRAFT)) return false;
-        return start(anchor, key, amount, RSPlayerActor.of(player));
+        return request(anchor, key, amount, player, false);
+    }
+
+    public static boolean request(RSNode anchor, RSKey key, long amount, EntityPlayer player, boolean notify) {
+        if (player == null || !valid(anchor, key, amount) || !anchor.allows(player, Permission.CRAFT)) return false;
+        return start(anchor, key, amount, RSPlayerActor.of(player), notify ? player.getUniqueID() : null);
+    }
+
+    /** 1.7.10 has no toast API. Resolve the original player at completion, even after a save or a dimension change. */
+    static void completed(CraftJob job) {
+        if (!job.task.shouldNotify() || job.recipient == null || !(job.task.getResource() instanceof RSKey key)) return;
+        MinecraftServer server = MinecraftServer.getServer();
+        if (server == null || server.getConfigurationManager() == null) return;
+        for (Object candidate : server.getConfigurationManager().playerEntityList) {
+            if (candidate instanceof EntityPlayerMP player && job.recipient.equals(player.getUniqueID())) {
+                String amount = Long.toString(job.task.getAmount()) + (key.isFluid() ? " mB" : "");
+                String name = key.name();
+                if (name.length() > 128) name = name.substring(0, 127) + "…";
+                player.addChatMessage(new ChatComponentTranslation("refinedstorage.craft.completed", name, amount));
+                return;
+            }
+        }
     }
 
     /** Automation supplies the shortage after considering the actual target stock. Coalesce pending requests. */
@@ -66,29 +105,30 @@ public final class RSCrafting {
                 if (!job.cancelled() && key.equals(job.task.getResource())) return true;
             }
         }
-        return start(anchor, key, missing, Actor.EMPTY);
+        return start(anchor, key, missing, Actor.EMPTY, null);
     }
 
-    private static boolean start(RSNode anchor, RSKey key, long amount, Actor actor) {
+    private static boolean start(RSNode anchor, RSKey key, long amount, Actor actor, UUID recipient) {
         RSNetwork network = anchor.network;
         CraftCatalog catalog = CraftCatalog.get(network);
         TaskPlan plan = CraftPlanner.plan(catalog, network.storage(), key, amount);
         if (plan == null) return false;
         RSNode host = selectHost(anchor, catalog.provider(plan.rootPattern()));
         if (host == null || !host.online() || host.data.hasKey(CraftData.RECOVERY)) return false;
-        CraftJob job;
+        TaskImpl task;
+        TaskSnapshot snapshot;
         try {
-            TaskImpl task = new TaskImpl(plan, actor, false);
-            TaskSnapshot snapshot = task.createSnapshot();
+            task = new TaskImpl(plan, actor, recipient != null);
+            snapshot = task.createSnapshot();
             // The codec checks the full pattern and resource tables before we reserve anything in the world.
             RSTaskCodec.write(snapshot);
-            job = new CraftJob(task, snapshot);
         } catch (IllegalArgumentException | ArithmeticException e) {
             RefinedStorage.LOG.warn("Unable to persist requested crafting plan for {}", key, e);
             return false;
         }
         CraftQueue queue = queue(host, true);
         if (queue == null) return false;
+        CraftJob job = new CraftJob(task, snapshot, recipient, queue.entry.getString("Id"));
         queue.attach();
         boolean reserved = queue.reserve(job, catalog);
         closeIfEmpty(queue);
@@ -110,22 +150,72 @@ public final class RSCrafting {
     }
 
     public static List<TaskStatus> status(RSNetwork network) {
+        return statuses(network, true);
+    }
+
+    /** A task picker only displays identity, state and progress. Fetch details separately for its selected row. */
+    public static List<TaskStatus> summaries(RSNetwork network) {
+        return statuses(network, false);
+    }
+
+    private static List<TaskStatus> statuses(RSNetwork network, boolean details) {
         List<TaskStatus> result = new ArrayList<>();
         for (CraftQueue queue : OPEN.values()) {
             if (!queue.attached(network)) continue;
-            for (CraftJob job : queue.jobs.values()) result.add(job.task.getStatus());
+            for (CraftJob job : queue.jobs.values()) {
+                result.add(
+                    details ? job.task.getStatus()
+                        : new TaskStatus(job.info, job.task.getState(), job.task.getPercentageCompleted(), List.of()));
+            }
         }
         return result;
     }
 
-    public static String actor(RSNetwork network, TaskId id) {
+    @Nullable
+    public static TaskStatus status(RSNetwork network, TaskId id) {
+        CraftJob job = find(network, id);
+        return job == null ? null : job.task.getStatus();
+    }
+
+    /** Progress fractions, including finished products awaiting free space. No material lists are built. */
+    public static Map<TaskStatus.TaskInfo, Double> running(RSNetwork network) {
+        Map<TaskStatus.TaskInfo, Double> tasks = new LinkedHashMap<>();
+        for (CraftQueue queue : OPEN.values()) {
+            if (!queue.attached(network)) continue;
+            for (CraftJob job : queue.jobs.values()) {
+                if (!job.cancelled() && !job.finished()) tasks.put(job.info, job.task.getPercentageCompleted());
+            }
+        }
+        return tasks;
+    }
+
+    /** The monitor confirms the current cancellation set without materializing every recipe and resource. */
+    public static Set<TaskId> activeTaskIds(RSNetwork network) {
+        Set<TaskId> ids = new HashSet<>();
+        for (CraftQueue queue : OPEN.values()) {
+            if (!queue.attached(network)) continue;
+            for (CraftJob job : queue.jobs.values()) {
+                if (job.canCancel()) ids.add(job.task.getId());
+            }
+        }
+        return ids;
+    }
+
+    @Nullable
+    private static CraftJob find(RSNetwork network, TaskId id) {
         for (CraftQueue queue : OPEN.values()) {
             if (!queue.attached(network)) continue;
             CraftJob job = queue.jobs.get(id);
-            if (job != null && job.task.getActor() != Actor.EMPTY) return job.task.getActor()
-                .getName();
+            if (job != null) return job;
         }
         return null;
+    }
+
+    public static String actor(RSNetwork network, TaskId id) {
+        CraftJob job = find(network, id);
+        return job == null || job.task.getActor() == Actor.EMPTY ? null
+            : job.task.getActor()
+                .getName();
     }
 
     public static boolean cancel(RSNode anchor, TaskId id, EntityPlayer player) {

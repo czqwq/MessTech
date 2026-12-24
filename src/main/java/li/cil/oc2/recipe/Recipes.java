@@ -2,13 +2,16 @@
 package li.cil.oc2.recipe;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 import net.minecraft.init.Blocks;
 import net.minecraft.init.Items;
 import net.minecraft.inventory.IInventory;
+import net.minecraft.inventory.InventoryCrafting;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
+import net.minecraft.item.crafting.IRecipe;
 import net.minecraftforge.oredict.OreDictionary;
 import net.minecraftforge.oredict.RecipeSorter;
 import net.minecraftforge.oredict.ShapedOreRecipe;
@@ -16,6 +19,7 @@ import net.minecraftforge.oredict.ShapelessOreRecipe;
 
 import cpw.mods.fml.common.registry.GameRegistry;
 import li.cil.oc2.Content;
+import li.cil.oc2.media.MediaImages;
 
 /** OC2's crafting table recipes, using Forge ore names in place of common item tags. */
 public final class Recipes {
@@ -28,6 +32,7 @@ public final class Recipes {
     private static final String GLASS = "blockGlass";
     private static final String BUTTON = "craftingButtonOC2";
     private static final List<MediaRecipe> MEDIA = new ArrayList<>();
+    private static final List<IRecipe> VARIANTS = new ArrayList<>();
 
     private static volatile boolean clientLinuxAvailable;
 
@@ -109,7 +114,28 @@ public final class Recipes {
     }
 
     public static boolean clientLinuxAvailable() {
-        return clientLinuxAvailable;
+        // The settings packet can precede the media catalog, or still refer to the previous catalog.
+        return clientLinuxAvailable && MediaImages.available("hdd/sedna");
+    }
+
+    /** A bootable example needs both the firmware and its system disk (external for CP/M). */
+    public static boolean clientComputerAvailable(boolean z80, boolean linux) {
+        if (z80) return MediaImages.available("flash/z80") && MediaImages.available("floppy/cpm");
+        return MediaImages.available("flash/riscv")
+            && (linux ? clientLinuxAvailable() : MediaImages.available("hdd/openos2"));
+    }
+
+    /** A catalog reload can enable an empty result or invalidate a cached disk without any slot changing. */
+    public static boolean staleMediaResult(InventoryCrafting matrix, ItemStack result) {
+        for (MediaRecipe recipe : MEDIA) {
+            if (recipe.staleResult(matrix, result)) return true;
+        }
+        return false;
+    }
+
+    /** Real registered recipes requiring NBT-sensitive previews or retained-tool hints. */
+    public static List<IRecipe> variantRecipes() {
+        return Collections.unmodifiableList(VARIANTS);
     }
 
     /** Called at craft commit only. A preview or the acknowledgement of a stale disk never releases a blob. */
@@ -123,11 +149,15 @@ public final class Recipes {
     }
 
     private static void shaped(String id, int count, Object... recipe) {
-        GameRegistry.addRecipe(new ShapedOreRecipe(Content.stack(id, count), recipe));
+        ShapedOreRecipe shaped = new ShapedOreRecipe(Content.stack(id, count), recipe);
+        GameRegistry.addRecipe(shaped);
+        if (Content.media(id) || "computer".equals(id) || "robot".equals(id)) VARIANTS.add(shaped);
     }
 
     private static void mix(String id, int count, Object... recipe) {
-        GameRegistry.addRecipe(new ShapelessOreRecipe(Content.stack(id, count), recipe));
+        ShapelessOreRecipe shapeless = new ShapelessOreRecipe(Content.stack(id, count), recipe);
+        GameRegistry.addRecipe(shapeless);
+        if ("manual".equals(id)) VARIANTS.add(shapeless);
     }
 
     private static void machine(String id, Object top, Object sides, Object bottom) {
@@ -227,5 +257,6 @@ public final class Recipes {
         MediaRecipe recipe = new MediaRecipe(output, Content.item(tool), image);
         MEDIA.add(recipe);
         GameRegistry.addRecipe(recipe);
+        VARIANTS.add(recipe);
     }
 }

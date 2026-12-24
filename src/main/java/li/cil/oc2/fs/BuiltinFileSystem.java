@@ -21,6 +21,7 @@ import java.util.Comparator;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.function.IntSupplier;
 import java.util.stream.Stream;
 
 import org.apache.logging.log4j.LogManager;
@@ -30,6 +31,7 @@ import com.google.common.io.ByteStreams;
 import com.google.gson.stream.JsonReader;
 import com.google.gson.stream.JsonToken;
 
+import cpw.mods.fml.common.event.FMLServerStartingEvent;
 import li.cil.sedna.api.memory.MemoryMap;
 import li.cil.sedna.device.virtio.VirtIOFileSystemDevice;
 import li.cil.sedna.fs.FileSystem;
@@ -41,28 +43,73 @@ public final class BuiltinFileSystem {
     private static final int MAX_DESCRIPTORS = 64;
     private static final int MAX_DESCRIPTOR_BYTES = 4096;
     private static final int MAX_SCAN_ENTRIES = 8192;
-    private static volatile FileSystem snapshot = new ReadOnlyFileSystem(Collections.emptyList());
+    private static File configDirectory;
+    private static volatile FileSystem snapshot;
 
     private BuiltinFileSystem() {}
 
-    public static void initialize(File configDir) {
-        snapshot = load(configDir);
+    public static synchronized void initialize(File configDir) {
+        configDirectory = configDir;
+        // A remote client has no guest boards of its own. Wait for the local server to start.
+        snapshot = null;
+    }
+
+    public static void serverStarted(FMLServerStartingEvent event) {
+        current();
+        ReloadCommand.start(event, configDirectory);
+    }
+
+    public static void serverStopped() {
+        ReloadCommand.stop();
+        snapshot = null;
+    }
+
+    static synchronized FileSystem current() {
+        if (snapshot == null) snapshot = load(configDirectory);
+        return snapshot;
     }
 
     static FileSystem load(File configDir) {
+        try {
+            return scan(configDir, false).tree;
+        } catch (IOException e) {
+            LOG.error("Failed to build the OC2 guest file system", e);
+            return new ReadOnlyFileSystem(Collections.emptyList());
+        }
+    }
+
+    /** A manual reload is transactional. Only the matching server's tick listener can publish this result. */
+    static IntSupplier prepareReload(File configDir) throws IOException {
+        Snapshot next = scan(configDir, true);
+        return () -> {
+            snapshot = next.tree;
+            return next.layerCount;
+        };
+    }
+
+    private static Snapshot scan(File configDir, boolean strict) throws IOException {
         List<Layer> layers = new ArrayList<>();
         try {
-            layers.add(new Layer("oc2/scripts", 0, scripts()));
+            Map<String, byte[]> bundled = scripts();
+            if (bundled.isEmpty()) throw new IOException("Missing OC2 guest scripts");
+            layers.add(new Layer("oc2/scripts", 0, bundled));
         } catch (IOException | RuntimeException e) {
+            if (strict) throw e;
             LOG.error("Failed to load the bundled OC2 guest scripts", e);
         }
 
         try {
-            Path data = configDir.toPath()
-                .toRealPath()
-                .resolve("oc2/data");
-            if (safeDirectory(data)) loadPacks(data, layers);
+            if (configDir != null) {
+                Path data = configDir.toPath()
+                    .toRealPath()
+                    .resolve("oc2/data");
+                if (safeDirectory(data)) loadPacks(data, layers, strict);
+                else if (strict && !Files.notExists(data, NOFOLLOW_LINKS)) {
+                    throw new IOException("Invalid OC2 data directory " + data);
+                }
+            }
         } catch (IOException | RuntimeException e) {
+            if (strict) throw e;
             LOG.warn("Failed to scan OC2 file system layers", e);
         }
 
@@ -72,12 +119,12 @@ public final class BuiltinFileSystem {
         List<Map<String, byte[]>> contents = new ArrayList<>();
         for (Layer layer : layers) contents.add(layer.files);
         LOG.info("Loaded {} OC2 guest file system layer(s)", contents.size());
-        return new ReadOnlyFileSystem(contents);
+        return new Snapshot(new ReadOnlyFileSystem(contents), contents.size());
     }
 
     public static VirtIOFileSystemDevice create(MemoryMap memory) {
         // Per-board 9P server and fid table. Only the read-only file tree is shared.
-        return new VirtIOFileSystemDevice(memory, "builtin", snapshot, 32);
+        return new VirtIOFileSystemDevice(memory, "builtin", current(), 32);
     }
 
     private static Map<String, byte[]> scripts() throws IOException {
@@ -97,7 +144,7 @@ public final class BuiltinFileSystem {
         return reader.readResources(scripts);
     }
 
-    private static void loadPacks(Path data, List<Layer> layers) throws IOException {
+    private static void loadPacks(Path data, List<Layer> layers, boolean strict) throws IOException {
         List<Path> descriptors = new ArrayList<>();
         int remaining = MAX_SCAN_ENTRIES;
         try (DirectoryStream<Path> namespaces = Files.newDirectoryStream(data)) {
@@ -139,6 +186,7 @@ public final class BuiltinFileSystem {
                 }
             } catch (IOException | RuntimeException e) {
                 // A failed layer is never partially added.
+                if (strict) throw new IOException("Failed to reload OC2 file system descriptor " + descriptor, e);
                 LOG.warn("Ignoring OC2 file system descriptor " + descriptor, e);
             }
         }
@@ -174,4 +222,6 @@ public final class BuiltinFileSystem {
     }
 
     private record Layer(String id, int order, Map<String, byte[]> files) {}
+
+    private record Snapshot(FileSystem tree, int layerCount) {}
 }

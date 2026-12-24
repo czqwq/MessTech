@@ -1,6 +1,7 @@
 package com.refinedmods.refinedstorage.legacy.menu;
 
 import java.io.IOException;
+import java.util.BitSet;
 
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.EntityPlayerMP;
@@ -20,6 +21,7 @@ public abstract class RSContainer extends Container {
 
     public final RSContext context;
     private final MenuPackets.Inbox inbox = new MenuPackets.Inbox();
+    private final BitSet dragSlots = new BitSet();
     private int sequence;
     private int sentPermissions = -1;
 
@@ -48,10 +50,14 @@ public abstract class RSContainer extends Container {
 
     /** Vanilla S2F and S30 carry each compressed item tag with a signed short length. */
     public static boolean fitsVanilla(ItemStack stack) {
+        return fitsVanilla(stack, Short.MAX_VALUE);
+    }
+
+    static boolean fitsVanilla(ItemStack stack, int maxCompressedBytes) {
         if (stack == null || !stack.hasTagCompound()) return true;
         if (encodedSize(stack.getTagCompound()) > MenuNbt.UPDATE_LIMIT) return false;
         try {
-            return CompressedStreamTools.compress(stack.getTagCompound()).length <= Short.MAX_VALUE;
+            return CompressedStreamTools.compress(stack.getTagCompound()).length <= maxCompressedBytes;
         } catch (IOException | RuntimeException invalid) {
             return false;
         }
@@ -146,14 +152,20 @@ public abstract class RSContainer extends Container {
                 sentPermissions = mask;
             }
         }
+        // NetHandlerPlayServer suppresses S2F while it is copying the held stack or confirming a click.
+        // Keep the last actually transmitted snapshot until the next unsuppressed pass.
+        if (context.player instanceof EntityPlayerMP server && server.isChangingQuantityOnly) return;
         super.detectAndSendChanges();
     }
 
     @Override
     public void onContainerClosed(EntityPlayer player) {
         if (player != context.player) return;
-        context.close();
-        super.onContainerClosed(player);
+        try {
+            context.close();
+        } finally {
+            super.onContainerClosed(player);
+        }
     }
 
     @Override
@@ -168,9 +180,26 @@ public abstract class RSContainer extends Container {
 
     @Override
     public ItemStack slotClick(int index, int button, int mode, EntityPlayer player) {
-        if (!canInteractWith(player) || player.openContainer != this || !allowedClick(index, button, mode)) {
+        if (mode != 5 || button == 0 || button == 4) dragSlots.clear();
+        if (!canInteractWith(player) || player.openContainer != this) {
             func_94533_d();
             return null;
+        }
+        if (!allowedClick(index, button, mode)) {
+            func_94533_d();
+            if (mode == 2 && player instanceof EntityPlayerMP server
+                && button >= 0
+                && button < 9
+                && index >= 0
+                && index < inventorySlots.size()
+                && getSlot(index).inventory == context.node) {
+                server.sendSlotContents(this, index, getSlot(index).getStack());
+                syncHotbar(server, button);
+            }
+            return null;
+        }
+        if (mode == 5 && index >= 0 && getSlot(index).inventory == context.node && !player.worldObj.isRemote) {
+            dragSlots.set(index);
         }
         ItemStack result = super.slotClick(index, button, mode, player);
         if (player instanceof EntityPlayerMP server && player.openContainer == this && context.valid()) {
@@ -178,12 +207,29 @@ public abstract class RSContainer extends Container {
             // The vanilla handler suppresses slot deltas during its own post-click update. Flush now, including
             // any disk identity, battery or pattern changes which the client's slot prediction cannot reproduce.
             super.detectAndSendChanges();
-            if (index >= 0 && getSlot(index).inventory == context.node) {
+            if (mode == 5 && index == -999 && !dragSlots.isEmpty()) {
+                // Vanilla ends a drag on -999 and returns null even when permissions or slot limits rejected
+                // part of it. Correct the client's predictions, including slots which never changed on the server.
+                for (int i = dragSlots.nextSetBit(0); i >= 0; i = dragSlots.nextSetBit(i + 1)) {
+                    server.sendSlotContents(this, i, getSlot(i).getStack());
+                }
+                dragSlots.clear();
+                server.updateHeldItem();
+            } else if (mode != 5 && index >= 0 && getSlot(index).inventory == context.node) {
                 server.sendSlotContents(this, index, getSlot(index).getStack());
+                if (mode == 2) syncHotbar(server, button);
+                server.updateHeldItem();
+            } else if (mode == 6) {
+                // A double-click in the player inventory can collect items from a device slot.
                 server.updateHeldItem();
             }
         }
         return result;
+    }
+
+    private void syncHotbar(EntityPlayerMP player, int button) {
+        Slot hotbar = getSlotFromInventory(player.inventory, button);
+        if (hotbar != null) player.sendSlotContents(this, hotbar.slotNumber, hotbar.getStack());
     }
 
     private boolean allowedClick(int index, int button, int mode) {
@@ -199,14 +245,22 @@ public abstract class RSContainer extends Container {
             case 2 -> {
                 if (button < 0 || button >= 9 || button == context.slot) yield false;
                 ItemStack hotbar = context.player.inventory.getStackInSlot(button);
-                // Vanilla mode 2 inserts the entire hotbar stack into an empty slot without checking its limit.
-                yield target.getHasStack() || hotbar == null || hotbar.stackSize <= target.getSlotStackLimit();
+                yield allowsHotbarTransfer(target, hotbar, target.inventory == context.player.inventory);
             }
             case 3 -> button == 2 && target.inventory == context.player.inventory
                 && target.canTakeStack(context.player);
             case 5 -> button == 1 || button == 5;
             default -> false;
         };
+    }
+
+    static boolean allowsHotbarTransfer(Slot target, ItemStack hotbar, boolean playerSlot) {
+        if (hotbar == null) return true;
+        // 1.7.10 moves the old hotbar stack to a spare player slot when extracting from an occupied
+        // non-player slot. Only empty slots and actual player swaps receive the whole stack unchecked.
+        if (!playerSlot && target.getHasStack()) return true;
+        return hotbar.stackSize > 0
+            && hotbar.stackSize <= Math.min(hotbar.getMaxStackSize(), target.getSlotStackLimit());
     }
 
     @Override

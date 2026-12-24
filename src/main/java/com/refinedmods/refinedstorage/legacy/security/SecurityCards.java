@@ -58,17 +58,30 @@ final class SecurityCards {
     }
 
     static void bind(ItemStack stack, EntityPlayer player) {
-        NBTTagCompound card = edit(stack);
-        UUID id = player.getUniqueID();
-        card.setLong(MOST, id.getMostSignificantBits());
-        card.setLong(LEAST, id.getLeastSignificantBits());
-        card.setString(
-            NAME,
+        bind(
+            stack,
+            player.getUniqueID(),
             player.getGameProfile()
                 .getName());
     }
 
+    static void bind(ItemStack stack, UUID id, String name) {
+        NBTTagCompound card = edit(stack);
+        card.setLong(MOST, id.getMostSignificantBits());
+        card.setLong(LEAST, id.getLeastSignificantBits());
+        card.setString(NAME, name);
+    }
+
+    /** RS2 stores the bound player separately from the permission overrides. */
     static void clear(ItemStack stack) {
+        NBTTagCompound card = read(stack);
+        if (card == null) return;
+        card.removeTag(MODIFIED);
+        card.removeTag(ALLOWED);
+        if (card.hasNoTags()) unbind(stack);
+    }
+
+    static void unbind(ItemStack stack) {
         if (!stack.hasTagCompound()) return;
         NBTTagCompound tag = stack.getTagCompound();
         tag.removeTag(TAG);

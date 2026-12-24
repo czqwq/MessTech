@@ -11,6 +11,7 @@ import net.minecraft.item.ItemStack;
 import net.minecraftforge.common.util.ForgeDirection;
 
 import cpw.mods.fml.common.Loader;
+import li.cil.oc2.Config;
 import li.cil.oc2.device.world.WorldDevices;
 import li.cil.oc2.io.IOCallback;
 import li.cil.oc2.io.IODeviceDescription;
@@ -102,6 +103,46 @@ public final class InventoryOperationsModule extends RobotModule {
     @RpcMethod(parameters = { "slot", "side" })
     public int getInventorySlotLimit(int slot, String side) {
         return WorldDevices.inventorySlotLimit(robot, direction(side), slot);
+    }
+
+    @RpcMethod(parameters = { "slot", "side" })
+    public int getSlotStackSize(int slot, String side) {
+        return WorldDevices.getSlotStackSize(robot, direction(side), slot);
+    }
+
+    @RpcMethod(parameters = { "slot", "side" })
+    public int getSlotMaxStackSize(int slot, String side) {
+        return WorldDevices.getSlotMaxStackSize(robot, direction(side), slot);
+    }
+
+    @RpcMethod(parameters = { "slot", "label", "side" })
+    public boolean setStackDisplayName(int slot, String label, String side) {
+        return WorldDevices.setStackDisplayName(robot, direction(side), slot, label);
+    }
+
+    @RpcMethod(parameters = { "slot", "dbAddress", "dbSlot", "side" })
+    public boolean store(int slot, String dbAddress, int dbSlot, String side) {
+        return WorldDevices.store(robot, WorldDevices.stackInSlot(robot, direction(side), slot), dbAddress, dbSlot);
+    }
+
+    @RpcMethod(parameters = { "slot", "dbAddress", "dbSlot", "checkNBT", "side" })
+    public boolean compareStackToDatabase(int slot, String dbAddress, int dbSlot, boolean checkNBT, String side) {
+        ItemStack stack = WorldDevices.stackInSlot(robot, direction(side), slot);
+        return WorldDevices.compareStackToDatabase(robot, stack, dbAddress, dbSlot, checkNBT);
+    }
+
+    @RpcMethod(parameters = { "slot", "dbAddress", "dbSlot" })
+    public boolean storeInternal(int slot, String dbAddress, int dbSlot) {
+        IInventory cargo = cargo();
+        return WorldDevices
+            .store(robot, cargo.getStackInSlot(checkSlot(slot, cargo.getSizeInventory())), dbAddress, dbSlot);
+    }
+
+    @RpcMethod(parameters = { "slot", "dbAddress", "dbSlot", "checkNBT" })
+    public boolean compareToDatabase(int slot, String dbAddress, int dbSlot, boolean checkNBT) {
+        IInventory cargo = cargo();
+        ItemStack stack = cargo.getStackInSlot(checkSlot(slot, cargo.getSizeInventory()));
+        return WorldDevices.compareStackToDatabase(robot, stack, dbAddress, dbSlot, checkNBT);
     }
 
     @RpcMethod(parameters = { "slot", "side" })
@@ -199,43 +240,95 @@ public final class InventoryOperationsModule extends RobotModule {
 
     @RpcMethod(energy = 1, parameters = { "fromSlot", "count" })
     public int moveInto(int fromSlot, int count) {
-        return transferContainer(fromSlot, count, true);
+        if (fromSlot < 0) throw new IllegalArgumentException("slot out of range");
+        return transferContainer(robot.selectedSlot(), fromSlot, -1, count, true);
     }
 
     @RpcMethod(energy = 1, parameters = { "intoSlot", "count" })
     public int moveFrom(int intoSlot, int count) {
-        return transferContainer(intoSlot, count, false);
+        if (intoSlot < 0) throw new IllegalArgumentException("slot out of range");
+        return transferContainer(robot.selectedSlot(), intoSlot, -1, count, false);
     }
 
-    private int transferContainer(int index, int count, boolean into) {
+    @RpcMethod
+    public boolean equip() {
+        return swapEquipment(cargo(), robot.selectedSlot(), robot.robotTool());
+    }
+
+    static boolean swapEquipment(IInventory cargo, int selected, IInventory equipment) {
+        checkSlot(selected, cargo.getSizeInventory());
+        ItemStack tool = equipment.getStackInSlot(0);
+        ItemStack held = cargo.getStackInSlot(selected);
+        if (!fits(equipment, 0, held) || !fits(cargo, selected, tool)) return false;
+        equipment.setInventorySlotContents(0, held);
+        cargo.setInventorySlotContents(selected, tool);
+        return true;
+    }
+
+    private static boolean fits(IInventory inventory, int slot, ItemStack stack) {
+        return stack == null || stack.stackSize > 0 && inventory.isItemValidForSlot(slot, stack)
+            && stack.stackSize <= Math.min(stack.getMaxStackSize(), inventory.getInventoryStackLimit());
+    }
+
+    @RpcMethod
+    public Map<String, Object> getEquippedTool() {
+        server();
+        return WorldDevices.item(
+            robot.robotTool()
+                .getStackInSlot(0));
+    }
+
+    @RpcMethod(parameters = "inventorySlot")
+    public int getItemInventorySize(int inventorySlot) {
         IInventory cargo = cargo();
-        checkSlot(index, cargo.getSizeInventory());
-        if (index == robot.selectedSlot() || count <= 0) return 0;
-        ItemStack stack = cargo.getStackInSlot(robot.selectedSlot());
-        if (stack == null || stack.stackSize != 1) throw new IllegalArgumentException("select one container");
-        RobotPlayer player = Loader.isModLoaded("OpenComputers") ? actor() : null;
+        ItemStack stack = cargo.getStackInSlot(checkSlot(inventorySlot, cargo.getSizeInventory()));
+        if (stack == null || stack.stackSize != 1) return 0;
+        RobotPlayer player = containerActor();
         try {
-            return transferContainer(cargo, stack, player, index, count, into);
+            return ItemContainers.size(openContainer(stack.copy(), player));
         } finally {
             if (player != null) player.returnItems(robot, robot.selectedSlot());
         }
     }
 
-    private int transferContainer(IInventory cargo, ItemStack stack, RobotPlayer player, int index, int count,
-        boolean into) {
+    @RpcMethod(energy = 1, parameters = { "inventorySlot", "slot", "count" })
+    public int dropIntoItemInventory(int inventorySlot, int slot, int count) {
+        if (slot < 0) throw new IllegalArgumentException("slot out of range");
+        return transferContainer(inventorySlot, -1, slot, count, true);
+    }
+
+    @RpcMethod(energy = 1, parameters = { "inventorySlot", "slot", "count" })
+    public int suckFromItemInventory(int inventorySlot, int slot, int count) {
+        if (slot < 0) throw new IllegalArgumentException("slot out of range");
+        return transferContainer(inventorySlot, -1, slot, count, false);
+    }
+
+    private int transferContainer(int inventorySlot, int cargoSlot, int slot, int count, boolean into) {
+        IInventory cargo = cargo();
+        RobotPlayer player = containerActor();
+        try {
+            return ItemContainers.transfer(
+                cargo,
+                inventorySlot,
+                cargoSlot,
+                slot,
+                count,
+                into,
+                robot.selectedSlot(),
+                stack -> openContainer(stack, player));
+        } finally {
+            if (player != null) player.returnItems(robot, robot.selectedSlot());
+        }
+    }
+
+    private RobotPlayer containerActor() {
+        return Config.allowOCComponents && Loader.isModLoaded("OpenComputers") ? actor() : null;
+    }
+
+    private static IInventory openContainer(ItemStack stack, RobotPlayer player) {
         IInventory container = player == null ? null : OpenComputersInventory.open(stack, player);
         if (container == null && Loader.isModLoaded("gregtech")) container = ToolboxInventory.open(stack);
-        // OC database upgrades expose a zero-limit inventory of ghost stacks.
-        if (container == null || container == cargo || container.getInventoryStackLimit() <= 0) {
-            throw new IllegalArgumentException("no physical item inventory");
-        }
-        int moved = into ? WorldDevices.move(robot, cargo, index, container, -1, count)
-            : WorldDevices.move(robot, container, -1, cargo, index, count);
-        if (moved > 0) {
-            container.markDirty();
-            cargo.markDirty();
-        }
-        return moved;
+        return container;
     }
 
     private static final class OpenComputersInventory {

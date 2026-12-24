@@ -109,6 +109,11 @@ final class RSMesh {
         return ForgeDirection.NORTH.ordinal();
     }
 
+    static ForgeDirection diskSide(int angle, boolean portable) {
+        // The portable disk projects out of local west, the racks out of local north.
+        return CUBE.quads[angle][(portable ? ForgeDirection.WEST : ForgeDirection.NORTH).ordinal()].normal;
+    }
+
     private static void rotate(float[] out, int start, int angle, float x, float y, float z) {
         for (int i = 0; i < (angle >> 2); ++i) {
             float previousY = y;
@@ -129,7 +134,7 @@ final class RSMesh {
         draw(draw, angle, materials, state, 0, 0, 0);
     }
 
-    void draw(Draw draw, int angle, RSMaterials.Face[] materials, int state, int dx, int dy, int ledColumn) {
+    void draw(Draw draw, int angle, RSMaterials.Face[] materials, int state, int dx, int dy, int ledIndex) {
         if (dx != 0 || dy != 0) rotate(draw.offset, 0, angle, dx / 16F, dy / 16F, 0);
         else Arrays.fill(draw.offset, 0);
         for (Quad quad : quads[angle]) {
@@ -139,8 +144,8 @@ final class RSMesh {
                 continue;
             }
             RSMaterials.Face face = materials[quad.slot];
-            if (face.base[state] != null) quad.emit(draw, face.base[state], false, ledColumn);
-            if (face.glow[state] != null) quad.emit(draw, face.glow[state], true, ledColumn);
+            if (face.base[state] != null) quad.emit(draw, face.base[state], false, ledIndex);
+            if (face.glow[state] != null) quad.emit(draw, face.glow[state], true, ledIndex);
         }
     }
 
@@ -170,7 +175,7 @@ final class RSMesh {
             return y >= 0 && y < 256 && (!(world instanceof World level) || level.blockExists(x, y, z));
         }
 
-        private boolean hidden(ForgeDirection side) {
+        boolean hidden(ForgeDirection side) {
             if (world == null) return false;
             if ((checked & side.flag) == 0) {
                 checked |= side.flag;
@@ -252,13 +257,16 @@ final class RSMesh {
             throw new IllegalArgumentException("Invalid face normal");
         }
 
-        void emit(Draw draw, IIcon icon, boolean glow, int ledColumn) {
+        void emit(Draw draw, IIcon icon, boolean glow, int ledIndex) {
             Tessellator t = Tessellator.instance;
             draw.light(t, normal, shade, glow);
-            float left = icon.getInterpolatedU(u0 + ledColumn);
-            float right = icon.getInterpolatedU(u1 + ledColumn);
-            float top = icon.getInterpolatedV(v0);
-            float bottom = icon.getInterpolatedV(v1);
+            // Each LED state gets half the sprite in both axes, preserving its color through mip level four.
+            int du = (ledIndex & 1) * 8;
+            int dv = (ledIndex >> 1) * 8;
+            float left = icon.getInterpolatedU(u0 + du);
+            float right = icon.getInterpolatedU(u1 + du);
+            float top = icon.getInterpolatedV(v0 + dv);
+            float bottom = icon.getInterpolatedV(v1 + dv);
             for (int i = 0; i < 4; ++i) {
                 float a = xyz[i * 3] + draw.offset[0] + .5F;
                 float b = xyz[i * 3 + 1] + draw.offset[1] + .5F;

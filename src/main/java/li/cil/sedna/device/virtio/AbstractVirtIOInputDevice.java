@@ -153,11 +153,16 @@ public abstract class AbstractVirtIOInputDevice extends AbstractVirtIODevice imp
      * @param events events packed via {@link #packEvent}.
      */
     protected final void putEvents(final long... events) {
+        tryPutEvents(events);
+    }
+
+    /** Same atomic group as putEvents, allowing the host to retry input after guest backpressure. */
+    protected final boolean tryPutEvents(final long... events) {
         final ByteBuffer group = ByteBuffer.allocate(events.length * Long.BYTES);
         for (final long event : events) {
             group.putLong(event);
         }
-        pendingEvents.offer(group.array());
+        return pendingEvents.offer(group.array());
     }
 
     protected static long packEvent(final int type, final int code, final int value) {

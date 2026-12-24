@@ -1,7 +1,12 @@
+/* SPDX-License-Identifier: MIT */
+
 package li.cil.oc2.net;
 
 import java.io.ByteArrayOutputStream;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.IdentityHashMap;
+import java.util.List;
 import java.util.Map;
 
 import net.minecraft.entity.player.EntityPlayerMP;
@@ -36,12 +41,20 @@ final class Displays {
 
     static void open(EntityPlayerMP player, Session session, long token) {
         Audience viewer = READERS.computeIfAbsent(player, unused -> new Audience());
-        viewer.gui = new Subscription(session, session.host == null ? session.peripheral : session.host, token);
+        viewer.releaseKeyboard();
+        if (session.mode() == 5) {
+            viewer.keyboard = session;
+            viewer.gui = null;
+        } else {
+            viewer.gui = new Subscription(session, session.host == null ? session.peripheral : session.host, token);
+        }
     }
 
     static void close(EntityPlayerMP player, Session session) {
         Audience viewer = READERS.get(player);
-        if (viewer != null && viewer.gui != null && viewer.gui.session == session) viewer.gui = null;
+        if (viewer == null) return;
+        if (viewer.gui != null && viewer.gui.session == session) viewer.gui = null;
+        if (viewer.keyboard == session) viewer.releaseKeyboard();
     }
 
     static void resync(EntityPlayerMP player, Session session) {
@@ -69,11 +82,11 @@ final class Displays {
             || (!(tile instanceof MachineHost) && !"terminal".equals(tile.kind()))
             || !tile.canUse(player)) return;
         Audience viewer = READERS.computeIfAbsent(player, unused -> new Audience());
-        Subscription view = viewer.screens.get(tile);
+        Subscription view = viewer.find(tile);
         if (view == null) {
             if (viewer.screens.size() >= VIEW_LIMIT) return;
             view = new Subscription(null, tile, request.token);
-            viewer.screens.put(tile, view);
+            viewer.screens.add(view);
         } else if (view.token != request.token) {
             if (Packets.tick() < view.nextChange) return;
             view.token = request.token;
@@ -93,10 +106,12 @@ final class Displays {
     }
 
     static void remove(EntityPlayerMP player) {
-        READERS.remove(player);
+        Audience viewer = READERS.remove(player);
+        if (viewer != null) viewer.releaseKeyboard();
     }
 
     static void clear() {
+        for (Audience viewer : READERS.values()) viewer.releaseKeyboard();
         READERS.clear();
         STREAMS.clear();
     }
@@ -108,6 +123,8 @@ final class Displays {
         private boolean retained;
         private boolean replace;
         private byte[] delta;
+        private byte[] consoleSnapshot;
+        private byte[] screenSnapshot;
 
         void append(byte[] bytes) {
             if (replace) return;
@@ -124,42 +141,82 @@ final class Displays {
             return delta;
         }
 
+        byte[] snapshot(Terminal terminal, boolean console) {
+            // All subscriptions to this source observe the same terminal for the duration of flush().
+            if (console) {
+                if (consoleSnapshot == null) consoleSnapshot = terminal.snapshot();
+                return consoleSnapshot;
+            }
+            if (screenSnapshot == null) screenSnapshot = terminal.snapshot(0);
+            return screenSnapshot;
+        }
+
         boolean finish() {
             if (!retained) return false;
             retained = false;
             replace = false;
             buffer.reset();
             delta = null;
+            consoleSnapshot = null;
+            screenSnapshot = null;
             return true;
         }
     }
 
     private static final class Audience {
 
-        private final Map<DeviceTile, Subscription> screens = new IdentityHashMap<>();
+        private final List<Subscription> screens = new ArrayList<>();
         private Subscription gui;
+        private Session keyboard;
         private int budget = BURST;
 
+        private Subscription find(DeviceTile tile) {
+            for (Subscription subscription : screens) if (subscription.source == tile) return subscription;
+            return null;
+        }
+
+        private void releaseKeyboard() {
+            if (keyboard == null) return;
+            keyboard.releaseKeys();
+            keyboard = null;
+        }
+
         private boolean flush(EntityPlayerMP player) {
-            if (!Packets.online(player)) return false;
+            if (!Packets.online(player)) {
+                releaseKeyboard();
+                return false;
+            }
+            // Vanilla and other mods sometimes replace openContainer without invoking onContainerClosed.
+            if (keyboard != null && !keyboard.isCurrent()) releaseKeyboard();
             budget = Math.min(BURST, budget + BYTES_PER_TICK);
+            boolean reserved = false;
             if (gui != null) {
-                if (player.openContainer != gui.session || !gui.session.canInteractWith(player)) {
+                if (!gui.session.isCurrent()) {
                     gui = null;
                 } else {
-                    budget -= gui.send(player, budget);
+                    int spent = gui.send(player, budget);
+                    if (spent < 0) reserved = true;
+                    else budget -= spent;
                 }
             }
-            screens.entrySet()
-                .removeIf(entry -> {
-                    DeviceTile tile = entry.getKey();
-                    Subscription view = entry.getValue();
-                    if (view.expires < Packets.tick() || !Session.nearby(player, tile) || !tile.canUse(player))
-                        return true;
-                    budget -= view.send(player, budget);
-                    return false;
-                });
-            return gui != null || !screens.isEmpty();
+            screens.removeIf(view -> {
+                DeviceTile tile = (DeviceTile) view.source;
+                return view.expires < Packets.tick() || !Session.nearby(player, tile) || !tile.canUse(player);
+            });
+            // If a full snapshot did not fit, save the spare bandwidth for it instead of allowing an
+            // earlier high-output screen to monopolize the same budget on every tick.
+            int deferred = 0;
+            for (int i = 0; i < screens.size(); i++) {
+                int spent = screens.get(i)
+                    .send(player, reserved ? 0 : budget);
+                if (spent >= 0) budget -= spent;
+                else if (!reserved) {
+                    deferred = i;
+                    reserved = true;
+                }
+            }
+            if (deferred != 0) Collections.rotate(screens, -deferred);
+            return gui != null || keyboard != null || !screens.isEmpty();
         }
     }
 
@@ -182,15 +239,16 @@ final class Displays {
             pending = STREAMS.computeIfAbsent(source, unused -> new Pending());
         }
 
+        /** Returns the charged bytes, or -1 when this update must wait for more bandwidth. */
         private int send(EntityPlayerMP player, int budget) {
             pending.retained = true;
             boolean snapshot = fresh || pending.replace;
             boolean checkpoint = !snapshot && pending.buffer.size() == 0;
             if (checkpoint && Packets.tick() < nextCheckpoint) return 0;
             // Recover complete parser state on the next available tick if a reader fell behind.
-            if (budget < (snapshot ? Update.MAX_FRAME : pending.buffer.size())) {
+            if (!checkpoint && (budget <= 0 || !snapshot && budget < pending.buffer.size())) {
                 fresh = true;
-                return 0;
+                return -1;
             }
             int kind = snapshot ? Update.SNAPSHOT : checkpoint ? Update.CHECKPOINT : Update.DELTA;
             Update frame = new Update(kind, player.dimension, session == null ? 0 : session.windowId, token);
@@ -200,24 +258,26 @@ final class Displays {
                 frame.y = tile.yCoord;
                 frame.z = tile.zCoord;
             }
-            nextCheckpoint = Packets.tick() + 40;
             frame.sequence = sequence;
             if (checkpoint) {
+                nextCheckpoint = Packets.tick() + 40;
                 Packets.send(player, frame);
                 return 0;
             }
-            sequence++;
             if (snapshot) {
-                if (session != null) {
-                    frame.bytes = session.terminal.snapshot();
-                } else {
-                    Terminal screen = source instanceof MachineHost host ? host.terminal()
+                Terminal screen = session != null ? session.terminal
+                    : source instanceof MachineHost host ? host.terminal()
                         : SerialDevices.terminal((DeviceTile) source);
-                    frame.bytes = screen.snapshot(0);
+                frame.bytes = pending.snapshot(screen, session != null);
+                if (frame.bytes.length > budget) {
+                    fresh = true;
+                    return -1;
                 }
             } else {
                 frame.bytes = pending.delta();
             }
+            sequence++;
+            nextCheckpoint = Packets.tick() + 40;
             Packets.send(player, frame);
             fresh = false;
             return frame.bytes.length;

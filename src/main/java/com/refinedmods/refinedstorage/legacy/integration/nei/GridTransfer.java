@@ -37,14 +37,18 @@ abstract class GridTransfer implements IOverlayHandler {
 
     protected static Ingredient ingredient(PositionedStack stack) {
         if (stack == null || stack.item == null) return null;
-        return Ingredient
-            .read(stack.item, stack instanceof FixedPositionedStack gt ? gt.realStackSize : stack.item.stackSize);
+        // GT captures realStackSize from the first permutation. It also flattens every rendered item
+        // to size one when counts are hidden. Otherwise use the quantity of the selected alternative.
+        int count = stack instanceof FixedPositionedStack gt && !gt.renderRealStackSize ? gt.realStackSize
+            : stack.item.stackSize;
+        return Ingredient.read(stack.item, count);
     }
 
     protected static boolean excluded(PositionedStack input) {
         // GT special fields include selectors drawn in the input panel, but marked as non-inputs.
-        return input instanceof FixedPositionedStack gt
-            && (!gt.isInput() || gt.isNotConsumed() || !gt.isFluid() && gt.realStackSize == 0);
+        return input instanceof FixedPositionedStack gt && (!gt.isInput() || gt.getChance() == 0
+            || gt.isNotConsumed()
+            || !gt.isFluid() && !gt.renderRealStackSize && gt.realStackSize == 0);
     }
 
     @Override
@@ -59,7 +63,7 @@ abstract class GridTransfer implements IOverlayHandler {
         List<ItemOverlayState> result = new ArrayList<>(inputs.size());
         for (PositionedStack slot : inputs) {
             if (slot == null || slot.item == null || !grid.ready() || excluded(slot)) {
-                result.add(new Marker(slot, true, false, false));
+                result.add(new Marker(slot, true, null, false));
                 continue;
             }
             Ingredient displayed = ingredient(slot);
@@ -68,7 +72,8 @@ abstract class GridTransfer implements IOverlayHandler {
                 continue;
             }
             boolean present = stock.reserve(displayed.key(), displayed.amount());
-            result.add(new Marker(slot, present, !present && grid.craftable(displayed.key()), true));
+            RSKey request = !present && grid.craftable(displayed.key()) ? displayed.key() : null;
+            result.add(new Marker(slot, present, request, true));
         }
         return result;
     }
@@ -98,6 +103,10 @@ abstract class GridTransfer implements IOverlayHandler {
             return counts.computeIfAbsent(key, grid::stored);
         }
 
+        boolean craftable(RSKey key) {
+            return grid.craftable(key);
+        }
+
         boolean reserve(RSKey key, long amount) {
             long available = count(key);
             counts.put(key, Math.max(0, available - amount));
@@ -108,19 +117,19 @@ abstract class GridTransfer implements IOverlayHandler {
     /** A cyan edge distinguishes missing ingredients which have an autocrafting pattern. */
     protected static final class Marker extends ItemOverlayState {
 
-        private final boolean craftable;
+        final RSKey request;
         private final boolean visible;
 
-        Marker(PositionedStack slot, boolean present, boolean craftable, boolean visible) {
+        Marker(PositionedStack slot, boolean present, RSKey request, boolean visible) {
             super(slot, present);
-            this.craftable = craftable;
+            this.request = request;
             this.visible = visible;
         }
 
         @Override
         public void draw(ItemOverlayFormat format) {
             if (!visible) return;
-            if (!craftable) {
+            if (request == null) {
                 super.draw(format);
                 return;
             }

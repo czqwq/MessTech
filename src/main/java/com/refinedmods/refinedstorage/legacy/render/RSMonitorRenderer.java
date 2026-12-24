@@ -19,6 +19,8 @@ import net.minecraft.client.renderer.tileentity.TileEntitySpecialRenderer;
 import net.minecraft.item.ItemStack;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.IIcon;
+import net.minecraft.world.World;
+import net.minecraftforge.common.util.ForgeDirection;
 import net.minecraftforge.fluids.Fluid;
 import net.minecraftforge.fluids.FluidStack;
 
@@ -41,6 +43,8 @@ final class RSMonitorRenderer extends TileEntitySpecialRenderer {
     @Override
     public void renderTileEntityAt(TileEntity tile, double x, double y, double z, float partialTick) {
         if (!(tile instanceof RSMonitorNode node) || !node.active || node.filters[0] == null) return;
+        ForgeDirection facing = node.direction();
+        if (covered(node, facing)) return;
         Display display = displays.computeIfAbsent(node, ignored -> new Display());
         display.update(node.filters[0], node.displayAmount, counts);
         float oldLightX = OpenGlHelper.lastBrightnessX;
@@ -60,7 +64,7 @@ final class RSMonitorRenderer extends TileEntitySpecialRenderer {
             GL11.glEnable(GL11.GL_ALPHA_TEST);
             GL11.glColor4f(1, 1, 1, 1);
             GL11.glTranslated(x + .5, y + .5, z + .5);
-            int angle = RSMesh.orientation(node.direction(), node.roll);
+            int angle = RSMesh.orientation(facing, node.roll);
             GL11.glRotatef(-90 * (angle & 3), 0, 1, 0);
             GL11.glRotatef(-90 * (angle >> 2), 1, 0, 0);
             GL11.glRotatef(180, 0, 1, 0);
@@ -77,6 +81,17 @@ final class RSMonitorRenderer extends TileEntitySpecialRenderer {
             GL11.glPopAttrib();
             OpenGlHelper.setLightmapTextureCoords(OpenGlHelper.lightmapTexUnit, oldLightX, oldLightY);
         }
+    }
+
+    // Match the static mesh's face culling before invoking another mod's potentially expensive item renderer.
+    private static boolean covered(RSMonitorNode node, ForgeDirection facing) {
+        World world = node.getWorldObj();
+        int x = node.xCoord + facing.offsetX;
+        int y = node.yCoord + facing.offsetY;
+        int z = node.zCoord + facing.offsetZ;
+        return world != null && world.blockExists(x, y, z)
+            && world.getBlock(x, y, z)
+                .isOpaqueCube();
     }
 
     private void text(String label, float y) {

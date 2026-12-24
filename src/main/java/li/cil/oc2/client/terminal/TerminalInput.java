@@ -24,6 +24,31 @@ public final class TerminalInput {
 
     private TerminalInput() {}
 
+    /** LWJGL 2 delivers committed IME text as UTF-16 code units, sometimes with a modifier still down. */
+    public static final class Text {
+
+        private char highSurrogate;
+
+        public byte[] type(Terminal terminal, char typedChar, int keyCode) {
+            char previous = highSurrogate;
+            highSurrogate = 0;
+            if (Character.isHighSurrogate(typedChar)) {
+                highSurrogate = typedChar;
+                return EMPTY;
+            }
+            if (Character.isLowSurrogate(typedChar)) {
+                if (previous == 0) return EMPTY;
+                bottom(terminal);
+                return bytes(new String(new char[] { previous, typedChar }));
+            }
+            if (keyCode == Keyboard.KEY_NONE && !Character.isISOControl(typedChar)) {
+                bottom(terminal);
+                return bytes(String.valueOf(typedChar));
+            }
+            return key(terminal, typedChar, keyCode);
+        }
+    }
+
     public static byte[] key(final Terminal terminal, final char typedChar, final int keyCode) {
         int modifiers = 0;
         if (GuiScreen.isShiftKeyDown()) {
@@ -121,6 +146,8 @@ public final class TerminalInput {
             };
         }
         if ((modifiers & (CONTROL | ALT)) == ALT) {
+            if (!Character.isISOControl(typedChar)) return bytes("\033" + typedChar);
+            // Some platforms suppress characters for Alt shortcuts. Fall back only in that case.
             final char letter = letter(key);
             if (letter != 0) {
                 return bytes("\033" + ((modifiers & SHIFT) == 0 ? letter : Character.toUpperCase(letter)));
@@ -158,8 +185,61 @@ public final class TerminalInput {
             return EMPTY;
         }
         bottom(terminal);
-        terminal.putMouseEvent(button == 0 ? 0 : 3 - button, column, row, pressed);
+        terminal.putMouseEvent(reportedButton(button), column, row, pressed);
         return terminal.drainInput();
+    }
+
+    private static int reportedButton(final int button) {
+        return button == 0 ? 0 : 3 - button;
+    }
+
+    /** Mouse state belongs to this view, never to the machine shared by several players. */
+    public static final class Pointer {
+
+        private int buttons;
+        private int lastCell = -1;
+
+        public byte[] button(Terminal terminal, int button, boolean down, int column, int row) {
+            if (!terminal.isMouseReportingEnabled()) return release(terminal);
+            if (button < 0 || button > 2 || !inside(column, row)) return EMPTY;
+            int bit = 1 << button;
+            if (((buttons & bit) != 0) == down) return EMPTY;
+            int cell = row * Terminal.WIDTH + column;
+            // A short drag can start and end between ticks. Queue its last move with the release.
+            if (!down && cell != lastCell && terminal.isMouseMotionReportingEnabled(true)) {
+                terminal.putMouseEvent(32 | reportedButton(button), column, row, true);
+            }
+            buttons ^= bit;
+            lastCell = cell;
+            return mouse(terminal, button, down, column, row);
+        }
+
+        public byte[] motion(Terminal terminal, int column, int row) {
+            if (!terminal.isMouseReportingEnabled()) return release(terminal);
+            if (!inside(column, row) || !terminal.isMouseMotionReportingEnabled(buttons != 0)) return EMPTY;
+            if (buttons == 0 && terminal.getScrollOffset() > 0) return EMPTY;
+            int cell = row * Terminal.WIDTH + column;
+            if (cell == lastCell) return EMPTY;
+            lastCell = cell;
+            int button = buttons == 0 ? 3 : reportedButton(Integer.numberOfTrailingZeros(buttons));
+            bottom(terminal);
+            terminal.putMouseEvent(32 | button, column, row, true);
+            return terminal.drainInput();
+        }
+
+        public byte[] release(Terminal terminal) {
+            int held = buttons;
+            buttons = 0;
+            int cell = lastCell;
+            lastCell = -1;
+            if (held == 0 || !terminal.isMouseReportingEnabled()) return EMPTY;
+            for (int i = 0; i < 3; i++) {
+                if ((held & 1 << i) != 0) {
+                    terminal.putMouseEvent(reportedButton(i), cell % Terminal.WIDTH, cell / Terminal.WIDTH, false);
+                }
+            }
+            return terminal.drainInput();
+        }
     }
 
     public static byte[] wheel(final Terminal terminal, final int delta, final int column, final int row) {

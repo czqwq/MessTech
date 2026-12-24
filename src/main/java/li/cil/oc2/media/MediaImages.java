@@ -12,6 +12,7 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.zip.GZIPInputStream;
 
 import org.apache.logging.log4j.LogManager;
@@ -34,6 +35,8 @@ public final class MediaImages {
     private static final String[] CPM_FILES = { "ocapi.inc", "redstn.z80", "redwait.z80", "serchat.z80" };
     private static volatile Map<String, Descriptor> images = Collections.emptyMap();
     private static volatile Map<String, Descriptor> remote;
+    private static final AtomicLong CATALOG_VERSION = new AtomicLong();
+    private static volatile File configuration;
 
     private MediaImages() {}
 
@@ -42,17 +45,40 @@ public final class MediaImages {
         initialize(configDir, Config.maxBlobCapacity, Config.floppySize);
     }
 
+    public static int capacityLimit(int configured) {
+        return configured > 0 ? Math.min(configured, Config.MEDIA_SIZE_LIMIT) : Config.MEDIA_SIZE_LIMIT;
+    }
+
     static void initialize(File configDir, int maxCapacity, int floppySize) {
+        configuration = configDir;
+        try {
+            images = Collections.unmodifiableMap(scan(configDir, maxCapacity, floppySize, false));
+            CATALOG_VERSION.incrementAndGet();
+        } catch (IOException e) {
+            LOG.error("Cannot initialize OC2 media", e);
+        }
+    }
+
+    /** Build the replacement off-thread. The current immutable catalog is unchanged until publish is called. */
+    static List<Descriptor> scan() throws IOException {
+        File config = configuration;
+        if (config == null) throw new IOException("OC2 media is not initialized");
+        return Collections
+            .unmodifiableList(new ArrayList<>(scan(config, Config.maxBlobCapacity, Config.floppySize, true).values()));
+    }
+
+    private static Map<String, Descriptor> scan(File configDir, int maxCapacity, int floppySize, boolean strict)
+        throws IOException {
         Path root = configDir.toPath()
             .resolve("oc2");
         Map<String, Descriptor> entries = new LinkedHashMap<>();
         bundled(entries, RISCV, "Sedna Firmware", "green", "riscv.bin.gz", 4568);
         bundled(entries, Z80, "CP/M 2.2", "orange", "z80.bin.gz", 1024);
         bundled(entries, OPEN_OS, "OpenOS II", "light_blue", "openos2.img.gz", 2 * 1024 * 1024);
-        MediaPacks.addLinux(root.resolve("media"), entries);
-
         MediaPacks packs = new MediaPacks(root.resolve("data"));
-        packs.addImages(entries, maxCapacity, floppySize);
+        packs.addLinux(root.resolve("media"), entries);
+        int limit = capacityLimit(maxCapacity);
+        packs.addImages(entries, limit, floppySize);
         if (!entries.containsKey(CPM)) {
             try {
                 byte[] disk = unpack("cpm.img.gz", CpmImage.IMAGE_SIZE);
@@ -64,13 +90,32 @@ public final class MediaImages {
                 packs.addCpmFiles(disk);
                 entries.put(CPM, new Descriptor(CPM, "CP/M 2.2", "orange", disk.length, false, disk::clone));
             } catch (IOException e) {
+                if (strict) throw e;
                 LOG.error("Could not compose the bundled CP/M system disk", e);
             }
         }
+        if (strict) packs.check();
         // Never offer a recipe whose new disk the storage layer would immediately reject.
-        if (maxCapacity > 0) entries.values()
-            .removeIf(entry -> entry.size > maxCapacity);
+        entries.values()
+            .removeIf(entry -> entry.size > limit || "floppy".equals(entry.medium) && entry.size > floppySize);
+        return entries;
+    }
+
+    static void publish(List<Descriptor> scanned) {
+        if (scanned.size() > MediaPacks.MAX_FILES + 5) throw new IllegalArgumentException("Oversized OC2 catalog");
+        Map<String, Descriptor> entries = new LinkedHashMap<>();
+        for (Descriptor entry : scanned) {
+            if (entry.source == null || entries.put(entry.id, entry) != null) {
+                throw new IllegalArgumentException("Expected unique local OC2 image sources");
+            }
+        }
         images = Collections.unmodifiableMap(entries);
+        CATALOG_VERSION.incrementAndGet();
+    }
+
+    /** Allows client-side viewers to refresh on their own thread after a server sends a new catalog. */
+    public static long catalogVersion() {
+        return CATALOG_VERSION.get();
     }
 
     public static boolean available(String id) {
@@ -83,6 +128,7 @@ public final class MediaImages {
 
     static void setRemote(Map<String, Descriptor> entries) {
         remote = entries;
+        CATALOG_VERSION.incrementAndGet();
     }
 
     private static Map<String, Descriptor> view() {

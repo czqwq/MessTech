@@ -17,6 +17,8 @@ import net.minecraftforge.common.util.ForgeDirection;
 
 import com.google.gson.Gson;
 
+import li.cil.oc2.block.DeviceOrientation;
+
 /**
  * OC2's voxel models consist of axis-aligned quads with atlas UVs, including flipped strips. Each row in
  * models/blocks is [side, cull, from xyz, to xyz, u0, v0, u1, v1]. The 1.7 atlas requires square sprites,
@@ -29,7 +31,7 @@ final class BlockModel {
     // Top left, bottom left, bottom right, top right. Bits 0,1,2 select maximum X,Y,Z respectively.
     static final int[][] CORNERS = { { 4, 0, 1, 5 }, { 2, 6, 7, 3 }, { 3, 1, 0, 2 }, { 6, 4, 5, 7 }, { 2, 0, 4, 6 },
         { 7, 5, 1, 3 } };
-    private final Quad[][] angles = new Quad[6][];
+    private final Quad[][] angles;
     private final boolean fullBright;
     final IIcon icon;
 
@@ -37,13 +39,20 @@ final class BlockModel {
         this.icon = icon;
         fullBright = name.equals("network_connector_indicator") || name.equals("transposer_glow");
         float[][] rows = load(name);
-        for (ForgeDirection facing : ForgeDirection.VALID_DIRECTIONS) {
-            Rotation rotation = new Rotation(name, facing);
+        String kind = name.equals("network_connector_indicator") ? "network_connector" : name;
+        int states = switch (kind) {
+            case "terminal", "flash_drive", "projector" -> 16;
+            case "network_connector" -> 12;
+            default -> 6;
+        };
+        angles = new Quad[states][];
+        for (int meta = 0; meta < states; meta++) {
+            Rotation rotation = new Rotation(kind, meta);
             Quad[] quads = new Quad[rows.length];
             for (int i = 0; i < rows.length; i++) {
                 quads[i] = new Quad(rows[i], rotation);
             }
-            angles[facing.ordinal()] = quads;
+            angles[meta] = quads;
         }
     }
 
@@ -67,17 +76,21 @@ final class BlockModel {
     }
 
     void render(Draw draw, ForgeDirection facing, int color) {
+        render(draw, facing.ordinal(), color);
+    }
+
+    void render(Draw draw, int meta, int color) {
         Tessellator t = Tessellator.instance;
         float red = (color >> 16 & 255) / 255f;
         float green = (color >> 8 & 255) / 255f;
         float blue = (color & 255) / 255f;
         ForgeDirection last = null;
-        for (Quad quad : angles[facing.ordinal()]) {
+        for (Quad quad : angles[meta >= 0 && meta < angles.length ? meta : ForgeDirection.NORTH.ordinal()]) {
             ForgeDirection n = quad.normal;
             if (quad.cull && draw.covered(n)) continue;
             if (n != last) {
                 last = n;
-                draw.light(t, n, red, green, blue, fullBright);
+                draw.light(t, n, red, green, blue, fullBright && draw.override == null);
             }
             quad.emit(t, draw.override == null ? icon : draw.override, draw.x, draw.y, draw.z, draw.override != null);
         }
@@ -132,15 +145,11 @@ final class BlockModel {
         }
 
         void facade(Block block, int meta) {
-            Tessellator t = Tessellator.instance;
-            int color = block.getRenderColor(meta);
-            for (ForgeDirection n : ForgeDirection.VALID_DIRECTIONS) {
-                if (covered(n)) continue;
-                IIcon surface = override == null ? block.getIcon(n.ordinal(), meta) : override;
-                if (surface == null) continue;
-                light(t, n, (color >> 16 & 255) / 255f, (color >> 8 & 255) / 255f, (color & 255) / 255f, false);
-                Quad.unitFace(t, surface, n.ordinal(), x, y, z);
-            }
+            RenderBlocks renderer = new RenderBlocks(new FacadeAccess(world, x, y, z, block, meta));
+            renderer.renderAllFaces = renderAll;
+            renderer.overrideBlockTexture = override;
+            renderer.setRenderBounds(0, 0, 0, 1, 1, 1);
+            renderer.renderStandardBlock(block, x, y, z);
         }
     }
 
@@ -197,42 +206,27 @@ final class BlockModel {
             }
         }
 
-        static void unitFace(Tessellator t, IIcon icon, int side, int x, int y, int z) {
-            for (int i = 0; i < 4; i++) {
-                int mask = CORNERS[side][i];
-                t.addVertexWithUV(
-                    x + (mask & 1),
-                    y + (mask >> 1 & 1),
-                    z + (mask >> 2 & 1),
-                    i < 2 ? icon.getMinU() : icon.getMaxU(),
-                    i == 0 || i == 3 ? icon.getMinV() : icon.getMaxV());
-            }
-        }
     }
 
     /** Clockwise quarter turns in the order used by OC2's block states. */
-    private static final class Rotation {
+    static final class Rotation {
 
         private final int yaw, pitch;
 
-        Rotation(String name, ForgeDirection facing) {
-            int horizontal = switch (facing) {
-                case EAST -> 1;
-                case SOUTH -> 2;
-                case WEST -> 3;
-                default -> 0;
-            };
-            if (name.startsWith("network_connector")) {
+        Rotation(String name, int meta) {
+            if (name.equals("network_connector")) {
                 // In the connector model the contact is at the bottom, facing out of the top.
+                ForgeDirection facing = DeviceOrientation.facing(name, meta);
                 pitch = facing == ForgeDirection.UP ? 0 : facing == ForgeDirection.DOWN ? 2 : 1;
-                yaw = facing == ForgeDirection.DOWN ? 2 : horizontal;
+                yaw = (DeviceOrientation.rotationY(name, meta) / 90 + (facing == ForgeDirection.DOWN ? 2 : 0)) & 3;
             } else if (name.startsWith("cable_")) {
                 // The links extend from the center towards positive Z.
+                ForgeDirection facing = ForgeDirection.getOrientation(meta);
                 pitch = facing.offsetY & 3;
-                yaw = facing.offsetY != 0 ? 3 : (horizontal + 2) & 3;
+                yaw = facing.offsetY != 0 ? 3 : (DeviceOrientation.rotationY(name, meta) / 90 + 2) & 3;
             } else {
-                pitch = -facing.offsetY & 3;
-                yaw = horizontal;
+                pitch = DeviceOrientation.rotationX(name, meta) / 90;
+                yaw = DeviceOrientation.rotationY(name, meta) / 90;
             }
         }
 

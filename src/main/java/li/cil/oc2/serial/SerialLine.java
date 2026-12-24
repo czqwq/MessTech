@@ -66,6 +66,32 @@ public final class SerialLine {
         return noiseCount;
     }
 
+    // Receiving a peer's frame can advance the line before this terminal's own tile tick. In that case
+    // transmit() has already dequeued the bytes, but the cached frame has not yet gone onto the wire.
+    int unsentLength(long lastSentTick) {
+        return currentTick != lastSentTick && frameThisTick != null ? txBytes : 0;
+    }
+
+    byte[] unsentData(long lastSentTick) {
+        if (unsentLength(lastSentTick) == 0) return EMPTY;
+        SerialFrame frame = SerialFrame.fromEthernetFrame(frameThisTick);
+        return frame == null ? EMPTY : frame.data();
+    }
+
+    void finish(long lastSentTick) {
+        port.prependInput(unsentData(lastSentTick));
+        deliverReceived();
+    }
+
+    // A reconfiguration can replace a line between this tick's send and its last incoming frame.
+    // The replacement still samples received data, but cannot reserve a second burst for that tick.
+    void startAfterTransmit(long tick) {
+        currentTick = tick;
+        divisor = port.getBaudDivisor();
+        bytesPerTick = bytesPerTick(port.getBaudRate());
+        txBits = BITS_PER_BYTE - 1;
+    }
+
     /** Save only the still-undelivered burst for an external terminal. No guest-controlled object graph in tile NBT. */
     byte[] pendingDisplay(byte errorChar) {
         if (rxBytes == 0) return EMPTY;
@@ -87,9 +113,13 @@ public final class SerialLine {
     }
 
     public void writeEthernetFrame(final byte[] ethernetFrame) {
+        accept(ethernetFrame);
+    }
+
+    boolean accept(final byte[] ethernetFrame) {
         final SerialFrame frame = SerialFrame.fromEthernetFrame(ethernetFrame);
         if (frame == null || Arrays.equals(frame.sourceMac(), sourceMac)) {
-            return;
+            return false;
         }
 
         advance();
@@ -112,6 +142,7 @@ public final class SerialLine {
             }
         }
         rxSampledBytes = Math.min(rxSampledBytes + sampled, SerialFrame.MAX_DATA_SIZE);
+        return true;
     }
 
     static int bytesPerTick(final int baudRate) {

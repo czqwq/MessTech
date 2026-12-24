@@ -4,6 +4,7 @@ package li.cil.oc2.device.world;
 
 import java.io.IOException;
 import java.util.Collections;
+import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 
@@ -19,6 +20,7 @@ import net.minecraftforge.fluids.FluidTank;
 import li.cil.oc2.Config;
 import li.cil.oc2.MachineHost;
 import li.cil.oc2.block.DeviceTile;
+import li.cil.oc2.integration.oc.TransposerRate;
 import li.cil.oc2.io.IOCallback;
 import li.cil.oc2.io.IODeviceDescription;
 import li.cil.oc2.io.IOInputStream;
@@ -55,7 +57,8 @@ public final class Transposer {
                     .equals(host.owner())) {
             throw new IllegalStateException("device removed");
         }
-        ForgeDirection direction = side.toGlobal(tile.facing());
+        // Upstream TransposerBlock has no horizontal FACING property. Its wire indices are world directions.
+        ForgeDirection direction = side.getDirection();
         return WorldAccess.neighbor(host, tile.xCoord, tile.yCoord, tile.zCoord, direction);
     }
 
@@ -80,6 +83,45 @@ public final class Transposer {
     public int getInventorySlotLimit(RpcSide side, int slot) {
         return at(side).inventory()
             .physicalLimit(slot);
+    }
+
+    @RpcMethod(parameters = { "side", "slot" })
+    public int getSlotStackSize(RpcSide side, int slot) {
+        return at(side).inventory()
+            .physicalCount(slot, false);
+    }
+
+    @RpcMethod(parameters = { "side", "slot" })
+    public int getSlotMaxStackSize(RpcSide side, int slot) {
+        return at(side).inventory()
+            .physicalCount(slot, true);
+    }
+
+    @RpcMethod(parameters = { "side", "slot", "label" })
+    public boolean setStackDisplayName(RpcSide side, int slot, String label) {
+        return at(side).inventory()
+            .rename(slot, label);
+    }
+
+    @RpcMethod(parameters = { "side", "slot", "dbAddress", "dbSlot" })
+    public boolean store(RpcSide side, int slot, String address, int dbSlot) {
+        return WorldDevices.store(
+            host,
+            at(side).inventory()
+                .physicalStack(slot),
+            address,
+            dbSlot);
+    }
+
+    @RpcMethod(parameters = { "side", "slot", "dbAddress", "dbSlot", "checkNBT" })
+    public boolean compareStackToDatabase(RpcSide side, int slot, String address, int dbSlot, boolean checkNBT) {
+        return WorldDevices.compareStackToDatabase(
+            host,
+            at(side).inventory()
+                .physicalStack(slot),
+            address,
+            dbSlot,
+            checkNBT);
     }
 
     @RpcMethod(parameters = { "side", "firstSlot", "count" })
@@ -248,6 +290,88 @@ public final class Transposer {
                 .info(tank).capacity);
     }
 
+    private FluidItems container(RpcSide side, int slot) {
+        return FluidItems.inspect(
+            at(side).inventory()
+                .physicalStack(slot));
+    }
+
+    @RpcMethod(parameters = { "side", "slot" })
+    public int getContainerCapacityInSlot(RpcSide side, int slot) {
+        FluidItems item = container(side, slot);
+        return item == null ? -1 : item.capacity();
+    }
+
+    @RpcMethod(parameters = { "side", "slot" })
+    public int getContainerLevelInSlot(RpcSide side, int slot) {
+        FluidItems item = container(side, slot);
+        if (item == null) return -1;
+        FluidStack fluid = item.contents();
+        return fluid == null ? 0 : fluid.amount;
+    }
+
+    @RpcMethod(parameters = { "side", "slot" })
+    public Map<String, Object> getFluidInContainerInSlot(RpcSide side, int slot) {
+        FluidItems item = container(side, slot);
+        return item == null ? null : WorldDevices.fluid(item.contents());
+    }
+
+    /** Resolve each face once, including the two halves of a chest and any inventory-bearing entity. */
+    private final class Inventories {
+
+        private final Map<ForgeDirection, Items.Inventory> sides = new EnumMap<>(ForgeDirection.class);
+
+        private Items.Inventory inventory(RpcSide side) {
+            WorldAccess location = at(side);
+            return sides.computeIfAbsent(location.side, ignored -> location.inventory());
+        }
+
+        ContainerTransfers.Container exchange(RpcSide side, int slot, RpcSide output, int outputSlot) {
+            return new ContainerTransfers.Container(inventory(side), slot, inventory(output), outputSlot);
+        }
+    }
+
+    private ContainerTransfers exchanges() {
+        NBTTagCompound data = tile.privateData();
+        if (data.hasKey(PENDING_ITEMS) || data.hasKey(PENDING)) {
+            throw new IllegalStateException("deliver pending items or fluid before exchanging containers");
+        }
+        return new ContainerTransfers(this::storeItem, this::storeRemainder);
+    }
+
+    @RpcMethod(
+        energy = 1,
+        parameters = { "tankSide", "inventorySide", "inventorySlot", "count", "sourceTank", "outputSide",
+            "outputSlot" })
+    public int transferFluidFromTankToContainer(RpcSide tankSide, RpcSide inventorySide, int slot, int count,
+        int sourceTank, RpcSide outputSide, int outputSlot) {
+        Fluids.Port tank = at(tankSide).tank();
+        return exchanges()
+            .fromTank(tank, sourceTank, new Inventories().exchange(inventorySide, slot, outputSide, outputSlot), count);
+    }
+
+    @RpcMethod(
+        energy = 1,
+        parameters = { "inventorySide", "inventorySlot", "tankSide", "count", "outputSide", "outputSlot" })
+    public int transferFluidFromContainerToTank(RpcSide inventorySide, int slot, RpcSide tankSide, int count,
+        RpcSide outputSide, int outputSlot) {
+        Fluids.Port tank = at(tankSide).tank();
+        return exchanges().toTank(new Inventories().exchange(inventorySide, slot, outputSide, outputSlot), tank, count);
+    }
+
+    @RpcMethod(
+        energy = 1,
+        parameters = { "sourceSide", "sourceSlot", "sinkSide", "sinkSlot", "count", "sourceOutputSide",
+            "sinkOutputSide", "sourceOutputSlot", "sinkOutputSlot" })
+    public int transferFluidBetweenContainers(RpcSide sourceSide, int sourceSlot, RpcSide sinkSide, int sinkSlot,
+        int count, RpcSide sourceOutputSide, RpcSide sinkOutputSide, int sourceOutputSlot, int sinkOutputSlot) {
+        Inventories inventories = new Inventories();
+        return exchanges().between(
+            inventories.exchange(sourceSide, sourceSlot, sourceOutputSide, sourceOutputSlot),
+            inventories.exchange(sinkSide, sinkSlot, sinkOutputSide, sinkOutputSlot),
+            count);
+    }
+
     @RpcMethod(energy = 1, parameters = { "sourceSide", "targetSide", "amount" })
     public int moveFluid(RpcSide sourceSide, RpcSide targetSide, int amount) {
         return transferFluid(sourceSide, targetSide, amount, -1, true);
@@ -259,9 +383,15 @@ public final class Transposer {
         return transferFluid(sourceSide, targetSide, amount, sourceTank, false);
     }
 
+    @RpcMethod
+    public int getFluidTransferRate() {
+        return TransposerRate.get(tile.privateData());
+    }
+
     @RpcMethod(energy = 1, parameters = { "sourceSide", "targetSide", "amount", "sourceTank" })
     public int transferFluid(RpcSide sourceSide, RpcSide targetSide, int amount, int sourceTank) {
         if (sourceTank < -1) throw new IllegalArgumentException("invalid tank");
+        if (getFluidTransferRate() == 0) return 0;
         return transferFluid(sourceSide, targetSide, amount, sourceTank, true);
     }
 

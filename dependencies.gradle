@@ -73,6 +73,9 @@ dependencies {
     // OC2 uses the native OC network and drivers only when OpenComputers is installed.
     compileOnly(gtnhDev("OpenComputers")) { transitive = false }
     testImplementation(gtnhDev("OpenComputers")) { transitive = false }
+    // The Forge launcher loads these through GTNHExtLib. Plain JUnit workers do not run its loader.
+    testRuntimeOnly("it.unimi.dsi:fastutil:8.5.18")
+    testRuntimeOnly("org.joml:joml:1.10.8")
     // Match the crafting station API supplied at runtime by GT5U.
     compileOnly("com.github.GTNewHorizons:TinkersConstruct:1.14.119-GTNH:dev") { transitive = false }
     testImplementation("com.github.GTNewHorizons:TinkersConstruct:1.14.119-GTNH:dev") { transitive = false }

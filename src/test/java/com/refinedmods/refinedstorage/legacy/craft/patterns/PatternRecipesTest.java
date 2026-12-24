@@ -100,6 +100,47 @@ public class PatternRecipesTest {
     }
 
     @Test
+    public void processingOverridesPersistByInputSlotAndDoNotAlterTheLegacyFormat() {
+        ResourceAmount[] inputs = new ResourceAmount[81];
+        inputs[0] = inputs[80] = input;
+        PatternData pattern = new PatternData(UUID.randomUUID(), true, true, inputs, new ResourceAmount[] { output });
+        NBTTagCompound legacy = pattern.write()
+            .getCompoundTag(PatternData.TAG);
+        assertEquals(1, legacy.getByte("version"));
+        assertEquals("", read(legacy).tags()[80]);
+        pattern.tags()[0] = "=";
+        pattern.tags()[80] = "ingotCopper";
+        NBTTagCompound encoded = pattern.write()
+            .getCompoundTag(PatternData.TAG);
+        assertEquals(2, encoded.getByte("version"));
+        assertArrayEquals(pattern.tags(), read(encoded).tags());
+        assertEquals(pattern.id(), read(encoded).id());
+        encoded.setByte("version", (byte) 1);
+        assertNull(read(encoded));
+        encoded.setByte("version", (byte) 2);
+        encoded.getTagList("outputs", NBT.TAG_COMPOUND)
+            .getCompoundTagAt(0)
+            .setString("ore", "ingotCopper");
+        assertNull(read(encoded));
+        pattern.tags()[80] = "ingot\nCopper";
+        assertNull(pattern.write());
+        pattern.tags()[80] = "";
+        pattern.tags()[79] = "=";
+        assertNull(pattern.write());
+        PatternData craft = crafted();
+        craft.tags()[2] = "ingotCopper";
+        assertNull(craft.write());
+    }
+
+    @Test
+    public void strictProcessingSlotSkipsAutomaticAlternativesAndChoicesAreDistinct() {
+        PatternAlternatives alternatives = new PatternAlternatives(null, crafted().inputs(), null);
+        assertEquals(List.of(ingot), alternatives.forSlot(2, "=", true));
+        assertEquals(List.of(ingot), alternatives.forSlot(8, "", false));
+        assertEquals(List.of(ingot, plate), alternatives.filter(2, List.of(ingot, plate, plate)));
+    }
+
+    @Test
     public void rejectsDuplicateSlotsUnknownResourcesBadAmountsAndFlags() {
         NBTTagCompound tag = crafted().write()
             .getCompoundTag(PatternData.TAG);

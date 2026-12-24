@@ -1,11 +1,12 @@
 package com.refinedmods.refinedstorage.legacy.security;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.UUID;
 import java.util.WeakHashMap;
 
 import net.minecraft.entity.player.EntityPlayer;
@@ -16,7 +17,6 @@ import net.minecraftforge.common.util.Constants.NBT;
 import com.refinedmods.refinedstorage.legacy.RSNode;
 import com.refinedmods.refinedstorage.legacy.network.RSNetwork;
 import com.refinedmods.refinedstorage.legacy.relay.RSRelay;
-import com.refinedmods.refinedstorage.legacy.security.RSAccess.Permission;
 import com.refinedmods.refinedstorage.legacy.security.SecurityData.Account;
 import com.refinedmods.refinedstorage.legacy.security.SecurityData.Reference;
 
@@ -34,7 +34,8 @@ final class SecurityHistory {
     private final Set<Reference> attached = new LinkedHashSet<>();
     private final Set<Reference> detached = new LinkedHashSet<>();
     private final SecurityData data;
-    private ManagerPolicies policies;
+    private List<Account> records;
+    private boolean missing;
     private long revision;
 
     private SecurityHistory(SecurityData data) {
@@ -129,25 +130,29 @@ final class SecurityHistory {
         return !history.detached.isEmpty();
     }
 
-    static boolean allows(RSNetwork network, UUID actor, Permission permission) {
+    /** A stable list identity lets the live policy snapshot expire on a remote card change or branch release. */
+    static List<Account> detachedAccounts(RSNetwork network) {
         SecurityHistory history = HISTORIES.get(network);
-        if (history == null || history.detached.isEmpty()) return true;
+        if (history == null || history.detached.isEmpty()) return Collections.emptyList();
         history.refresh();
-        return history.policies.allows(actor, permission);
+        // Do not let a newly attached manager override a missing or damaged security registry.
+        return history.missing ? null : history.records;
     }
 
     private void refresh() {
-        if (policies != null && (data == null || revision == data.revision())) return;
-        policies = new ManagerPolicies();
+        if (records != null && (data == null || revision == data.revision())) return;
         if (data != null) {
             detached.removeIf(data::retired);
             revision = data.revision();
         }
+        missing = false;
+        List<Account> resolved = new ArrayList<>(detached.size());
         for (Reference ref : detached) {
             Account record = data == null ? null : data.resolve(ref);
-            if (record != null) policies.add(record.owner(), record.cards(), record.fallback());
-            else policies.add(ref.owner(), Collections.emptyMap(), null);
+            if (record != null) resolved.add(record);
+            else missing = true;
         }
+        records = resolved.isEmpty() ? Collections.emptyList() : Collections.unmodifiableList(resolved);
     }
 
     /** Explicitly sever only the caller's own missing links. Still-connected managers are never affected. */
@@ -165,7 +170,7 @@ final class SecurityHistory {
             if (previous.removeAll(released)) write(node, previous);
         }
         history.detached.removeAll(released);
-        history.policies = null;
+        history.records = null;
         return true;
     }
 }

@@ -48,6 +48,76 @@ public class IngredientPlanTest {
     }
 
     @Test
+    public void requestedBatchCountCapsTheServerAssignment() {
+        List<List<RSKey>> slots = List.of(List.of(a), List.of(a), List.of(b));
+        assertEquals(
+            7,
+            IngredientPlan.choose(slots, k -> 49, 7, false)
+                .amount());
+        assertEquals(
+            24,
+            IngredientPlan.choose(slots, k -> 49, 25, false)
+                .amount());
+        assertEquals(
+            64,
+            IngredientPlan.choose(slots, k -> 1024, Integer.MAX_VALUE, false)
+                .amount());
+        assertEquals(
+            1,
+            IngredientPlan.choose(slots, k -> 49, -10, false)
+                .amount());
+    }
+
+    @Test
+    public void shufflesOccupiedCellsAndSharesSurplusWithoutMutatingLiveStacks() {
+        ItemStack original = a.item(9);
+        ItemStack[] matrix = { b.item(4), c.item(4), original, null };
+        new IngredientPlan(new RSKey[] { a, b, c, a }, 4).arrange(matrix);
+        assertTrue(a.sameItem(matrix[0]));
+        assertTrue(b.sameItem(matrix[1]));
+        assertTrue(c.sameItem(matrix[2]));
+        assertTrue(a.sameItem(matrix[3]));
+        assertEquals(5, matrix[0].stackSize);
+        assertEquals(4, matrix[3].stackSize);
+        assertEquals(9, original.stackSize);
+    }
+
+    @Test
+    public void rearrangingNeverLosesDisplacedStacksOrStealsRequiredInputs() {
+        Random random = new Random(1980);
+        RSKey[] options = { a, b, c, null };
+        for (int attempt = 0; attempt < 400; attempt++) {
+            RSKey[] wanted = new RSKey[9];
+            ItemStack[] matrix = new ItemStack[9];
+            int amount = random.nextInt(64) + 1;
+            int[] protectedUnits = new int[9];
+            int[] balance = new int[3];
+            for (int i = 0; i < 9; i++) {
+                wanted[i] = options[random.nextInt(options.length)];
+                int item = random.nextInt(options.length);
+                if (options[item] == null) continue;
+                matrix[i] = options[item].item(random.nextInt(64) + 1);
+                balance[item] += matrix[i].stackSize;
+                if (wanted[i] == options[item]) protectedUnits[i] = Math.min(amount, matrix[i].stackSize);
+            }
+            new IngredientPlan(wanted, amount).arrange(matrix);
+            for (int i = 0; i < matrix.length; i++) {
+                ItemStack stack = matrix[i];
+                if (protectedUnits[i] > 0) {
+                    assertTrue(wanted[i].sameItem(stack));
+                    assertTrue(stack.stackSize >= protectedUnits[i]);
+                }
+                if (stack == null) continue;
+                assertTrue(stack.stackSize > 0 && stack.stackSize <= 64);
+                for (int j = 0; j < balance.length; j++) {
+                    if (options[j].sameItem(stack)) balance[j] -= stack.stackSize;
+                }
+            }
+            assertArrayEquals(new int[3], balance);
+        }
+    }
+
+    @Test
     public void incompleteRecipesRetainRequestedKeysForGhostTemplates() {
         IngredientPlan plan = IngredientPlan.choose(List.of(List.of(a), List.of(b, c)), k -> 0, true);
         assertEquals(1, plan.amount());

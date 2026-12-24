@@ -139,6 +139,7 @@ public final class P9 {
     static final int ERRNO_EPERM = 1; // Operation not permitted
     static final int ERRNO_ENOENT = 2; // No such file or directory
     static final int ERRNO_EIO = 5; // I/O error
+    static final int ERRNO_EACCES = 13; // Permission denied
     static final int ERRNO_EEXIST = 17; // File exists
     static final int ERRNO_ENOTDIR = 20; // Not a directory
     static final int ERRNO_EINVAL = 22; // Invalid argument

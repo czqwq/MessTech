@@ -2,6 +2,7 @@ package com.refinedmods.refinedstorage.api.autocrafting.calculation;
 
 import static java.util.Objects.requireNonNull;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
@@ -13,7 +14,6 @@ import com.refinedmods.refinedstorage.api.autocrafting.Ingredient;
 import com.refinedmods.refinedstorage.api.autocrafting.Pattern;
 import com.refinedmods.refinedstorage.api.autocrafting.PatternRepository;
 import com.refinedmods.refinedstorage.api.resource.ResourceKey;
-import com.refinedmods.refinedstorage.api.storage.root.RootStorage;
 
 class CraftingTree<T> {
 
@@ -38,9 +38,8 @@ class CraftingTree<T> {
         this.activePatterns = activePatterns;
     }
 
-    static <T> CraftingTree<T> root(final Pattern pattern, final RootStorage rootStorage, final Amount amount,
+    static <T> CraftingTree<T> root(final Pattern pattern, final CraftingState craftingState, final Amount amount,
         final PatternRepository patternRepository, final CraftingCalculatorListener<T> listener) {
-        final CraftingState craftingState = CraftingState.of(rootStorage);
         return new CraftingTree<>(pattern, craftingState, amount, patternRepository, listener, new HashSet<>());
     }
 
@@ -59,12 +58,26 @@ class CraftingTree<T> {
         if (!activePatterns.add(pattern)) {
             throw new PatternCycleDetectedException(pattern);
         }
+        try {
+            return calculateIngredients(cancellationToken);
+        } finally {
+            // A failed branch must not mark its patterns as active on a sibling route.
+            activePatterns.remove(pattern);
+        }
+    }
+
+    private CalculationResult calculateIngredients(final CancellationToken cancellationToken)
+        throws CancellationException {
         CalculationResult result = CalculationResult.SUCCESS;
         final List<Ingredient> ingredients = pattern.layout()
             .ingredients();
-        for (int ingredientIndex = 0; ingredientIndex < ingredients.size(); ++ingredientIndex) {
+        final List<Integer> order = ingredientOrder(ingredients);
+        for (int i = 0; i < ingredients.size(); ++i) {
+            final int ingredientIndex = order == null ? i : order.get(i);
             final Ingredient ingredient = ingredients.get(ingredientIndex);
             final IngredientState ingredientState = new IngredientState(ingredient, craftingState);
+            // A single processing pattern may contain many distinct, externally stored ingredients.
+            if (cancellationToken.isCancelled()) throw new CancellationException();
             final CalculationResult ingredientResult = calculateIngredient(
                 ingredientIndex,
                 ingredientState,
@@ -77,8 +90,32 @@ class CraftingTree<T> {
             }
         }
         craftingState.addOutputsToInternalStorage(pattern, amount);
-        activePatterns.remove(pattern);
         return result;
+    }
+
+    // Reserve a later exact input before an earlier flexible slot can consume the only matching item.
+    // Keep layout indices intact: task snapshots and machine deliveries still use the original slots.
+    private static @Nullable List<Integer> ingredientOrder(List<Ingredient> ingredients) {
+        Set<ResourceKey> flexible = null;
+        List<Integer> order = null;
+        int reserved = 0;
+        for (int i = 0; i < ingredients.size(); i++) {
+            List<ResourceKey> choices = ingredients.get(i)
+                .inputs();
+            if (choices.size() > 1) {
+                if (flexible == null) flexible = new HashSet<>();
+                flexible.addAll(choices);
+            } else if (flexible != null && flexible.contains(choices.get(0))) {
+                if (order == null) {
+                    order = new ArrayList<>(ingredients.size());
+                    for (int j = 0; j < i; j++) order.add(j);
+                }
+                order.add(reserved++, i);
+                continue;
+            }
+            if (order != null) order.add(i);
+        }
+        return order;
     }
 
     private CalculationResult calculateIngredient(final int ingredientIndex, final IngredientState ingredientState,
@@ -122,7 +159,12 @@ class CraftingTree<T> {
         final CancellationToken cancellationToken) throws CancellationException {
         final Collection<Pattern> childPatterns = patternRepository.getByOutput(resourceState.resource());
         if (!childPatterns.isEmpty()) {
-            return calculateChild(ingredientState, remaining, childPatterns, resourceState, cancellationToken);
+            try {
+                return calculateChild(ingredientState, remaining, childPatterns, resourceState, cancellationToken);
+            } catch (PatternCycleDetectedException cycle) {
+                return ingredientState.cycle()
+                    .orElseThrow(() -> cycle);
+            }
         }
         return ingredientState.cycle()
             .orElseGet(() -> {
@@ -153,6 +195,7 @@ class CraftingTree<T> {
         final CraftingState.ResourceState resourceState, final CancellationToken cancellationToken)
         throws CancellationException {
         CraftingTree<T> lastChildTree = null;
+        PatternCycleDetectedException cycle = null;
         for (final Pattern childPattern : childPatterns) {
             final Amount childAmount = Amount.of(childPattern, resourceState.resource(), remaining);
             final CraftingTree<T> childTree = child(
@@ -163,13 +206,20 @@ class CraftingTree<T> {
                 patternRepository,
                 listener,
                 activePatterns);
-            final CalculationResult childResult = childTree.calculate(cancellationToken);
+            final CalculationResult childResult;
+            try {
+                childResult = childTree.calculate(cancellationToken);
+            } catch (PatternCycleDetectedException e) {
+                cycle = e;
+                continue;
+            }
             if (childResult == CalculationResult.MISSING_RESOURCES) {
                 lastChildTree = childTree;
                 continue;
             }
             return new ChildCalculationResult<>(true, childTree);
         }
+        if (lastChildTree == null && cycle != null) throw cycle;
         return new ChildCalculationResult<>(false, requireNonNull(lastChildTree));
     }
 

@@ -67,7 +67,8 @@ final class MediaCatalog {
                     || name.length() > 128
                     || (!color.isEmpty() && !MediaPacks.COLOR.matcher(color)
                         .matches())
-                    || size <= 0) {
+                    || size <= 0
+                    || size > MediaImages.capacityLimit(0)) {
                     throw new IOException("Invalid OC2 media descriptor");
                 }
                 pending.put(id, new Descriptor(id, name, color, size, fromPack, null));

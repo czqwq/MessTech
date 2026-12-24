@@ -34,8 +34,10 @@ final class NetworkGraph {
     private final Set<NetworkEntry> transmitters = new LinkedHashSet<>();
     private final Set<NetworkEntry> additions = new LinkedHashSet<>();
     private final Set<RSNetwork> rewired = new LinkedHashSet<>();
+    private final Set<RSNetwork> splitting = new LinkedHashSet<>();
     private final Set<RSNetwork> networks = new LinkedHashSet<>();
     private final Collection<RSNetwork> view = Collections.unmodifiableSet(networks);
+    private long receiverEpoch;
 
     Collection<RSNetwork> networks() {
         return view;
@@ -76,12 +78,19 @@ final class NetworkGraph {
         for (ForgeDirection side : ForgeDirection.VALID_DIRECTIONS) {
             NetworkEntry neighbor = positions.get(entry.position.offset(side));
             if (neighbor != null && RSNetworks.joined(entry.node, side, neighbor.node)) {
-                invalidate(neighbor.node.network);
+                // The old component of the changed node may split, but the newly contacted neighbor
+                // can only gain edges. Its existing remote routes still have their original source.
+                rewire(neighbor.node.network);
             }
         }
     }
 
     void invalidate(RSNetwork network) {
+        if (network != null) splitting.add(network);
+        rewire(network);
+    }
+
+    private void rewire(RSNetwork network) {
         if (network != null && rewired.add(network)) network.invalidate();
     }
 
@@ -94,6 +103,13 @@ final class NetworkGraph {
         if (transmitters.isEmpty()) return;
         List<Connection> candidates = null;
         for (NetworkEntry sender : transmitters) {
+            // A mere cable extension should not tear down every remote branch and reconnect them one
+            // per tick. The merged security policies are still checked by revokeLinks before mounting.
+            if (sender.receiver != null && sender.enabled
+                && sender.receiver.enabled
+                && sender.node.active
+                && rewired.contains(sender.node.network)
+                && !splitting.contains(sender.node.network)) continue;
             NetworkEntry receiver = resolve(sender);
             if (sender.receiver == receiver) continue;
             if (sender.receiver != null) {
@@ -124,12 +140,36 @@ final class NetworkGraph {
     }
 
     private NetworkEntry resolve(NetworkEntry sender) {
-        if (!sender.enabled || !sender.node.online() || sender.retryAfter > RSNetworks.ticks()) return null;
-        NetworkEntry receiver = entries.get(RSWireless.receiver(sender.node));
-        if (receiver == null || receiver.senders == null || !receiver.enabled || receiver.node.network == null) {
+        if (!sender.enabled || !sender.node.online()) {
+            // A remote load can be larger than the local network can sustain. Rejoining every other tick
+            // would repeatedly shut off the entire source, including unrelated local devices.
+            if (sender.receiver != null && sender.node.network != null && sender.enabled && !sender.node.active) {
+                defer(sender, false);
+            }
             return null;
         }
+        if (sender.retryAfter > RSNetworks.ticks()
+            && (!sender.waitingForReceiver || sender.receiverEpoch == receiverEpoch)) return null;
+        NetworkEntry receiver = entries.get(RSWireless.receiver(sender.node));
+        if (receiver == null || receiver.senders == null || !receiver.enabled || receiver.node.network == null) {
+            // Do not repeatedly decode cards and look up dimensions for an unloaded target. A newly
+            // registered receiver wakes pending lookups as soon as its component has been assigned.
+            defer(sender, true);
+            return null;
+        }
+        sender.retryAfter = 0;
+        sender.waitingForReceiver = false;
         return receiver;
+    }
+
+    private void defer(NetworkEntry sender, boolean waitingForReceiver) {
+        sender.retryAfter = RSNetworks.ticks() + LINK_RETRY_TICKS;
+        sender.receiverEpoch = receiverEpoch;
+        sender.waitingForReceiver = waitingForReceiver;
+    }
+
+    void receiverAvailable() {
+        receiverEpoch++;
     }
 
     /**
@@ -141,9 +181,10 @@ final class NetworkGraph {
         boolean rejected = false;
         for (NetworkEntry sender : transmitters) {
             if (sender.receiver == null) continue;
-            if (sender.node.network == sender.receiver.node.network
+            if (sender.enabled && sender.receiver.enabled
+                && sender.node.network == sender.receiver.node.network
                 && RSWireless.receiver(sender.node) == sender.receiver.node) continue;
-            sender.retryAfter = RSNetworks.ticks() + LINK_RETRY_TICKS;
+            defer(sender, false);
             invalidate(sender.node.network);
             invalidate(sender.receiver.node.network);
             rejected = true;
@@ -154,9 +195,9 @@ final class NetworkGraph {
     }
 
     private void disconnectRewired() {
-        if (rewired.isEmpty()) return;
+        if (splitting.isEmpty()) return;
         for (NetworkEntry sender : transmitters) {
-            if (rewired.contains(sender.node.network)) sender.disconnect();
+            if (splitting.contains(sender.node.network)) sender.disconnect();
         }
     }
 
@@ -183,8 +224,14 @@ final class NetworkGraph {
         Set<RSNetwork> previous = new LinkedHashSet<>(rewired);
         Set<NetworkEntry> pending = new LinkedHashSet<>();
         for (RSNetwork network : previous) {
-            NetworkEntry controller = entries.get(network.controller());
-            if (controller != null) pending.add(controller);
+            // The first controller may itself have been the cable joining the surviving branches.
+            for (RSNode source : network.controllers()) {
+                NetworkEntry controller = entries.get(source);
+                if (controller != null) {
+                    pending.add(controller);
+                    break;
+                }
+            }
         }
         for (RSNetwork network : previous) {
             for (RSNode node : network.nodes()) {
@@ -192,9 +239,13 @@ final class NetworkGraph {
                 if (member != null) pending.add(member);
             }
         }
-        pending.addAll(additions);
+        for (NetworkEntry addition : additions) {
+            if (addition.senders != null) receiverAvailable();
+            pending.add(addition);
+        }
         additions.clear();
         rewired.clear();
+        splitting.clear();
 
         Set<RSNetwork> available = new LinkedHashSet<>(previous);
         List<Component> next = new ArrayList<>();
@@ -283,7 +334,9 @@ final class NetworkGraph {
         additions.clear();
         transmitters.clear();
         rewired.clear();
+        splitting.clear();
         networks.clear();
+        receiverEpoch = 0;
     }
 
     private record Connection(NetworkEntry sender, NetworkEntry receiver) {}

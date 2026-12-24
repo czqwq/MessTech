@@ -97,4 +97,55 @@ public class RobotInventoryTest {
         tank.setInteger("Amount", 12001);
         assertFalse(RobotInventory.validTank(tag, 12000));
     }
+
+    @Test
+    public void disabledModulesAreCopiedIntoFreeCargoSlotsWithoutChangingOriginalHardware() {
+        NBTTagList cargo = new NBTTagList();
+        NBTTagCompound module = new NBTTagCompound();
+        module.setByte("Slot", (byte) 9);
+        module.setShort("id", (short) 42);
+        module.setShort("Damage", (short) 7);
+        module.setByte("Count", (byte) 1);
+        module.setTag("tag", new NBTTagCompound());
+        assertTrue(RobotInventory.recoverModule(cargo, module));
+        assertTrue(RobotInventory.validSlots(cargo, 1));
+        NBTTagCompound first = cargo.getCompoundTagAt(0);
+        assertEquals(0, first.getByte("Slot"));
+        assertEquals(9, module.getByte("Slot"));
+        first.getCompoundTag("tag")
+            .setBoolean("modified", true);
+        assertFalse(
+            module.getCompoundTag("tag")
+                .hasKey("modified"));
+        for (int i = 1; i < 12; i++) assertTrue(RobotInventory.recoverModule(cargo, module));
+        assertFalse(RobotInventory.recoverModule(cargo, module));
+        assertEquals(12, cargo.tagCount());
+        assertTrue(RobotInventory.validSlots(cargo, 12));
+        assertFalse(RobotInventory.validSlots(cargo, 1));
+    }
+
+    @Test
+    public void malformedHeldRobotDoesNotExposeHardwareCargoOrTool() {
+        ItemStack item = new ItemStack(new Item());
+        NBTTagCompound root = new NBTTagCompound();
+        NBTTagCompound data = new NBTTagCompound();
+        NBTTagList contents = new NBTTagList();
+        NBTTagCompound entry = new NBTTagCompound();
+        entry.setByte("Slot", (byte) 0);
+        entry.setShort("id", (short) 1);
+        entry.setShort("Damage", (short) 0);
+        entry.setByte("Count", (byte) 1);
+        entry.setString("tag", "bad");
+        contents.appendTag(entry);
+        data.setTag("Hardware", contents);
+        data.setTag("Cargo", contents);
+        data.setTag("Tool", contents);
+        root.setTag("Robot", data);
+        item.setTagCompound(root);
+        assertFalse(RobotInventory.validSlots(contents, 1));
+        assertNull(RobotInventory.readTool(item));
+        assertNull(RobotInventory.readHardware(item)[0]);
+        assertNull(RobotInventory.readCargo(item)[0]);
+        assertEquals(0, RobotInventory.itemEnergy(item, 1000));
+    }
 }

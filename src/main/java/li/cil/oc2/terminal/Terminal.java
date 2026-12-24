@@ -69,6 +69,7 @@ public final class Terminal {
     @SuppressWarnings("unused")
     private static final class Mode {
 
+        static final int IRM = 4; // Insert/Replace Mode
         static final int LNM = 20; // Line Feed/New Line Mode
         static final int DECCKM = 1; // Cursor key
         static final int DECANM = 2; // ANSI/VT52
@@ -85,6 +86,8 @@ public final class Terminal {
         static final int SAVE_CURSOR = 1048;
         static final int ALT_BUFFER_AND_CURSOR = 1049;
         static final int MOUSE_TRACKING = 1000;
+        static final int MOUSE_BUTTON_MOTION = 1002;
+        static final int MOUSE_ANY_MOTION = 1003;
         static final int MOUSE_SGR = 1006;
         static final int ALTERNATE_SCROLL = 1007;
         static final int BRACKETED_PASTE = 2004;
@@ -558,7 +561,11 @@ public final class Terminal {
     }
 
     public boolean isMouseReportingEnabled() {
-        return getPrivateMode(Mode.MOUSE_TRACKING);
+        return getPrivateMode(Mode.MOUSE_TRACKING) || isMouseMotionReportingEnabled(true);
+    }
+
+    public boolean isMouseMotionReportingEnabled(final boolean buttonDown) {
+        return getPrivateMode(Mode.MOUSE_ANY_MOTION) || buttonDown && getPrivateMode(Mode.MOUSE_BUTTON_MOTION);
     }
 
     public int getCursorX() {
@@ -893,14 +900,31 @@ public final class Terminal {
 
         @Override
         public void controlSequenceDispatch(final char finalByte, final TerminalParser.Parameters parameters) {
+            if (parameters.isPrivate() && finalByte != 'h' && finalByte != 'l') return;
             switch (finalByte) {
                 case 'A' -> CUU(parameters); // CUU – Cursor Up
-                case 'B' -> CUD(parameters); // CUD – Cursor Down
-                case 'C' -> CUF(parameters); // CUF – Cursor Forward
+                case 'B', 'e' -> CUD(parameters); // CUD, VPR – Cursor Down
+                case 'C', 'a' -> CUF(parameters); // CUF, HPR – Cursor Forward
                 case 'D' -> CUB(parameters); // CUB – Cursor Backward
+                case 'E' -> { // CNL – Cursor Next Line
+                    CUD(parameters);
+                    setCursorPos(0, y);
+                }
+                case 'F' -> { // CPL – Cursor Preceding Line
+                    CUU(parameters);
+                    setCursorPos(0, y);
+                }
                 case 'H', 'f' -> CUP(parameters); // CUP, HVP – Cursor Position
-                case 'G' -> CHA(parameters); // CHA – Cursor Character Absolute
+                case 'G', '`' -> CHA(parameters); // CHA, HPA – Cursor Character Absolute
                 case 'd' -> VPA(parameters); // VPA – Line Position Absolute
+                case 'I' -> tab(distance(parameters.get(0), WIDTH), 1); // CHT – Cursor Forward Tabulation
+                case 'Z' -> tab(distance(parameters.get(0), WIDTH), -1); // CBT – Cursor Backward Tabulation
+                case 's', 'u' -> {
+                    if (parameters.count() == 1 && parameters.get(0) == 0) {
+                        if (finalByte == 's') DECSC();
+                        else DECRC();
+                    }
+                }
                 case '@' -> ICH(parameters); // ICH – Insert Character
                 case 'P' -> DCH(parameters); // DCH – Delete Character
                 case 'X' -> ECH(parameters); // ECH – Erase Character
@@ -958,6 +982,16 @@ public final class Terminal {
         if (x >= 0 && x < WIDTH) {
             tabs[x] = true;
         }
+    }
+
+    private void tab(int count, final int direction) {
+        int stop = x;
+        final int edge = direction > 0 ? WIDTH - 1 : 0;
+        while (stop != edge && count > 0) {
+            stop += direction;
+            if (tabs[stop]) count--;
+        }
+        setCursorPos(stop, y);
     }
 
     private void RIS() {
@@ -1235,13 +1269,7 @@ public final class Terminal {
                     IND();
                 }
             }
-            case (byte) '\t' /* 011 */ -> {
-                int stop = x;
-                do {
-                    stop++;
-                } while (stop < WIDTH - 1 && !tabs[stop]);
-                setCursorPos(stop, y);
-            }
+            case (byte) '\t' /* 011 */ -> tab(1, 1);
             case (byte) '\b' /* 010 */ -> setCursorPos(x - 1, y);
 
             default -> {}
@@ -1307,6 +1335,8 @@ public final class Terminal {
             case Mode.MOUSE_TRACKING -> 5;
             case Mode.MOUSE_SGR -> 6;
             case Mode.ALTERNATE_SCROLL -> 7;
+            case Mode.MOUSE_BUTTON_MOTION -> 8;
+            case Mode.MOUSE_ANY_MOTION -> 9;
             default -> -1;
         };
     }
@@ -1512,6 +1542,7 @@ public final class Terminal {
             NEL();
         }
 
+        if (getMode(Mode.IRM) && x < WIDTH - 1) shiftCells(1);
         setChar(x, y, glyph);
         if (x < WIDTH - 1) {
             x++;

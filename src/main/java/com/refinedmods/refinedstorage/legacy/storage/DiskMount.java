@@ -35,7 +35,9 @@ final class DiskMount extends CompositeStorageImpl implements PriorityProvider {
     private final RSStorageData repository;
     private final boolean block;
     private final boolean portable;
+    private final boolean diskInterface;
     private final MountedSlot[] slots;
+    private MountedSlot transferring;
     private boolean closed;
 
     DiskMount(RSNode node, RSNetwork network, RSStorageData repository) {
@@ -46,6 +48,7 @@ final class DiskMount extends CompositeStorageImpl implements PriorityProvider {
         this.root = network == null ? new RootStorageImpl() : network.storage();
         this.block = RSContent.isStorageBlock(node.id);
         this.portable = RSContent.isPortable(node.id);
+        this.diskInterface = node.is("disk_interface");
         this.slots = new MountedSlot[block ? 1 : node.slots()];
     }
 
@@ -66,7 +69,7 @@ final class DiskMount extends CompositeStorageImpl implements PriorityProvider {
                 continue;
             }
             slots[i] = new MountedSlot(i, stack, disk);
-            addSource(slots[i]);
+            if (!diskInterface) addSource(slots[i]);
             RSStorage.updateHint(node, reference, disk, true);
         }
         return waiting;
@@ -80,13 +83,30 @@ final class DiskMount extends CompositeStorageImpl implements PriorityProvider {
         return present(slot) && slots[slot].disk == disk;
     }
 
+    DiskInterface.Result transfer(int slot) {
+        if (!diskInterface || slot >= DiskInterface.INPUTS || transferring != null || !available() || !present(slot)) {
+            return DiskInterface.Result.BLOCKED;
+        }
+        MountedSlot source = slots[slot];
+        transferring = source;
+        try {
+            return DiskInterface.transfer(node, source.disk, root, () -> available() && source.current());
+        } finally {
+            // External storage callbacks can disconnect this interface in the middle of a transfer.
+            // Keep its lease through TransferHelper's rollback, even if the network was detached.
+            transferring = null;
+            if (closed) source.disk.release();
+            else if (source.current()) source.refresh();
+        }
+    }
+
     void close() {
         if (closed) return;
         closed = true;
         // The parent must still see the complete getAll() snapshot while subtracting this source from its cache.
-        if (root.hasSource(source -> source == this)) root.removeSource(this);
+        if (!diskInterface && root.hasSource(source -> source == this)) root.removeSource(this);
         for (MountedSlot slot : slots) {
-            if (slot != null) slot.disk.release();
+            if (slot != null && slot != transferring) slot.disk.release();
         }
     }
 
@@ -150,7 +170,7 @@ final class DiskMount extends CompositeStorageImpl implements PriorityProvider {
         }
 
         private boolean current() {
-            if (closed) return false;
+            if (closed || !disk.inUse()) return false;
             if (block) return disk.kind.equals(node.id) && disk.id.equals(node.data.getString(REFERENCE));
             return node.getStackInSlot(slot) == stack && stack.stackSize == 1
                 && disk.kind.equals(RSContent.id(stack))

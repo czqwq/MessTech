@@ -42,9 +42,12 @@ final class GridPreferences {
 
     final List<RSKey> pins = new ArrayList<>();
     final List<String> history = new ArrayList<>();
+    String lastSearch = "";
     private final int[] settings = new int[NAMES.length];
     private final Path file;
     private boolean dirty;
+    private boolean notifyOnCompletion = true;
+    private boolean treePreview;
 
     static GridPreferences get() {
         if (instance == null) instance = new GridPreferences();
@@ -58,6 +61,8 @@ final class GridPreferences {
         if (!Files.isRegularFile(file)) return;
         try (DataInputStream input = new DataInputStream(Files.newInputStream(file))) {
             NBTTagCompound data = CompressedStreamTools.func_152456_a(input, new NBTSizeTracker(1024 * 1024));
+            if (data.hasKey("notify")) notifyOnCompletion = data.getBoolean("notify");
+            treePreview = data.getBoolean("treePreview");
             for (int i = 1; i < settings.length; i++) {
                 settings[i] = Math.floorMod(data.getInteger(NAMES[i]), MODES[i]);
             }
@@ -73,6 +78,24 @@ final class GridPreferences {
 
     int get(int option) {
         return settings[option];
+    }
+
+    boolean notifyOnCompletion() {
+        return notifyOnCompletion;
+    }
+
+    void toggleNotification() {
+        notifyOnCompletion = !notifyOnCompletion;
+        dirty = true;
+    }
+
+    boolean treePreview() {
+        return treePreview;
+    }
+
+    void toggleTreePreview() {
+        treePreview = !treePreview;
+        dirty = true;
     }
 
     String key(int option, int value) {
@@ -114,6 +137,8 @@ final class GridPreferences {
     void save() {
         if (!dirty) return;
         NBTTagCompound data = new NBTTagCompound();
+        data.setBoolean("notify", notifyOnCompletion);
+        data.setBoolean("treePreview", treePreview);
         for (int i = 1; i < settings.length; i++) data.setInteger(NAMES[i], settings[i]);
         NBTTagList saved = new NBTTagList();
         for (RSKey key : pins) saved.appendTag(key.write());

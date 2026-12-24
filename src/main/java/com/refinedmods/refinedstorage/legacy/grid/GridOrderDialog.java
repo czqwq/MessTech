@@ -32,8 +32,11 @@ final class GridOrderDialog extends Gui {
     private final FontRenderer font;
     private final GridCatalog.Entry target;
     private final GuiTextField count;
+    private final GridPreferences prefs = GridPreferences.get();
     private NBTTagCompound preview;
     private boolean waiting;
+    private boolean findingMaximum;
+    private int sequence;
     private String error;
     private int requested;
     private int timeout;
@@ -48,11 +51,14 @@ final class GridOrderDialog extends Gui {
         count.setMaxStringLength(10);
         count.setCanLoseFocus(false);
         count.setFocused(true);
-        count.setText(
-            Integer.toString(
-                GridAmounts.initial(
-                    entry.key()
-                        .isFluid())));
+        initialAmount(
+            GridAmounts.initial(
+                entry.key()
+                    .isFluid()));
+    }
+
+    void initialAmount(int amount) {
+        count.setText(Integer.toString(Math.max(1, amount)));
         count.setSelectionPos(0);
     }
 
@@ -73,11 +79,21 @@ final class GridOrderDialog extends Gui {
         }
         NBTTagCompound packet = menu.order;
         menu.order = null;
-        if (packet == null || !waiting) return;
+        if (packet == null || !waiting || packet.getInteger("seq") != sequence) return;
+        if (packet.hasKey("max") && findingMaximum) {
+            waiting = false;
+            findingMaximum = false;
+            int available = packet.getInteger("max");
+            if (available > 0) initialAmount(available);
+            else error = "plan.missing_resources";
+            return;
+        }
         if (packet.hasKey("result")) {
             waiting = false;
+            findingMaximum = false;
             String result = packet.getString("result");
             if ("started".equals(result)) {
+                screen.craftingStarted(target.key());
                 screen.showNotice("started");
                 screen.closeOrder();
             } else {
@@ -92,6 +108,9 @@ final class GridOrderDialog extends Gui {
     }
 
     private void request(String action, NBTTagCompound data) {
+        if ("preview".equals(action)) sequence = ++menu.catalog.orderSequence;
+        data.setInteger("seq", sequence);
+        findingMaximum = data.getBoolean("max");
         waiting = true;
         timeout = 200;
         error = null;
@@ -100,6 +119,13 @@ final class GridOrderDialog extends Gui {
 
     private boolean success() {
         return preview != null && "SUCCESS".equals(preview.getString("type"));
+    }
+
+    private void maximum() {
+        NBTTagCompound data = new NBTTagCompound();
+        data.setInteger("id", target.id());
+        data.setBoolean("max", true);
+        request("preview", data);
     }
 
     private void submit() {
@@ -113,9 +139,11 @@ final class GridOrderDialog extends Gui {
             }
             data.setInteger("id", target.id());
             data.setInteger("count", requested);
+            data.setBoolean("tree", prefs.treePreview());
             request("preview", data);
         } else if (success()) {
             data.setInteger("ticket", preview.getInteger("ticket"));
+            data.setBoolean("notify", prefs.notifyOnCompletion());
             request("start", data);
         }
     }
@@ -137,6 +165,12 @@ final class GridOrderDialog extends Gui {
     }
 
     private void back() {
+        if (findingMaximum) {
+            NBTTagCompound data = new NBTTagCompound();
+            data.setInteger("seq", sequence);
+            data.setBoolean("cancel", true);
+            menu.send("preview", data);
+        }
         if (preview == null || waiting) screen.closeOrder();
         else preview = null;
     }
@@ -165,6 +199,18 @@ final class GridOrderDialog extends Gui {
         if (inside(x, y, 7, 147, 70, 18)) back();
         else if (inside(x, y, 175, 147, 70, 18)) submit();
         else if (!waiting && preview == null) {
+            if (inside(x, y, 11, 60, 42, 18)) {
+                prefs.toggleTreePreview();
+                return;
+            }
+            if (inside(x, y, 199, 60, 42, 18)) {
+                maximum();
+                return;
+            }
+            if (inside(x, y, 51, 112, 150, 18)) {
+                prefs.toggleNotification();
+                return;
+            }
             count.mouseClicked(mouseX, mouseY, button);
             for (int i = 0; i < STEPS.length; i++) {
                 if (inside(x, y, 12 + i * 38, 89, 36, 18)) adjust(STEPS[i]);
@@ -214,11 +260,21 @@ final class GridOrderDialog extends Gui {
             count.xPosition = x + 58;
             count.yPosition = y + 60;
             count.drawTextBox();
+            button(text(prefs.treePreview() ? "tree" : "list"), x + 11, y + 60, 42, !waiting, mouseX, mouseY);
+            button(text("max"), x + 199, y + 60, 42, !waiting, mouseX, mouseY);
+            button(
+                text(prefs.notifyOnCompletion() ? "notify.on" : "notify.off"),
+                x + 51,
+                y + 112,
+                150,
+                !waiting,
+                mouseX,
+                mouseY);
             for (int i = 0; i < STEPS.length; i++) {
                 int step = STEPS[i];
                 button((step > 0 ? "+" : "") + step, x + 12 + i * 38, y + 89, 36, !waiting, mouseX, mouseY);
             }
-            if (error != null) drawCenteredString(font, text(error), x + WIDTH / 2, y + 121, 0xff9999);
+            if (error != null) drawCenteredString(font, text(error), x + WIDTH / 2, y + 134, 0xff9999);
         } else drawPreview(x, y, mouseX, mouseY);
         if (waiting) drawCenteredString(font, text("loading"), x + WIDTH / 2, y + 152, 0xffffff);
         button(text(preview == null || waiting ? "cancel" : "back"), x + 7, y + 147, 70, true, mouseX, mouseY);
@@ -242,9 +298,18 @@ final class GridOrderDialog extends Gui {
             RSKey key = RSKey.read(row.getCompoundTag("key"));
             int top = y + 39 + i * 26;
             drawRect(x + 6, top, x + WIDTH - 6, top + 24, 0xff222832);
-            if (key != null) screen.icon(key, x + 9, top + 4);
+            int indent = Math.min(row.getInteger("depth"), 8) * 5;
+            if (indent > 0) {
+                drawRect(x + 7, top + 11, x + 7 + indent, top + 12, 0xff7d93ac);
+                drawRect(x + 7, top, x + 8, top + 11, 0xff7d93ac);
+            }
+            if (key != null) screen.icon(key, x + 9 + indent, top + 4);
             String name = key == null ? row.getString("name") : key.name();
-            font.drawString(font.trimStringToWidth(name, WIDTH - 39), x + 30, top + 2, 0xffffff);
+            if (preview.getBoolean("tree")) {
+                int parent = row.getInteger("parent");
+                name = (parent > 0 ? "#" + parent + " > " : "") + "#" + row.getInteger("index") + " " + name;
+            }
+            font.drawString(font.trimStringToWidth(name, WIDTH - 39 - indent), x + 30 + indent, top + 2, 0xffffff);
             boolean fluid = row.getBoolean("fluid");
             String values = text(
                 "plan.row",
@@ -252,9 +317,9 @@ final class GridOrderDialog extends Gui {
                 exact(row.getLong("craft"), fluid),
                 exact(row.getLong("missing"), fluid));
             int width = Math.max(1, font.getStringWidth(values));
-            float scale = Math.min(1f, (WIDTH - 39f) / width);
+            float scale = Math.min(1f, (WIDTH - 39f - indent) / width);
             org.lwjgl.opengl.GL11.glPushMatrix();
-            org.lwjgl.opengl.GL11.glTranslatef(x + 30, top + 13, 0);
+            org.lwjgl.opengl.GL11.glTranslatef(x + 30 + indent, top + 13, 0);
             org.lwjgl.opengl.GL11.glScalef(scale, scale, 1);
             font.drawString(values, 0, 0, row.getLong("missing") > 0 ? 0xff9999 : 0xa2e9fc);
             org.lwjgl.opengl.GL11.glPopMatrix();

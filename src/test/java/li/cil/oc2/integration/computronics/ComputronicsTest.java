@@ -5,6 +5,7 @@ package li.cil.oc2.integration.computronics;
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
@@ -18,10 +19,12 @@ import java.util.Random;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
+import net.minecraftforge.common.util.ForgeDirection;
 
 import org.junit.Test;
 
 import li.cil.oc.api.machine.Arguments;
+import li.cil.oc.api.network.Component;
 import li.cil.oc.api.network.Connector;
 import li.cil.oc.server.machine.ArgumentsImpl;
 import li.cil.oc2.Content;
@@ -49,6 +52,140 @@ public class ComputronicsTest {
     }
 
     @Test
+    public void robotSlotsOnlyAcceptUpgradesThatSupportTheHostType() {
+        assertEquals("camera", ComputronicsCards.upgrade(0));
+        assertEquals("chat", ComputronicsCards.upgrade(1));
+        assertEquals("radar", ComputronicsCards.upgrade(2));
+        assertEquals("colors", ComputronicsCards.upgrade(7));
+        assertEquals("speech", ComputronicsCards.upgrade(14));
+        for (int meta : new int[] { -1, 3, 4, 5, 6, 8, 9, 10, 11, 12, 13, 15, Short.MAX_VALUE }) {
+            assertEquals("", ComputronicsCards.upgrade(meta));
+        }
+        assertFalse(ComputronicsCards.acceptsUpgrade(null));
+        assertNull(UpgradeSettings.forComponent("camera"));
+        assertNull(UpgradeSettings.forComponent("radar"));
+    }
+
+    @Test
+    public void shellColorFollowsNativeUpgradeDataIncludingBlackAndReset() {
+        ItemStack stack = new ItemStack(new Item(), 1, 7);
+        assertEquals(-1, ComputronicsCards.shellColor(stack));
+        NBTTagCompound data = new NBTTagCompound();
+        ComputronicsRack.saveData(stack, data);
+        assertEquals(-1, ComputronicsCards.shellColor(stack));
+        for (int color : new int[] { 0, 0x24A1DF, 0xFFFFFF, -1 }) {
+            data.setInteger("computronics:color", color);
+            assertEquals(color, ComputronicsCards.shellColor(stack.copy()));
+        }
+        data.setInteger("computronics:color", 0xFF00FF);
+        stack.setItemDamage(2);
+        assertEquals(-1, ComputronicsCards.shellColor(stack));
+        assertTrue(CardPower.consumes("colors", "setColor"));
+        assertTrue(CardPower.consumes("colors", "resetColor"));
+        assertFalse(CardPower.consumes("colors", "getColor"));
+    }
+
+    @Test
+    public void robotCameraLooksInTheRobotsCurrentDirection() {
+        ForgeDirection[] direction = { ForgeDirection.SOUTH };
+        MachineHost host = (MachineHost) Proxy.newProxyInstance(
+            MachineHost.class.getClassLoader(),
+            new Class<?>[] { MachineHost.class },
+            (p, method, args) -> switch (method.getName()) {
+            case "robot" -> true;
+            case "facing" -> direction[0];
+            default -> throw new AssertionError(method);
+            });
+        ComputronicsRack rack = new ComputronicsRack(host, null);
+        for (ForgeDirection facing : ForgeDirection.VALID_DIRECTIONS) {
+            if (facing.offsetY != 0) continue;
+            direction[0] = facing;
+            assertSame(facing, rack.facing());
+            assertSame(facing, rack.toGlobal(ForgeDirection.SOUTH));
+            assertSame(facing.getOpposite(), rack.toGlobal(ForgeDirection.NORTH));
+            assertSame(ForgeDirection.UP, rack.toGlobal(ForgeDirection.UP));
+            for (ForgeDirection side : ForgeDirection.values()) assertSame(side, rack.toLocal(rack.toGlobal(side)));
+        }
+        direction[0] = ForgeDirection.EAST;
+        assertSame(ForgeDirection.SOUTH, rack.toGlobal(ForgeDirection.WEST));
+    }
+
+    @Test
+    public void robotChatSettingsUseReturnedValuesAndClampAgainWhenReloaded() throws Exception {
+        UpgradeSettings settings = UpgradeSettings.forComponent("chat");
+        assertTrue(settings.update("setName", new Object[] { "磁带盒" }, new Object[] { "磁带盒" }));
+        assertTrue(settings.update("setDistance", new Object[] { 200 }, new Object[] { 32 }));
+        assertFalse(settings.update("say", new Object[] { "private" }, new Object[] { true }));
+        NBTTagCompound saved = new NBTTagCompound();
+        settings.write(saved);
+        Map<String, Object> args = new LinkedHashMap<>();
+        Component component = (Component) Proxy.newProxyInstance(
+            Component.class.getClassLoader(),
+            new Class<?>[] { Component.class },
+            (p, method, call) -> {
+                assertEquals("invoke", method.getName());
+                String key = (String) call[0];
+                Object value = ((Object[]) call[2])[0];
+                args.put(key, value);
+                return new Object[] { "setDistance".equals(key) ? 16 : value };
+            });
+        UpgradeSettings reloaded = UpgradeSettings.forComponent("chat");
+        reloaded.restore(component, saved);
+        assertEquals(Map.of("setName", "磁带盒", "setDistance", 32), args);
+        NBTTagCompound clamped = new NBTTagCompound();
+        reloaded.write(clamped);
+        reloaded.restore(component, clamped);
+        assertEquals(16, args.get("setDistance"));
+    }
+
+    @Test
+    public void robotSpeechVolumeUsesTheNativeByteSetting() throws Exception {
+        UpgradeSettings settings = UpgradeSettings.forComponent("speech");
+        assertTrue(settings.update("setVolume", new Object[] { 0.5D }, new Object[] {}));
+        assertFalse(settings.update("stop", null, new Object[] { false }));
+        NBTTagCompound saved = new NBTTagCompound();
+        settings.write(saved);
+        assertEquals(63, saved.getByte("vo"));
+        double[] volume = { -1 };
+        Component component = (Component) Proxy.newProxyInstance(
+            Component.class.getClassLoader(),
+            new Class<?>[] { Component.class },
+            (p, method, call) -> {
+                assertEquals("setVolume", call[0]);
+                volume[0] = (double) ((Object[]) call[2])[0];
+                return new Object[] {};
+            });
+        UpgradeSettings.forComponent("speech")
+            .restore(component, saved);
+        assertEquals(63 / 127D, volume[0], 0);
+    }
+
+    @Test
+    public void chatAllowsUtf8AndChecksEscapedSizeBeforeSending() {
+        int max = ComputronicsCalls.MAX_TEXT_BYTES;
+        String text = "声".repeat(max / 3);
+        for (String type : new String[] { "chat", "chat_box" }) {
+            assertEquals(text, arguments(type, "say", text.getBytes(StandardCharsets.UTF_8)).checkString(0));
+            assertThrows(IllegalArgumentException.class, () -> arguments(type, "say", text + "!"));
+            assertThrows(IllegalArgumentException.class, () -> arguments(type, "say", "\0".repeat(max / 6 + 1)));
+            String name = "<".repeat(ComputronicsCalls.MAX_NAME_BYTES / 6);
+            assertEquals(name, arguments(type, "setName", name).checkString(0));
+            byte[] oversized = (name + ">").getBytes(StandardCharsets.UTF_8);
+            assertThrows(IllegalArgumentException.class, () -> arguments(type, "setName", oversized));
+        }
+        assertEquals(text, arguments("speech", "say", text).checkString(0));
+    }
+
+    @Test
+    public void veryLongTapeLabelsAreRejectedBeforeMutatingTheItem() {
+        String label = "盒".repeat(ComputronicsCalls.MAX_LABEL_BYTES / 3);
+        assertEquals(label, arguments("tape_drive", "setLabel", label).checkString(0));
+        byte[] oversized = (label + "!").getBytes(StandardCharsets.UTF_8);
+        assertThrows(IllegalArgumentException.class, () -> arguments("tape_drive", "setLabel", oversized));
+        assertSame(oversized, arguments("tape_drive", "write", oversized).checkByteArray(0));
+    }
+
+    @Test
     public void tapeAcceptsBinaryTextAndSingleBytes() {
         byte[] raw = { 0, 13, 10, (byte) 0xFF };
         assertSame(raw, arguments("tape_drive", "write", raw).checkByteArray(0));
@@ -65,7 +202,8 @@ public class ComputronicsTest {
     public void boundsTapeAllocationBeforeCallingTheDriver() {
         int max = ComputronicsCalls.MAX_TAPE_READ;
         assertEquals(max, arguments("tape_drive", "read", max).checkInteger(0));
-        for (Number n : new Number[] { max + 1, Long.MAX_VALUE, Double.NaN, Double.POSITIVE_INFINITY }) {
+        for (Number n : new Number[] { max + 1, Long.MAX_VALUE, -2_147_483_649L, Double.NaN,
+            Double.POSITIVE_INFINITY }) {
             assertThrows(IllegalArgumentException.class, () -> arguments("tape_drive", "read", n));
         }
         assertEquals(max + 1, arguments("filesystem", "read", max + 1).checkInteger(0));
@@ -93,6 +231,8 @@ public class ComputronicsTest {
             assertEquals(3, arguments("radar", method, 3).checkInteger(0));
             assertThrows(IllegalArgumentException.class, () -> arguments("radar", method, -50));
             assertThrows(IllegalArgumentException.class, () -> arguments("radar", method, 0));
+            assertThrows(IllegalArgumentException.class, () -> arguments("radar", method, 2_147_483_649L));
+            assertTrue(CardPower.consumes("radar", method));
         }
     }
 
@@ -106,9 +246,13 @@ public class ComputronicsTest {
         assertFalse(CardPower.consumes("sound", "open"));
         assertFalse(CardPower.consumes("sound", "modes"));
         assertFalse(CardPower.consumes("tape_drive", "play"));
+        assertFalse(CardPower.consumes("chat", "say"));
+        assertFalse(CardPower.consumes("camera", "distance"));
         assertEquals(0, CardPower.capacity(10, Double.POSITIVE_INFINITY), 0);
         assertEquals(0, CardPower.capacity(0, 0.1), 0);
         assertEquals(CardPower.MAX_RF * 0.1, CardPower.capacity(Integer.MAX_VALUE, 0.1), 0);
+        assertEquals(2560, CardPower.radarCapacity(256 * 5 * 1.75, CardPower.MAX_RF * 0.1), 0);
+        assertEquals(100, CardPower.radarCapacity(8 * 5 * 1.75, 100), 0);
     }
 
     @Test
@@ -124,6 +268,24 @@ public class ComputronicsTest {
         assertTrue(CardPower.call(store.host, store.connector, 0.5, () -> store.spend(0.25)));
         assertEquals(17, store.rf);
         assertEquals(0, store.buffer, 0);
+    }
+
+    @Test
+    public void colorChangesBillWholeRfExactlyAndKeepSmallCostsMetered() throws Exception {
+        Power store = new Power();
+        store.rf = store.maxRf = CardPower.MAX_RF;
+        store.capacity = CardPower.capacity(store.maxRf, 0.1);
+        assertTrue(CardPower.call(store.host, store.connector, 0.1, () -> store.spend(0.2)));
+        assertEquals(store.maxRf - 2, store.rf);
+        assertEquals(0, store.buffer, 0);
+        for (int i = 0; i < 10; ++i) {
+            assertTrue(CardPower.call(store.host, store.connector, 0.1, () -> store.spend(0.001)));
+        }
+        assertEquals(store.maxRf - 3, store.rf);
+        assertEquals(0.09, store.buffer, 1e-10);
+        assertTrue(CardPower.call(store.host, store.connector, 0.1, () -> store.spend(0.290001)));
+        assertEquals(store.maxRf - 6, store.rf);
+        assertEquals(0.099999, store.buffer, 1e-10);
     }
 
     @Test
@@ -156,6 +318,20 @@ public class ComputronicsTest {
         store.rf = 0;
         assertFalse(CardPower.call(store.host, store.connector, 0.5, () -> store.spend(1)));
         assertEquals(0, store.buffer, 0);
+    }
+
+    @Test
+    public void privateRobotSupplyLeavesNoUnspentCreditWhenPowerIsDisabled() throws Exception {
+        Power store = new Power();
+        store.rf = 0;
+        assertTrue(CardPower.unmetered(store.connector, () -> store.spend(9)));
+        assertEquals(0, store.buffer, 0);
+        assertThrows(IllegalStateException.class, () -> CardPower.unmetered(store.connector, () -> {
+            assertTrue(store.spend(5));
+            throw new IllegalStateException("Driver failed");
+        }));
+        assertEquals(0, store.buffer, 0);
+        assertEquals(0, store.rf);
     }
 
     @Test
@@ -198,7 +374,9 @@ public class ComputronicsTest {
 
     private static final class Power {
 
-        private int rf = 20;
+        private int maxRf = 20;
+        private int rf = maxRf;
+        private double capacity = 10D;
         private double buffer;
 
         private final MachineHost host = (MachineHost) Proxy.newProxyInstance(
@@ -214,7 +392,7 @@ public class ComputronicsTest {
             }
             case "receiveEnergy" -> {
             int amount = (int) args[0];
-            assertTrue(amount > 0 && amount + rf <= 20);
+            assertTrue(amount > 0 && amount + rf <= maxRf);
             if (!(boolean) args[1]) rf += amount;
             yield amount;
             }
@@ -226,10 +404,10 @@ public class ComputronicsTest {
             new Class<?>[] { Connector.class },
             (proxy, method, args) -> switch (method.getName()) {
             case "localBuffer" -> buffer;
-            case "localBufferSize" -> 10D;
+            case "localBufferSize" -> capacity;
             case "changeBuffer" -> {
             double requested = buffer + (double) args[0];
-            buffer = Math.min(10, Math.max(0, requested));
+            buffer = Math.min(capacity, Math.max(0, requested));
             yield requested - buffer;
             }
             default -> throw new AssertionError(method);

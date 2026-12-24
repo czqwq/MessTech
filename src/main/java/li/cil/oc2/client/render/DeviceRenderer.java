@@ -2,6 +2,8 @@
 
 package li.cil.oc2.client.render;
 
+import java.util.List;
+
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.FontRenderer;
 import net.minecraft.client.renderer.ItemRenderer;
@@ -20,8 +22,10 @@ import net.minecraft.util.StatCollector;
 import net.minecraftforge.common.util.ForgeDirection;
 
 import org.lwjgl.opengl.GL11;
+import org.lwjgl.opengl.GL12;
 
 import li.cil.oc2.Content;
+import li.cil.oc2.block.DeviceOrientation;
 import li.cil.oc2.block.DeviceTile;
 import li.cil.oc2.bus.BusCable;
 import li.cil.oc2.client.projector.ProjectorRenderer;
@@ -62,7 +66,8 @@ final class DeviceRenderer extends TileEntitySpecialRenderer {
                 if (!tile.active()) return;
             }
             case "disk_drive", "flash_drive" -> {
-                if (!tile.active() && tile.getStackInSlot(0) == null) return;
+                if (!tile.active() && tile.driveInventory()
+                    .getStackInSlot(0) == null) return;
             }
             case "terminal", "computer" -> {
                 ForgeDirection n = tile.facing();
@@ -115,22 +120,17 @@ final class DeviceRenderer extends TileEntitySpecialRenderer {
         }
     }
 
-    private static void orient(ForgeDirection facing) {
+    private static void orient(DeviceTile tile) {
+        int meta = tile.getBlockMetadata();
         GL11.glTranslatef(0.5f, 0.5f, 0.5f);
-        switch (facing) {
-            case UP -> GL11.glRotatef(90, 1, 0, 0);
-            case DOWN -> GL11.glRotatef(-90, 1, 0, 0);
-            case WEST -> GL11.glRotatef(90, 0, 1, 0);
-            case EAST -> GL11.glRotatef(-90, 0, 1, 0);
-            case SOUTH -> GL11.glRotatef(180, 0, 1, 0);
-            default -> {}
-        }
+        GL11.glRotatef(-DeviceOrientation.rotationY(tile.kind(), meta), 0, 1, 0);
+        GL11.glRotatef(-DeviceOrientation.rotationX(tile.kind(), meta), 1, 0, 0);
         GL11.glTranslatef(-0.5f, -0.5f, -0.5f);
     }
 
     private void screen(DeviceTile tile, boolean remote, double x, double y, double z) {
         double distance = (x + 0.5) * (x + 0.5) + (y + 0.5) * (y + 0.5) + (z + 0.5) * (z + 0.5);
-        orient(tile.facing());
+        orient(tile);
         // Pixel coordinates, origin at the top left of the front bezel, Z positive towards the camera.
         GL11.glTranslatef(1, 1, remote ? 10 / 16f : 0);
         GL11.glScalef(-1 / 16f, -1 / 16f, -1 / 16f);
@@ -149,9 +149,14 @@ final class DeviceRenderer extends TileEntitySpecialRenderer {
             GL11.glPushMatrix();
             try {
                 GL11.glTranslatef(3, 3, 0);
-                GL11.glScalef(0.08f, 0.08f, 0.08f);
-                Minecraft.getMinecraft().fontRenderer
-                    .drawSplitString(StatCollector.translateToLocal(error), 0, 0, 125, 0xFFEE3322);
+                GL11.glScalef(0.1f, 0.1f, 0.1f);
+                FontRenderer font = Minecraft.getMinecraft().fontRenderer;
+                List<String> lines = font.listFormattedStringToWidth(StatCollector.translateToLocal(error), 100);
+                for (int i = 0; i < lines.size(); i++) {
+                    String line = lines.get(i);
+                    int left = lines.size() == 1 ? (100 - font.getStringWidth(line)) / 2 : 0;
+                    font.drawString(line, left, i * font.FONT_HEIGHT, 0xFFEE3322);
+                }
             } finally {
                 GL11.glPopMatrix();
             }
@@ -162,7 +167,18 @@ final class DeviceRenderer extends TileEntitySpecialRenderer {
             .getLong("oc2FrameError");
         long dt = tile.getWorldObj()
             .getTotalWorldTime() - frameError;
-        if (!error.isEmpty() || remote && frameError != 0 && dt >= 0 && dt <= 2) flatOverlay(STATUS);
+        if (remote ? frameError != 0 && dt >= 0 && dt <= 2 : statusVisible(error, System.currentTimeMillis())) {
+            flatOverlay(STATUS);
+        }
+    }
+
+    static boolean statusVisible(String error, long timeMillis) {
+        // Different blink intervals let players diagnose bus faults from outside the GUI.
+        return switch (error) {
+            case "gui.oc2.computer.bus_state.too_complex" -> timeMillis / 1000 % 2 == 1;
+            case "gui.oc2.computer.bus_state.multiple_controllers" -> timeMillis / 250 % 2 == 1;
+            default -> !error.isEmpty();
+        };
     }
 
     private void flatOverlay(ResourceLocation image) {
@@ -201,11 +217,12 @@ final class DeviceRenderer extends TileEntitySpecialRenderer {
 
     private void media(DeviceTile tile, boolean flash) {
         String id = flash ? "flash_memory" : "floppy";
-        ItemStack stack = tile.getStackInSlot(0);
+        ItemStack stack = tile.driveInventory()
+            .getStackInSlot(0);
         if (!id.equals(Content.id(stack))) stack = flash ? flashMemory : floppy;
         Item item = stack.getItem();
         ForgeDirection n = tile.facing();
-        orient(n);
+        orient(tile);
         int x = tile.xCoord + n.offsetX;
         int y = tile.yCoord + n.offsetY;
         int z = tile.zCoord + n.offsetZ;
@@ -219,6 +236,7 @@ final class DeviceRenderer extends TileEntitySpecialRenderer {
         if (!flash) GL11.glRotatef(180, 0, 1, 0);
         GL11.glRotatef(flash ? 90 : -90, 1, 0, 0);
         float scale = flash ? 6f / 16 : 0.55f;
+        GL11.glEnable(GL12.GL_RESCALE_NORMAL);
         GL11.glScalef(scale, scale, scale);
         GL11.glTranslatef(-0.5f, -0.5f, 1f / 32);
         bindTexture(TextureMap.locationItemsTexture);
@@ -259,18 +277,11 @@ final class DeviceRenderer extends TileEntitySpecialRenderer {
     private static void label(DeviceTile tile) {
         Minecraft mc = Minecraft.getMinecraft();
         MovingObjectPosition hit = mc.objectMouseOver;
-        ForgeDirection side = ForgeDirection.getOrientation(hit.sideHit);
-        double best = 0;
-        for (ForgeDirection n : ForgeDirection.VALID_DIRECTIONS) {
-            double d = (hit.hitVec.xCoord - tile.xCoord - 0.5) * n.offsetX
-                + (hit.hitVec.yCoord - tile.yCoord - 0.5) * n.offsetY
-                + (hit.hitVec.zCoord - tile.zCoord - 0.5) * n.offsetZ;
-            if (d > best || d == best && n.ordinal() == hit.sideHit) {
-                best = d;
-                side = n;
-            }
-        }
-        if ((BusCable.interfaces(tile) & 1 << side.ordinal()) == 0) return;
+        ForgeDirection side = BusCable.hit(
+            ForgeDirection.getOrientation(hit.sideHit),
+            hit.hitVec.xCoord - tile.xCoord,
+            hit.hitVec.yCoord - tile.yCoord,
+            hit.hitVec.zCoord - tile.zCoord);
         String name = BusCable.name(tile, side);
         if (name.isEmpty()) return;
         GL11.glTranslatef(
@@ -281,6 +292,23 @@ final class DeviceRenderer extends TileEntitySpecialRenderer {
         GL11.glRotatef(RenderManager.instance.playerViewX, 1, 0, 0);
         GL11.glScalef(-0.025f, -0.025f, 0.025f);
         FontRenderer font = mc.fontRenderer;
-        font.drawStringWithShadow(name, -font.getStringWidth(name) / 2, 0, 0xFFFFFFFF);
+        int halfWidth = font.getStringWidth(name) / 2;
+        // Wall-mounted plugs can have their label inside the attached block. Follow vanilla's
+        // nameplate rendering: a dim pass through the wall, then an opaque pass where visible.
+        GL11.glDepthMask(false);
+        GL11.glDisable(GL11.GL_DEPTH_TEST);
+        GL11.glDisable(GL11.GL_TEXTURE_2D);
+        Tessellator t = Tessellator.instance;
+        t.startDrawingQuads();
+        t.setColorRGBA_I(0, 64);
+        t.addVertex(-halfWidth - 1, -1, 0);
+        t.addVertex(-halfWidth - 1, font.FONT_HEIGHT, 0);
+        t.addVertex(halfWidth + 1, font.FONT_HEIGHT, 0);
+        t.addVertex(halfWidth + 1, -1, 0);
+        t.draw();
+        GL11.glEnable(GL11.GL_TEXTURE_2D);
+        font.drawString(name, -halfWidth, 0, 0x20FFFFFF);
+        GL11.glEnable(GL11.GL_DEPTH_TEST);
+        font.drawString(name, -halfWidth, 0, 0xFFFFFFFF);
     }
 }

@@ -20,15 +20,34 @@ import codechicken.nei.LayoutManager;
 import codechicken.nei.api.IBookmarkContainerHandler;
 import codechicken.nei.api.INEIGuiHandler;
 import codechicken.nei.guihook.IContainerObjectHandler;
+import codechicken.nei.recipe.GuiOverlayButton;
+import codechicken.nei.recipe.GuiRecipe;
+import codechicken.nei.recipe.GuiRecipeButton;
 import codechicken.nei.recipe.StackInfo;
+import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 
 /** NEI receives hover targets for R/U and bookmarks, while the terminals keep their own quantity tooltips. */
-final class GridHooks implements INEIGuiHandler, IContainerObjectHandler, IBookmarkContainerHandler {
+public final class GridHooks implements INEIGuiHandler, IContainerObjectHandler, IBookmarkContainerHandler {
 
     private WeakReference<GridScreen> previous = new WeakReference<>(null);
     private int syncMode;
     private String previousGrid = "";
     private String previousNei = "";
+
+    @SubscribeEvent
+    public void recipeButtons(GuiRecipeButton.UpdateRecipeButtonsEvent.Post event) {
+        if (!(event.gui instanceof GuiRecipe<?>recipe) || !(recipe.firstGui instanceof GridScreen.Crafting grid))
+            return;
+        // Leave custom buttons and unrelated recipe pages alone, including processing patterns.
+        for (int i = 0; i < event.buttonList.size(); i++) {
+            GuiRecipeButton button = event.buttonList.get(i);
+            if (button instanceof GuiOverlayButton fill && fill.getClass() == GuiOverlayButton.class
+                && fill.firstGui == grid
+                && fill.handlerRef.getOverlayHandler(grid) instanceof CraftingTransfer) {
+                event.buttonList.set(i, new CraftingRequestButton(grid, fill));
+            }
+        }
+    }
 
     @Override
     public boolean hideItemPanelSlot(GuiContainer gui, int x, int y, int width, int height) {

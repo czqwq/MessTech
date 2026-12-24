@@ -46,6 +46,8 @@ final class SecurityCardScreen extends GuiContainer {
         super.initGui();
         buttonList.clear();
         if (!SecurityCards.fallback(menu.held())) {
+            buttonList
+                .add(new GuiButton(SecurityCardContainer.UNBIND, guiLeft + 8, guiTop + 4, 70, 14, label("unbind")));
             buttonList.add(new GuiButton(SecurityCardContainer.PREVIOUS, guiLeft + 82, guiTop + 4, 16, 14, "<"));
             buttonList.add(new GuiButton(SecurityCardContainer.NEXT, guiLeft + 201, guiTop + 4, 16, 14, ">"));
         }
@@ -97,7 +99,6 @@ final class SecurityCardScreen extends GuiContainer {
         if (SecurityCards.fallback(card)) {
             fontRendererObj.drawString(label("everyone"), 8, 7, 0x404040);
         } else {
-            fontRendererObj.drawString(label("player"), 8, 7, 0x404040);
             String name = fontRendererObj.trimStringToWidth(SecurityCards.name(card), 100);
             fontRendererObj.drawString(name, 150 - fontRendererObj.getStringWidth(name) / 2, 7, 0x17334C);
         }
@@ -115,12 +116,12 @@ final class SecurityCardScreen extends GuiContainer {
             wrap(tooltip, StatCollector.translateToLocal(permission.key + ".description"));
             if (SecurityCards.modified(menu.held(), permission)) tooltip.add(label("modified"));
             drawHoveringText(tooltip, x, y, fontRendererObj);
-        } else if (x >= guiLeft + 82 && x < guiLeft + 217
+        } else if (x >= guiLeft + 8 && x < guiLeft + 217
             && y >= guiTop + 4
             && y < guiTop + 18
             && !SecurityCards.fallback(menu.held())) {
                 List<String> tooltip = new ArrayList<>();
-                wrap(tooltip, label("cycle"));
+                wrap(tooltip, label(x < guiLeft + 82 ? "unbind_hint" : "cycle"));
                 drawHoveringText(tooltip, x, y, fontRendererObj);
             }
     }

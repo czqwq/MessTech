@@ -89,7 +89,13 @@ GT5U 的定域视界曲率约束机械方块需要 UIV 螺线管和 UIV 束流�
 
 未染色的物品总线和流体输入仓由所有线程共享。染色后按 `染料编号 % 4 + 1` 指定线程。一次配方只组合一种颜色与未染色的普通输入。例如黑色和蓝色都指向线程 1，但黑色总线与蓝色流体仓不能共同支付同一份配方。双输入仓的每份样板独立匹配。
 
-线程启动时先匹配物料，再根据库存扣除其他任务已占用的需求，估算能同时做多少份。粒子暂时不足时允许先投入一份物料等待。合成进度按实际收到的粒子累计。两项粒子相同时会合并计算可用数量。成品输出受阻时，线程保留尚未送出的成品并停止扣电，其他线程可以继续运行。
+**束流每 20 tick 结算一次，合成线程每 tick 独立检查进度。** 本 tick 成功扣电并收到所需粒子后，线程立即交付产物，同一 tick 可以接下一批。新任务最早在下一次扣电后完成。中途换批不会重置加速进度、再次消耗增压液或提前发出束流。若第 20 tick 恰好收到自动回流的最后一批粒子，线程可以当场完成。
+
+开工时先检查物料、可用粒子和输出空间。两项需求为同种粒子时合并计算。材料结算成功后，按库存确定并行的任务会拿到对应的整批粒子。粒子不足仍允许投料一份等待。每次凑齐整批的线程排到队尾，空等不会改变优先顺序。进度条显示已交付的粒子比例，潜行查看 Waila 可见已交付数和需求总数。
+
+需要两种粒子的任务在缺少其中一种时，会把有争用的另一种留给能用上它的任务。两种粒子都曾到货后，大批次也能跨包积累。若多条线程需要同一组粒子，零散来料优先补齐已有部分进度的任务。例如两条线程都在等氢配方，依次送入 60 个质子、100 个电子、620 个电子、60 个质子，可以完成其中一份。
+
+机器按单份配方可能产生的最大产量检查空间，再决定并行数。例如每份产出 1,000 L、可用空间为 2,048,000 L 时，该批最多开 2,048 并行。某条配方没有输出空间时，线程会继续尝试同一组输入能匹配的其他配方。若其他线程先占用了空间，或旧存档的批次超过总仓容，机器会先交付能装下的部分。剩余产物随任务保存，等待输出的线程不扣电。腾出空间后只补送余量，概率产物不会重抽。
 
 **供电要按同时运行的总功率准备。** 新任务只按单份配方 EU/t 检查机器输入能力，不为束流或其他线程预留电力。每条进行中的线程按原配方 EU/t 耗电，等待粒子期间照常扣电，并行数不额外放大功率。GT 每 tick 统一扣除束流和各线程的合计耗电，机器不会在束流与合成之间轮流供电。
 
@@ -97,9 +103,21 @@ GT5U 的定域视界曲率约束机械方块需要 UIV 螺线管和 UIV 束流�
 
 **操作示例**。把流体输入仓染黑并供给 2,000 L 氢，接入物品输出总线。让北侧 CMS 的一路经束流管回流，或用 UIV 升级把这一路设为自动，并允许该仓输出质子和电子。确保对撞能量覆盖两种粒子的阈值。GT5U 的未知粒子配方一份需要 120 个质子与 720 个电子，产出概率 20.85%。若粒子需求已满足却没有产物，先核对配方概率和输出总线空间。
 
-线程与配方依据为 [OmegaCraftingBase](../../src/main/java/com/MessTech/common/machine/OmegaCraftingBase.java) 的 `checkAndStartThread`、`tryRecipe`、`Inputs.tryGroup`，[OmegaParticleDemand](../../src/main/java/com/MessTech/common/machine/omega/OmegaParticleDemand.java) 和 [MTMultiThreadMachineBase](../../src/main/java/com/MessTech/common/machine/Base/MTMultiThreadMachineBase.java) 的 `onRunningTick`、`finishTask`。染料编号见 GT5U `Dyes`，示例取自 `BeamCrafterRecipes.run` 的首条氢配方。
+线程与配方的实现见 [OmegaCraftingBase](../../src/main/java/com/MessTech/common/machine/OmegaCraftingBase.java) 的 `checkAndStartThread`、`tryRecipe`、`tryBatch` 和 `Inputs.tryGroup`，[主控](../../src/main/java/com/MessTech/common/machine/MTOmegaHadronCollider.java) 的 `runMachine`、`finishWorkers` 和 `startWorkers`，以及 [束流周期](../../src/main/java/com/MessTech/common/machine/omega/OmegaCycle.java)、[粒子分配](../../src/main/java/com/MessTech/common/machine/omega/OmegaParticleBuffer.java)、[任务进度](../../src/main/java/com/MessTech/common/machine/omega/OmegaParticleDemand.java) 和 [产物交付](../../src/main/java/com/MessTech/common/machine/omega/OmegaOutput.java)。染料编号见 GT5U `Dyes`，示例取自 `BeamCrafterRecipes.run` 的首条氢配方。
+
+## ME 库存和 Programmable Hatches
+
+- 同一张 ME 网络的普通库存仓按物品或流体类型共用可扣减的库存。接入 Programmable Hatches 的库存二合一输入仓或其从仓时，每成功匹配一个线程，机器先结算该线程的材料，再为下一个空闲线程读取实际余额。一个库存仓内重复标记同种物料只计一次库存。
+- 同一台 Ω 请只接入同一个库存主仓的一个入口。主仓与其从仓同时接入、或多个从仓指向同一库存主仓，都会让该主仓重复执行提取。Ω 会在扣料前触发 GT5U 的库存提取失败停机。多个独立库存主仓可以共用一张 ME 网。
+- 不同网络可以合并供料。若它们通过存储总线访问同一份物料，模拟库存可能高于实际可提取量。提取短缺时沿用 GT5U 严重停机和原仓的持久失败提示，撤销当前未结算的任务。已经成功结算的任务会保留，GT 已经提取的部分物料不会自动退还。
+- 使用概率样板时，需将支持该功能的 Programmable Hatches 样板主仓接入有概率控制器的 ME 网络。Ω 会在材料结算成功时逐任务上报该样板实际消耗的物料、并行次数与本次抽奖产物。即使整批未命中，概率控制器仍能判断是否需要补料。等待粒子、堵塞重试和读档不会重复上报。
+- 样板主仓可以通过二合一从仓、物品从仓或流体从仓接入。同一缓冲区的物品和流体从仓共享一份抽奖记录。不同概率缓冲区分开匹配。普通仓可以补充单面从仓缺少的配料，主仓的共享槽也能提供补充材料。同种物料分开计算。例如概率样板供给 2,000 L 氢，普通仓或共享槽另有 8,000 L 氢，样板这批只计算 1 次合成。
+
+相关实现见 [库存仓识别与结算](../../src/main/java/com/MessTech/common/machine/omega/OmegaStockingHatches.java)、[概率样板适配](../../src/main/java/com/MessTech/common/machine/omega/OmegaChancePattern.java) 和 [多线程基类](../../src/main/java/com/MessTech/common/machine/Base/MTMultiThreadMachineBase.java) 的 `endRecipeProcessing`。
 
 ## 运行特效
+
+环体从停止转为运行且首轮材料结算成功后，主控通过 GT5U 原生声音事件播放 LHC 启动音，受消音器和声音冷却时间限制。单独开启靶室、线程换批和连续对撞不会重复播放启动音。
 
 蓝色外环显示加速，进入对撞后会同时出现反向运转的橙色内环和探测模块脉冲。开启自动回流的线路在对撞时显示回流束，靶室在回流或合成时显示中央能量场。光束用于标识运行状态，实际收到的粒子种类和数量请查看「粒子库存与合成需求」。
 

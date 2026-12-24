@@ -7,6 +7,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagList;
@@ -14,6 +15,7 @@ import net.minecraftforge.common.util.Constants.NBT;
 
 import com.refinedmods.refinedstorage.api.autocrafting.Pattern;
 import com.refinedmods.refinedstorage.api.autocrafting.PatternLayout;
+import com.refinedmods.refinedstorage.api.autocrafting.status.TaskStatus;
 import com.refinedmods.refinedstorage.api.autocrafting.task.ExternalPatternSink;
 import com.refinedmods.refinedstorage.api.autocrafting.task.ExternalPatternSinkDetails;
 import com.refinedmods.refinedstorage.api.autocrafting.task.ExternalPatternSinkId;
@@ -25,6 +27,8 @@ import com.refinedmods.refinedstorage.api.autocrafting.task.TaskSnapshot;
 import com.refinedmods.refinedstorage.api.autocrafting.task.TaskState;
 import com.refinedmods.refinedstorage.api.core.Action;
 import com.refinedmods.refinedstorage.api.resource.ResourceAmount;
+import com.refinedmods.refinedstorage.api.resource.list.MutableResourceList;
+import com.refinedmods.refinedstorage.api.resource.list.MutableResourceListImpl;
 import com.refinedmods.refinedstorage.api.storage.root.RootStorage;
 import com.refinedmods.refinedstorage.legacy.RSNode;
 import com.refinedmods.refinedstorage.legacy.external.RSExternal;
@@ -34,7 +38,10 @@ import com.refinedmods.refinedstorage.legacy.network.RSNetworks;
 /** Execution uses the actual RS2 task state machine. Processing inputs are staged until the sink owns them. */
 final class CraftJob implements ExternalPatternSinkProvider, StepBehavior, TaskListener {
 
-    final TaskImpl task;
+    TaskImpl task;
+    final TaskStatus.TaskInfo info;
+    final UUID recipient;
+    private final String queue;
     private final Set<Pattern> required;
     private final Map<ExternalPatternSinkId, CraftDelivery> deliveries = new LinkedHashMap<>();
     private int outstanding;
@@ -42,8 +49,15 @@ final class CraftJob implements ExternalPatternSinkProvider, StepBehavior, TaskL
     private CraftCatalog current;
     private boolean released;
 
-    CraftJob(TaskImpl task, TaskSnapshot snapshot) {
+    CraftJob(TaskImpl task, TaskSnapshot snapshot, UUID recipient, String queue) {
         this.task = task;
+        this.info = new TaskStatus.TaskInfo(
+            snapshot.id(),
+            snapshot.resource(),
+            snapshot.amount(),
+            snapshot.startTime());
+        this.recipient = recipient;
+        this.queue = queue;
         required = new HashSet<>(
             snapshot.patterns()
                 .keySet());
@@ -56,23 +70,34 @@ final class CraftJob implements ExternalPatternSinkProvider, StepBehavior, TaskL
         }
     }
 
-    static CraftJob read(NBTTagCompound data) {
+    static CraftJob read(NBTTagCompound data, String queue) {
         TaskSnapshot snapshot = RSTaskCodec.read(data.getCompoundTag("Task"));
-        CraftJob job = new CraftJob(new TaskImpl(snapshot), snapshot);
-        NBTTagList list = data.getTagList("Deliveries", NBT.TAG_COMPOUND);
-        if (list.tagCount() > RSTaskCodec.MAX_PENDING) throw new IllegalArgumentException("Delivery count");
+        UUID recipient = data.hasKey("RecipientMost", NBT.TAG_LONG) && data.hasKey("RecipientLeast", NBT.TAG_LONG)
+            ? new UUID(data.getLong("RecipientMost"), data.getLong("RecipientLeast"))
+            : null;
+        CraftJob job = new CraftJob(new TaskImpl(snapshot), snapshot, recipient, queue);
+        NBTTagList list = RSTaskCodec.list(data, "Deliveries", RSTaskCodec.MAX_PENDING);
         for (int i = 0; i < list.tagCount(); ++i) {
             CraftDelivery delivery = CraftDelivery.read(list.getCompoundTagAt(i), snapshot);
             if (job.deliveries.put(delivery.sink, delivery) != null) {
                 throw new IllegalArgumentException("Duplicate processing buffer");
             }
         }
+        // Existing saves can still have partially returned buffers separate from the task inventory.
+        if (job.cancelled && snapshot.state() == TaskState.RETURNING_INTERNAL_STORAGE
+            && (!job.deliveries.isEmpty() || !snapshot.patterns()
+                .isEmpty()))
+            job.prepareRefund(snapshot);
         return job;
     }
 
     NBTTagCompound write() {
         NBTTagCompound data = new NBTTagCompound();
         data.setTag("Task", RSTaskCodec.write(task.createSnapshot()));
+        if (recipient != null) {
+            data.setLong("RecipientMost", recipient.getMostSignificantBits());
+            data.setLong("RecipientLeast", recipient.getLeastSignificantBits());
+        }
         NBTTagList list = new NBTTagList();
         for (CraftDelivery delivery : deliveries.values()) list.appendTag(delivery.write());
         data.setTag("Deliveries", list);
@@ -94,12 +119,29 @@ final class CraftJob implements ExternalPatternSinkProvider, StepBehavior, TaskL
         return cancelled;
     }
 
+    boolean pending(ExternalPatternSinkId sink) {
+        if (cancelled || task.getState() != TaskState.RUNNING) return false;
+        for (TaskSnapshot.PatternSnapshot step : task.createSnapshot()
+            .patterns()
+            .values()) {
+            if (step.externalPattern() != null && step.externalPattern()
+                .pendingSinkIds()
+                .contains(sink)) return true;
+        }
+        return false;
+    }
+
+    boolean canCancel() {
+        return !cancelled && task.getState() != TaskState.RETURNING_INTERNAL_STORAGE
+            && task.getState() != TaskState.COMPLETED;
+    }
+
     boolean cancel() {
-        if (cancelled || finished()) return false;
+        if (!canCancel()) return false;
         // Already delivered inputs belong to the machine. Only undelivered resources and actual task inventory
         // can be returned. Processing outputs still arriving after cancellation remain ordinary network stock.
-        for (TaskSnapshot.PatternSnapshot p : task.createSnapshot()
-            .patterns()
+        TaskSnapshot snapshot = task.createSnapshot();
+        for (TaskSnapshot.PatternSnapshot p : snapshot.patterns()
             .values()) {
             if (p.externalPattern() == null) continue;
             for (ExternalPatternSinkId sink : p.externalPattern()
@@ -109,7 +151,43 @@ final class CraftJob implements ExternalPatternSinkProvider, StepBehavior, TaskL
         }
         task.cancel();
         cancelled = true;
+        prepareRefund(snapshot);
         return true;
+    }
+
+    /**
+     * The old two-phase return blocked every internal item if even one fluid from a staged batch did not fit.
+     * Move the unaccepted portion into the ordinary return inventory. The monitor now shows exactly what remains,
+     * including across saves, and every resource gets its own chance to fit on each retry.
+     */
+    private void prepareRefund(TaskSnapshot snapshot) {
+        TaskSnapshot refund = refund(snapshot, deliveries.values());
+        if (refund == null) return;
+        task = new TaskImpl(refund);
+        deliveries.clear();
+        required.clear();
+        outstanding = 0;
+    }
+
+    static TaskSnapshot refund(TaskSnapshot snapshot, Collection<CraftDelivery> deliveries) {
+        MutableResourceList stock = snapshot.copyInternalStorage();
+        for (CraftDelivery delivery : deliveries) {
+            // CraftPlanner.safeTotals bounds new jobs. Keep the original buffers for out-of-range older saves.
+            if (!delivery.copyTo(stock)) return null;
+        }
+        return new TaskSnapshot(
+            snapshot.id(),
+            snapshot.resource(),
+            snapshot.amount(),
+            snapshot.actor(),
+            snapshot.notifyActor(),
+            snapshot.startTime(),
+            Map.of(),
+            List.of(),
+            MutableResourceListImpl.create(),
+            stock,
+            TaskState.RETURNING_INTERNAL_STORAGE,
+            true);
     }
 
     boolean step(RootStorage storage, CraftCatalog catalog) {
@@ -203,7 +281,7 @@ final class CraftJob implements ExternalPatternSinkProvider, StepBehavior, TaskL
             deliveries.computeIfAbsent(id, key -> new CraftDelivery(key, pattern, node.facing))
                 .stage(items);
             outstanding++;
-            CraftMachines.accepted(node, task.getId());
+            CraftMachines.accepted(node, task.getId(), queue);
             return Result.ACCEPTED;
         }
 
@@ -214,7 +292,11 @@ final class CraftJob implements ExternalPatternSinkProvider, StepBehavior, TaskL
 
         @Override
         public ExternalPatternSinkDetails getDetails() {
-            return null;
+            return new RSCrafting.CraftLocation(
+                node.getWorldObj().provider.dimensionId,
+                node.xCoord,
+                node.yCoord,
+                node.zCoord);
         }
     }
 }

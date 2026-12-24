@@ -1,6 +1,7 @@
 package com.refinedmods.refinedstorage.legacy.matrix;
 
 import java.util.Arrays;
+import java.util.List;
 
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
@@ -26,11 +27,13 @@ final class MatrixDraft {
     final ResourceAmount[] crafting = new ResourceAmount[CRAFT];
     final ResourceAmount[] inputs = new ResourceAmount[SIDE];
     final ResourceAmount[] outputs = new ResourceAmount[SIDE];
+    final String[] tags = new String[SIDE];
 
     void clear() {
         if (processing) {
             Arrays.fill(inputs, null);
             Arrays.fill(outputs, null);
+            Arrays.fill(tags, null);
         } else {
             Arrays.fill(crafting, null);
         }
@@ -49,24 +52,61 @@ final class MatrixDraft {
     }
 
     void set(int index, ResourceAmount value) {
-        if (contains(index)) cells(index)[index % SIDE] = value;
+        if (!contains(index)) return;
+        if (processing && index < SIDE
+            && (value == null || inputs[index] == null
+                || !value.resource()
+                    .equals(inputs[index].resource())))
+            tags[index] = null;
+        cells(index)[index % SIDE] = value;
     }
 
-    void copyFrom(ItemStack pattern) {
+    /** Select only alternatives derived from the actual input on the server. Never accept a client tag. */
+    boolean cycleTag(int index, boolean reverse) {
+        if (!processing || index < 0 || index >= SIDE || inputs[index] == null) return false;
+        RSKey key = (RSKey) inputs[index].resource();
+        if (key.isFluid()) return false;
+        List<String> options = RSPattern.availableTags(key);
+        tags[index] = nextTag(tags[index], options, reverse);
+        return true;
+    }
+
+    static String nextTag(String current, List<String> options, boolean reverse) {
+        int position = 0;
+        if ("=".equals(current)) position = 1;
+        else if (current != null && !current.isEmpty()) {
+            int index = options.indexOf(current);
+            if (index < 0) return null; // A saved tag disappeared from the ore dictionary.
+            position = index + 2;
+        }
+        int next = Math.floorMod(position + (reverse ? -1 : 1), options.size() + 2);
+        return switch (next) {
+            case 0 -> null;
+            case 1 -> "=";
+            default -> options.get(next - 2);
+        };
+    }
+
+    boolean copyFrom(ItemStack pattern) {
+        ResourceAmount[] src = RSPattern.inputs(pattern);
+        if (empty(src)) return false;
         processing = RSPattern.processing(pattern);
         fuzzy = RSPattern.fuzzy(pattern);
         clear();
-        ResourceAmount[] src = RSPattern.inputs(pattern);
         ResourceAmount[] dst = processing ? inputs : crafting;
         System.arraycopy(src, 0, dst, 0, Math.min(src.length, dst.length));
         if (processing) {
             src = RSPattern.outputs(pattern);
             System.arraycopy(src, 0, outputs, 0, Math.min(src.length, outputs.length));
+            String[] choices = RSPattern.tags(pattern);
+            System.arraycopy(choices, 0, tags, 0, Math.min(choices.length, tags.length));
         }
+        return true;
     }
 
     ItemStack encode(World world) {
-        return processing ? RSPattern.processing(keys(inputs), amounts(inputs), keys(outputs), amounts(outputs), fuzzy)
+        return processing
+            ? RSPattern.processing(keys(inputs), amounts(inputs), keys(outputs), amounts(outputs), fuzzy, tags)
             : RSPattern.crafting(world, keys(crafting), fuzzy);
     }
 
@@ -105,9 +145,9 @@ final class MatrixDraft {
         NBTTagCompound out = new NBTTagCompound();
         out.setBoolean("Processing", processing);
         out.setBoolean("Fuzzy", fuzzy);
-        out.setTag("Crafting", writeCells(crafting));
-        out.setTag("Inputs", writeCells(inputs));
-        out.setTag("Outputs", writeCells(outputs));
+        out.setTag("Crafting", writeCells(crafting, null));
+        out.setTag("Inputs", writeCells(inputs, tags));
+        out.setTag("Outputs", writeCells(outputs, null));
         return out;
     }
 
@@ -115,13 +155,13 @@ final class MatrixDraft {
         MatrixDraft draft = new MatrixDraft();
         draft.processing = tag.getBoolean("Processing");
         draft.fuzzy = tag.getBoolean("Fuzzy");
-        readCells(tag.getTagList("Crafting", NBT.TAG_COMPOUND), draft.crafting, true);
-        readCells(tag.getTagList("Inputs", NBT.TAG_COMPOUND), draft.inputs, false);
-        readCells(tag.getTagList("Outputs", NBT.TAG_COMPOUND), draft.outputs, false);
+        readCells(tag.getTagList("Crafting", NBT.TAG_COMPOUND), draft.crafting, true, null);
+        readCells(tag.getTagList("Inputs", NBT.TAG_COMPOUND), draft.inputs, false, draft.tags);
+        readCells(tag.getTagList("Outputs", NBT.TAG_COMPOUND), draft.outputs, false, null);
         return draft;
     }
 
-    private static NBTTagList writeCells(ResourceAmount[] cells) {
+    private static NBTTagList writeCells(ResourceAmount[] cells, String[] tags) {
         NBTTagList result = new NBTTagList();
         for (int i = 0; i < cells.length; i++) {
             ResourceAmount value = cells[i];
@@ -129,12 +169,13 @@ final class MatrixDraft {
             NBTTagCompound entry = ((RSKey) value.resource()).write();
             entry.setByte("Slot", (byte) i);
             entry.setLong("Count", value.amount());
+            if (tags != null && tags[i] != null && !tags[i].isEmpty()) entry.setString("OreTag", tags[i]);
             result.appendTag(entry);
         }
         return result;
     }
 
-    private static void readCells(NBTTagList list, ResourceAmount[] cells, boolean crafting) {
+    private static void readCells(NBTTagList list, ResourceAmount[] cells, boolean crafting, String[] tags) {
         for (int i = 0; i < Math.min(list.tagCount(), cells.length); i++) {
             NBTTagCompound entry = list.getCompoundTagAt(i);
             int index = entry.getByte("Slot");
@@ -143,6 +184,7 @@ final class MatrixDraft {
             if (index < 0 || index >= cells.length || key == null || count <= 0) continue;
             if (crafting ? key.isFluid() || count != 1 : count > RSPattern.limit(key)) continue;
             cells[index] = new ResourceAmount(key, count);
+            if (tags != null && !key.isFluid()) tags[index] = entry.getString("OreTag");
         }
     }
 }

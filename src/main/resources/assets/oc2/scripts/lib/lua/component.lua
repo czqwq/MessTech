@@ -2,12 +2,15 @@
 -- OpenOS component discovery on the OC2 device bus. Each result of list() is
 -- both an address -> type table and an independent callable iterator.
 local check = require("oc1.check")
+local reclaim = require("oc1.memory")
+local try = require("oc1.try")
 local component = {}
 local entries, order, primary, previous = nil, nil, {}, nil
+local announcedAdded, announcedRemoved = {}, {}
 local removedPrimary = {}
 local proxies = setmetatable({}, {__mode = "v"})
 local providers = {"oc1.platform", "oc1.gpu", "oc1.drives", "oc1.peripherals"}
-local hostId, lastScan
+local hostId, lastScan, generation
 local vanillaNames = {
   beacon="beacon", brewing_stand="brewing_stand", comparator="comparator",
   furnace="furnace", note_block="note_block", spawner="mob_spawner",
@@ -39,7 +42,7 @@ local function detectHost(devices, list)
   if hostId then return hostId end
   for _, dev in ipairs(list) do
     if hasType(dev, "system") then
-      local ok, value = pcall(devices.invoke, devices, dev.deviceId, "address")
+      local ok, value = try(devices.invoke, devices, dev.deviceId, "address")
       hostId = (ok and type(value) == "string" and value) or dev.deviceId
       return hostId
     end
@@ -51,7 +54,8 @@ local function now()
   return computer and computer.uptime and computer.uptime() or os.clock()
 end
 
-local function scan()
+local function scan(refresh)
+  reclaim()
   local devices = require("devices")
   local list = devices:list()
   local machine = detectHost(devices, list)
@@ -68,11 +72,15 @@ local function scan()
   for _, name in ipairs(providers) do
     require(name)(add, devices, list, machine)
   end
+  local bridges = {}
   for _, dev in ipairs(list) do
     if hasType(dev, "opencomputers") then
+      bridges[dev.deviceId] = true
       require("oc1.bridge").discover(add, devices, dev.deviceId)
     end
   end
+  local bridge = package.loaded["oc1.bridge"]
+  if bridge then bridge.reconcile(devices, bridges) end
   for _, dev in ipairs(list) do
     if dev.typeNames and not hasType(dev, "system") then
       local entry = add(dev.deviceId, deviceType(dev))
@@ -90,11 +98,13 @@ local function scan()
       if primary[old.type] == addr then
         removedPrimary[old.type], primary[old.type] = addr, nil
       end
-    elseif (entry.remote and entry.remote == old.remote) or (entry.bus and entry.bus == old.bus) then
+    elseif refresh or generation ~= devices.generation or entry.bus ~= old.bus or entry.remote ~= old.remote then
+      proxies[addr] = nil
+    elseif entry.remote or entry.bus then
       entry.methods, entry.fields, entry.docs = old.methods, old.fields, old.docs
     end
   end
-  entries, order, lastScan = found, addresses, now()
+  entries, order, lastScan, generation = found, addresses, now(), devices.generation
   if not previous then
     previous = {}
     for addr, entry in pairs(found) do previous[addr] = entry.type end
@@ -102,12 +112,19 @@ local function scan()
 end
 
 function component.refresh()
-  scan()
+  scan(true)
 end
 
--- Native OC already posts insertion/removal notifications. Don't reproduce
--- that same notification if an unrelated OC2 bus rescan follows it.
-function component._nativeChanged(address, kind)
+-- Native OC and the OC2 bus may report one transition in either order. If a
+-- rescan got there first, consume its matching native notification only once.
+function component._nativeChanged(address, kind, removed)
+  if type(address) ~= "string" or type(kind or removed) ~= "string" then return false end
+  local announced = kind and announcedAdded or announcedRemoved
+  local duplicate = announced[address] == (kind or removed)
+  announced[address] = nil
+  if duplicate then return false end
+  -- An opposite transition makes a delayed marker for this UUID obsolete.
+  announcedAdded[address], announcedRemoved[address] = nil, nil
   if previous then previous[address] = kind end
   if entries and entries[address] then
     -- Removal and immediate replacement can share a UUID and a type but
@@ -116,6 +133,7 @@ function component._nativeChanged(address, kind)
     entries[address].methods = nil
   end
   lastScan = nil
+  return true
 end
 
 -- A single hot-plug notification may be delivered to several threads. Only
@@ -148,6 +166,9 @@ function component._changes()
     if snapshot[addr] ~= kind then removed[addr] = kind end
   end
   previous = snapshot
+  -- Other listeners can see the same bus change before the native event.
+  -- Their empty rescans must not discard the outstanding notifications.
+  if next(added) or next(removed) then announcedAdded, announcedRemoved = added, removed end
   return added, removed
 end
 
@@ -158,15 +179,31 @@ local function lookup(address)
   return entries[address]
 end
 
+-- An address can disappear between list(), slot() and the two metadata RPCs.
+-- OC reports discovery failures as nil, reason. Invoking a method still raises.
+local function unavailable(entry, reason)
+  if entries[entry.address] == entry then
+    proxies[entry.address], entry.methods, lastScan = nil, nil, nil
+  end
+  if type(reason) == "string" and reason:find("No such OC component", 1, true) then
+    reason = "no such component"
+  end
+  return nil, reason or "no such component"
+end
+
 local function describe(entry)
   if entry.methods then return entry end
   local methods, fields = {}, {}
   if entry.remote then
-    methods, fields = entry.remote.describe(entry.address)
+    local ok
+    ok, methods, fields = try(entry.remote.describe, entry.address)
+    if not ok then return unavailable(entry, methods) end
     for name in pairs(fields) do methods[name] = nil end
   elseif entry.bus then
+    local ok, descriptors = try(entry.bus.methods, entry.bus, entry.address)
+    if not ok then return unavailable(entry, descriptors) end
     entry.docs = {}
-    for _, method in ipairs(entry.bus:methods(entry.address)) do
+    for _, method in ipairs(descriptors) do
       methods[method.name] = false
       entry.docs[method.name] = method.description
     end
@@ -217,7 +254,11 @@ end
 
 function component.slot(address)
   local entry, reason = lookup(address)
-  if entry and entry.remote then return entry.remote.slot(address) end
+  if entry and entry.remote then
+    local ok, slot = try(entry.remote.slot, address)
+    if not ok then return unavailable(entry, slot) end
+    return slot
+  end
   if entry then return entry.slot end
   return nil, reason
 end
@@ -230,23 +271,29 @@ end
 
 function component.methods(address)
   local entry, reason = lookup(address)
+  if entry then entry, reason = describe(entry) end
   if not entry then return nil, reason end
-  return copy(describe(entry).methods)
+  return copy(entry.methods)
+end
+
+local function copyFields(entry)
+  local fields = {}
+  for key, field in pairs(entry.fields) do fields[key] = copy(field) end
+  return fields
 end
 
 function component.fields(address)
   local entry, reason = lookup(address)
+  if entry then entry, reason = describe(entry) end
   if not entry then return nil, reason end
-  local fields = {}
-  for key, field in pairs(describe(entry).fields) do fields[key] = copy(field) end
-  return fields
+  return copyFields(entry)
 end
 
 function component.doc(address, name)
   check(2, name, "string")
   local entry = assert(lookup(address))
   if entry.remote then return entry.remote.doc(address, name) end
-  describe(entry)
+  assert(describe(entry))
   return entry.docs and entry.docs[name]
 end
 
@@ -328,8 +375,12 @@ function component.proxy(address)
   local entry, reason = lookup(address)
   if not entry then return nil, reason end
   if proxies[address] then return proxies[address] end
-  local proxy = {address = address, type = entry.type, slot = component.slot(address), fields = component.fields(address)}
-  for name in pairs(describe(entry).methods) do
+  local slot, failure = component.slot(address)
+  if slot == nil then return nil, failure end
+  entry, reason = describe(entry)
+  if not entry then return nil, reason end
+  local proxy = {address = address, type = entry.type, slot = slot, fields = copyFields(entry)}
+  for name in pairs(entry.methods) do
     if proxy[name] == nil then
       proxy[name] = setmetatable({address = address, name = name}, callbackMeta)
     end

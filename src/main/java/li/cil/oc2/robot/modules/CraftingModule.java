@@ -9,18 +9,22 @@ import java.util.List;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.inventory.Container;
 import net.minecraft.inventory.IInventory;
+import net.minecraft.inventory.InventoryBasic;
 import net.minecraft.inventory.InventoryCrafting;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.crafting.CraftingManager;
+import net.minecraft.world.WorldServer;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.entity.player.PlayerDestroyItemEvent;
 
 import cpw.mods.fml.common.FMLCommonHandler;
+import li.cil.oc2.Content;
 import li.cil.oc2.io.IOCallback;
 import li.cil.oc2.io.IODeviceDescription;
 import li.cil.oc2.io.IOOutputStream;
 import li.cil.oc2.robot.RobotEntity;
 import li.cil.oc2.rpc.RpcMethod;
+import li.cil.oc2.storage.MediaState;
 
 @IODeviceDescription(name = "CRFTNG")
 public final class CraftingModule extends RobotModule {
@@ -100,16 +104,19 @@ public final class CraftingModule extends RobotModule {
         if (!plan.fits(result, GRID_SIZE, end, start)) return 0;
         if (extra && !robot.consumeEnergy(1, false)) return 0;
 
+        // Listeners receive a mutable grid. Only the original cargo inputs may identify a disk to retire.
+        IInventory mediaInputs = Content.media(Content.id(result)) ? copyGrid(inventory) : null;
         RobotPlayer player = actor();
         boolean committed = false;
         try {
             FMLCommonHandler.instance()
                 .firePlayerCraftingEvent(player, result, grid);
-            result.onCrafting(server(), player, result.stackSize);
-            if (result.stackSize <= 0 || plan.insertRange(result, GRID_SIZE, end, start) != null || !plan.commit()) {
-                return 0;
-            }
+            if (result.stackSize <= 0 || result.getItem() == null) return 0;
+            WorldServer world = server();
+            result.onCrafting(world, player, result.stackSize);
+            if (!commitResult(plan, result, start, end)) return 0;
             committed = true;
+            if (mediaInputs != null) MediaState.crafted(world, mediaInputs, result);
             for (ItemStack tool : destroyed) MinecraftForge.EVENT_BUS.post(new PlayerDestroyItemEvent(player, tool));
             return result.stackSize;
         } finally {
@@ -117,6 +124,18 @@ public final class CraftingModule extends RobotModule {
             // by-products if the inputs were actually consumed and the final output fit.
             player.finish(robot, start, committed);
         }
+    }
+
+    static IInventory copyGrid(IInventory inventory) {
+        IInventory snapshot = new InventoryBasic("oc2.crafting", false, GRID_SIZE);
+        for (int i = 0; i < GRID_SIZE; i++) snapshot.setInventorySlotContents(i, copy(inventory.getStackInSlot(i)));
+        return snapshot;
+    }
+
+    static boolean commitResult(Cargo plan, ItemStack result, int start, int end) {
+        return result.stackSize > 0 && result.getItem() != null
+            && plan.insertRange(result, GRID_SIZE, end, start) == null
+            && plan.commit();
     }
 
     @IOCallback(value = 1, energy = 1)

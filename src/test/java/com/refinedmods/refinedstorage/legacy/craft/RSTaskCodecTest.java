@@ -2,6 +2,7 @@ package com.refinedmods.refinedstorage.legacy.craft;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
@@ -199,7 +200,7 @@ public class RSTaskCodecTest {
 
         @Override
         public ExternalPatternSinkDetails getDetails() {
-            return null;
+            return new RSCrafting.CraftLocation(-1, -320, 67, 144);
         }
     }
 
@@ -230,6 +231,13 @@ public class RSTaskCodecTest {
             external.simulatedIterationInputs()
                 .get(Key.IRON));
         assertEquals(ExternalPatternSink.Result.ACCEPTED, external.lastSinkResult());
+        assertEquals(a.getDetails(), external.lastSinkDetails());
+        assertEquals(0.5D, restored.getPercentageCompleted(), 0D);
+        assertEquals(
+            restored.getStatus()
+                .percentageCompleted(),
+            restored.getPercentageCompleted(),
+            0D);
         assertTrue(external.interceptedAnythingSinceLastStep());
         List<ExternalPatternSinkId> releases = new ArrayList<>();
         TaskListener listener = (pattern, sink) -> releases.add(sink);
@@ -300,6 +308,112 @@ public class RSTaskCodecTest {
     private static NBTTagCompound pattern(NBTTagCompound tag) {
         return tag.getTagList("Patterns", NBT.TAG_COMPOUND)
             .getCompoundTagAt(0);
+    }
+
+    @Test
+    public void unloadedMachineFindsOnlyItsOwnLivePendingLock() {
+        Sink sink = new Sink(ExternalPatternSinkId.create());
+        storage.insert(Key.IRON, 1, Action.EXECUTE, Actor.EMPTY);
+        TaskImpl task = processing(1);
+        step(task);
+        task.step(storage, layout -> List.of(sink), StepBehavior.DEFAULT, TaskListener.EMPTY);
+        NBTTagCompound job = new NBTTagCompound();
+        job.setTag("Task", encode(task.createSnapshot()));
+        NBTTagList jobs = new NBTTagList();
+        jobs.appendTag(job);
+        assertTrue(RSTaskCodec.pending(jobs, task.getId(), sink.id()));
+        assertFalse(RSTaskCodec.pending(jobs, processing(1).getId(), sink.id()));
+        assertFalse(RSTaskCodec.pending(jobs, task.getId(), ExternalPatternSinkId.create()));
+        CraftJob live = new CraftJob(task, task.createSnapshot(), null, "queue");
+        assertTrue(live.pending(sink.id()));
+        assertTrue(live.cancel());
+        assertFalse(live.cancel());
+        assertFalse(live.pending(sink.id()));
+        job.setTag("Task", encode(live.task.createSnapshot()));
+        assertFalse(RSTaskCodec.pending(jobs, task.getId(), sink.id()));
+    }
+
+    @Test
+    public void partialMachineAcceptanceReturnsOnlyTheRemainderAcrossReloads() throws IOException {
+        storage.insert(Key.IRON, 2, Action.EXECUTE, Actor.EMPTY);
+        TaskImpl task = processing(2);
+        step(task);
+        TaskSnapshot reserved = task.createSnapshot();
+        CraftDelivery staged = new CraftDelivery(
+            ExternalPatternSinkId.create(),
+            reserved.patterns()
+                .keySet()
+                .iterator()
+                .next(),
+            2);
+        staged.stage(List.of(new ResourceAmount(Key.COPPER, 5)));
+        StorageImpl machine = new StorageImpl() {
+
+            @Override
+            public long insert(ResourceKey resource, long amount, Action action, Actor actor) {
+                return super.insert(resource, Math.min(3, amount), action, actor);
+            }
+        };
+        assertTrue(staged.send(machine));
+        assertEquals(3, machine.getStored());
+        TaskImpl refund = new TaskImpl(CraftJob.refund(reserved, List.of(staged)));
+        assertFalse(refund.shouldNotify());
+        assertEquals(
+            2,
+            refund.createSnapshot()
+                .internalStorage()
+                .get(Key.COPPER));
+        storage.insert(Key.COPPER, Long.MAX_VALUE, Action.EXECUTE, Actor.EMPTY);
+        step(refund);
+        assertEquals(2, storage.get(Key.IRON));
+        assertEquals(TaskState.RETURNING_INTERNAL_STORAGE, refund.getState());
+        TaskImpl resumed = reload(refund);
+        assertFalse(new CraftJob(resumed, resumed.createSnapshot(), null, "queue").canCancel());
+        storage.extract(Key.COPPER, Long.MAX_VALUE, Action.EXECUTE, Actor.EMPTY);
+        step(resumed);
+        step(reload(resumed));
+        assertEquals(TaskState.COMPLETED, resumed.getState());
+        assertEquals(2, storage.get(Key.IRON));
+        assertEquals(2, storage.get(Key.COPPER));
+        assertEquals(5, storage.get(Key.COPPER) + machine.getStored());
+    }
+
+    @Test
+    public void refundOverflowKeepsBothOriginalReservations() {
+        storage.insert(Key.IRON, 1, Action.EXECUTE, Actor.EMPTY);
+        TaskImpl task = processing(1);
+        step(task);
+        TaskSnapshot snapshot = task.createSnapshot();
+        CraftDelivery staged = new CraftDelivery(
+            ExternalPatternSinkId.create(),
+            snapshot.patterns()
+                .keySet()
+                .iterator()
+                .next(),
+            2);
+        staged.stage(List.of(new ResourceAmount(Key.IRON, Long.MAX_VALUE)));
+        assertNull(CraftJob.refund(snapshot, List.of(staged)));
+        assertEquals(
+            1,
+            snapshot.internalStorage()
+                .get(Key.IRON));
+        assertFalse(staged.empty());
+    }
+
+    @Test
+    public void invalidStateCannotDiscardReservedResources() {
+        storage.insert(Key.IRON, 1, Action.EXECUTE, Actor.EMPTY);
+        TaskImpl task = processing(1);
+        NBTTagCompound unreserved = encode(task.createSnapshot());
+        unreserved.setString("State", TaskState.RUNNING.name());
+        assertThrows(IllegalArgumentException.class, () -> decode(unreserved));
+        step(task);
+        NBTTagCompound reserved = encode(task.createSnapshot());
+        reserved.setString("State", TaskState.COMPLETED.name());
+        assertThrows(IllegalArgumentException.class, () -> decode(reserved));
+        reserved.setString("State", TaskState.RUNNING.name());
+        reserved.setBoolean("Cancelled", true);
+        assertThrows(IllegalArgumentException.class, () -> decode(reserved));
     }
 
     @Test

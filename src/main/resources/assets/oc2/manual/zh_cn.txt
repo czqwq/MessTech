@@ -7,18 +7,21 @@
 > cpm
 
 ## 接入设备
+> wiring
 > redstone_interface
 > opencomputers
 > oc1
 > robot
+> file_import_export_card
 > troubleshooting
 
 ## 如何阅读本手册
+手持计算机专家手册对空右键打开首页，对着 OC2 方块右键可直达相关主题。用螺丝刀扳手和书能再合成一本，扳手会返还。
 按 / 或 Ctrl+F 搜索标题、注册名和正文。用上下键选择结果，按回车打开，按 Esc 清空搜索。
 滚轮可分别滚动目录和正文。用 Page Up、Page Down 翻页，用 Home、End 到达首尾。点击顶部箭头或按左右键浏览历史。
-点击绿色链接可跳到相关主题。点击带底色的命令可复制该行，粘贴到对应的命令行并提交后才会执行。
+点击绿色链接可跳到相关主题，右键返回。点击带底色的命令可复制整行。粘贴到对应的命令行，检查后按回车执行。
 
-# computer|第一台电脑|cpu_riscv cpu_z80 cpu_creative wrench circuit_board transistor
+# computer|第一台电脑|cpu_riscv cpu_z80 cpu_creative circuit_board transistor
 ## 1. 选择处理器
 RISC-V 处理器可启动 OpenOS II 或 Sedna Linux。Z80 处理器运行 CP/M。处理器、固件和启动盘要配套。
 > openos2
@@ -26,9 +29,9 @@ RISC-V 处理器可启动 OpenOS II 或 Sedna Linux。Z80 处理器运行 CP/M�
 > cpm
 
 ## 2. 安装零件
-放下电脑，空手右键打开终端，点击物品栏按钮查看硬件槽位。也可手持螺丝刀扳手右键电脑，直接打开硬件界面。
+放下电脑，空手右键打开终端，点击物品栏按钮查看硬件槽位。也可手持螺丝刀扳手右键电脑侧面，直接打开硬件界面。
 装入处理器、闪存及系统页面列出的其他零件。空白芯片和空白盘里没有启动代码，请在 NEI 中查看带镜像的版本。
-电路板和晶体管是合成材料。用螺丝刀扳手和书可合成另一本手册。
+机箱有一个处理器槽、四个内存槽、四个硬盘槽、一个闪存槽和四个扩展槽。电路板和晶体管用于合成。
 > flash_memory
 
 ## 3. 开机
@@ -36,16 +39,38 @@ RISC-V 处理器可启动 OpenOS II 或 Sedna Linux。Z80 处理器运行 CP/M�
 更换硬件或拆机前请先在系统里关机。潜行时手持螺丝刀扳手右键电脑可拆机。若硬件数据过大，零件会单独掉落，请一并拾取。
 > power
 > console
+> wiring
 > troubleshooting
+
+# wiring|接线与扳手|wrench scrench placement
+## 先看接的是什么
+电脑要接本地外设，用总线接口和总线线缆。投影仪和驱动器从背面接入，键盘从底面接入。
+> bus_cable
+以太网和串口用网络连接器及网线。外接终端接背面，机箱接相应卡片启用的面。
+> network_connector
+> terminal
+原版 OC 组件用 OC 线缆。由 OC 方块驱动支持且没有自带节点的机器可接 OC2 总线。
+> oc_drivers
+
+## 放置和旋转
+终端和闪存驱动器放在地上时正面朝你。在墙上放置时，点击靠近不同边缘的位置可改变朝向。把闪存驱动器直接装到总线接口上，背面就会对准接口。
+手持 OC2 的螺丝刀扳手右键电脑、互联网网关、驱动器或投影仪。从上方看，点顶面顺时针转，点底面逆时针转。转动后请检查接线是否仍对准端口。
+
+## 配置与拆卸
+用扳手右键电脑侧面或机器人可查看硬件，右键串行终端可配置串口，右键总线接口可命名。
+先关机。潜行时用扳手右键可拆机。总线优先移除伪装，再按瞄准位置拆下部件。已接线的网络连接器先断开网线，再次操作才拆下连接器。
+> disk_drive
+> projector
+> robot
 
 # power|供电与充电|charger creative_energy
 ## 电脑
-开启能耗后，请接入稳定的 RF 或 IC2 电源。能量条以 RF 为单位。已通电的 OpenComputers 网络也可通过 OC 节点为电脑供电。缓存充满时即使供电不足也可能开机。若电脑在启动后很快停机，请观察运行中的能量变化。
-在创造模式下，可将无限能量方块放在机器旁测试。投影仪需要单独供电。
+服务器启用能耗时，电脑、充电器、投影仪和互联网网关都要供电。各面均可输入 RF 或 IC2 的 EU。GT5U 线缆也可接入 EU 接口。电脑还可以从已通电的 OpenComputers 网络取电。
+能量条以 RF 为单位。若刚开机就停机，请观察运行中的电量，查看硬件提示中的能耗。创造模式可在设备旁放无限能量方块测试。
 
 ## 机器人
-给充电器供电后，把机器人停在上面。连续供电 5 刻后开始充电。出发时要预留返程所需的电量。
-充电器还可以给正上方兼容的 RF 方块和物品栏内的可充电物品充电。想确认是否正在传输能量，可把充电器接入设备总线，在 Lua 中执行以下两行。
+把机器人停在充电器正上方。连续供电 5 刻后，充电器会给机器人和货舱内的兼容物品充电。回收的机器人也可放入 RF 充电台。出发前请留足返程电量。
+充电器也会检查正上方的 RF 方块和物品栏，分面物品栏只检查底面开放的槽位。指示灯亮表示供电就绪。要确认实际充电状态，可接入设备总线，在 Lua 中执行以下两行。
     c = assert(require("devices"):find("charger"))
     print(c:isCharging())
 
@@ -53,6 +78,7 @@ RISC-V 处理器可启动 OpenOS II 或 Sedna Linux。Z80 处理器运行 CP/M�
 双方均开启能耗时，OC2 充电器可以给原版 OC 的机器人、平板电脑充电。原版 OC 充电器也可给已收为物品的 OC2 机器人充电。
 > robot
 > projector
+> internet_gateway
 
 # openos2|OpenOS II|openos lua
 ## 默认容量下的零件
@@ -69,13 +95,17 @@ RISC-V 处理器可启动 OpenOS II 或 Sedna Linux。Z80 处理器运行 CP/M�
     lua demo.lua
 使用 shutdown 关机。OpenOS II 没有以太网驱动，可用串口卡与终端通信。
 > hlapi
+> oc1
 > terminal
+> builtin
+> file_import_export_card
 
 # linux|Sedna Linux|sedna buildroot
 ## 合成之前
-Linux 镜像需由管理员单独安装。单机玩家应放入自己的游戏实例。以下是一种支持的相对路径。
+服务器管理员需单独安装 Linux 镜像，联机玩家无需重复安装。单机玩家请放在自己的游戏实例目录中。可使用以下相对路径。
     config/oc2/media/sedna-buildroot-0.2.12.jar
-缺少镜像时可以先使用 OpenOS II，或请管理员检查系统介质的安装情况。
+添加或更新镜像后，管理员可重载介质清单。若还没有这份镜像，可以先使用 OpenOS II。
+> builtin
 
 ## 默认容量下的零件
 准备 RISC-V 处理器、Sedna 固件、写有 Sedna Linux 的 8 MiB 硬盘和三根 4 MiB 内存条。把 Linux 硬盘放入第一个硬盘槽。
@@ -134,18 +164,44 @@ Z80 处理器与空白闪存合成可写入 CP/M 固件。再将 Z80 处理器�
 > disk_drive
 > troubleshooting
 
+# builtin|脚本与镜像重载|9p oc2reload scripts media
+## 只读脚本盘
+OpenOS II 和 Sedna Linux 通过只读文件系统访问服务器提供的脚本。要编辑脚本，请先复制到自己的可写磁盘。
+    ls /mnt/builtin/bin
+单机使用当前实例的配置目录。联机时需要管理员在服务器上安装脚本包或镜像。
+
+## 添加脚本包
+管理员可在下列目录中放入 programs.json 和 programs.zip。用 UTF-8 保存 JSON 文件，内容见路径下方的示例。
+    config/oc2/data/example/file_systems/
+    {"order": 100}
+把文件直接放在 ZIP 根目录下的 bin 文件夹内。例如 bin/hello.lua 会出现在 /mnt/builtin/bin/hello.lua。
+
+## 在游戏聊天栏执行
+以下命令需要 4 级权限。先写完所有文件，再执行相应命令，一次只重载一项。请等待成功提示。
+    /oc2reload scripts
+重新加载脚本包。让正在运行的 RISC-V 电脑正常关机再开机，即可挂载更新后的脚本。
+    /oc2reload media
+更新镜像模板和 CP/M 附加文件。已初始化的磁盘会保留原内容。要试用新镜像，建议另刻一张空白盘。
+> flash_memory
+> linux
+> file_import_export_card
+
 # disk_drive|可移动介质|floppy flash_drive
 ## 软盘驱动器
-把驱动器接到电脑的设备总线上。用 Z80 启动 CP/M 时，请在开机前插入系统软盘。可再准备一张软盘保存数据。
+把总线接口装在驱动器背面，手持软盘右键空驱动器插入。用 Z80 启动 CP/M 时，请在开机前插入系统软盘。可再准备一张软盘保存数据。
 
 ## 闪存驱动器
 外置闪存驱动器中的芯片也可在启动时提供固件。如果机箱内有已写入固件的芯片，优先使用内部芯片。RISC-V 上的程序还可把外置闪存当作磁盘访问。
+两种驱动器都能从任意面查询介质槽，只有背面接口能让系统挂载介质。如果查得到物品却无法启动，请先核对接口的位置。
+默认开启主人保护，普通漏斗不能插拔介质或更换机箱硬件。相同主人的 OC2 转运器可以操作驱动器。更换机箱硬件前请先关机。
 
 ## 安全取出
 弹出介质前先关闭文件并等待写入结束。Linux 下请查看已挂载的设备，并卸载对应的卷。如果挂载点是 /mnt/data，可以依次执行
     mount
     umount /mnt/data
-确认成功后再取出磁盘。
+确认卸载成功后，手持另一张软盘或另一枚闪存芯片右键对应的驱动器即可换盘。生存模式下，旧介质会回到手持槽。
+如需单独退盘，空手潜行右键驱动器。生存背包已满时，请拾取掉落物。创造模式下，换盘或退盘前请留一个空槽接收旧介质。
+若写入失败，旧介质仍在驱动器里，新介质仍在手中。请检查存档空间和存储限制后重试。
 > storage
 > bus_cable
 > cpm
@@ -156,22 +212,26 @@ Z80 处理器与空白闪存合成可写入 CP/M 固件。再将 Z80 处理器�
 系统命令应在系统提示符下执行。尝试 Lua 示例时先运行 lua，再在解释器中输入包含 print 或 require 的 Lua 语句。点击手册中带底色的示例行，在终端里按 Ctrl+V 粘贴，检查文本后再按回车。
 
 ## 常用操作
-终端有 80 列、24 行。用滚轮或 Shift+Page Up、Shift+Page Down 查看历史。启用输入捕获后，可把 Esc 传给当前程序。每次最多粘贴 4096 字节。使用工具栏可以在终端和硬件界面之间切换。
+内置终端有 80 列、24 行。用滚轮或 Shift+Page Up、Shift+Page Down 查看历史。输入缓冲区最多容纳 4096 字节。长文本请使用文件传输。
+开启输入捕获并将鼠标移到终端画面内，可把 Esc 传给当前程序。移到画面外按 Esc 可退出。工具栏可切换终端和硬件界面。
 开机时点击电源键可请求关机。按住 Shift 点击可重启。按住 Ctrl 点击会强制断电，可能丢失未保存的数据。
 
 ## 更换硬件
 先保存工作，在系统中关机，等待机器停止。运行中更换处理器、磁盘或扩展卡可能导致系统停机，丢失尚未保存的内容。
 > terminal
 > projector
+> file_import_export_card
 > troubleshooting
 
 # bus_cable|设备总线|bus_interface
 ## 连接外设
-软盘驱动器、红石接口、转运器等本地外设使用总线线缆与总线接口。网线传输的是另一类数据。
-在电脑正面以外的面上安装总线接口，再给外设朝向线缆的面安装接口。两个接口位于同一格时可以直接通信。跨格连接时，每格都需要线芯，包括安装了接口的格子。可手持总线线缆右键接口补装线芯。
-请保持整条线路的区块加载。每条设备总线只接一台电脑。
+电脑和外设之间留出一格。把总线接口装在电脑背面或侧面，再朝间隙给外设安装第二个接口。同格的两个接口能直接通信。
+需要拉线时，手持总线线缆右键两端的接口，装入线芯，再用总线线缆连通中间各格。线芯沿没有接口的面连接相邻线芯。
+相邻两格中相对的两个接口也可直接对接，无需线芯。接口对着裸线芯不能连通。
+电脑正面不接总线。每条总线只接一台电脑。请保持整条线路的区块加载，并检查各设备的使用权限。
 染料可改变线缆的外观。无线缆接口的线芯可用实心方块伪装。潜行使用螺丝刀扳手可移除伪装。
 添加需要原生驱动的设备前先关机。重启后，Linux 和 OpenOS II 可以用 lsdev 查看高级接口设备。CP/M 下可运行 DEVS。
+
 ## 区分同类设备
 用螺丝刀扳手右键接口，输入名称，例如 stock。之后即可在 Lua 中查找这个物品栏。
     d = require("devices")
@@ -179,18 +239,20 @@ Z80 处理器与空白闪存合成可写入 CP/M 固件。再将 Z80 处理器�
 > hlapi
 > mlapi
 > oc_drivers
+> wiring
 > network_connector
 
 # hlapi|Lua 设备接口|rpc devices api
 ## 查找设备
 在 OpenOS II 或 Sedna Linux 中运行 lua，再载入 devices 库。它通过高级接口 HLAPI 与设备通信。先列出能找到的设备名称。
     d = require("devices")
-    for _,v in ipairs(d:list()) do print(table.concat(v.typeNames, ", ")) end
+    for _,v in ipairs(d:list()) do print(table.concat(v.typeNames,",")) end
 安装红石卡或接入红石接口后，查看设备的方法。
     r = assert(d:find("redstone"))
     print(tostring(r))
 调用设备方法时要用冒号。find 找不到设备会返回 nil。若有多个同类设备，请查看 list 返回的 deviceId 字段，再用 d:get(id) 选择其中一个。
 > events
+> sensors
 > vanilla
 > redstone_interface
 > transposer
@@ -208,6 +270,7 @@ MLAPI 以字节序列向编号函数传参。先在 CP/M 下用 DEVS 确认设�
 
 ## 红石示例
 REDSTN 的 1 号函数读取输入，2 号读取输出，3 号设置输出。设置时依次传入面和强度，各占一个字节。可参考系统盘上的 REDSTN.Z80。
+
 ## 在 RISC-V 上
 Linux 也可通过 UIO 使用 MLAPI。内置文件系统里的 mlapi.h 提供 C 语言辅助函数。前四个寄存器依次负责选择设备、指定函数、传输数据和报告状态。偏移 4 和 5 的寄存器用于控制事件并读取其字节。
 > cpm
@@ -249,20 +312,38 @@ Linux 也可通过 UIO 使用 MLAPI。内置文件系统里的 mlapi.h 提供 C 
     print(t:getItemSlotCount("north"))
     print(t:getItemSlotCount("south"))
     print(t:moveItems("north", 0, "south", 0, 1))
-槽位编号从 0 开始。请求下一次转移前，请先检查实际移动的数量。
+转运器使用世界方向，下、上、北、南、西、东依次对应 0 到 5。OC2 的槽位按该面可访问的顺序从 0 开始。下一次转移前，请先检查实际移动的数量。
 
 ## 转移流体
 接好储罐后，用 getFluidTankCount(side) 查看数量。moveFluid(from, to, amount) 返回实际转移的毫桶数。机器的部分面可能限制输入或输出。
+
+## 在 oc1 中操作
+在 OpenOS II 命令行输入 oc1。以下示例读取北侧箱子中第一个物理槽位中物品的数量。OC1 的物品槽号从 1 开始。输入输出仍受接触面限制。
+    t = require("component").transposer
+    s = require("sides")
+    print(t.getSlotStackSize(s.north, 1))
+getContainerLevelInSlot 可查槽中单件容器的液位。要在储罐与容器间转移，可用 transferFluidFromTankToContainer 或 transferFluidFromContainerToTank。两件容器之间可用 transferFluidBetweenContainers。
+查询储罐时从 1 开始计数。transferFluid 的可选源储罐参数从 0 开始。
+> database
 > sensors
 > hlapi
 
 # sensors|读取机器状态|item_handler fluid_handler energy_storage furnace
 ## 查看物品栏
-通过总线接口连接箱子。在 Lua 中读取槽位数量并查看首个槽位。空槽可能返回 nil。
+给箱子接上总线接口，用螺丝刀扳手将这个接口命名为 stock。回到电脑启动 lua，按名称选中这个箱子。
     d = require("devices")
-    i = assert(d:find("item_handler"))
+    i = assert(d:find("stock", "item_handler"))
     print(i:getItemSlotCount())
-    print(i:getItemStackInSlot(0))
+    item = i:getItemStackInSlot(0)
+    print(item and item.label)
+
+## 读取本机硬件
+机箱本身也提供只读的 item_handler。用 oc2:computer 限定查询目标，可以避免选到箱子。槽号从 0 开始，处理器在第 0 槽。
+    d = require("devices")
+    pc = assert(d:find("oc2:computer", "item_handler"))
+    cpu = pc:getItemStackInSlot(0)
+    print(cpu and cpu.label)
+启用能耗且机箱有储能缓存时，同一地址还提供 energy_storage。部分已安装的卡或机器人模块也支持只读查询物品、流体或能量。
 
 ## 储罐与能量
 对于兼容的储罐，查找 fluid_handler，调用 getFluidTankCount() 或 getFluidInTank(0)。对于 energy_storage 设备，可比较 getEnergyStored() 和 getMaxEnergyStored()。
@@ -274,7 +355,7 @@ Linux 也可通过 UIO 使用 MLAPI。内置文件系统里的 mlapi.h 提供 C 
 > bus_cable
 > transposer
 
-# vanilla|原版方块|note_block jukebox beacon sign comparator spawner brewing_stand
+# vanilla|方块设备|note_block jukebox beacon sign comparator spawner brewing_stand beehive composter etfuturum
 ## 读取告示牌
 把告示牌接入设备总线，启动 Lua。该版本的告示牌只在正面显示文字。
     d = require("devices")
@@ -286,6 +367,13 @@ Linux 也可通过 UIO 使用 MLAPI。内置文件系统里的 mlapi.h 提供 C 
 熔炉 furnace 可用 getCookTime() 和 isBurning()。酿造台 brewing_stand 可用 getBrewTime()。在 1.7.10 版中，酿造台无需燃料。
 信标 beacon 用 getLevels()，刷怪笼 spawner 用 getEntityType()，红石比较器 comparator 用 getOutputSignal()。
 音符盒 note_block 用 getNote() 和 getInstrument()。唱片机 jukebox 用 isPlaying() 和 getSong()。
+
+## Et Futurum
+接入蜂箱 beehive 后可查看蜂蜜等级、蜜蜂数量和烟熏状态。以下示例在 Lua 中运行。
+    hive = assert(require("devices"):find("beehive"))
+    print(hive:getHoneyLevel(), hive:getBeeCount())
+    print(hive:isSedated())
+堆肥桶 composter 使用 getLevel() 查看当前堆肥等级。
 > bus_cable
 > sensors
 
@@ -296,6 +384,7 @@ Linux 也可通过 UIO 使用 MLAPI。内置文件系统里的 mlapi.h 提供 C 
     print(c.isRunning())
     print(c.getEnergy(), c.getMaxEnergy())
 服务器的远程控制选项 allowOCControl 默认关闭。开启后，满足访问权限要求的电脑可用 c.start() 启动 OC2 电脑，用 c.shutdown() 请求正常关机。
+启用 ownerOnly 时，有主机箱要求原版 OC 电脑的用户列表中包含机箱主人，并允许其操作。公开电脑的空用户列表不能控制有主机箱。
 
 ## 在 OC2 一侧
 在 OC2 的 Lua 提示符下使用 devices 库。访问组件桥接设备无需安装 OC2 网卡。
@@ -303,8 +392,10 @@ Linux 也可通过 UIO 使用 MLAPI。内置文件系统里的 mlapi.h 提供 C 
     print(b:getAddress())
     print(tostring(b))
 服务器选项 allowOCComponents 默认开启。允许访问组件时，可用 b:list() 查找地址，用 b:methods(address) 查看指定组件的方法。调用 b:call(address, method, args) 时以数组传入参数。
+即使没有安装原版 OpenComputers，也能在 OpenOS II 里用 oc1 访问受支持的 OC2 设备。需要原版驱动的组件则依赖对应模组。
 > oc_components
 > oc_drivers
+> database
 > computronics
 > oc_messages
 > oc1
@@ -326,31 +417,80 @@ Linux 也可通过 UIO 使用 MLAPI。内置文件系统里的 mlapi.h 提供 C 
 > computronics
 > oc1
 
-# oc_drivers|OC 方块驱动|me_controller ae2 gregtech ic2
+# oc_drivers|OC 方块驱动|me_controller ae2 gregtech ic2 enderio cofh
 ## 连接机器
-安装原版 OpenComputers，开启 allowOCComponents。若目标方块由 OC 方块驱动支持且没有自带 OC 节点，请在目标方块和 OC2 电脑的非正面各安装一个总线接口，再用 OC2 设备总线连通。无需另放原版 OC 转接器。
+安装原版 OpenComputers，开启 allowOCComponents。若目标方块由 OC 方块驱动支持且没有自带 OC 节点，请在目标方块和 OC2 电脑的非正面各安装一个总线接口，再用 OC2 设备总线连通。无需另放原版 OC 适配器。
+对于已有 OC 节点的方块，请用原版 OC 线缆连接。要让整个 OC 网络共享方块驱动提供的组件，可以使用原版适配器。
 
 ## 以 AE2 为例
-接好已供电的ME控制器。在 OpenOS II 命令行启动 OC 兼容环境，列出驱动提供的方法。
+接好已供电的 ME控制器。在 OpenOS II 命令行启动 OC 兼容环境，列出驱动提供的方法。
     oc1
     c = require("component")
-    for a,t in c.list("me_controller", true) do print(a,t) for m in pairs(c.methods(a)) do print(m) end end
-用 c.list() 查看其他类型。AE2、GregTech 和 IC2 的联动取决于实际安装的 OC 驱动。若设备消失，请检查连接面、访问权限和沿途区块是否已加载。
+    a = assert(c.list("me_controller", true)())
+    print(a)
+    for m in pairs(c.methods(a)) do print(m) end
+还可用 c.list() 查看其他类型。AE2、GregTech、IC2 和 Ender IO 等联动取决于服务器实际注册的 OC 驱动。换掉机器或线缆部件后，请用 c.refresh() 刷新，再查找新地址。
+找不到设备时，请检查接触面、权限和沿途区块。AE2 安全设置和领地保护仍会限制访问。
 > bus_cable
 > oc1
 > computronics
 
-# computronics|Computronics|tape_drive chat_box radar particle beep noise
+# database|OC 数据库|store storeInternal compareStackToDatabase compareToDatabase
+## 安装数据库升级
+安装 OpenComputers 并开启 allowOCComponents。T1数据库升级、T2数据库升级和T3数据库升级均可装入机箱扩展槽或机器人模块槽中。数据库保存物品样本和组件地址，取下后也可装回原版 OC 机器。
+在 OpenOS II 中运行 oc1。使用空数据库测试，避免覆盖已有样本。
+    c = require("component")
+    db = c.database
+    print(db.address, db.get(1))
+
+## 用转运器记录样本
+把转运器连到同一台电脑，在北侧箱子的第一格放一个普通物品。以下命令会写入数据库第一格，再核对物品。
+    t = c.transposer
+    n = require("sides").north
+    print(t.store(n, 1, db.address, 1))
+    print(t.compareStackToDatabase(n, 1, db.address, 1))
+store 返回该位置原先是否已有记录。空格首次写入会返回 false，比对成功会返回 true。样本只供比对，原物品仍在箱中。
+
+## 在机器人中使用
+机器人要同时安装物品栏操作模块和数据库升级。把普通物品放进第一个货物槽，在机器人自己的 oc1 环境中先执行本页开头的三行，再执行以下命令。
+    ic = c.inventory_controller
+    print(ic.storeInternal(1, db.address, 1))
+    print(ic.compareToDatabase(1, db.address, 1))
+机器人只能访问自己的内部升级。含磁盘数据引用或机器内部状态的 OC2 物品不能写入数据库。
+> transposer
+> modules
+> oc1
+> opencomputers
+
+# computronics|Computronics|tape_drive chat_box radar particle beep noise chat camera speech colors
 ## 外接设备
-安装 OpenComputers 和 Computronics，开启 allowOCComponents。用原版 OC 线缆把磁带驱动器、聊天盒或雷达接到 OC2 电脑上，组件名分别为 tape_drive、chat_box 和 radar。
+安装 OpenComputers、Computronics 及其前置 AsieLib。开启 allowOCComponents 和 Computronics 中相应的 OC 功能。
+用原版 OC 线缆把磁带驱动器、聊天盒或雷达接到 OC2 电脑上，组件名分别为 tape_drive、chat_box 和 radar。
 在 OpenOS II 命令行启动 OC 兼容环境。以下示例检查已连接的磁带驱动器中是否插入了磁带。
     oc1
     c = require("component")
-    if c.isAvailable("tape_drive") then print(c.tape_drive.isReady()) end
+    print(c.isAvailable("tape_drive"))
+若返回 true，再检查磁带。读取会推进磁头，单次最多可读 128 KiB。
+    print(c.tape_drive.isReady())
 
 ## 扩展卡
 可将 Computronics 的粒子效果卡、蜂鸣卡、噪音卡和声卡直接装进 OC2 电脑的扩展槽。组件名分别为 particle、beep、noise 和 sound。此类卡只对相邻节点可见，其他 OC 机箱中的卡无法通过线缆共享。
 双方均开启能耗时，本机插卡执行耗能操作会优先使用 OC 网络中的能量，不足的部分由机箱的 RF 缓存补足。只要机箱供电充足，使用这些插卡无需外接 OC 电源。外接设备仍按各自的供电要求接线。
+
+## 机器人升级
+下列升级装入机器人的模块槽，在机器人内部的 OC 网络上使用。无需外接线缆。在这台机器人的 oc1 提示符下先运行以下一行。
+    c = require("component")
+摄像头升级 camera 随机器人转向。用 distance() 测前方距离，distanceUp() 和 distanceDown() 测上方和下方。
+    print(c.camera.distance())
+聊天升级的组件名为 chat，外部聊天盒为 chat_box。用 say 发送消息，也可以等待玩家发言。事件依次返回事件名、地址、玩家名和消息。
+    print(require("event").pull(30, "chat_message"))
+雷达升级 radar 可调用 getPlayers()、getMobs()、getEntities() 和 getItems()。传入查询距离时请使用正整数。
+语音升级 speech 可用 setVolume 和 say。播放语音需要 Computronics 的语音合成功能可用。
+变色升级 colors 可给机身着色。每枚升级保存自己的 RGB 颜色。安装多枚时，显示数值最大的颜色。用 resetColor() 清除当前颜色。改色和重置都需要能量。
+    print(c.colors.setColor(0x24A1DF))
+    print(c.colors.getColor())
+    print(c.colors.resetColor())
+> modules
 > oc_components
 > oc1
 > sound_card
@@ -365,11 +505,22 @@ Linux 也可通过 UIO 使用 MLAPI。内置文件系统里的 mlapi.h 提供 C 
     e = b:pullSignal()
     print(e[1], e[2], e[3])
 查找 oc2_message。若前面还有其他事件，请继续读取。要接收 OC 调制解调器的数据，可用 b:open(port) 打开目标端口并查看 modem_message。
+
 ## 从 OC2 回复
 先在原版 OC 电脑上执行第一行等待消息，再于 30 秒内在 OC2 电脑上执行第二行。
     print(require("event").pull(30, "oc2_message"))
     print(b:signal({"reply"}))
 这个信号会发到 OC 网络中。若要定向发送调制解调器数据包，可用 b:send(address, port, args)。经由 OC 网络发送以太网帧由独立选项 allowOCFrames 控制，默认关闭。
+
+## 唤醒已关机的机箱
+启用 allowOCControl 后，在 OC2 机箱的 oc1 提示符下设置唤醒消息。记下网卡地址，再正常关机。
+    m = require("component").modem
+    m.setWakeMessage("wake", false)
+    print(m.address)
+在有权限的原版 OC 电脑上，用直连的有线网卡向记录的地址发送单个字符串。将引号中的 ADDRESS 替换为网卡地址。
+    m = require("component").modem
+    m.send("ADDRESS", 123, "wake")
+唤醒无需预先打开端口。启用主人限制时，请让发送机独占网卡，避免经过交换机转发。要取消唤醒，在 OC2 机箱上执行 m.setWakeMessage(nil)。
 > opencomputers
 > network_connector
 
@@ -383,15 +534,42 @@ OpenOS II 提供 oc1 启动器，可用于依赖原版 OpenComputers Lua 接口�
     for address, kind in c.list() do print(kind, address) end
 返回系统命令行后执行
     oc1 demo.lua
-请通过 oc1 启动这类脚本，让 event、term、shell 等名称指向兼容模块。实际可调用的功能取决于硬件、已连接的 OC 组件及服务器权限。部分程序需要修改。
+命令行可在脚本名后加参数，脚本用 ... 读取。请用 oc1 启动依赖 event、robot、term、shell、filesystem 或 thread 的 OC1 程序。
+
+## 兼容范围
+OpenOS II 在 Lua 5.4 里提供常用 Lua 5.2 函数和 OpenOS 接口。请使用 Lua 源文件。旧版字节码和原版 OC 启动内核不能直接运行。
+虚拟 GPU 在 80 列、24 行的终端上绘制文字。协作运行的脚本应在长循环中定期调用 event.pull 或 os.sleep。
+原版 OC 组件使用点号调用方法，例如 c.gpu.getResolution()。通过 devices 查找的 OC2 设备使用冒号。
+> oc_files
 > opencomputers
 > oc_drivers
+> database
 > computronics
 > hlapi
 
+# oc_files|读取 OC 文件|filesystem mount umount
+## 挂载原版 OC 磁盘
+将已插入软盘的原版 OC 软盘驱动器接入机箱所在的 OC 网络，确认 allowOCComponents 已开启。在 OpenOS II 命令行输入 oc1，再查看可见文件系统的地址。
+    c = require("component")
+    for a in c.list("filesystem", true) do print(a) end
+确认磁盘地址后，替换下一组命令中的 ADDRESS。此示例以只读方式挂载并列出根目录。
+    fs = require("filesystem")
+    disk = assert(fs.proxy("ADDRESS", {readonly=true}))
+    assert(fs.mount(disk, "/mnt/oc"))
+    for f in fs.list("/mnt/oc") do print(f) end
+如果磁盘上有自己编写的 demo.lua，可在同一个 oc1 环境中执行。只运行你信任的程序。
+    dofile("/mnt/oc/demo.lua")
+关闭打开的文件，卸载后再取出磁盘。
+    assert(fs.umount("/mnt/oc"))
+> oc1
+> oc_components
+> file_import_export_card
+
 # robot|第一台机器人|robotics
 ## 准备机器人
-按组装电脑的方式选择处理器和启动介质。机器人有自己的软盘槽，可直接装入 CP/M 软盘。扩展功能使用模块，货物存放在单独的物品栏里。
+手持机器人右键方块放置。空手右键打开终端，手持螺丝刀扳手右键打开硬件和货舱。潜行时空手右键可开机。
+按组装电脑的方式选择处理器和启动介质。机器人有一个硬盘槽和一个软盘槽，可直接装入 CP/M 软盘。另有四个模块槽、12 个货物槽、一个独立工具槽和一个 12,000 mB 储罐。
+服务器关闭主人保护后，机器人完全位于一格内时，漏斗可存取 12 个货物槽。工具和硬件槽保持隔离。
 先充电，再通过终端启动 OpenOS II，运行 lua。依次查看电量、朝向和前方空间。
     bot = require("robot")
     print(bot.energy(), bot.capacity())
@@ -402,9 +580,16 @@ OpenOS II 提供 oc1 启动器，可用于依赖原版 OpenComputers Lua 接口�
 确认前方没有障碍，电量充足。以下命令请求前进一步，并等待动作结果。
     print(bot.move("forward"))
 前进时方向名为 forward。查看前方或与前方方块交互时，面名为 front。
+上方载人时请给乘客留足空间。若机器人被卡住，请先清除障碍再移动，或用扳手回收。
+
+## 回收机器人
+保存工作并关机，潜行时手持螺丝刀扳手右键回收。机器人保留硬件、工具、货物、储罐与电量。再次放置后，待执行的动作和旧终端历史会清空。
+若物品数据过大，请先取出部分货物。停用联动后，仍在游戏中注册的失效升级需要空货物槽才能随机器人回收或重新放置。
 > modules
 > power
 > openos2
+> database
+> computronics
 
 # modules|机器人模块|scanner_module inventory_operations_module block_operations_module crafting_module tank_operations_module
 ## 选择模块
@@ -415,8 +600,23 @@ OpenOS II 提供 oc1 启动器，可用于依赖原版 OpenComputers Lua 接口�
     print(tostring(s))
 
 ## 设备名称
-物品栏操作模块 inventory_operations 可在货物槽位和相邻物品栏之间移动物品。储罐操作模块 tank_operations 用于流体。合成模块 crafting 使用货物栏中的材料。方块操作模块 block_operations 可以在权限允许时放置或破坏方块。
+物品栏操作模块 inventory_operations 可转移货物，也能访问支持的物品内部库存。储罐操作模块 tank_operations 可在储罐与容器间转移流体。
+合成模块 crafting 将前九个货物槽按 3 x 3 排列，后三格放产物。请留出工具和空容器的返还空间。
+方块操作模块 block_operations 可以在权限允许时挖掘、放置和使用物品。挖掘和使用优先取工具槽，工具槽空着时使用所选货物槽。放置方块始终使用所选货物槽。
 移动物品或操作方块前，先用 tostring 查看方法。机器人操作面可选 front、up、down。
+
+## 在 oc1 中更换工具
+安装物品栏操作模块，把工具放在第一个货物槽。进入 oc1 后，以下命令会交换所选货物槽和工具槽中的整叠物品。
+    r = require("robot")
+    r.select(1)
+    ic = require("component").inventory_controller
+    print(ic.equip())
+原生 OC2 程序的槽位从 0 开始，oc1 中的货物槽从 1 开始。工具槽不参与货物编号和合成。
+
+## 原版 OC 升级
+受支持的升级会在机器人内部建立私有 OC 网络。它只服务本机升级，不能连接外部 OC 线缆或扫描外部 OC 方块驱动。
+> database
+> computronics
 > robot
 > network_tunnel_card
 > hlapi
@@ -425,6 +625,7 @@ OpenOS II 提供 oc1 启动器，可用于依赖原版 OpenComputers Lua 接口�
 ## 连接两台电脑
 在两台 RISC-V 电脑内各安装一张网卡，使用 Linux。手持网卡右键可以配置启用的面，方向相对于机箱。
 把网络连接器装在启用的面上。手持网线依次点击两个连接器。两端直线距离应小于 16 格，中间不要有遮挡。每个连接器最多接两根网线。
+网络连接器可以贴在实心面，也能装在栅栏和墙的顶面。接好线后请保持路径畅通，阻挡线路可能导致断线。
 需要分支时，给网络集线器装上多个连接器。请避免环路。串口卡和串行终端也可以使用这种布线。
 潜行时手持网线对空右键可取消起点。潜行时用螺丝刀扳手右键网络连接器可断开此处的所有网线。
 
@@ -446,6 +647,7 @@ OpenOS II 提供 oc1 启动器，可用于依赖原版 OpenComputers Lua 接口�
 # terminal|串行终端|serial_interface_card serial tty
 ## 接线
 手持串口卡右键查看启用的面和设备地址。关机后安装串口卡。给电脑上启用的面和终端背面各装一个网络连接器，用网线连接两端，并把波特率设为相同的值。串口卡和终端应使用不同地址。两端波特率默认都是 9600。
+用螺丝刀扳手右键终端可设置地址和波特率。地址可选 0 至 254。同网段的串口会收到广播，地址相同的帧会被忽略。要独享控制台，请单独布线。
 外置终端显示串行数据。若屏幕没有内容，请检查系统是否正在向串口卡输出。
 
 ## OpenOS II
@@ -458,10 +660,28 @@ OpenOS II 提供 oc1 启动器，可用于依赖原版 OpenComputers Lua 接口�
 先切换到串口卡，再从外置终端恢复。
     STAT CON:=TTY:
     STAT CON:=CRT:
+> computercraft
 > console
 > network_connector
 
-# internet_gateway|互联网网关|gateway
+# computercraft|CC 串口|cc oc2_serial_interface oc2_serial_data peripheral
+## ComputerCraft 1.75 接线
+在普通、高级或命令电脑右侧直接安装 OC2 网络连接器。用网线连到外接终端背面的连接器，用螺丝刀扳手将终端设为地址 1、波特率 9600。
+ComputerCraft 会在连接面发现 oc2_serial_interface 外设。也可把另一端接到装有串口卡的 OC2 电脑。
+
+## 发送和接收
+在 ComputerCraft 电脑上启动 lua，依次输入以下命令。正常情况下终端会显示 ping。
+    p = assert(peripheral.wrap("right"))
+    p.setAddress(2)
+    p.setBaudRate(9600)
+    print(p.write("ping"))
+在终端输入几个字符，再回到 ComputerCraft 电脑读取。read() 返回文本和发生帧错误的字节数。
+    print(p.read())
+在脚本中可用 os.pullEvent("oc2_serial_data") 等待新的输入，第二个返回值为外设所在的面。读二进制时用 read(n, true) 获取字节数组。write 返回实际进入发送队列的字节数。
+> terminal
+> network_connector
+
+# internet_gateway|互联网网关|gateway internet
 ## 先看服务器设置
 网关默认关闭。服主需手动启用，并逐个填写允许访问的公网 IPv4 地址。仅开放 TCP 80、443、53 和 UDP 53 端口的出站通信。禁止访问本机和内网。
 
@@ -473,39 +693,53 @@ OpenOS II 提供 oc1 启动器，可用于依赖原版 OpenComputers Lua 接口�
 
 # projector|投影仪与键盘|keyboard framebuffer
 ## 图像
+投影仪按视线选择朝向。水平投影时，在镜头前留出空间，放一面不透明实心墙。画面从镜头高度向上展开，吊装时向下展开。也可朝地面或天花板投射。
+距镜头 12 格处画面宽 12 格、高 9 格。超过 16 格无法投影。红色镜头表示已挂载但供电不足。附近玩家也能看到投影。
 开机前先把设备总线接到投影仪背面和键盘底部。给投影仪单独供电。在 RISC-V 系统中查找帧缓冲设备。
     ls /dev/fb*
 程序将 640 x 480 的图像按 RGB565 格式写入帧缓冲。OpenOS II 在没有图形程序运行时，投影画面可能为空。请在电脑自带的终端中输入系统命令。
 
 ## 输入
+右键键盘进入输入模式，移动鼠标查看投影。Esc 会发给系统，再次右键才会退出。猫坐在键盘上时会挡住输入。
 键盘传递按键位置，实际字符由系统内的键盘布局决定。OpenOS II 中可用以下命令查看程序收到的按键事件。
     keytest
 > bus_cable
 > console
+> file_import_export_card
 
 # sound_card|声卡|audio dsp
 ## 测试音
-在 RISC-V 电脑开机前装入声卡。在 Lua 中播放一段 440 Hz、时长 200 毫秒的测试音。
+关机后给 RISC-V 电脑装入 OC2 声卡。调低唱片音量，再在 Lua 中播放一段 440 Hz、时长 200 毫秒的测试音。
     s = assert(require("devices"):find("sound_card"))
     print(s:beep(440, 200))
 声卡忙时可能返回 false。用 s:stop() 可清空当前输出。
+若返回 true 却听不到声音，请检查主音量、唱片音量和与电脑的距离。OC1 兼容环境的 computer.beep 使用秒作为时长单位。
 
 ## 原始音频
 在 OpenOS II 中，/dev/dspW 接收 11025 Hz、16 位带符号、小端序的单声道样本。如果 sound.raw 已符合这一格式，可用以下命令播放。
     cat sound.raw > /dev/dspW
-测试时请先调低音量。压缩音乐文件需要先解码为正确的采样格式。
+/dev/dsp 接收 8 位无符号 PCM，/dev/audio 接收 mu-law。三种设备均使用 11025 Hz 单声道。播放 WAV 文件请先去掉文件头，压缩音乐需先解码。
 > openos2
+> computronics
 
 # file_import_export_card|文件传输|file_import_export
 ## 传输文件
-安装文件导入/导出卡，启动 OpenOS II 或 Sedna Linux。文件大小上限为 512 KiB。CP/M 不支持这张卡。
-把文件放在本地游戏目录下的 oc2/import/ 中。在电脑终端运行以下命令，选择文件并确认上传。文件会导入系统当前目录。
+给机箱装上文件导入/导出卡，启动 OpenOS II 或 Sedna Linux。每次最多传 512 KiB。传输期间保持本机终端或已接入的键盘界面开启。使用键盘时需有权操作键盘与机箱。
+串行终端不能确认传输。机器人没有这张卡的插槽。上传内容可被服务器和机器的其他使用者读取，请勿发送敏感文件。
+
+## 从本地导入
+把文件放在本地游戏目录下的 oc2/import/ 文件夹，在 OC2 系统命令行运行以下命令。
     import
+点击“选择文件”，用方向键或滚轮浏览。点击“核对文件”，检查名称和大小后点击“发送到服务器”。列表最多显示 512 个可用文件。按 Esc 可取消。多人参与时，最先完整上传的文件生效。
+默认保存在系统当前目录。可用 import demo.lua 指定目标文件。重名时输入 u 换名、c 取消，覆盖普通文件需输入 o。
+
+## 导出到本地
 要从系统中导出名为 demo.lua 的程序，输入
     export demo.lua
-选一个未使用的文件名。确认保存后，在本地游戏目录下的 oc2/export/ 中查看文件。不要把敏感文件发给共用的电脑。
+确认文件名及扩展名，点击“另存为新文件”后，在本地游戏目录下的 oc2/export/ 中查看文件。已有文件不会被覆盖。若重名，请换一个不带路径的文件名。
 > openos2
 > storage
+> projector
 
 # troubleshooting|故障排查|error missing boot
 ## 没有出现提示符
@@ -515,10 +749,13 @@ OpenOS II 提供 oc1 启动器，可用于依赖原版 OpenComputers Lua 接口�
 
 ## 找不到设备
 检查设备总线两端的接口，保持线路所在的区块加载。若是扩展卡，请核对槽位和系统支持情况。更改需要原生驱动的硬件后重启。
+原版 OC 组件需检查线缆、allowOCComponents 及对应模组的功能开关。若联动停用后有旧卡留在扩展槽，请关机再取出。
 > bus_cable
 > hlapi
+> oc_drivers
 
 ## 存储警告
 先不要格式化。记录错误，请服主检查世界备份和存储限制。可另用正常磁盘测试，保留原盘供排查。螺丝刀扳手的不同恢复操作见“制作启动介质”一节。
 > flash_memory
 > storage
+> builtin

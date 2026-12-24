@@ -4,9 +4,12 @@ package li.cil.oc2.block;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
 
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockContainer;
+import net.minecraft.block.BlockFence;
+import net.minecraft.block.BlockWall;
 import net.minecraft.block.material.Material;
 import net.minecraft.client.renderer.texture.IIconRegister;
 import net.minecraft.creativetab.CreativeTabs;
@@ -14,6 +17,7 @@ import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.EntityPlayerMP;
+import net.minecraft.entity.player.InventoryPlayer;
 import net.minecraft.inventory.IInventory;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
@@ -22,7 +26,6 @@ import net.minecraft.nbt.NBTTagList;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.AxisAlignedBB;
 import net.minecraft.util.ChatComponentTranslation;
-import net.minecraft.util.MathHelper;
 import net.minecraft.util.MovingObjectPosition;
 import net.minecraft.util.Vec3;
 import net.minecraft.world.IBlockAccess;
@@ -43,14 +46,13 @@ import li.cil.oc2.gui.MachineContainer;
 import li.cil.oc2.inet.InternetGateway;
 import li.cil.oc2.recipe.Recipes;
 import li.cil.oc2.robot.RobotEntity;
+import li.cil.oc2.storage.StorageDevices;
 
 /** Separate registered blocks share Forge placement, interaction, harvesting and signal hooks. */
 public final class DeviceBlock extends BlockContainer {
 
-    private static final ForgeDirection[] PLACEMENT = { ForgeDirection.NORTH, ForgeDirection.EAST, ForgeDirection.SOUTH,
-        ForgeDirection.WEST };
     private final String kind;
-    private final DeviceShape[] shapes = new DeviceShape[6];
+    private final DeviceShape[] shapes = new DeviceShape[16];
 
     public DeviceBlock(String kind) {
         super(Material.iron);
@@ -60,8 +62,7 @@ public final class DeviceBlock extends BlockContainer {
         setStepSound(soundTypeMetal);
         if ("creative_energy".equals(kind)) setBlockUnbreakable().setResistance(6000000);
         else setHardness(1.5f).setResistance(10);
-        for (ForgeDirection face : ForgeDirection.VALID_DIRECTIONS)
-            shapes[face.ordinal()] = new DeviceShape(kind, face);
+        for (int meta = 0; meta < shapes.length; meta++) shapes[meta] = new DeviceShape(kind, meta);
     }
 
     public String kind() {
@@ -99,9 +100,9 @@ public final class DeviceBlock extends BlockContainer {
     public void getSubBlocks(Item item, CreativeTabs tab, List<ItemStack> list) {
         super.getSubBlocks(item, tab, list);
         if ("computer".equals(kind)) {
-            list.add(MachineState.preconfigured(false, false));
-            list.add(MachineState.preconfigured(true, false));
-            if (Recipes.clientLinuxAvailable()) list.add(MachineState.preconfigured(false, true));
+            if (Recipes.clientComputerAvailable(false, false)) list.add(MachineState.preconfigured(false, false));
+            if (Recipes.clientComputerAvailable(true, false)) list.add(MachineState.preconfigured(true, false));
+            if (Recipes.clientComputerAvailable(false, true)) list.add(MachineState.preconfigured(false, true));
         }
     }
 
@@ -111,21 +112,23 @@ public final class DeviceBlock extends BlockContainer {
             && kind.equals(device.kind()) ? device : null;
     }
 
-    private ForgeDirection facing(IBlockAccess world, int x, int y, int z) {
-        return facing(kind, world.getBlockMetadata(x, y, z));
+    @Override
+    public int getLightValue(IBlockAccess world, int x, int y, int z) {
+        if (!"projector".equals(kind)) return 0;
+        DeviceTile device = tile(world, x, y, z);
+        return device != null && device.active() ? 8 : 0;
     }
 
-    static ForgeDirection facing(String kind, int meta) {
-        ForgeDirection face = ForgeDirection.getOrientation(meta);
-        if (face == ForgeDirection.UNKNOWN || face.offsetY != 0 && !sixSides(kind)) return ForgeDirection.NORTH;
-        return face;
+    @Override
+    public ItemStack getPickBlock(MovingObjectPosition target, World world, int x, int y, int z, EntityPlayer player) {
+        if ("bus_cable".equals(kind)) {
+            DeviceTile device = tile(world, x, y, z);
+            if (device != null) return BusCable.pick(device, target);
+        }
+        return super.getPickBlock(target, world, x, y, z, player);
     }
 
     private boolean sixSides() {
-        return sixSides(kind);
-    }
-
-    private static boolean sixSides(String kind) {
         return switch (kind) {
             case "network_connector", "terminal", "flash_drive", "projector" -> true;
             default -> false;
@@ -134,14 +137,17 @@ public final class DeviceBlock extends BlockContainer {
 
     @Override
     public boolean isSideSolid(IBlockAccess world, int x, int y, int z, ForgeDirection side) {
-        ForgeDirection face = facing(world, x, y, z);
+        int meta = world.getBlockMetadata(x, y, z);
+        ForgeDirection face = DeviceOrientation.facing(kind, meta);
         return switch (kind) {
             case "computer" -> side != face;
             case "bus_cable", "network_connector" -> false;
             case "terminal", "flash_drive" -> side == face.getOpposite();
             case "keyboard" -> side == ForgeDirection.DOWN;
-            case "projector" -> side == face.getOpposite()
-                || (face.offsetY == 0 ? side.offsetY != 0 : side.offsetZ != 0);
+            case "projector" -> {
+                ForgeDirection top = DeviceOrientation.up(kind, meta);
+                yield side == face.getOpposite() || side == top || side == top.getOpposite();
+            }
             default -> true;
         };
     }
@@ -151,9 +157,20 @@ public final class DeviceBlock extends BlockContainer {
         if (!super.canPlaceBlockOnSide(world, x, y, z, side)) return false;
         if (!"network_connector".equals(kind)) return true;
         ForgeDirection face = ForgeDirection.getOrientation(side);
-        if (face == ForgeDirection.UNKNOWN) return false;
+        return face != ForgeDirection.UNKNOWN && world.blockExists(x - face.offsetX, y - face.offsetY, z - face.offsetZ)
+            && canSupportConnector(world, x, y, z, face);
+    }
+
+    /** A missing neighboring chunk is not evidence that the block supporting an existing cable was removed. */
+    public static boolean canSupportConnector(IBlockAccess world, int x, int y, int z, ForgeDirection face) {
+        if (face == null || face == ForgeDirection.UNKNOWN) return false;
         int bx = x - face.offsetX, by = y - face.offsetY, bz = z - face.offsetZ;
-        return world.blockExists(bx, by, bz) && world.isSideSolid(bx, by, bz, face, false);
+        // IBlockAccess.getHeight is stripped on the dedicated 1.7.10 server.
+        if (by < 0 || by >= 256) return false;
+        if (world instanceof World level && !level.blockExists(bx, by, bz)) return true;
+        if (world.isSideSolid(bx, by, bz, face, false)) return true;
+        Block backing = world.getBlock(bx, by, bz);
+        return face == ForgeDirection.UP && (backing instanceof BlockFence || backing instanceof BlockWall);
     }
 
     @Override
@@ -166,8 +183,8 @@ public final class DeviceBlock extends BlockContainer {
         if (world.isRemote) return;
         DeviceTile device = tile(world, x, y, z);
         if (device == null) return;
-        if (placer != null && !sixSides() && !"bus_cable".equals(kind)) {
-            ForgeDirection front = PLACEMENT[MathHelper.floor_double(placer.rotationYaw * 4.0 / 360.0 + 0.5) & 3];
+        if (placer != null && !sixSides() && rotatable()) {
+            ForgeDirection front = DevicePlacement.horizontal(placer.rotationYaw);
             world.setBlockMetadataWithNotify(x, y, z, front.ordinal(), 2);
         }
         device.placed(placer instanceof EntityPlayer player ? player : null, stack);
@@ -175,13 +192,19 @@ public final class DeviceBlock extends BlockContainer {
 
     @Override
     public AxisAlignedBB getCollisionBoundingBoxFromPool(World world, int x, int y, int z) {
-        // World.canPlaceEntityOnSide also calls this for a position before it contains this block.
-        if (world.getBlock(x, y, z) != this) return shapes[ForgeDirection.NORTH.ordinal()].bounds(x, y, z);
+        // The metadata of a replaceable block cannot tell us the orientation of a new thin device.
+        // Its ItemBlock checks the final shape just before placing it.
+        if (world.getBlock(x, y, z) != this)
+            return sixSides() ? null : shapes[ForgeDirection.NORTH.ordinal()].bounds(x, y, z);
         if ("bus_cable".equals(kind)) {
             DeviceTile device = tile(world, x, y, z);
             if (device != null) return BusShape.bounds(world, device);
         }
-        return shapes[facing(world, x, y, z).ordinal()].bounds(x, y, z);
+        return shapes[world.getBlockMetadata(x, y, z) & 15].bounds(x, y, z);
+    }
+
+    public boolean canFit(World world, int x, int y, int z, int meta, Entity placer) {
+        return !sixSides() || shapes[meta & 15].canFit(world, x, y, z, placer);
     }
 
     @Override
@@ -200,7 +223,7 @@ public final class DeviceBlock extends BlockContainer {
                 return;
             }
         }
-        shapes[facing(world, x, y, z).ordinal()].collisions(x, y, z, mask, list);
+        shapes[world.getBlockMetadata(x, y, z) & 15].collisions(x, y, z, mask, list);
     }
 
     @Override
@@ -209,7 +232,7 @@ public final class DeviceBlock extends BlockContainer {
             DeviceTile device = tile(world, x, y, z);
             if (device != null) return BusShape.ray(world, device, start, end);
         }
-        return shapes[facing(world, x, y, z).ordinal()].ray(x, y, z, start, end);
+        return shapes[world.getBlockMetadata(x, y, z) & 15].ray(x, y, z, start, end);
     }
 
     @Override
@@ -240,15 +263,28 @@ public final class DeviceBlock extends BlockContainer {
             }
             return true;
         }
+        // The OC2 Scrench rotates the top/bottom before opening a case or gateway. Keep the existing
+        // GUI action for other mods' tools and all faces of the serial terminal.
+        boolean hasToolGui = device instanceof ComputerTile || "internet_gateway".equals(kind);
+        if (wrench && (side == 0 || side == 1)
+            && rotatable()
+            && !"terminal".equals(kind)
+            && (!hasToolGui || "wrench".equals(item))) {
+            if (!world.isRemote && world.canMineBlock(player, x, y, z) && player.canPlayerEdit(x, y, z, side, held)) {
+                rotateBlock(world, x, y, z, ForgeDirection.getOrientation(side));
+            }
+            return true;
+        }
         if (device instanceof ComputerTile computer) {
             if (!world.isRemote) {
-                if (player.isSneaking() && held == null) computer.machine()
+                if (player.isSneaking()) computer.machine()
                     .start();
                 else OC2.open(computer, player, !wrench);
             }
             return true;
         }
         if ("terminal".equals(kind) || "keyboard".equals(kind) && !wrench) {
+            if (device.keyboardBlocked()) return true;
             int id = "terminal".equals(kind)
                 ? (wrench ? MachineContainer.REMOTE_TERMINAL_SETTINGS : MachineContainer.REMOTE_TERMINAL)
                 : MachineContainer.KEYBOARD;
@@ -256,36 +292,53 @@ public final class DeviceBlock extends BlockContainer {
             return true;
         }
         if ("internet_gateway".equals(kind)) return InternetGateway.activate(device, player);
-        if (wrench && rotatable()) {
-            if (!world.isRemote && world.canMineBlock(player, x, y, z) && player.canPlayerEdit(x, y, z, side, held)) {
-                ForgeDirection axis = sixSides() ? ForgeDirection.getOrientation(side) : ForgeDirection.UP;
-                if (!rotateBlock(world, x, y, z, axis)) {
-                    rotateBlock(world, x, y, z, device.facing().offsetY != 0 ? ForgeDirection.EAST : ForgeDirection.UP);
-                }
+        if (!device.isDrive()) return false;
+        IInventory drive = device.driveInventory();
+        boolean eject = player.isSneaking();
+        if (eject) {
+            if (drive.getStackInSlot(0) == null && !device.active()) return false;
+        } else if (!drive.isItemValidForSlot(0, held)) return false;
+        if (world.isRemote) return true;
+        String error = changeMedium(
+            drive,
+            player.inventory,
+            eject ? null : held,
+            player.capabilities.isCreativeMode,
+            stack -> player.dropPlayerItemWithRandomChoice(stack, false));
+        if (error != null) {
+            player.addChatMessage(new ChatComponentTranslation(error));
+            device.sync();
+        } else
+            if (player instanceof EntityPlayerMP mp && mp.playerNetServerHandler != null && mp.openContainer != null) {
+                // C08 silently updates the container cache after activation and only resends the held slot.
+                mp.openContainer.detectAndSendChanges();
             }
-            return true;
-        }
-        if (device.getSizeInventory() == 0) return false;
-        if (held == null) {
-            if (device.getStackInSlot(0) == null && !device.active()) return false;
-            if (!world.isRemote) {
-                ItemStack medium = device.decrStackSize(0, 1);
-                if (medium != null && !player.inventory.addItemStackToInventory(medium))
-                    player.dropPlayerItemWithRandomChoice(medium, false);
-            }
-            return true;
-        }
-        if (held.stackSize <= 0 || !device.isItemValidForSlot(0, held) || device.active()) return false;
-        if (!world.isRemote && device.getStackInSlot(0) == null) {
-            ItemStack medium = held.copy();
-            medium.stackSize = 1;
-            device.setInventorySlotContents(0, medium);
-            if (device.getStackInSlot(0) == medium && !player.capabilities.isCreativeMode) {
-                player.inventory.decrStackSize(player.inventory.currentItem, 1);
-                player.inventory.markDirty();
-            }
-        }
         return true;
+    }
+
+    /** A null replacement ejects. A refused write must leave both the old medium and the held item in place. */
+    static String changeMedium(IInventory drive, InventoryPlayer inventory, ItemStack replacement, boolean creative,
+        Consumer<ItemStack> drop) {
+        ItemStack old = drive.getStackInSlot(0);
+        // Media do not stack. Reuse the consumed item's slot even if the rest of the inventory is full.
+        int destination = !creative && replacement != null && replacement.stackSize == 1 ? inventory.currentItem
+            : inventory.getFirstEmptyStack();
+        // Vanilla's addItemStackToInventory discards overflow in creative, including the disk's storage reference.
+        if (old != null && creative && destination < 0) return "message.oc2.media_no_space";
+
+        ItemStack next = ItemStack.copyItemStack(replacement);
+        if (next != null) next.stackSize = 1;
+        // The drive flushes the old stack (possibly updating its NBT) before accepting the replacement.
+        drive.setInventorySlotContents(0, next);
+        if (drive.getStackInSlot(0) != next) return "message.oc2.media_write_failed";
+
+        if (next != null && !creative) inventory.decrStackSize(inventory.currentItem, 1);
+        if (old != null) {
+            if (destination >= 0) inventory.setInventorySlotContents(destination, old);
+            else drop.accept(old);
+        }
+        inventory.markDirty();
+        return null;
     }
 
     private boolean rotatable() {
@@ -304,14 +357,19 @@ public final class DeviceBlock extends BlockContainer {
 
     @Override
     public boolean rotateBlock(World world, int x, int y, int z, ForgeDirection axis) {
-        if (axis == null || !rotatable() || !sixSides() && axis.offsetY == 0) return false;
+        if (axis == null || axis == ForgeDirection.UNKNOWN || !rotatable() || !sixSides() && axis.offsetY == 0)
+            return false;
         DeviceTile device = tile(world, x, y, z);
         if (device == null) return false;
-        ForgeDirection next = device.facing()
+        int current = world.getBlockMetadata(x, y, z);
+        ForgeDirection next = DeviceOrientation.facing(kind, current)
             .getRotation(axis);
-        if (next == device.facing() || next == ForgeDirection.UNKNOWN) return false;
+        ForgeDirection top = DeviceOrientation.up(kind, current)
+            .getRotation(axis);
+        int rotated = DeviceOrientation.encode(kind, next, top);
+        if (rotated == current) return false;
         if (world.isRemote) return true;
-        if (!world.setBlockMetadataWithNotify(x, y, z, next.ordinal(), 3)) return false;
+        if (!world.setBlockMetadataWithNotify(x, y, z, rotated, 3)) return false;
         device.busChanged();
         RedstoneDevices.refresh(device);
         device.sync();
@@ -339,6 +397,17 @@ public final class DeviceBlock extends BlockContainer {
                 return false;
             }
             if ("creative_energy".equals(kind) && !player.capabilities.isCreativeMode) return false;
+            if (device instanceof ComputerTile computer && !computer.machine()
+                .prepareRemoval()) {
+                player.addChatMessage(new ChatComponentTranslation("message.oc2.machine_write_failed"));
+                computer.sync();
+                return false;
+            }
+            if (device != null && device.isDrive() && !StorageDevices.prepareRemoval(device)) {
+                player.addChatMessage(new ChatComponentTranslation("message.oc2.media_write_failed"));
+                device.sync();
+                return false;
+            }
             // Forge normally removes the tile before harvestBlock. Delay removal until the drop is built.
             if (willHarvest) return true;
             if (player.capabilities.isCreativeMode && device != null
@@ -367,7 +436,7 @@ public final class DeviceBlock extends BlockContainer {
     public void dropBlockAsItemWithChance(World world, int x, int y, int z, int meta, float chance, int fortune) {
         if (world.isRemote || world.restoringBlockSnapshots) return;
         if (tile(world, x, y, z) instanceof ComputerTile computer) {
-            computer.saveOCDevices();
+            computer.saveInstalledDevices();
             computer.machine()
                 .stop();
         }
@@ -386,7 +455,8 @@ public final class DeviceBlock extends BlockContainer {
         NBTTagCompound portable = new NBTTagCompound();
         device.writePortable(portable);
         if (!portable.hasNoTags()) item.setTagCompound(portable);
-        if (device instanceof ComputerTile computer && !Content.fitsPacket(item)) {
+        if (device instanceof ComputerTile computer && (computer.state()
+            .hasInactiveHardware() || !Content.fitsPacket(item))) {
             portable.removeTag("Hardware");
             if (portable.hasNoTags()) item.setTagCompound(null);
             IInventory hardware = computer.hardware();
@@ -411,10 +481,16 @@ public final class DeviceBlock extends BlockContainer {
         if (!world.isRemote && !world.restoringBlockSnapshots) {
             DeviceTile device = tile(world, x, y, z);
             if (device != null) {
+                // Direct world replacements can skip harvesting. Retire the guest before invalidate()
+                // treats the missing case like a dormant chunk. Forge may still roll back a captured edit.
+                if (!world.captureBlockSnapshots && device instanceof ComputerTile computer) {
+                    computer.machine()
+                        .discardState();
+                }
                 if ("network_connector".equals(kind)) NetworkDevices.broken(device);
                 // Removable media travel separately, even on a forced or creative removal.
-                if (device.getSizeInventory() > 0) {
-                    ItemStack medium = device.decrStackSize(0, 1);
+                if (device.isDrive()) {
+                    ItemStack medium = device.removeMediumOnBreak();
                     if (medium != null) dropBlockAsItem(world, x, y, z, medium);
                 }
             }

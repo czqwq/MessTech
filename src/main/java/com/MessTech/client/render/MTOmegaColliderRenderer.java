@@ -25,15 +25,11 @@ import net.minecraftforge.event.world.WorldEvent;
 
 import org.lwjgl.opengl.GL11;
 
-import com.MessTech.common.machine.MTOmegaHadronCollider;
 import com.MessTech.common.network.OmegaFieldPacket;
 
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
-import gregtech.api.enums.SoundResource;
-import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
-import gregtech.api.util.GTUtility;
 
 /**
  * The collider extends 258 blocks behind its controller. Draw in the world pass so the controller's TESR distance
@@ -49,7 +45,7 @@ public final class MTOmegaColliderRenderer {
     private static final double TAU = 2 * Math.PI;
     private static final double[] COS = new double[SEGMENTS + 1], SIN = new double[SEGMENTS + 1];
 
-    // Both sources use the same controller coordinates. Never retain GT tiles or worlds across a chunk unload.
+    // Key by controller coordinates without retaining GT tiles or worlds across an unload.
     private static final Map<ChunkCoordinates, Activity> ACTIVE = new HashMap<>();
 
     static {
@@ -65,67 +61,25 @@ public final class MTOmegaColliderRenderer {
         MinecraftForge.EVENT_BUS.register(new MTOmegaColliderRenderer());
     }
 
-    /** Called only by the client MTE, with the flags received from the server via GT's custom data byte. */
-    public static void track(MTOmegaHadronCollider controller, int flags) {
-        IGregTechTileEntity tile = controller.getBaseMetaTileEntity();
-        WorldClient world = Minecraft.getMinecraft().theWorld;
-        if (tile == null || world == null || tile.getWorld() != world) return;
-        if (ACTIVE.isEmpty() && (flags & RUNNING) == 0) return;
-        ForgeDirection back = controller.getExtendedFacing()
-            .getRelativeBackInWorld();
-        ChunkCoordinates pos = tile.getCoords();
-        if ((flags & RUNNING) == 0) {
-            // A newly loaded local tile can still be waiting for its GT data byte. Keep the separately received
-            // eight-lane packet until GT catches up or the server clears the field.
-            Activity active = ACTIVE.get(pos);
-            if (active == null || tile.getTimer() <= 20 || world.getTotalWorldTime() - active.received <= 4) return;
-        }
-        Activity state = update(world, pos, back, flags, -1);
-        if (state == null) return;
-        // A GT tile joining an already-running field is not a new startup.
-        boolean running = (flags & RING) != 0;
-        if (running && !state.localRunning && tile.getTimer() > 20 && !tile.isMuffled()) {
-            GTUtility.doSoundAtClient(
-                SoundResource.GT_MACHINES_LHC_SPIN_UP,
-                200,
-                1F,
-                tile.getXCoord() + 0.5,
-                tile.getYCoord() + 0.5,
-                tile.getZCoord() + 0.5);
-        }
-        state.localRunning = running;
-    }
-
-    /** A distant viewer needs no GT tile or chunk lookup. Packets never trigger local sound. */
+    /** GT handles startup sound separately. A field update needs no client controller or chunk lookup. */
     public static void receive(WorldClient world, int x, int y, int z, ForgeDirection back, int flags, int lanes) {
-        update(world, new ChunkCoordinates(x, y, z), back, flags, lanes);
-    }
-
-    private static Activity update(WorldClient world, ChunkCoordinates pos, ForgeDirection back, int flags, int lanes) {
+        ChunkCoordinates pos = new ChunkCoordinates(x, y, z);
         if ((flags & RUNNING) == 0) {
             ACTIVE.remove(pos);
-            return null;
+            return;
         }
-        if (back == ForgeDirection.UNKNOWN || back.offsetY != 0) return null;
-        Activity state = ACTIVE.get(pos);
-        if (state == null) {
-            state = new Activity();
-            // GT's getCoords() returns a reusable mutable object.
-            ACTIVE.put(new ChunkCoordinates(pos), state);
-        }
-        state.x = pos.posX + 0.5 + OmegaFieldPacket.OFFSET * back.offsetX;
-        state.y = pos.posY + 0.5;
-        state.z = pos.posZ + 0.5 + OmegaFieldPacket.OFFSET * back.offsetZ;
+        if (back == ForgeDirection.UNKNOWN || back.offsetY != 0) return;
+        Activity state = ACTIVE.computeIfAbsent(pos, ignored -> new Activity());
+        state.x = x + 0.5 + OmegaFieldPacket.OFFSET * back.offsetX;
+        state.y = y + 0.5;
+        state.z = z + 0.5 + OmegaFieldPacket.OFFSET * back.offsetZ;
         state.back = back;
-        long now = world.getTotalWorldTime();
-        if ((flags & RING) != 0 && (state.flags & RING) == 0) state.started = now;
-        state.flags = flags;
-        state.seen = now;
-        if (lanes >= 0) {
-            state.received = now;
-            state.lanes = lanes;
+        if ((flags & RING) != 0 && (state.flags & RING) == 0) {
+            state.started = Minecraft.getMinecraft().ingameGUI.getUpdateCounter();
         }
-        return state;
+        state.flags = flags;
+        state.received = world.getTotalWorldTime();
+        state.lanes = lanes;
     }
 
     @SubscribeEvent
@@ -138,13 +92,14 @@ public final class MTOmegaColliderRenderer {
         Minecraft mc = Minecraft.getMinecraft();
         WorldClient world = mc.theWorld;
         if (world == null || ACTIVE.isEmpty()) return;
-        long ticks = world.getTotalWorldTime();
+        // Server time follows the heartbeat even at low TPS. A backwards clock correction is not a stop packet.
+        long now = world.getTotalWorldTime();
         ACTIVE.values()
-            .removeIf(
-                state -> ticks < state.seen
-                    || (ticks - state.seen > 4 && ticks - state.received > OmegaFieldPacket.INTERVAL * 2));
+            .removeIf(state -> now - state.received > OmegaFieldPacket.INTERVAL * 2);
         if (ACTIVE.isEmpty()) return;
 
+        // Animate against the local, pause-aware tick counter so clock corrections cannot reverse the beam.
+        int ticks = mc.ingameGUI.getUpdateCounter();
         Frustrum camera = new Frustrum();
         camera.setPosition(RenderManager.renderPosX, RenderManager.renderPosY, RenderManager.renderPosZ);
         GL11.glPushAttrib(
@@ -196,24 +151,21 @@ public final class MTOmegaColliderRenderer {
     private static final class Activity {
 
         double x, y, z;
-        long started, seen, received = -2 * OmegaFieldPacket.INTERVAL;
-        boolean localRunning;
-        int flags, lanes;
+        long received;
+        int flags, lanes, started;
         ForgeDirection back;
 
-        void draw(WorldClient world, Frustrum camera, long tick, float partial, int detail) {
-            double time = tick + (double) partial;
+        void draw(WorldClient world, Frustrum camera, int tick, float partial, int detail) {
+            double time = Integer.toUnsignedLong(tick) + (double) partial;
             boolean colliding = (flags & COLLIDING) != 0;
-            boolean returning = colliding && (flags & AUTO_RETURN) != 0
-                && lanes != 0
-                && tick - received <= OmegaFieldPacket.INTERVAL * 2;
+            boolean returning = colliding && (flags & AUTO_RETURN) != 0 && lanes != 0;
             boolean crafting = (flags & CRAFTING) != 0;
             Tessellator t = Tessellator.instance;
             t.startDrawingQuads();
             t.setBrightness(0xF000F0);
             if ((flags & RING) != 0) {
                 // Integrate a ramp instead of changing the phase multiplier, keeping packet positions continuous.
-                double elapsed = time - started;
+                double elapsed = Integer.toUnsignedLong(tick - started) + (double) partial;
                 double travel = elapsed < 100 ? elapsed * elapsed / 200 : elapsed - 50;
                 ring(world, camera, t, 120, 1, travel / 160, BLUE, colliding ? 0.48 : 1, detail);
                 if (colliding) {

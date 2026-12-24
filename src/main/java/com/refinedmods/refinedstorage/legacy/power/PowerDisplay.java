@@ -2,6 +2,8 @@ package com.refinedmods.refinedstorage.legacy.power;
 
 import net.minecraft.entity.player.EntityPlayerMP;
 
+import com.refinedmods.refinedstorage.legacy.wireless.RSWireless;
+
 import cpw.mods.fml.common.FMLCommonHandler;
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import cpw.mods.fml.common.gameevent.PlayerEvent;
@@ -16,6 +18,8 @@ import io.netty.buffer.ByteBuf;
 /** One server-to-client message per login. Inventory rendering never changes the integrated server's own settings. */
 public final class PowerDisplay implements IMessage, IMessageHandler<PowerDisplay, IMessage> {
 
+    private static final int CAPACITY_BYTES = 1 + 4 * Integer.BYTES;
+    private static final int ACTION_BYTES = 3 * 3 * Integer.BYTES;
     private static volatile PowerDisplay remote;
     private static SimpleNetworkWrapper channel;
     private boolean required;
@@ -23,6 +27,25 @@ public final class PowerDisplay implements IMessage, IMessageHandler<PowerDispla
     private int portable;
     private int wireless;
     private int monitor;
+    private Costs portableCosts;
+    private Costs wirelessCosts;
+    private Costs monitorCosts;
+
+    record Costs(int open, int insertOrCancel, int extractOrCancelAll) {
+
+        void write(ByteBuf out) {
+            out.writeInt(open);
+            out.writeInt(insertOrCancel);
+            out.writeInt(extractOrCancelAll);
+        }
+
+        static Costs read(ByteBuf in) {
+            int open = in.readInt();
+            int first = in.readInt();
+            int second = in.readInt();
+            return open < 0 || first < 0 || second < 0 ? null : new Costs(open, first, second);
+        }
+    }
 
     static void register(SimpleNetworkWrapper wrapper, int discriminator) {
         channel = wrapper;
@@ -50,16 +73,25 @@ public final class PowerDisplay implements IMessage, IMessageHandler<PowerDispla
         out.writeInt((int) RSEnergy.capacity("portable_grid"));
         out.writeInt((int) RSEnergy.capacity("wireless_grid"));
         out.writeInt((int) RSEnergy.capacity("wireless_autocrafting_monitor"));
+        localCosts("portable_grid").write(out);
+        localCosts("wireless_grid").write(out);
+        localCosts("wireless_autocrafting_monitor").write(out);
     }
 
     @Override
     public void fromBytes(ByteBuf in) {
-        if (in.readableBytes() != 17) return;
+        if (in.readableBytes() != CAPACITY_BYTES && in.readableBytes() != CAPACITY_BYTES + ACTION_BYTES) return;
         required = in.readBoolean();
         controller = in.readInt();
         portable = in.readInt();
         wireless = in.readInt();
         monitor = in.readInt();
+        // An older server sent only capacities. Omit the cost hint instead of guessing its settings.
+        if (in.isReadable()) {
+            portableCosts = Costs.read(in);
+            wirelessCosts = Costs.read(in);
+            monitorCosts = Costs.read(in);
+        }
     }
 
     @Override
@@ -74,6 +106,35 @@ public final class PowerDisplay implements IMessage, IMessageHandler<PowerDispla
     static boolean required() {
         PowerDisplay view = remote;
         return view == null ? RSEnergy.required() : view.required;
+    }
+
+    private static Costs localCosts(String id) {
+        return switch (id) {
+            case "portable_grid" -> new Costs(
+                RSEnergy.portableOpen(),
+                RSEnergy.portableInsert(),
+                RSEnergy.portableExtract());
+            case "wireless_grid" -> new Costs(
+                RSWireless.openCost(false),
+                RSWireless.gridCost(true),
+                RSWireless.gridCost(false));
+            case "wireless_autocrafting_monitor" -> new Costs(
+                RSWireless.openCost(true),
+                RSWireless.cancelCost(false),
+                RSWireless.cancelCost(true));
+            default -> null;
+        };
+    }
+
+    static Costs costs(String id) {
+        PowerDisplay view = remote;
+        if (view == null) return localCosts(id);
+        return switch (id) {
+            case "portable_grid" -> view.portableCosts;
+            case "wireless_grid" -> view.wirelessCosts;
+            case "wireless_autocrafting_monitor" -> view.monitorCosts;
+            default -> null;
+        };
     }
 
     static long capacity(String id) {

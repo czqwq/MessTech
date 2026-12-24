@@ -17,9 +17,8 @@ import com.refinedmods.refinedstorage.legacy.security.RSAccess.Permission;
 /** The two monitor variants share a task view. Only the manager may change a remote pattern inventory. */
 public final class MonitorContainer extends RSContainer {
 
-    static final int CRAFTERS_VISIBLE = 3;
     static final int SIDEBAR = 21;
-    static final int INVENTORY_Y = 19 + CRAFTERS_VISIBLE * 36 + 17;
+    static final int INVENTORY_Y = 19 + 6 * 18 + 17;
 
     final boolean manager;
     final Map<Integer, NBTTagCompound> machines = new LinkedHashMap<>();
@@ -48,20 +47,25 @@ public final class MonitorContainer extends RSContainer {
     @Override
     public void detectAndSendChanges() {
         super.detectAndSendChanges();
-        if (context.player.worldObj.isRemote || !context.valid() || windowId == 0) return;
+        if (context.player.worldObj.isRemote || !context.valid()
+            || windowId == 0
+            || context.player.openContainer != this) return;
         long now = context.player.worldObj.getTotalWorldTime();
         if (now >= nextUpdate) {
             nextUpdate = now + (manager ? 10 : 5);
             RSNode node = context.node;
-            boolean active = node.online() && context.allows(Permission.OPEN);
+            boolean active = online() && context.allows(Permission.OPEN);
             NBTTagCompound update = new NBTTagCompound();
             update.setBoolean("active", active);
             update.setInteger("redstone", node.redstone);
             update.setBoolean("configure", !context.wireless && context.allows(Permission.CONFIGURE));
             if (manager) {
                 directory.update(active);
-            } else if (active) {
+            } else if (active && canViewTasks()) {
                 tasks.update(update);
+            } else {
+                tasks.reset();
+                update.setBoolean("denied", active);
             }
             if (!update.equals(sent)) {
                 sent = update;
@@ -81,11 +85,22 @@ public final class MonitorContainer extends RSContainer {
             if (context.wireless || !context.allows(Permission.CONFIGURE)) return;
             node.redstone = (node.redstone + 1) % 3;
             node.changed();
-        } else if (node.online()) {
+        } else if (online()) {
             if (manager) directory.action(action, payload);
-            else tasks.action(action, payload);
+            else if (canViewTasks()) tasks.action(action, payload);
+            else notifyUser("denied");
         }
         nextUpdate = 0;
+    }
+
+    // RS2 has a single autocrafting permission. Here a player may have cancellation rights only.
+    private boolean canViewTasks() {
+        return context.allows(Permission.CRAFT) || context.allows(Permission.CANCEL);
+    }
+
+    private boolean online() {
+        if (!context.wireless) return context.node.online();
+        return context.node.network != null && context.node.network.online() && context.charge(1, true);
     }
 
     @Override

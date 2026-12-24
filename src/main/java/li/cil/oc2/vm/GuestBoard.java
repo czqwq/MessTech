@@ -41,7 +41,7 @@ import li.cil.sedna.z80.Z80Board;
  */
 final class GuestBoard implements AutoCloseable {
 
-    private static final int SNAPSHOT_VERSION = 1;
+    private static final int SNAPSHOT_VERSION = 2;
     private static final int ENUMERATOR_PORT = 0xE0;
     private static final String BOOT_ARGUMENTS = "root=/dev/vda rw uio_pdrv_genirq.of_id=oc2,mlapi";
 
@@ -52,6 +52,8 @@ final class GuestBoard implements AutoCloseable {
     private final GameClock clock = new GameClock();
     private final UART16550A uart = new UART16550A();
     private final VmConsole console = new VmConsole();
+    private byte[] bootRom;
+    private boolean initialized;
 
     GuestBoard(MachineHost host, boolean z80, int frequency) {
         Sedna.initialize();
@@ -63,6 +65,7 @@ final class GuestBoard implements AutoCloseable {
             board = z;
         } else {
             R5Board r5 = new R5Board();
+            r5.setFirmwareSize(MountContext.FLASH_SIZE);
             r5.getCpu()
                 .setFrequency(frequency);
             board = r5;
@@ -139,7 +142,6 @@ final class GuestBoard implements AutoCloseable {
                 .getInterrupt()
                 .set(7, r5.getInterruptController());
             r5.setStandardOutputDevice(uart);
-            r5.setFirmwareSize(MountContext.FLASH_SIZE);
             RpcBus.mount(context, rpc.getPort(0), rpc.getPort(1), rpc.getPort(2));
         }
     }
@@ -153,25 +155,39 @@ final class GuestBoard implements AutoCloseable {
     }
 
     void boot() throws IOException {
+        initialize(false);
+    }
+
+    private void initialize(boolean restoring) throws IOException {
         if (ram.isEmpty()) throw new MountContext.Failure("insufficient_memory");
-        ByteBuffer firmware = ByteBuffer.wrap(context.firmware())
-            .order(ByteOrder.LITTLE_ENDIAN);
         if (board instanceof Z80Board z) {
-            z.setBootRom(new FlashMemoryDevice(firmware, true));
-            z.reset();
+            bootRom = context.firmware();
+            z.setBootRom(
+                new FlashMemoryDevice(
+                    ByteBuffer.wrap(bootRom)
+                        .order(ByteOrder.LITTLE_ENDIAN),
+                    true));
+            // A re-mounted add-on may have restored its own registers from NBT before attaching.
+            if (!restoring) z.reset();
             z.setRunning(true);
         } else {
             R5Board r5 = (R5Board) board;
-            r5.reset();
+            // The RISC-V firmware runs from RAM. A restored machine already has the exact bytes
+            // that were running when the snapshot was saved, even after ejecting the flash module.
+            byte[] firmware = restoring ? null : context.firmware();
+            if (!restoring) r5.reset();
             r5.setBootArguments(BOOT_ARGUMENTS);
             try {
                 r5.initialize();
-                MemoryMaps.store(r5.getMemoryMap(), r5.getDefaultProgramStart(), firmware);
+                if (firmware != null) {
+                    MemoryMaps.store(r5.getMemoryMap(), r5.getDefaultProgramStart(), ByteBuffer.wrap(firmware));
+                }
             } catch (IllegalStateException | IOException e) {
                 throw new MountContext.Failure("insufficient_memory");
             }
             r5.setRunning(true);
         }
+        initialized = true;
     }
 
     boolean requestPower(boolean reboot) {
@@ -211,6 +227,7 @@ final class GuestBoard implements AutoCloseable {
     }
 
     void step(int cycles) {
+        context.extensions.resume(bootRom);
         board.step(cycles);
         context.step(cycles);
         console.transfer(uart);
@@ -233,11 +250,17 @@ final class GuestBoard implements AutoCloseable {
         out.writeInt(context.identities.size());
         for (Supplier<String> id : context.identities) out.writeUTF(id.get());
         out.writeInt(context.states.size());
-        for (Object state : context.states) {
+        // The boot latch can re-map the original ROM at any time. It is not part of shadow RAM,
+        // and the flash currently in the drive may be empty or different from the one used at boot.
+        if (context.z80()) out.write(context.firmware());
+        for (MountContext.State state : context.states) {
             out.writeUTF(
-                state.getClass()
+                state.device()
+                    .getClass()
                     .getName());
-            BinarySerialization.serialize(out, state);
+            synchronized (state.lock()) {
+                BinarySerialization.serialize(out, state.device());
+            }
         }
         console.write(out);
         byte[] chunk = new byte[64 * 1024];
@@ -258,9 +281,9 @@ final class GuestBoard implements AutoCloseable {
      * validation without allocating RAM or running any device deserializers.
      */
     static void verifyOwner(DataInputStream in, UUID machine) throws IOException {
-        if (in.readInt() != SNAPSHOT_VERSION || in.readInt() < 1
-            || !machine.toString()
-                .equals(in.readUTF())) {
+        readVersion(in);
+        if (in.readInt() < 1 || !machine.toString()
+            .equals(in.readUTF())) {
             throw new MountContext.Failure("state_lost");
         }
         byte[] chunk = new byte[64 * 1024];
@@ -269,8 +292,15 @@ final class GuestBoard implements AutoCloseable {
         }
     }
 
+    private static int readVersion(DataInputStream in) throws IOException {
+        int version = in.readInt();
+        if (version < 1 || version > SNAPSHOT_VERSION) throw new MountContext.Failure("state_lost");
+        return version;
+    }
+
     void read(DataInputStream in) throws IOException {
-        if (in.readInt() != SNAPSHOT_VERSION || in.readInt() != context.identities.size()) {
+        int version = readVersion(in);
+        if (in.readInt() != context.identities.size()) {
             throw new MountContext.Failure("state_lost");
         }
         for (Supplier<String> id : context.identities) {
@@ -278,14 +308,19 @@ final class GuestBoard implements AutoCloseable {
                 .equals(id.get())) throw new MountContext.Failure("state_lost");
         }
         if (in.readInt() != context.states.size()) throw new MountContext.Failure("state_lost");
-        for (Object state : context.states) {
+        if (version >= 2 && context.z80()) in.readFully(context.firmwareBuffer());
+        if (!initialized) initialize(true);
+        for (MountContext.State state : context.states) {
             // Never load classes named by the save. Only restore objects we just mounted for this hardware.
             if (!in.readUTF()
                 .equals(
-                    state.getClass()
+                    state.device()
+                        .getClass()
                         .getName()))
                 throw new MountContext.Failure("state_lost");
-            BinarySerialization.deserialize(in, state);
+            synchronized (state.lock()) {
+                BinarySerialization.deserialize(in, state.device());
+            }
         }
         console.read(in);
         byte[] chunk = new byte[64 * 1024];

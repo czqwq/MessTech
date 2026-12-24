@@ -16,7 +16,8 @@ final class IndustrialCharge implements IElectricItemManager {
     private IndustrialCharge() {}
 
     private static double stored(ItemStack stack) {
-        return RSEnergy.energy(stack) + RSEnergy.remainder(stack.getTagCompound());
+        long stored = RSEnergy.energy(stack);
+        return stored < PowerItem.capacity(stack) ? stored + RSEnergy.remainder(stack.getTagCompound()) : stored;
     }
 
     private static double bounded(ItemStack stack, double amount, int tier, boolean unlimited) {

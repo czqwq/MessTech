@@ -39,6 +39,7 @@ final class WorkbenchRecipes {
     }
 
     static void register() {
+        RecoloringRecipe.register();
         RecipeSorter.register(
             "refinedstorage:blank",
             BlankRecipe.class,

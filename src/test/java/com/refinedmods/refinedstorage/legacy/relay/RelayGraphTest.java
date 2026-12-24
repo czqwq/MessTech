@@ -64,6 +64,19 @@ public class RelayGraphTest {
     }
 
     @Test
+    public void paymentIncludesStorageOnlyInputsAndKeepsEnergyOrderInMixedCycles() {
+        RelayGraph<Integer> graph = new RelayGraph<>();
+        graph.connect(0, 1);
+        graph.connect(1, 2);
+        graph.connect(2, 3);
+        List<Integer> sourceFirst = Arrays.asList(0, 1, 2, 3);
+        assertEquals(sourceFirst, graph.paymentOrder(Arrays.asList(3, 2, 1, 0)));
+        // 1 powers 2, and 2 passes storage back to 1. Energy ordering must still take precedence.
+        graph.connect(2, 1);
+        assertEquals(sourceFirst, graph.paymentOrder(Arrays.asList(3, 1, 2, 0)));
+    }
+
+    @Test
     public void orderingDoesNotDependOnJavaRecursionDepth() {
         RelayGraph<Integer> graph = new RelayGraph<>();
         List<Integer> nodes = new ArrayList<>();

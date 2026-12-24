@@ -31,6 +31,7 @@ enum DeviceOption {
     CRAFTING("passAutocrafting", 41, 2),
     NAME("name", 43, 0),
     PRIORITY("priority", 3, 0),
+    PRIORITIES("priorities", 3, 0),
     INSERT("insertPriority", 3, 0),
     EXTRACT("extractPriority", 3, 0);
 
@@ -53,11 +54,11 @@ enum DeviceOption {
 
     static List<DeviceOption> forNode(RSNode node) {
         if (RSContent.isStorageBlock(node.id) || node.is("disk_drive") || node.is("external_storage")) {
-            return Arrays.asList(REDSTONE, FILTER, FUZZY, ACCESS, INSERT, EXTRACT, VOID);
+            return Arrays.asList(REDSTONE, FILTER, FUZZY, ACCESS, PRIORITIES, VOID);
         }
         return switch (node.id) {
             case "relay" -> Arrays
-                .asList(REDSTONE, ISOLATE, ENERGY, SECURITY, STORAGE, CRAFTING, FILTER, FUZZY, ACCESS, INSERT, EXTRACT);
+                .asList(REDSTONE, ISOLATE, ENERGY, SECURITY, STORAGE, CRAFTING, FILTER, FUZZY, ACCESS, PRIORITIES);
             case "autocrafter" -> Arrays.asList(LOCK, PRIORITY, HIDDEN, NAME);
             case "disk_interface" -> Arrays.asList(REDSTONE, TRANSFER, FILTER, FUZZY);
             case "exporter" -> Arrays.asList(REDSTONE, FUZZY, SCHEDULE);
@@ -73,7 +74,7 @@ enum DeviceOption {
     int value(RSNode node) {
         return switch (this) {
             case REDSTONE -> node.redstone;
-            case PRIORITY, INSERT -> node.priority;
+            case PRIORITY, PRIORITIES, INSERT -> node.priority;
             case EXTRACT -> node.config.hasKey(key) ? node.config.getInteger(key) : node.priority;
             case NAME -> 0;
             default -> node.config.getInteger(key);
@@ -85,7 +86,7 @@ enum DeviceOption {
         if (!node.is("relay") || this == REDSTONE || this == ISOLATE) return true;
         if (!node.config.getBoolean(ISOLATE.key)) return false;
         return switch (this) {
-            case ACCESS, INSERT, EXTRACT -> node.config.getBoolean(STORAGE.key);
+            case ACCESS, PRIORITIES, INSERT, EXTRACT -> node.config.getBoolean(STORAGE.key);
             case FILTER, FUZZY -> canFilter(node);
             default -> true;
         };
@@ -94,6 +95,22 @@ enum DeviceOption {
     static boolean canFilter(RSNode node) {
         return !node.is("relay") || (node.config.getBoolean(ISOLATE.key)
             && (node.config.getBoolean(STORAGE.key) || node.config.getBoolean(CRAFTING.key)));
+    }
+
+    /** A single storage priority button edits both directions unless a modifier selects one. */
+    DeviceOption priorityMode(int mode) {
+        if (this != PRIORITIES) return this;
+        return switch (mode) {
+            case 1 -> INSERT;
+            case 2 -> EXTRACT;
+            default -> PRIORITIES;
+        };
+    }
+
+    static long adjust(long value, int step, long min, long max) {
+        value = Math.max(min, Math.min(max, value));
+        if (step > 0) return value > max - step ? max : value + step;
+        return value < min - step ? min : value + step;
     }
 
     /** Never arm voiding for an empty or negative filter. Clearing the last allowed type also disarms it. */
@@ -113,6 +130,15 @@ enum DeviceOption {
                 node.priority = next;
             }
             case PRIORITY -> node.priority = next;
+            case PRIORITIES -> {
+                node.priority = next;
+                node.config.removeTag(EXTRACT.key);
+            }
+            case FUZZY -> {
+                // Ignoring tags may expand the allowlist. Require a fresh confirmation for that wider scope.
+                if (next != 0 && !node.config.getBoolean(key)) node.config.removeTag(VOID.key);
+                node.config.setBoolean(key, next != 0);
+            }
             case FILTER -> {
                 node.config.setBoolean(key, next != 0);
                 if (next != 0) node.config.removeTag(VOID.key);

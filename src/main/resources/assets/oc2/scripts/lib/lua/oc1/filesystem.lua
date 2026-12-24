@@ -8,6 +8,9 @@ local views = setmetatable({}, {__mode = "k"})
 local opened = setmetatable({}, {__mode = "k"})
 
 local function owner()
+  local files = package.loaded["oc1.io"]
+  local scope = files and files._scope()
+  if scope then return scope end
   local system = package.loaded.system
   local streams = system and system.streams and system.streams()
   return streams and (streams.process or streams) or filesystem
@@ -266,7 +269,8 @@ function filesystem.open(path, mode)
   if not handle then return nil, err end
   local key = owner()
   opened[key] = opened[key] or {}
-  local file = setmetatable({fs = proxy, handle = handle, flushHandle = record.flush, registry = opened[key]}, Stream)
+  local file = setmetatable({fs = proxy, handle = handle, flushHandle = record.flush,
+    sourceAddress = record.sourceAddress, registry = opened[key]}, Stream)
   opened[key][file] = true
   return file
 end
@@ -424,12 +428,38 @@ function filesystem.mount(proxy, path)
   end
   local device = proxy
   while views[device] do device = views[device].source end
-  local record = {proxy = proxy}
+  -- Remember the actual disk behind read-only views and nested directory binds.
+  local record = {proxy = proxy, sourceAddress = rawget(device, "address")}
   for _, mounted in pairs(volume.mounts()) do
-    if mounted.proxy == device then record.flush = mounted.flush end
+    if mounted.proxy == device then
+      record.flush, record.sourceAddress = mounted.flush, nil
+      break
+    end
   end
   bindMounts[name] = record
   return true
+end
+
+-- Called only by native OC discovery. Do not route a disconnect through
+-- umount(), which can also physically unmount an OpenOS II volume.
+function filesystem._disconnected(address)
+  if type(address) ~= "string" then return end
+  local shell = package.loaded["oc1.shell"]
+  local cwd = shell and shell.getWorkingDirectory()
+  local current = cwd and select(4, find(absolute(cwd)))
+  for path, record in pairs(bindMounts) do
+    if record.sourceAddress == address then
+      bindMounts[path] = nil
+      if current == record then shell.setWorkingDirectory("/") end
+    end
+  end
+  -- A replacement disk can reuse the address and handle number. Never
+  -- send a late read, write or close from a previous mount to that disk.
+  for _, files in pairs(opened) do
+    for file in pairs(files) do
+      if file.sourceAddress == address then file.handle, files[file] = nil, nil end
+    end
+  end
 end
 
 function filesystem.umount(target)

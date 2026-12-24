@@ -19,6 +19,9 @@ import li.cil.oc2.net.Packets;
 public final class ProjectorNetwork {
 
     private static final int HEADER_BYTES = 4 * Integer.BYTES + Long.BYTES;
+    private static final int VECTOR_BYTES = Integer.BYTES * Framebuffer.BAND_COUNT;
+    private static final int FRAMED = 0x80;
+    private static final int COMMIT = 0x40;
     private static SimpleNetworkWrapper channel;
     private static Receiver receiver;
 
@@ -35,20 +38,26 @@ public final class ProjectorNetwork {
     }
 
     public static void watch(DeviceTile tile, long session, int[] seen) {
+        watch(tile, session, seen, false);
+    }
+
+    public static void watch(DeviceTile tile, long session, int[] seen, boolean framed) {
         if (session > 0 && seen.length == Framebuffer.BAND_COUNT) {
-            channel.sendToServer(new Watch(tile, session, seen));
+            channel.sendToServer(new Watch(tile, session, seen, framed));
         }
     }
 
-    static int send(DeviceTile tile, long session, int index, int revision, byte[] payload, EntityPlayerMP player) {
-        channel.sendTo(new Band(tile, session, index, revision, payload), player);
-        return payload.length + HEADER_BYTES + 1 + Integer.BYTES + 1;
+    static int send(DeviceTile tile, long session, int index, int revision, byte[] payload, EntityPlayerMP player,
+        boolean framed, int[] commit) {
+        channel.sendTo(new Band(tile, session, index, revision, payload, framed, commit), player);
+        return payload.length + HEADER_BYTES + 1 + Integer.BYTES + 1 + (commit != null ? VECTOR_BYTES : 0);
     }
 
     @FunctionalInterface
     public interface Receiver {
 
-        void receive(int dimension, int x, int y, int z, long session, int band, int revision, byte[] payload);
+        void receive(int dimension, int x, int y, int z, long session, int band, int revision, byte[] payload,
+            boolean framed, int[] commit);
     }
 
     private abstract static class Header implements IMessage {
@@ -86,18 +95,24 @@ public final class ProjectorNetwork {
     public static final class Watch extends Header implements IMessageHandler<Watch, IMessage> {
 
         private int[] seen;
+        private boolean framed;
 
         public Watch() {}
 
-        Watch(DeviceTile tile, long session, int[] seen) {
+        Watch(DeviceTile tile, long session, int[] seen, boolean framed) {
             super(tile, session);
             this.seen = seen.clone();
+            this.framed = framed;
         }
 
         @Override
         public void fromBytes(ByteBuf buf) {
-            if (buf.readableBytes() != HEADER_BYTES + Integer.BYTES * Framebuffer.BAND_COUNT) return;
+            seen = null;
+            int extra = buf.readableBytes() - HEADER_BYTES - VECTOR_BYTES;
+            if (extra != 0 && extra != 1) return;
             readHeader(buf);
+            framed = extra == 1;
+            if (framed && buf.readUnsignedByte() != FRAMED) return;
             seen = new int[Framebuffer.BAND_COUNT];
             for (int i = 0; i < seen.length; i++) seen[i] = buf.readInt();
         }
@@ -105,6 +120,7 @@ public final class ProjectorNetwork {
         @Override
         public void toBytes(ByteBuf buf) {
             writeHeader(buf);
+            if (framed) buf.writeByte(FRAMED);
             for (int revision : seen) buf.writeInt(revision);
         }
 
@@ -124,7 +140,7 @@ public final class ProjectorNetwork {
                 || player.getDistanceSq(x + 0.5, y + 0.5, z + 0.5) > ProjectorStreams.WATCH_DISTANCE_SQUARED
                 || !world.blockExists(x, y, z)) return;
             if (world.getTileEntity(x, y, z) instanceof DeviceTile tile) {
-                ProjectorStreams.watch(tile, session, player, seen);
+                ProjectorStreams.watch(tile, session, player, seen, framed);
             }
         }
     }
@@ -134,24 +150,43 @@ public final class ProjectorNetwork {
         private int index;
         private int revision;
         private byte[] payload;
+        private boolean framed;
+        private int[] commit;
 
         public Band() {}
 
-        Band(DeviceTile tile, long session, int index, int revision, byte[] payload) {
+        Band(DeviceTile tile, long session, int index, int revision, byte[] payload, boolean framed, int[] commit) {
             super(tile, session);
             this.index = index;
             this.revision = revision;
             this.payload = payload;
+            this.framed = framed;
+            this.commit = commit;
         }
 
         @Override
         public void fromBytes(ByteBuf buf) {
+            payload = null;
+            commit = null;
             int length = buf.readableBytes() - HEADER_BYTES - 1 - Integer.BYTES;
-            if (length <= 0 || length > Framebuffer.BAND_SIZE) return;
+            if (length <= 0 || length > Framebuffer.BAND_SIZE + VECTOR_BYTES) return;
             readHeader(buf);
-            index = buf.readUnsignedByte();
+            int packed = buf.readUnsignedByte();
+            index = packed & ~(FRAMED | COMMIT);
+            framed = (packed & FRAMED) != 0;
             revision = buf.readInt();
             if (index >= Framebuffer.BAND_COUNT || revision == 0 || session <= 0) return;
+            if ((packed & COMMIT) != 0) {
+                length -= VECTOR_BYTES;
+                if (!framed || length <= 0) return;
+                commit = new int[Framebuffer.BAND_COUNT];
+                for (int i = 0; i < commit.length; i++) {
+                    commit[i] = buf.readInt();
+                    if (commit[i] == 0) return;
+                }
+                if (commit[index] != revision) return;
+            }
+            if (length > Framebuffer.BAND_SIZE) return;
             payload = new byte[length];
             buf.readBytes(payload);
         }
@@ -159,9 +194,12 @@ public final class ProjectorNetwork {
         @Override
         public void toBytes(ByteBuf buf) {
             writeHeader(buf);
-            buf.writeByte(index)
-                .writeInt(revision)
-                .writeBytes(payload);
+            buf.writeByte(index | (framed ? FRAMED : 0) | (commit != null ? COMMIT : 0))
+                .writeInt(revision);
+            if (commit != null) {
+                for (int value : commit) buf.writeInt(value);
+            }
+            buf.writeBytes(payload);
         }
 
         @Override
@@ -171,7 +209,8 @@ public final class ProjectorNetwork {
         }
 
         private void deliver() {
-            if (receiver != null) receiver.receive(dimension, x, y, z, session, index, revision, payload);
+            if (receiver != null)
+                receiver.receive(dimension, x, y, z, session, index, revision, payload, framed, commit);
         }
     }
 }

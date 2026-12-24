@@ -102,7 +102,7 @@ final class Ethernet {
         if (NetworkCable.isConnector(tile)) {
             ForgeDirection facing = tile.facing();
             DeviceTile host = neighbor(tile, facing.getOpposite());
-            return canRelay(host, facing.getOpposite()) || hasPort(host, facing);
+            return hasPort(tile, facing.getOpposite()) || canRelay(host, facing.getOpposite()) || hasPort(host, facing);
         }
         for (ForgeDirection side : ForgeDirection.VALID_DIRECTIONS) {
             if (hasPort(tile, side) && canRelay(neighbor(tile, side), side)) return true;
@@ -130,7 +130,15 @@ final class Ethernet {
         if (ports == null || ports.isEmpty() || from.isInvalid() || from.getWorldObj().isRemote) return false;
         if (source == null) source = ports.get(0);
         else if (!ports.contains(source)) return false;
-        Delivery delivery = new Delivery(from, frame);
+        Delivery delivery = new Delivery(from, source, frame);
+        // A non-OC2 computer has no DeviceTile of its own. Its port lives on the connector's backing face.
+        if (NetworkCable.isConnector(from)) {
+            return source.enabled.test(
+                from.facing()
+                    .getOpposite())
+                && delivery.enqueue(from, Config.ethernetFrameTimeToLive)
+                && delivery.forward();
+        }
         for (ForgeDirection side : ForgeDirection.VALID_DIRECTIONS) {
             if (!source.enabled.test(side)) continue;
             DeviceTile next = neighbor(from, side);
@@ -189,9 +197,11 @@ final class Ethernet {
         private final Set<DeviceTile> visited = new HashSet<>();
         private final ArrayDeque<Hop> pending = new ArrayDeque<>();
 
-        Delivery(DeviceTile source, byte[] frame) {
+        Delivery(DeviceTile source, Port sender, byte[] frame) {
             this.source = source;
             this.frame = frame;
+            // A relay can return the frame to another face of the same chassis. Suppress only the sender.
+            delivered.add(sender);
         }
 
         private boolean enqueue(DeviceTile tile, int ttl) {
@@ -208,7 +218,7 @@ final class Ethernet {
 
         private void adjacent(Hop hop, ForgeDirection side) {
             DeviceTile tile = neighbor(hop.tile, side);
-            if (tile == null || tile == source) return;
+            if (tile == null) return;
             if (canRelay(tile, side)) {
                 enqueue(tile, hop.ttl);
                 return;
@@ -228,6 +238,17 @@ final class Ethernet {
                 if (HUB.equals(hop.tile.kind())) {
                     for (ForgeDirection side : ForgeDirection.VALID_DIRECTIONS) adjacent(hop, side);
                 } else {
+                    if (hop.tile != source) {
+                        List<Port> sockets = PORTS.get(hop.tile);
+                        if (sockets != null) {
+                            for (Port socket : sockets) {
+                                if (socket.enabled.test(
+                                    hop.tile.facing()
+                                        .getOpposite()))
+                                    deliver(socket);
+                            }
+                        }
+                    }
                     adjacent(
                         hop,
                         hop.tile.facing()

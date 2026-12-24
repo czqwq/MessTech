@@ -4,13 +4,17 @@ package li.cil.oc2.sound;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.WeakHashMap;
 
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.inventory.IInventory;
+import net.minecraft.item.ItemStack;
 import net.minecraft.world.World;
 import net.minecraftforge.common.util.FakePlayer;
 
@@ -81,8 +85,11 @@ public final class SoundCards {
         IInventory inventory = host.hardware();
         if ("cpu_z80".equals(Content.id(inventory.getStackInSlot(0)))) return;
         for (int slot = 0; slot < inventory.getSizeInventory(); slot++) {
-            if ("sound_card".equals(Content.id(inventory.getStackInSlot(slot)))) {
-                out.add(new RpcDevice(host.machineId() + ":sound:" + slot, "sound_card", new Controls(host, slot)));
+            ItemStack stack = inventory.getStackInSlot(slot);
+            if ("sound_card".equals(Content.id(stack))) {
+                out.add(
+                    RpcDevice
+                        .forItem(host.machineId() + ":sound:" + slot, "sound_card", new Controls(host, slot), stack));
             }
         }
     }
@@ -94,11 +101,11 @@ public final class SoundCards {
         int remaining = SENDS_PER_TICK;
         int count = STREAMS.size();
         int start = firstStream;
-        for (int attempt = 0; attempt < count && remaining > 0; attempt++) {
+        // Even when all sends have been used, advance tones and deliver prepaid STOPs for the other cards.
+        for (int attempt = 0; attempt < count; attempt++) {
             int index = (start + attempt) % count;
             Card card = STREAMS.get(index);
-            SoundStream.Frame frame = card.stream.poll();
-            if (frame != null && card.send(frame)) {
+            if (card.tick(remaining > 0)) {
                 // Continue after the last successful stream even if this tick exhausted the global byte budget.
                 firstStream = index + 1;
                 remaining--;
@@ -112,40 +119,67 @@ public final class SoundCards {
         private final int slot;
         private final int id = ++nextId;
         private final SoundStream stream = new SoundStream();
+        private final Set<EntityPlayerMP> listeners = Collections.newSetFromMap(new WeakHashMap<>());
         private int firstPlayer;
-        private boolean sent;
 
         Card(MachineHost host, int slot) {
             this.host = host;
             this.slot = slot;
         }
 
-        boolean send(SoundStream.Frame frame) {
+        private boolean eligible(World world, EntityPlayerMP player) {
+            return !(player instanceof FakePlayer) && !player.isDead
+                && player.playerNetServerHandler != null
+                && player.worldObj == world
+                && player.getDistanceSq(host.x() + 0.5, host.y() + 0.5, host.z() + 0.5)
+                    <= AUDIBLE_DISTANCE * AUDIBLE_DISTANCE;
+        }
+
+        boolean tick(boolean canSend) {
+            if (!stream.pending()) return false;
             World world = host.world();
-            if (world == null || world.isRemote || channel == null) return false;
-            List<?> players = world.playerEntities;
+            List<?> players = world == null || world.isRemote
+                || channel == null
+                || Config.soundCardAverageMaxBytesPerSecond <= 0 ? Collections.emptyList() : world.playerEntities;
             int count = players.size();
+            int i = 0;
+            for (; i < count; i++) {
+                if (players.get((i + firstPlayer) % count) instanceof EntityPlayerMP player && eligible(world, player))
+                    break;
+            }
+            if (stream.advance(i < count)) stopListeners();
+            if (!canSend || i >= count) return false;
+            EntityPlayerMP first = (EntityPlayerMP) players.get((i + firstPlayer) % count);
+            SoundStream.Frame frame = stream.poll(BUDGET.payload(!listeners.contains(first)));
+            if (frame == null) return false;
             SoundMessage message = null;
-            for (int i = 0; i < count; i++) {
+            for (; i < count; i++) {
                 int index = (i + firstPlayer) % count;
-                Object entity = players.get(index);
-                if (!(entity instanceof EntityPlayerMP player) || player instanceof FakePlayer
-                    || player.isDead
-                    || player.playerNetServerHandler == null
-                    || player.worldObj != world
-                    || player.getDistanceSq(host.x() + 0.5, host.y() + 0.5, host.z() + 0.5)
-                        > AUDIBLE_DISTANCE * AUDIBLE_DISTANCE)
-                    continue;
-                if (!BUDGET.take(SoundMessage.HEADER_BYTES + frame.data.length)) {
+                if (!(players.get(index) instanceof EntityPlayerMP player) || !eligible(world, player)) continue;
+                if (!BUDGET.takeFrame(frame.data.length, !listeners.contains(player))) {
                     // Under contention the next frame starts with the first listener skipped this time.
                     firstPlayer = index;
                     break;
                 }
                 if (message == null) message = new SoundMessage(host, id, frame);
                 channel.sendTo(message, player);
+                listeners.add(player);
             }
-            if (message != null) sent = frame != SoundStream.Frame.STOP;
             return message != null;
+        }
+
+        private void stopListeners() {
+            World world = host.world();
+            if (world != null && !world.isRemote && channel != null && !listeners.isEmpty()) {
+                SoundMessage stop = new SoundMessage(host, id, SoundStream.Frame.STOP);
+                for (Object entity : world.playerEntities) {
+                    if (entity instanceof EntityPlayerMP player && listeners.contains(player)
+                        && eligible(world, player)) {
+                        channel.sendTo(stop, player);
+                    }
+                }
+            }
+            listeners.clear();
         }
 
         void remove() {
@@ -155,7 +189,7 @@ public final class SoundCards {
                 cards.remove(slot, this);
                 if (cards.isEmpty()) MOUNTED.remove(host);
             }
-            if (sent) send(SoundStream.Frame.STOP);
+            stopListeners();
         }
     }
 

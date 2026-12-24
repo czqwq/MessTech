@@ -40,6 +40,7 @@ public final class DeviceContainer extends RSContainer {
     private final DeviceStatus status = new DeviceStatus();
     private NBTTagCompound lastConfiguration;
     private long revision = Long.MIN_VALUE;
+    int settingsVersion;
     private int ticks;
     NBTTagCompound details = new NBTTagCompound();
     boolean editable;
@@ -61,7 +62,23 @@ public final class DeviceContainer extends RSContainer {
     private boolean mayEdit() {
         if (context.player.worldObj.isRemote) return editable;
         if (node.is("security_manager")) return context.allows(Permission.SECURITY);
-        return context.allows(Permission.CONFIGURE) && (!node.is("relay") || context.allows(Permission.SECURITY));
+        return context.allows(Permission.CONFIGURE) && (!node.is("relay")
+            || (context.allows(Permission.SECURITY) && RSAccess.canConnect(node, context.player)));
+    }
+
+    private NBTTagCompound settings(boolean canEdit) {
+        NBTTagCompound config = new NBTTagCompound();
+        node.writeConfig(config);
+        config.setBoolean("editable", canEdit);
+        config.setInteger("version", settingsVersion);
+        return config;
+    }
+
+    /** A configuration edit may race another viewer. Inventory-only changes must not invalidate an open editor. */
+    private boolean currentSettings(NBTTagCompound payload) {
+        if (lastConfiguration == null || !payload.hasKey("version", NBT.TAG_INT)
+            || payload.getInteger("version") != settingsVersion) return false;
+        return revision == node.revision || settings(true).equals(lastConfiguration);
     }
 
     private final class DeviceSlot extends Slot {
@@ -102,10 +119,9 @@ public final class DeviceContainer extends RSContainer {
         boolean canEdit = mayEdit();
         boolean changed = revision != node.revision || editable != canEdit || lastConfiguration == null;
         if (changed) {
-            NBTTagCompound config = new NBTTagCompound();
-            node.writeConfig(config);
-            config.setBoolean("editable", canEdit);
+            NBTTagCompound config = settings(canEdit);
             if (!config.equals(lastConfiguration)) {
+                config.setInteger("version", ++settingsVersion);
                 send("settings", config);
                 lastConfiguration = config;
             }
@@ -127,6 +143,7 @@ public final class DeviceContainer extends RSContainer {
     public void receive(String action, NBTTagCompound payload) {
         if ("settings".equals(action)) {
             editable = payload.getBoolean("editable");
+            settingsVersion = payload.getInteger("version");
             node.readConfig(payload);
         } else if ("status".equals(action)) {
             details = payload;
@@ -144,7 +161,7 @@ public final class DeviceContainer extends RSContainer {
         if (player != context.player || player.worldObj.isRemote || !context.valid() || !mayEdit()) return;
         switch (action) {
             case "option" -> editOption(payload);
-            case "filter", "drag", "clear", "amount", "quick" -> editFilter(action, payload);
+            case "filter", "drag", "clear", "amount", "adjust", "quick" -> editFilter(action, payload);
             case "tank" -> interactTank(player, payload);
             case "unlock" -> {
                 int lock = node.config.getInteger("lock");
@@ -174,7 +191,8 @@ public final class DeviceContainer extends RSContainer {
         if (index < 0 || index >= options.size()) return;
         DeviceOption option = options.get(index);
         if (!enabled(option)) return;
-        if (node.is("relay") && !RSAccess.canConnect(node, context.player)) return;
+        if ((option.choices == 0 || option == DeviceOption.VOID && payload.getBoolean("confirm"))
+            && !currentSettings(payload)) return;
         if (option == DeviceOption.NAME) {
             if (!payload.hasKey("name", NBT.TAG_STRING)) return;
             String name = payload.getString("name")
@@ -186,7 +204,10 @@ public final class DeviceContainer extends RSContainer {
             node.config.setString("name", name);
         } else if (option.choices == 0) {
             if (!payload.hasKey("priority", NBT.TAG_INT)) return;
-            option.set(node, payload.getInteger("priority"));
+            int mode = payload.getInteger("direction");
+            if (mode < 0 || mode > 2 || mode != 0 && option != DeviceOption.PRIORITIES) return;
+            option.priorityMode(mode)
+                .set(node, payload.getInteger("priority"));
         } else {
             int now = option.value(node);
             int next = Math.floorMod(now + (payload.getBoolean("reverse") ? -1 : 1), option.choices);
@@ -223,6 +244,10 @@ public final class DeviceContainer extends RSContainer {
         return key.isFluid() ? RSInterfaceNode.CAPACITY : Math.min(64, key.limit());
     }
 
+    boolean fluidFilter(boolean requested) {
+        return RSContent.isStorageBlock(node.id) ? RSStorage.isFluid(node.id) : requested;
+    }
+
     private boolean knownTag(RSKey key) {
         if (context.storage() != null && context.storage()
             .contains(key)) return true;
@@ -242,12 +267,29 @@ public final class DeviceContainer extends RSContainer {
         int slot = payload.getInteger("slot");
         if (slot < 0 || slot >= node.filterSlots()) return;
         RSKey key = node.filters[slot];
+        // Check just the target slot so two quick edits to different slots can both succeed before resync.
+        if ("clear".equals(action) || "filter".equals(action) || "drag".equals(action)) {
+            if (key == null ? payload.hasKey("previous")
+                : !key.write()
+                    .equals(payload.getCompoundTag("previous")))
+                return;
+        }
         long amount = 1;
         switch (action) {
             case "clear" -> key = null;
             case "amount" -> {
-                if (!numbered() || key == null || !payload.hasKey("amount", NBT.TAG_LONG)) return;
+                if (!numbered() || key == null || !payload.hasKey("amount", NBT.TAG_LONG) || !currentSettings(payload))
+                    return;
                 amount = payload.getLong("amount");
+            }
+            case "adjust" -> {
+                if (!numbered() || key == null
+                    || !payload.getCompoundTag("key")
+                        .equals(key.write()))
+                    return;
+                int step = payload.getInteger("step");
+                if (Math.abs(step) != 1 && Math.abs(step) != 10 && Math.abs(step) != 100) return;
+                amount = DeviceOption.adjust(node.amounts[slot], step, minAmount(), maxAmount(key));
             }
             case "drag" -> {
                 // NEI provides a ghost ingredient. Decode only a known item/fluid with a bounded tag, then
@@ -269,8 +311,7 @@ public final class DeviceContainer extends RSContainer {
                     held = context.player.inventory.getItemStack();
                 }
                 if (held == null || held.stackSize < 1) return;
-                boolean fluid = payload.getBoolean("fluid")
-                    || (RSContent.isStorageBlock(node.id) && RSStorage.isFluid(node.id));
+                boolean fluid = fluidFilter(payload.getBoolean("fluid"));
                 FluidStack contained = fluid ? RSFluids.contained(held) : null;
                 if (fluid && contained == null) return;
                 key = fluid ? RSKey.of(contained) : RSKey.of(held);
@@ -283,6 +324,8 @@ public final class DeviceContainer extends RSContainer {
         }
         if (key != null && RSContent.isStorageBlock(node.id) && key.isFluid() != RSStorage.isFluid(node.id)) return;
         long bounded = key == null ? 1 : Math.max(minAmount(), Math.min(maxAmount(key), amount));
+        if (java.util.Objects.equals(key, node.filters[slot]) && bounded == node.amounts[slot]) return;
+        if (key != null && !key.equals(node.filters[slot])) node.config.removeTag("void");
         node.filters[slot] = key;
         node.amounts[slot] = bounded;
         if (!DeviceOption.hasAllowList(node)) node.config.removeTag("void");

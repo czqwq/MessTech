@@ -15,6 +15,8 @@ import net.minecraftforge.fluids.IFluidHandler;
 import com.refinedmods.refinedstorage.legacy.RSKey;
 import com.refinedmods.refinedstorage.legacy.RefinedStorage;
 
+import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
+
 /** Forge uses mB and signed int operations, while the RS index and batch quantities use longs. */
 final class FluidAccess {
 
@@ -27,13 +29,17 @@ final class FluidAccess {
     }
 
     private int simulate(RSKey key, int amount, boolean insert) {
+        if (amount <= 0) return 0;
         FluidStack request = key.fluid(amount);
         if (request == null) return 0;
+        // GT's CommonMetaTileEntity probes canFill/canDrain with an untagged 1 mB stack. Its sided
+        // fill/drain methods check the cover and I/O locks themselves and accept the exact tagged stack.
+        boolean exactProbe = request.tag != null && handler instanceof IGregTechTileEntity;
         if (insert) {
-            if (!handler.canFill(side, request.getFluid())) return 0;
+            if (!exactProbe && !handler.canFill(side, request.getFluid())) return 0;
             return Math.max(0, Math.min(amount, handler.fill(side, request, false)));
         }
-        if (!handler.canDrain(side, request.getFluid())) return 0;
+        if (!exactProbe && !handler.canDrain(side, request.getFluid())) return 0;
         FluidStack drained = handler.drain(side, request, false);
         return key.sameFluid(drained) ? Math.max(0, Math.min(amount, drained.amount)) : 0;
     }
@@ -83,11 +89,13 @@ final class FluidAccess {
             int amount = (int) Math.min(Integer.MAX_VALUE, entry.getValue());
             int available = simulate(key, amount, false);
             if (available == 0 || claimed(key, amount, false, preferred)) continue;
-            totals.put(key, available == Integer.MAX_VALUE ? entry.getValue() : (long) available);
+            // A successful MAX_VALUE probe cannot prove that the remaining tanks are drainable.
+            totals.put(key, (long) available);
         }
     }
 
     long transfer(RSKey key, long amount, boolean insert, boolean execute, List<FluidAccess> preferred) {
+        if (amount <= 0) return 0;
         int max = (int) Math.min(Integer.MAX_VALUE, amount);
         if (claimed(key, max, insert, preferred)) return 0;
         int accepted = simulate(key, max, insert);

@@ -4,6 +4,7 @@ import java.util.List;
 
 import net.minecraft.client.renderer.texture.IIconRegister;
 import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.init.Items;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
@@ -82,9 +83,20 @@ public class RSItem extends Item {
             player.addChatMessage(new ChatComponentTranslation("refinedstorage.tool.occupied"));
             return medium;
         }
-        ItemStack housing = RSContent.stack(RSContent.isDisk(id) ? "storage_housing" : "machine_casing", 1);
-        if (!player.inventory.addItemStackToInventory(housing)) player.dropPlayerItemWithRandomChoice(housing, false);
+        if (RSContent.isDisk(id)) {
+            returnMaterial(player, RSContent.stack("storage_housing", 1));
+        } else {
+            // Match WorkbenchRecipes.media, including the materials outside the casing.
+            returnMaterial(player, RSContent.stack("machine_casing", 1));
+            returnMaterial(player, RSContent.stack("quartz_enriched_iron", 6));
+            returnMaterial(player, new ItemStack(Items.redstone));
+        }
         return RSContent.stack(id.substring(0, id.lastIndexOf('_') + 1) + "part", 1);
+    }
+
+    private static void returnMaterial(EntityPlayer player, ItemStack material) {
+        player.inventory.addItemStackToInventory(material);
+        if (material.stackSize > 0) player.dropPlayerItemWithRandomChoice(material, false);
     }
 
     @Override

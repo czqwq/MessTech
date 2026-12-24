@@ -38,6 +38,7 @@ public final class NEI_RefinedStorageConfig implements IConfigureNEI {
 
     private static void install() {
         GridHooks hooks = new GridHooks();
+        MinecraftForge.EVENT_BUS.register(hooks);
         API.registerNEIGuiHandler(hooks);
         GuiContainerManager.addObjectHandler(hooks);
         API.registerBookmarkContainerHandler(GridScreen.class, hooks);

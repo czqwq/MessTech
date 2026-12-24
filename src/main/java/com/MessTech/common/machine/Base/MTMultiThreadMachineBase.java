@@ -337,6 +337,23 @@ public abstract class MTMultiThreadMachineBase<T extends MTMultiThreadMachineBas
         return name;
     }
 
+    /** GUI and Waila can show exact work units independently of the scheduler's paid tick counter. */
+    protected long getDisplayedProgress(RecipeTask task) {
+        return Math.max(0, Math.min(task.getMaxProgressTime(), task.getProgressTime()));
+    }
+
+    protected long getDisplayedProgressLimit(RecipeTask task) {
+        return task.getMaxProgressTime();
+    }
+
+    /** Expanded progress label, formatted on the client from the server's thread snapshot. */
+    protected String formatWailaThreadProgress(NBTTagCompound entry) {
+        return StatCollector.translateToLocalFormatted(
+            entry.getInteger("tasks") > 1 ? "machine.multithread.waila.work" : "machine.multithread.waila.time",
+            String.format(Locale.ROOT, "%.1f", entry.getLong("progress") / 20.0),
+            String.format(Locale.ROOT, "%.1f", entry.getLong("duration") / 20.0));
+    }
+
     /** Machine-specific details are sent only when the player expands the tooltip. */
     protected void writeWailaThreadDetails(WorkThread thread, NBTTagCompound entry) {}
 
@@ -372,8 +389,8 @@ public abstract class MTMultiThreadMachineBase<T extends MTMultiThreadMachineBas
             long parallel = 0;
             int blocked = 0;
             for (RecipeTask task : thread.getTasks()) {
-                progress += Math.max(0, Math.min(task.getMaxProgressTime(), task.getProgressTime()));
-                duration += task.getMaxProgressTime();
+                progress += getDisplayedProgress(task);
+                duration += getDisplayedProgressLimit(task);
                 parallel += task.getParallel();
                 if (task.isAwaitingOutput()) blocked++;
             }
@@ -486,11 +503,7 @@ public abstract class MTMultiThreadMachineBase<T extends MTMultiThreadMachineBas
             if (taskCount > 0) {
                 long duration = entry.getLong("duration");
                 double ratio = duration > 0 ? Math.min(1.0, (double) entry.getLong("progress") / duration) : 0;
-                String progress = expanded
-                    ? StatCollector.translateToLocalFormatted(
-                        taskCount > 1 ? "machine.multithread.waila.work" : "machine.multithread.waila.time",
-                        String.format(Locale.ROOT, "%.1f", entry.getLong("progress") / 20.0),
-                        String.format(Locale.ROOT, "%.1f", duration / 20.0))
+                String progress = expanded ? formatWailaThreadProgress(entry)
                     : StatCollector.translateToLocalFormatted(
                         "machine.multithread.waila.progress",
                         String.format(Locale.ROOT, duration >= 1200 ? "%.1f" : "%.0f", ratio * 100));
@@ -590,9 +603,11 @@ public abstract class MTMultiThreadMachineBase<T extends MTMultiThreadMachineBas
     public double getThreadProgress(int index) {
         WorkThread thread = getThreadByIndex(index);
         if (thread == null || !thread.isActive()) return 0;
-        int max = thread.getMaxProgressTime();
+        RecipeTask task = thread.getTasks()
+            .get(0);
+        long max = getDisplayedProgressLimit(task);
         if (max <= 0) return 0;
-        return Math.min(1.0, (double) thread.getProgressTime() / max);
+        return Math.min(1.0, (double) getDisplayedProgress(task) / max);
     }
 
     /** Builds a simple text representation of all threads, used by the base multi-thread GUI. */

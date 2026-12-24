@@ -9,6 +9,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 
+import net.minecraft.nbt.NBTTagCompound;
+
 import li.cil.oc.api.machine.Arguments;
 import li.cil.oc.api.machine.Callback;
 import li.cil.oc.api.machine.Machine;
@@ -21,13 +23,14 @@ import li.cil.oc.server.machine.ArgumentsImpl;
 import li.cil.oc.server.machine.Callbacks;
 import li.cil.oc2.Config;
 import li.cil.oc2.integration.computronics.ComputronicsCalls;
+import li.cil.oc2.rpc.RpcCallbacks;
 import li.cil.oc2.rpc.RpcMethod;
 import scala.Tuple2;
 import scala.collection.JavaConverters;
 import scala.collection.mutable.WrappedArray;
 
 /** Native OC component discovery, callback dispatch and scoped userdata operations for the OC2 guest. */
-public abstract class GuestCalls {
+public abstract class GuestCalls implements RpcCallbacks.ReplyOwner {
 
     static final Object[] EMPTY = new Object[0];
     final NativeBridge bridge;
@@ -39,9 +42,22 @@ public abstract class GuestCalls {
         values = new ValueTable(bridge, this::visible);
     }
 
+    @Override
+    public RpcCallbacks.PendingReply beginReply() {
+        return values.beginReply();
+    }
+
     void reset() {
         known = Collections.emptyMap();
         values.clear();
+    }
+
+    void saveKnown(NBTTagCompound tag) {
+        GuestSnapshot.saveKnown(tag, known);
+    }
+
+    void restoreKnown(NBTTagCompound tag) {
+        known = GuestSnapshot.restoreKnown(tag);
     }
 
     void disconnected(Component component) {
@@ -100,7 +116,7 @@ public abstract class GuestCalls {
             && !"command_block".equals(name);
     }
 
-    private Component get(String address) {
+    Component get(String address) {
         if (bridge.connected() && address != null && !address.isEmpty() && address.length() <= 128) {
             Node candidate = bridge.node.network()
                 .node(address);
@@ -128,7 +144,12 @@ public abstract class GuestCalls {
 
     @RpcMethod(parameters = "address")
     public int slot(String address) {
-        return bridge.drivers.slot(get(address).address());
+        return bridge.slot(get(address).address());
+    }
+
+    @RpcMethod(parameters = "address")
+    public int databaseWaitTicks(String address) {
+        return bridge.databaseWaitTicks(address);
     }
 
     @RpcMethod(parameters = "address")
@@ -181,10 +202,23 @@ public abstract class GuestCalls {
         Callback callback = annotation(component, method);
         Object[] nativeArgs = OCValues.arguments(values, args);
         ComputronicsCalls.prepare(component.name(), method, nativeArgs);
-        return bridge.invoke(
-            component,
-            callback,
-            () -> bridge.drivers.withPower(component, method, () -> component.invoke(method, bridge, nativeArgs)));
+        return bridge.invoke(component, callback, () -> {
+            Object[] result = bridge.drivers
+                .withPower(component, method, nativeArgs, () -> component.invoke(method, bridge, nativeArgs));
+            return fileCapacity(component.name(), method, result);
+        });
+    }
+
+    /** OC maps unbounded storage to positive infinity. Keep JSON finite and restore it in the OC1 Lua adapter. */
+    static Object[] fileCapacity(String component, String method, Object[] result) {
+        if ("filesystem".equals(component) && "spaceTotal".equals(method)
+            && result != null
+            && result.length == 1
+            && result[0] instanceof Double value
+            && value == Double.POSITIVE_INFINITY) {
+            return new Object[] { -1 };
+        }
+        return result;
     }
 
     @RpcMethod(parameters = { "address", "method" })
@@ -197,13 +231,48 @@ public abstract class GuestCalls {
         return call(address, method, args);
     }
 
+    @RpcMethod(parameters = { "operation", "target", "method" })
+    public Map<String, Object> tryInvoke(String operation, String target, String method) {
+        return tryInvoke(operation, target, method, EMPTY);
+    }
+
+    /**
+     * Single-call protocol for OC1 Lua. The outer envelope cannot be confused with callback data, including
+     * nil, a table containing waitTicks, or an exception after a side effect. A batch may have already run a
+     * prefix of its operations and deliberately has no retryable form.
+     */
+    @RpcMethod(parameters = { "operation", "target", "method", "args" })
+    public Map<String, Object> tryInvoke(String operation, String target, String method, Object[] args) {
+        if (operation == null || target == null || method == null || args == null) {
+            throw new IllegalArgumentException("Invalid OC invocation");
+        }
+        try {
+            Object result = switch (operation) {
+                case "call" -> call(target, method, args);
+                case "valueCall" -> valueCall(target, method, args);
+                case "valueInvoke" -> valueInvoke(target, args);
+                case "valueApply" -> {
+                    if (args.length != 1) throw new IllegalArgumentException("Expected OC key");
+                    yield valueApply(target, args[0]);
+                }
+                case "valueUnapply" -> {
+                    if (args.length != 2) throw new IllegalArgumentException("Expected OC key and value");
+                    valueUnapply(target, args[0], args[1]);
+                    yield null;
+                }
+                default -> throw new IllegalArgumentException("Unknown OC operation");
+            };
+            return Collections.singletonMap("result", result);
+        } catch (NativeBridge.Paused paused) {
+            return Collections.singletonMap("waitTicks", paused.ticks);
+        }
+    }
+
     @RpcMethod(parameters = { "address", "calls" })
     public List<Object[]> batch(String address, List<Map<String, Object>> calls) {
         if (calls == null || calls.size() > 64) throw new IllegalArgumentException("Invalid OC batch");
-        long start = values.checkpoint();
-        boolean success = false;
         List<Object[]> results = new ArrayList<>();
-        try {
+        try (ValueTable.Reply reply = values.beginReply()) {
             for (Map<String, Object> entry : calls) {
                 if (entry == null || !(entry.get("method") instanceof String method)) {
                     throw new IllegalArgumentException("Invalid OC batch method");
@@ -213,10 +282,8 @@ public abstract class GuestCalls {
                 else if (data instanceof List<?>list) results.add(call(address, method, list.toArray()));
                 else throw new IllegalArgumentException("Invalid OC batch arguments");
             }
-            success = true;
+            reply.commit();
             return results;
-        } finally {
-            if (!success) values.rollback(start);
         }
     }
 

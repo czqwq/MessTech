@@ -50,12 +50,15 @@ final class HardwareScreen extends MachineGui {
         }
         (robot ? GuiSprite.ROBOT : GuiSprite.COMPUTER)
             .draw(guiLeft + session.boardX(), guiTop + MachineContainer.BOARD_Y);
+        Slot tool = session.toolSlot();
         for (Slot slot : session.inventorySlots) {
             int x = guiLeft + slot.xDisplayPosition, y = guiTop + slot.yDisplayPosition;
             GuiSprite.SLOT.draw(x - 1, y - 1);
             if (slot instanceof MachineContainer.Socket socket && !slot.getHasStack()) {
                 GuiSprite.socket(socket.type)
                     .draw(x, y);
+            } else if (slot == tool && !slot.getHasStack()) {
+                GuiSprite.TOOL.draw(x, y);
             }
         }
         for (int i = 0; i < session.hardwareSlots(); i++) {
@@ -150,7 +153,11 @@ final class HardwareScreen extends MachineGui {
         super.drawScreen(mouseX, mouseY, partialTicks);
         if (mc.thePlayer.inventory.getItemStack() != null || toolbarTip(mouseX, mouseY)) return;
         int x = mouseX - guiLeft, y = mouseY - guiTop;
-        if (inside(x, y, MachineContainer.PANEL_X + 7, 6, 162, 10)) {
+        Slot tool = session.toolSlot();
+        if (tool != null && !tool.getHasStack()
+            && inside(x, y, tool.xDisplayPosition - 1, tool.yDisplayPosition - 1, 18, 18)) {
+            tip(mouseX, mouseY, text("gui.oc2.robot.tool"), "§7" + text("gui.oc2.robot.tool_hint"));
+        } else if (inside(x, y, MachineContainer.PANEL_X + 7, 6, 162, 10)) {
             tip(mouseX, mouseY, status());
         } else if (robot && inside(x, y, MachineContainer.CARGO_X, CARGO_Y, 54, 8)) {
             FluidStack fluid = session.tankContents();

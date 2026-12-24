@@ -48,12 +48,12 @@ final class IOReply {
         List<Object> args = new ArrayList<>();
         for (int type = input.read(); type >= 0; type = input.read()) {
             if (args.size() == OCValues.MAX_ARGS) throw new IllegalArgumentException("Too many OC arguments");
-            args.add(read(input, type, 0));
+            args.add(read(input, type, 0, IOCallback.MAX_DATA_SIZE));
         }
         return args.toArray();
     }
 
-    private static Object read(IOInputStream input, int type, int depth) throws IOException {
+    static Object read(IOInputStream input, int type, int depth, int maxLength) throws IOException {
         if (depth > 12) throw new IllegalArgumentException("OC table too deep");
         switch (type) {
             case 0:
@@ -69,23 +69,23 @@ final class IOReply {
             case 5:
             case 6:
                 long length = input.readU32();
-                if (length > IOCallback.MAX_DATA_SIZE) throw new IllegalArgumentException("Invalid OC string length");
+                if (length > maxLength) throw new IllegalArgumentException("Invalid OC string length");
                 byte[] data = new byte[(int) length];
                 for (int i = 0; i < data.length; i++) data[i] = (byte) input.readU8();
                 return type == 5 ? new String(data, StandardCharsets.UTF_8) : data;
             case 7:
                 int count = input.readU16();
                 List<Object> array = new ArrayList<>();
-                for (int i = 0; i < count; i++) array.add(read(input, input.readU8(), depth + 1));
+                for (int i = 0; i < count; i++) array.add(read(input, input.readU8(), depth + 1, maxLength));
                 return array;
             case 8:
                 int entries = input.readU16();
                 Map<String, Object> table = new LinkedHashMap<>();
                 for (int i = 0; i < entries; i++) {
-                    if (!(read(input, input.readU8(), depth + 1) instanceof String key)) {
+                    if (!(read(input, input.readU8(), depth + 1, maxLength) instanceof String key)) {
                         throw new IllegalArgumentException("Invalid OC table key");
                     }
-                    table.put(key, read(input, input.readU8(), depth + 1));
+                    table.put(key, read(input, input.readU8(), depth + 1, maxLength));
                 }
                 return table;
             case 9:
@@ -95,7 +95,7 @@ final class IOReply {
         }
     }
 
-    private static void write(IOOutputStream out, Object value) throws IOException {
+    static void write(IOOutputStream out, Object value) throws IOException {
         if (value == null) out.writeU8(0);
         else if (value instanceof Boolean bool) out.writeU8(bool ? 2 : 1);
         else if (value instanceof Float || value instanceof Double || value instanceof Long) {

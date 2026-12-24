@@ -6,6 +6,7 @@ local system = require("system")
 local check = require("oc1.check")
 local computer = require("oc1.computer")
 local event = require("oc1.event")
+local runtime = require("oc1.os")
 local thread, Thread = {}, {}
 Thread.__index = Thread
 
@@ -76,6 +77,8 @@ local function finish(self)
   -- the child's streams while flushing its buffered descriptors and children.
   local old = system.streams(self.native.streams)
   if self.co and coroutine.status(self.co) == "suspended" then coroutine.close(self.co) end
+  if self.co then runtime._bind(self.co, nil) end
+  self.environment = nil
   local files = package.loaded["oc1.io"]
   if files then pcall(files._restore) end
   computer._restore()
@@ -96,6 +99,7 @@ local function run(self, fn, ...)
   local _ <close> = setmetatable({self}, guard)
   computer._checkpoint(self.state)
   self.co = coroutine.create(fn)
+  runtime._bind(self.co, self.environment)
   coroutine.setBackground(self.co)
   local args = table.pack(...)
   while true do
@@ -117,7 +121,7 @@ end
 function thread.create(fn, ...)
   check(1, fn, "function")
   local parent = computer._state()
-  local self = setmetatable({}, Thread)
+  local self = setmetatable({environment = runtime._child()}, Thread)
   self.native = native.create(run, self, fn, ...)
   self.state = computer._state(self.native.streams)
   self.state.thread = self

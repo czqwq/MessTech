@@ -109,6 +109,7 @@ public final class RSBlock extends BlockContainer {
             RSAutomation.readDrop(node, stack);
             if (node.is("constructor") || node.is("destructor")) RSWorld.readDrop(node, stack);
             if (stack.hasTagCompound()) {
+                RSPackedContents.restore(node, stack);
                 RSCrafting.readDrop(node, stack);
                 if (stack.getTagCompound()
                     .hasKey("Settings", 10))
@@ -218,12 +219,16 @@ public final class RSBlock extends BlockContainer {
             if (node.wrenched) RSInteraction.keepSettings(node, stack);
             node.disconnect();
             if (!RSContent.isPortable(id)) {
-                for (int i = 0; i < node.getSizeInventory(); i++) {
+                int loose = node.wrenched ? RSPackedContents.pack(node, stack) : node.getSizeInventory();
+                for (int i = 0; i < loose; i++) {
                     ItemStack contents = node.getStackInSlot(i);
                     if (contents != null && contents.stackSize > 0) dropBlockAsItem(world, x, y, z, contents);
                 }
             }
-            if (!node.creativeBreak || stack.hasTagCompound()) dropBlockAsItem(world, x, y, z, stack);
+            if (!RSWorld.deferDrop(node, stack, node.creativeBreak)
+                && (!node.creativeBreak || stack.hasTagCompound())) {
+                dropBlockAsItem(world, x, y, z, stack);
+            }
         }
         super.breakBlock(world, x, y, z, old, meta);
     }
@@ -259,7 +264,19 @@ public final class RSBlock extends BlockContainer {
             return;
         }
         if (RSContent.isPortable(id)) {
-            setBlockBounds(0, 0, 0, 1, .825F, 1);
+            ForgeDirection top = ForgeDirection.UP;
+            if (node.direction().offsetY != 0) {
+                top = switch (node.roll & 3) {
+                    case 1 -> ForgeDirection.WEST;
+                    case 2 -> ForgeDirection.NORTH;
+                    case 3 -> ForgeDirection.EAST;
+                    default -> ForgeDirection.SOUTH;
+                };
+                if (node.direction() == ForgeDirection.DOWN) top = top.getOpposite();
+            }
+            float[] box = { 0, 0, 0, 1, 1, 1 };
+            box[end(top)] = positive(top) ? .825F : .175F;
+            setBlockBounds(box[0], box[1], box[2], box[3], box[4], box[5]);
             return;
         }
         float low = node.is("detector") ? 0 : .375F;

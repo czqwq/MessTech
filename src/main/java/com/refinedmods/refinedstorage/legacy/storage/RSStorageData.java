@@ -12,6 +12,7 @@ import net.minecraft.world.World;
 import net.minecraft.world.WorldSavedData;
 import net.minecraftforge.common.util.Constants.NBT;
 
+import com.refinedmods.refinedstorage.legacy.RSContent;
 import com.refinedmods.refinedstorage.legacy.RefinedStorage;
 
 /**
@@ -80,7 +81,9 @@ public final class RSStorageData extends WorldSavedData {
     }
 
     StorageDisk resolve(NBTTagCompound reference, String kind) {
-        if (disks == null || reference == null || RSStorage.capacity(kind) <= 0) return null;
+        if (disks == null || reference == null
+            || RSStorage.capacity(kind) <= 0
+            || (!RSContent.isDisk(kind) && !RSContent.isStorageBlock(kind))) return null;
         if (reference.hasKey(REFERENCE)) return find(reference.getString(REFERENCE), kind);
         // A missing UUID on an otherwise initialized disk is not evidence that the disk is empty.
         if (reference.hasKey(USED)) return null;
@@ -112,8 +115,12 @@ public final class RSStorageData extends WorldSavedData {
         return disk;
     }
 
+    boolean current(StorageDisk disk) {
+        return opened.get(disk.id) == disk;
+    }
+
     boolean claim(StorageDisk disk) {
-        if (opened.get(disk.id) != disk) return false;
+        if (!current(disk)) return false;
         idle.remove(disk.id);
         return true;
     }

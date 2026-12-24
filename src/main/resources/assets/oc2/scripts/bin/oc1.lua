@@ -9,7 +9,7 @@ local loader = require("oc1.loader")
 -- Also reset the terminal when interrupted by the shell or a guest power event.
 local guard <close> = setmetatable({}, {__close = loader.restore})
 if not path then
-  require("repl").run(loader.environment())
+  loader.repl()
   return
 end
 local ok, result = loader.run(path, nil, select(2, ...))

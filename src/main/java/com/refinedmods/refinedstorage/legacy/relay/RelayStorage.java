@@ -30,8 +30,22 @@ import com.refinedmods.refinedstorage.api.storage.root.RootStorage;
 /** Mount the original relay pair. Its listener sends stock deltas to the output, including external changes. */
 final class RelayStorage implements CompositeAwareChild, ParentComposite, PriorityProvider {
 
+    @FunctionalInterface
+    interface Permit {
+
+        Permit ALWAYS = inserting -> true;
+
+        boolean allows(boolean inserting);
+    }
+
     record Route(StorageNetworkComponent input, RootStorage output, int insertPriority, int extractPriority,
-        AccessMode access, Predicate<ResourceKey> visible) {}
+        AccessMode access, Predicate<ResourceKey> visible, Permit permit) {
+
+        Route(StorageNetworkComponent input, RootStorage output, int insertPriority, int extractPriority,
+            AccessMode access, Predicate<ResourceKey> visible) {
+            this(input, output, insertPriority, extractPriority, access, visible, Permit.ALWAYS);
+        }
+    }
 
     private enum Marker implements ResourceKey {
         BLOCKED

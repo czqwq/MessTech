@@ -6,11 +6,14 @@ import java.util.Map;
 import java.util.Optional;
 
 import com.refinedmods.refinedstorage.api.autocrafting.Pattern;
+import com.refinedmods.refinedstorage.api.autocrafting.PatternRepository;
 import com.refinedmods.refinedstorage.api.autocrafting.calculation.CancellationToken;
 import com.refinedmods.refinedstorage.api.autocrafting.calculation.CraftingCalculatorImpl;
 import com.refinedmods.refinedstorage.api.autocrafting.preview.Preview;
 import com.refinedmods.refinedstorage.api.autocrafting.preview.PreviewCraftingCalculatorListener;
 import com.refinedmods.refinedstorage.api.autocrafting.preview.PreviewType;
+import com.refinedmods.refinedstorage.api.autocrafting.preview.TreePreview;
+import com.refinedmods.refinedstorage.api.autocrafting.preview.TreePreviewCraftingCalculatorListener;
 import com.refinedmods.refinedstorage.api.autocrafting.task.TaskPlan;
 import com.refinedmods.refinedstorage.api.autocrafting.task.TaskPlanCraftingCalculatorListener;
 import com.refinedmods.refinedstorage.api.core.Action;
@@ -27,21 +30,43 @@ final class CraftPlanner {
         PreviewType.NOT_AVAILABLE,
         Collections.emptyList(),
         Collections.emptyList());
+    static final TreePreview TREE_UNAVAILABLE = new TreePreview(
+        PreviewType.NOT_AVAILABLE,
+        null,
+        Collections.emptyList());
 
     private CraftPlanner() {}
+
+    // Insert-only disks and sided external inventories can advertise resources they will not supply.
+    // Evaluate this once per candidate on the server thread, before selecting alternatives and recipes.
+    static CraftingCalculatorImpl calculator(PatternRepository patterns, RootStorage storage) {
+        return new CraftingCalculatorImpl(patterns, key -> {
+            long visible = storage.get(key);
+            if (visible <= 0) return 0L;
+            long accessible = storage.extract(key, visible, Action.SIMULATE, Actor.EMPTY);
+            return Math.max(0L, Math.min(visible, accessible));
+        });
+    }
 
     static Preview preview(CraftCatalog catalog, RootStorage storage, RSKey output, long amount) {
         if (!catalog.patterns.getOutputs()
             .contains(output)) return UNAVAILABLE;
         return PreviewCraftingCalculatorListener
-            .calculatePreview(new CraftingCalculatorImpl(catalog.patterns, storage), output, amount, new Budget());
+            .calculatePreview(calculator(catalog.patterns, storage), output, amount, new Budget());
+    }
+
+    static TreePreview tree(CraftCatalog catalog, RootStorage storage, RSKey output, long amount) {
+        if (!catalog.patterns.getOutputs()
+            .contains(output)) return TREE_UNAVAILABLE;
+        return TreePreviewCraftingCalculatorListener
+            .calculateTree(calculator(catalog.patterns, storage), output, amount, new Budget());
     }
 
     static TaskPlan plan(CraftCatalog catalog, RootStorage storage, RSKey output, long amount) {
         if (!catalog.patterns.getOutputs()
             .contains(output)) return null;
         Optional<TaskPlan> result = TaskPlanCraftingCalculatorListener
-            .calculatePlan(new CraftingCalculatorImpl(catalog.patterns, storage), output, amount, new Budget());
+            .calculatePlan(calculator(catalog.patterns, storage), output, amount, new Budget());
         if (!result.isPresent()) return null;
         TaskPlan plan = result.get();
         if (plan.patterns()

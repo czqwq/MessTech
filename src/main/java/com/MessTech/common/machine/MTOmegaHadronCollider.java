@@ -1,5 +1,6 @@
 package com.MessTech.common.machine;
 
+import static com.gtnewhorizon.gtnhlib.util.numberformatting.NumberFormatUtil.formatNumber;
 import static gregtech.api.enums.Textures.BlockIcons.OVERLAY_FRONT_LHC;
 import static gregtech.api.enums.Textures.BlockIcons.OVERLAY_FRONT_LHC_ACCELERATOR;
 import static gregtech.api.enums.Textures.BlockIcons.OVERLAY_FRONT_LHC_ACCELERATOR_GLOW;
@@ -19,15 +20,20 @@ import net.minecraftforge.fluids.FluidStack;
 
 import org.jetbrains.annotations.NotNull;
 
-import com.MessTech.client.render.MTOmegaColliderRenderer;
 import com.MessTech.common.gui.MTOmegaHadronColliderGui;
 import com.MessTech.common.items.MTItems;
 import com.MessTech.common.machine.omega.OmegaAccelerator;
+import com.MessTech.common.machine.omega.OmegaCycle;
+import com.MessTech.common.machine.omega.OmegaOutput;
 import com.MessTech.common.machine.omega.OmegaParticleDemand;
+import com.MessTech.common.machine.omega.OmegaStockingHatches;
 import com.MessTech.common.machine.omega.OmegaTooltip;
 import com.MessTech.common.network.OmegaFieldPacket;
 
+import cpw.mods.fml.relauncher.Side;
+import cpw.mods.fml.relauncher.SideOnly;
 import gregtech.api.casing.Casings;
+import gregtech.api.enums.SoundResource;
 import gregtech.api.enums.Textures;
 import gregtech.api.enums.TickTime;
 import gregtech.api.interfaces.ITexture;
@@ -37,16 +43,17 @@ import gregtech.api.recipe.RecipeMap;
 import gregtech.api.recipe.RecipeMaps;
 import gregtech.api.recipe.check.CheckRecipeResult;
 import gregtech.api.recipe.check.CheckRecipeResultRegistry;
+import gregtech.api.recipe.check.SimpleCheckRecipeResult;
 import gregtech.api.render.TextureFactory;
 import gregtech.api.util.GTUtility;
 import gregtech.api.util.MultiblockTooltipBuilder;
 import gregtech.api.util.shutdown.ShutDownReason;
 import gregtech.api.util.shutdown.ShutDownReasonRegistry;
 import gregtech.api.util.shutdown.SimpleShutDownReason;
+import gregtech.common.tileentities.machines.RecipeCheckReason;
 import gregtech.loaders.postload.recipes.beamcrafter.BeamCrafterMetadata;
 import gtnhlanth.common.beamline.BeamInformation;
 import gtnhlanth.common.beamline.BeamLinePacket;
-import gtnhlanth.common.beamline.Particle;
 import gtnhlanth.common.hatch.MTEHatchInputBeamline;
 
 @IMetaTileEntity.SkipGenerateDescription
@@ -59,7 +66,7 @@ public final class MTOmegaHadronCollider extends OmegaCraftingBase {
 
     private final OmegaAccelerator accelerator = new OmegaAccelerator();
     private final OmegaFieldPacket.Sync fieldSync = new OmegaFieldPacket.Sync();
-    private final int[] stock = new int[Particle.VALUES.length];
+    private final OmegaParticleDemand[] demands = new OmegaParticleDemand[THREADS];
     private final int[] limits = new int[THREADS];
     private final List<WorkThread> workers = new ArrayList<>(THREADS);
     private long targetEV = 1_000_000_000L;
@@ -68,9 +75,9 @@ public final class MTOmegaHadronCollider extends OmegaCraftingBase {
     private boolean beamEnabled = true;
     private boolean resetAfterCycle;
     private int autoMask = ALL_LANES;
-    private int firstWorker;
     private String beamFailure = "";
     private byte clientFlags;
+    private boolean ringWasRunning;
 
     public MTOmegaHadronCollider(int id, String name, String regional) {
         super(id, name, regional);
@@ -94,6 +101,34 @@ public final class MTOmegaHadronCollider extends OmegaCraftingBase {
     @Override
     public IMetaTileEntity newMetaEntity(IGregTechTileEntity tile) {
         return new MTOmegaHadronCollider(mName);
+    }
+
+    @Override
+    @SideOnly(Side.CLIENT)
+    protected SoundResource getActivitySoundLoop() {
+        return (clientFlags & OmegaFieldPacket.RUNNING) == 0 ? null : SoundResource.GT_MACHINES_SPINMATRON;
+    }
+
+    @Override
+    protected SoundResource getProcessStartSound() {
+        return SoundResource.GT_MACHINES_LHC_SPIN_UP;
+    }
+
+    @Override
+    protected int getTimeBetweenProcessSounds() {
+        return 200;
+    }
+
+    @Override
+    protected void sendStartMultiBlockSoundLoop() {
+        // GT also checks recipes when a worker finishes. Only start the ring after its first inputs settle.
+        if (cycle().startsRing(ringWasRunning, accelerator.pendingStep() != null)) {
+            afterInputSettlement(super::sendStartMultiBlockSoundLoop);
+        }
+    }
+
+    private OmegaCycle cycle() {
+        return OmegaCycle.at(mProgresstime, mMaxProgresstime);
     }
 
     @Override
@@ -180,20 +215,76 @@ public final class MTOmegaHadronCollider extends OmegaCraftingBase {
     @Override
     public @NotNull CheckRecipeResult checkProcessing() {
         if (!isAllowedToWork() || !beamHatchesReady()) return CheckRecipeResultRegistry.NO_RECIPE;
-        prepareBeam();
+        finishWorkers();
+        OmegaStockingHatches stocking = OmegaStockingHatches.inspect(mDualInputHatches, mInputBusses, mInputHatches);
+        if (stocking == OmegaStockingHatches.DUPLICATE) {
+            // Two forwarding hooks on one PH master would both extract its entire delta. Stop before any debit.
+            stopMachine(ShutDownReasonRegistry.CRITICAL_NONE);
+            return SimpleCheckRecipeResult.ofFailurePersistOnShutdown("stocking_bus_fail_extraction");
+        }
+        boolean newCycle = cycle() == OmegaCycle.IDLE;
+        if (newCycle) prepareBeam();
         if (!isAllowedToWork()) return CheckRecipeResultRegistry.NO_RECIPE;
-        tickThreadScheduler(getBaseMetaTileEntity(), mTotalRunTime);
+        if (!startWorkers(stocking)) {
+            // GT's outer checkRecipe assigns the return value before its final endRecipeProcessing call.
+            // Preserve a stocking bus/hatch's persistent extraction failure from an earlier window.
+            return checkRecipeResult.wasSuccessful() ? CheckRecipeResultRegistry.NO_RECIPE : checkRecipeResult;
+        }
         updateSlots();
         if (accelerator.pendingStep() == null && !hasWork()) {
+            if (!newCycle) mLastWorkingTick = mTotalRunTime;
+            mMaxProgresstime = mProgresstime = 0;
             lEUt = 0;
             return CheckRecipeResultRegistry.NO_RECIPE;
         }
-        mEfficiency = 10000;
-        mEfficiencyIncrease = 10000;
-        mProgresstime = 0;
-        mMaxProgresstime = TickTime.SECOND;
+        if (newCycle) {
+            mEfficiency = 10000;
+            mEfficiencyIncrease = 10000;
+            mProgresstime = 0;
+            mMaxProgresstime = TickTime.SECOND;
+        }
         lEUt = -getTotalThreadEUt();
         return CheckRecipeResultRegistry.SUCCESSFUL;
+    }
+
+    private void finishWorkers() {
+        for (WorkThread worker : workers) {
+            if (!worker.isActive() || worker.getProgressTime() < worker.getMaxProgressTime()) continue;
+            RecipeTask task = worker.getTasks()
+                .get(0);
+            if (OmegaOutput.eject(this, task.getOutputItems(), task.getOutputFluids())) {
+                onTaskFinished(worker, task);
+                worker.clearTasks();
+            } else task.setAwaitingOutput(true);
+        }
+    }
+
+    private boolean startWorkers(OmegaStockingHatches stocking) {
+        int[] order = particles.serviceOrder();
+        particles.beginMatching();
+        // On restart the return ports can supply an already paid worker before its first running tick.
+        for (int index : order) {
+            OmegaParticleDemand demand = demandOf(workers.get(index));
+            if (demand != null) reserveParticles(index, demand);
+        }
+        return stocking.matchWorkers(
+            order,
+            index -> limits[index] > 0 && !workers.get(index)
+                .isActive(),
+            index -> checkAndStartThread(getBaseMetaTileEntity(), workers.get(index)).wasSuccessful(),
+            this::refreshStockingInputs);
+    }
+
+    private boolean refreshStockingInputs() {
+        updateSlots();
+        endRecipeProcessing();
+        if (!wasLastInputSettlementSuccessful() || !isAllowedToWork()) return false;
+        startRecipeProcessing();
+        return true;
+    }
+
+    private void reserveParticles(int index, OmegaParticleDemand demand) {
+        if (particles.reserve(demand)) afterInputSettlement(() -> particles.deliver(index, demand));
     }
 
     private boolean hasWork() {
@@ -244,47 +335,60 @@ public final class MTOmegaHadronCollider extends OmegaCraftingBase {
             hatch.setContents(null);
             hatch.markDirty();
             if (beam != null && beam.getRate() > 0) {
-                store(beam.getParticleId(), beam.getRate());
+                particles.receive(beam.getParticleId(), beam.getRate());
                 markDirty();
             }
         }
         super.runMachine(base, tick);
+        // GT already opens a recipe window on start and at the 20-tick boundary (progress is then zero).
+        // A replacement worker starts after this tick's power draw and cannot make progress until the next.
+        if (cycle().allowsWorkerCheck() && base.isAllowedToWork() && needsWorkerCheck(tick)) checkRecipe();
     }
 
-    private int store(int id, int amount) {
-        if (id < 0 || id >= stock.length) return amount;
-        int accepted = Math.min(MAX_BUFFER - stock[id], amount);
-        stock[id] += accepted;
-        return amount - accepted;
+    private boolean needsWorkerCheck(long tick) {
+        boolean canRetry = false;
+        for (int i = 0; i < THREADS; i++) {
+            WorkThread worker = workers.get(i);
+            if (!worker.isActive()) {
+                canRetry |= limits[i] > 0;
+            } else if (worker.getProgressTime() >= worker.getMaxProgressTime()) {
+                if (!worker.getTasks()
+                    .get(0)
+                    .isAwaitingOutput()) return true;
+                canRetry = true;
+            }
+        }
+        return canRetry && super.shouldCheckRecipeThisTick(tick);
     }
 
     /** Settle before the scheduler ejects completed tasks so the last packet does not cost another cycle. */
     @Override
     protected void beforePaidTaskProgress() {
-        for (int j = 0; j < THREADS; j++) {
-            OmegaParticleDemand demand = demandOf(workers.get((firstWorker + j) % THREADS));
-            if (demand != null) demand.takeFrom(stock);
-        }
-        if (mProgresstime + 1 != TickTime.SECOND) return;
-        settleBeam();
-        firstWorker = (firstWorker + 1) % THREADS;
+        BeamInformation[] outputs = cycle() == OmegaCycle.LAST_TICK ? settleBeam() : null;
+        for (int i = 0; i < THREADS; i++) demands[i] = demandOf(workers.get(i));
+        particles.distribute(demands);
+        if (outputs != null) sendBeams(outputs);
     }
 
-    private void settleBeam() {
+    private BeamInformation[] settleBeam() {
         OmegaAccelerator.Step step = accelerator.pendingStep();
-        if (step == null) return;
+        if (step == null) return null;
         BeamInformation[] outputs = accelerator.commit(step, beamOutputs);
-        if (!step.collision()) return;
+        if (!step.collision()) return null;
+        // Quote all eight lanes together so paired particles in different ports can finish the same worker.
         for (int lane = 0; lane < outputs.length; lane++) {
+            BeamInformation beam = outputs[lane];
+            if (beam != null && isAutoReturn(lane)) particles.returnBeam(beam.getParticleId(), beam.getRate());
+        }
+        return outputs;
+    }
+
+    private void sendBeams(BeamInformation[] outputs) {
+        for (int lane = outputs.length - 1; lane >= 0; lane--) {
             BeamInformation beam = outputs[lane];
             if (beam != null && isAutoReturn(lane)) {
                 int id = beam.getParticleId();
-                int remaining = beam.getRate();
-                for (int j = 0; j < THREADS && remaining > 0; j++) {
-                    OmegaParticleDemand demand = demandOf(workers.get((firstWorker + j) % THREADS));
-                    if (demand != null) remaining = demand.accept(id, remaining);
-                }
-                remaining = store(id, remaining);
+                int remaining = particles.overflow(id, beam.getRate());
                 beam = remaining == 0 ? null : new BeamInformation(beam.getEnergy(), remaining, id, beam.getFocus());
             }
             beamOutputs[lane].dataPacket = beam == null ? null : new BeamLinePacket(beam);
@@ -315,6 +419,7 @@ public final class MTOmegaHadronCollider extends OmegaCraftingBase {
         task.setModuleData(demand);
         task.setEUt(eut);
         task.setParallel(parallel);
+        reserveParticles(thread.getCircuitNumber() - 1, demand);
     }
 
     private static OmegaParticleDemand demandOf(WorkThread worker) {
@@ -352,7 +457,7 @@ public final class MTOmegaHadronCollider extends OmegaCraftingBase {
 
     @Override
     public int getParticleStock(int id) {
-        return id >= 0 && id < stock.length ? stock[id] : 0;
+        return particles.stored(id);
     }
 
     public boolean hasAutoReturnUpgrade() {
@@ -377,8 +482,9 @@ public final class MTOmegaHadronCollider extends OmegaCraftingBase {
     }
 
     public void setParallelLimit(int index, int limit) {
-        if (index >= 0 && index < THREADS && limit >= 0 && limit <= MAX_PARALLEL) {
+        if (index >= 0 && index < THREADS && limit >= 0 && limit <= MAX_PARALLEL && limits[index] != limit) {
             limits[index] = limit;
+            scheduleRecipeCheck(RecipeCheckReason.IMMEDIATE);
             markDirty();
         }
     }
@@ -471,6 +577,24 @@ public final class MTOmegaHadronCollider extends OmegaCraftingBase {
     }
 
     @Override
+    protected long getDisplayedProgress(RecipeTask task) {
+        return ((OmegaParticleDemand) task.getModuleData()).delivered();
+    }
+
+    @Override
+    protected long getDisplayedProgressLimit(RecipeTask task) {
+        return ((OmegaParticleDemand) task.getModuleData()).total();
+    }
+
+    @Override
+    protected String formatWailaThreadProgress(NBTTagCompound entry) {
+        return StatCollector.translateToLocalFormatted(
+            "machine.omega.waila.particles",
+            formatNumber(entry.getLong("progress")),
+            formatNumber(entry.getLong("duration")));
+    }
+
+    @Override
     public void saveNBTData(NBTTagCompound tag) {
         super.saveNBTData(tag);
         accelerator.save(tag);
@@ -480,16 +604,15 @@ public final class MTOmegaHadronCollider extends OmegaCraftingBase {
         tag.setBoolean("omegaDisabled", !beamEnabled);
         tag.setBoolean("omegaReset", resetAfterCycle);
         tag.setInteger("omegaReturn", autoMask);
-        tag.setInteger("omegaFirst", firstWorker);
+        particles.save(tag);
         tag.setIntArray("omegaLimits", limits.clone());
-        tag.setIntArray("omegaStock", stock.clone());
     }
 
     @Override
     public void loadNBTData(NBTTagCompound tag) {
         super.loadNBTData(tag);
         accelerator.load(tag);
-        if (mMaxProgresstime != TickTime.SECOND || mProgresstime < 0 || mProgresstime >= TickTime.SECOND) {
+        if (cycle() == OmegaCycle.IDLE) {
             accelerator.cancelStep();
             mMaxProgresstime = 0;
             mProgresstime = 0;
@@ -502,10 +625,7 @@ public final class MTOmegaHadronCollider extends OmegaCraftingBase {
         }
         beamEnabled = !tag.getBoolean("omegaDisabled");
         resetAfterCycle = tag.getBoolean("omegaReset");
-        firstWorker = Math.floorMod(tag.getInteger("omegaFirst"), THREADS);
-        int[] saved = tag.getIntArray("omegaStock");
-        Arrays.fill(stock, 0);
-        for (int i = 0; i < Math.min(stock.length, saved.length); i++) stock[i] = Math.clamp(saved[i], 0, MAX_BUFFER);
+        particles.load(tag);
         int[] configured = tag.getIntArray("omegaLimits");
         for (int i = 0; i < THREADS; i++) {
             limits[i] = i < configured.length ? Math.clamp(configured[i], 0, MAX_PARALLEL) : MAX_PARALLEL;
@@ -540,8 +660,11 @@ public final class MTOmegaHadronCollider extends OmegaCraftingBase {
     @Override
     public void onPostTick(IGregTechTileEntity base, long tick) {
         super.onPostTick(base, tick);
-        if (base.isClientSide()) MTOmegaColliderRenderer.track(this, clientFlags);
-        else fieldSync.tick(this, getUpdateData());
+        if (base.isServerSide()) {
+            byte flags = getUpdateData();
+            ringWasRunning = (flags & (OmegaFieldPacket.ACCELERATING | OmegaFieldPacket.COLLIDING)) != 0;
+            fieldSync.tick(this, flags);
+        }
     }
 
     @Override

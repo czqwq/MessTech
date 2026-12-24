@@ -1,14 +1,18 @@
+/* SPDX-License-Identifier: MIT */
+
 package li.cil.oc2.net;
 
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.BitSet;
 import java.util.List;
 
 import org.junit.Test;
@@ -16,6 +20,7 @@ import org.junit.Test;
 import cpw.mods.fml.common.network.simpleimpl.IMessage;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
+import li.cil.oc2.energy.Energy.ItemCosts;
 import li.cil.oc2.terminal.Terminal;
 
 public class PacketsTest {
@@ -120,6 +125,105 @@ public class PacketsTest {
     }
 
     @Test
+    public void tooltipEnergyIsScopedToTheConnectionAndAcceptsZeroRates() {
+        DisplayConfig.Costs local = DisplayConfig.Costs.current();
+        Update setup = new Update(Update.COSTS, 0, 0, 0);
+        setup.costs = new DisplayConfig.Costs(137, new ItemCosts(false, 0, 1, 0.125, 3.75, 0, 20, 0, 40, 50, 0, 70));
+        Update copy = transmit(setup, new Update());
+        assertTrue(copy.valid);
+        assertEquals(setup.costs, copy.costs);
+        try {
+            DisplayConfig.applyCosts(copy.costs);
+            assertEquals(137, DisplayConfig.robotCapacity());
+            assertEquals(local, DisplayConfig.Costs.current());
+        } finally {
+            DisplayConfig.apply(null);
+        }
+        assertEquals(local.robotCapacity(), DisplayConfig.robotCapacity());
+        setup.costs = new DisplayConfig.Costs(0, local.values());
+        assertTrue(transmit(setup, new Update()).valid);
+        setup.costs = new DisplayConfig.Costs(-1, local.values());
+        assertFalse(transmit(setup, new Update()).valid);
+        setup.costs = new DisplayConfig.Costs(137, new ItemCosts(true, 1, 2, Double.NaN, 0, 0, 0, 0, 0, 0, 0, 0));
+        assertFalse(transmit(setup, new Update()).valid);
+        setup.costs = new DisplayConfig.Costs(137, new ItemCosts(true, 1, 2, 0, 0, 0, 0, 0, 0, 0, 0, -1));
+        assertFalse(transmit(setup, new Update()).valid);
+    }
+
+    @Test
+    public void keyboardStateRepairsLostReleaseAndReplaysHeldKeysAfterRemount() {
+        Command update = new Command(Command.KEY_STATE, 0, 1, 26L);
+        update.keys = new BitSet();
+        update.keys.set(42);
+        update.keys.set(Command.MAX_KEY);
+        Command copy = transmit(update, new Command());
+        assertTrue(copy.valid);
+        assertEquals(update.keys, copy.keys);
+        BitSet held = new BitSet();
+        held.set(42);
+        held.set(48);
+        List<Integer> events = new ArrayList<>();
+        Session.KeyEvent handler = (code, down) -> events.add(down ? code : -code);
+        Session.synchronizeKeys(held, copy.keys, handler);
+        assertEquals(Arrays.asList(-48, 42, Command.MAX_KEY), events);
+        events.clear();
+        Session.synchronizeKeys(held, copy.keys, handler);
+        assertEquals(Arrays.asList(42, Command.MAX_KEY), events);
+        events.clear();
+        update.keys.clear();
+        Command allUp = transmit(update, new Command());
+        assertTrue(allUp.valid);
+        Session.synchronizeKeys(held, allUp.keys, handler);
+        assertEquals(Arrays.asList(-42, -Command.MAX_KEY), events);
+        assertTrue(held.isEmpty());
+        update.keys.set(0);
+        assertFalse(transmit(update, new Command()).valid);
+        update.keys.clear();
+        update.keys.set(Command.MAX_KEY + 1);
+        assertFalse(transmit(update, new Command()).valid);
+        update.keys.clear();
+        update.keys.set(1, Command.MAX_PRESSED + 2);
+        assertFalse(transmit(update, new Command()).valid);
+    }
+
+    @Test
+    public void slowScreenAcceptsFirstSnapshotAfterRetriesThenDiscardsAGappedStream() {
+        ClientDisplays.Screen screen = new ClientDisplays.Screen();
+        long token = screen.requestToken();
+        assertTrue(token != 0);
+        assertFalse(screen.expired(200));
+        assertEquals(token, screen.requestToken());
+        Update initial = frame(Update.SNAPSHOT, 3, new Terminal().snapshot(0));
+        initial.token = token;
+        screen.receive(initial, 210);
+        assertFalse(screen.expired(300));
+        assertTrue(screen.expired(311));
+        Update wrong = frame(Update.DELTA, 8, new byte[] { 1 });
+        wrong.token = 0;
+        screen.receive(wrong, 212);
+        assertTrue(screen.expired(311));
+        wrong.token = token;
+        screen.receive(wrong, 213);
+        assertFalse(screen.expired(350));
+    }
+
+    @Test
+    public void readersShareSnapshotsWithoutLeakingGuiHistoryIntoTheInWorldScreen() {
+        Terminal terminal = new Terminal();
+        for (int i = 0; i < 80; i++) terminal.put(("line " + i + "\r\n").getBytes(StandardCharsets.UTF_8));
+        Displays.Pending pending = new Displays.Pending();
+        byte[] history = pending.snapshot(terminal, true);
+        byte[] screen = pending.snapshot(terminal, false);
+        assertTrue(history.length > screen.length);
+        assertTrue(history.length <= Update.MAX_FRAME);
+        assertSame(history, pending.snapshot(terminal, true));
+        assertSame(screen, pending.snapshot(terminal, false));
+        Terminal target = new Terminal();
+        assertTrue(target.restore(screen));
+        assertEquals(0, target.getScrollbackSize());
+    }
+
+    @Test
     public void parserRestoresBetweenAnsiFragmentsAndRejectsSequenceGaps() {
         Terminal server = new Terminal();
         Terminal client = new Terminal();
@@ -197,6 +301,31 @@ public class PacketsTest {
         assertEquals(Arrays.asList(1, 2, 3), order);
         queue.drain();
         assertEquals(Arrays.asList(1, 2, 3, 4), order);
+    }
+
+    @Test
+    public void staleDisconnectCannotClearNewConnectionAndOldBatchDoesNotResurrect() {
+        DispatchQueue queue = new DispatchQueue(6, 6);
+        Object first = new Object();
+        Object second = new Object();
+        List<String> seen = new ArrayList<>();
+        queue.connected(first, () -> seen.add("first"));
+        queue.offer(null, () -> {
+            queue.disconnected(first, () -> seen.add("old-reset"));
+            queue.connected(second, () -> seen.add("second"));
+            queue.offer(null, () -> seen.add("new-price"));
+        });
+        queue.offer(null, () -> seen.add("old-price"));
+        queue.drain();
+        assertEquals(Arrays.asList("first"), seen);
+        queue.disconnected(first, () -> seen.add("stale"));
+        queue.connected(second, () -> seen.add("duplicate-connect"));
+        queue.drain();
+        assertEquals(Arrays.asList("first", "second", "new-price"), seen);
+        queue.disconnected(second, () -> seen.add("reset"));
+        queue.disconnected(second, () -> seen.add("duplicate-disconnect"));
+        queue.drain();
+        assertEquals(Arrays.asList("first", "second", "new-price", "reset"), seen);
     }
 
     private static Update frame(int kind, int sequence, byte[] payload) {

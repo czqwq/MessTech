@@ -14,11 +14,14 @@ import net.minecraft.client.renderer.Tessellator;
 import net.minecraft.client.renderer.texture.IIconRegister;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
+import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.nbt.NBTTagList;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.IIcon;
 import net.minecraft.world.IBlockAccess;
 import net.minecraftforge.client.IItemRenderer;
 import net.minecraftforge.client.MinecraftForgeClient;
+import net.minecraftforge.common.util.Constants.NBT;
 import net.minecraftforge.common.util.ForgeDirection;
 
 import org.lwjgl.opengl.GL11;
@@ -27,6 +30,7 @@ import com.refinedmods.refinedstorage.api.storage.StateTrackedStorage;
 import com.refinedmods.refinedstorage.api.storage.StorageState;
 import com.refinedmods.refinedstorage.legacy.RSBlock;
 import com.refinedmods.refinedstorage.legacy.RSContent;
+import com.refinedmods.refinedstorage.legacy.RSItem;
 import com.refinedmods.refinedstorage.legacy.RSMonitorNode;
 import com.refinedmods.refinedstorage.legacy.RSNode;
 import com.refinedmods.refinedstorage.legacy.RefinedStorage;
@@ -81,7 +85,7 @@ public final class RSRender implements ISimpleBlockRenderingHandler, IItemRender
         RenderingRegistry.registerBlockHandler(renderer);
         ClientRegistry.bindTileEntitySpecialRenderer(RSMonitorNode.class, new RSMonitorRenderer());
         for (RSBlock block : RSContent.blocks()) {
-            if (RSContent.colorable(block.id) || RSContent.isPortable(block.id)) {
+            if (RSContent.colorable(block.id) || RSContent.isPortable(block.id) || block.id.equals("disk_drive")) {
                 MinecraftForgeClient.registerItemRenderer(Item.getItemFromBlock(block), renderer);
             }
         }
@@ -208,7 +212,9 @@ public final class RSRender implements ISimpleBlockRenderingHandler, IItemRender
             default -> RSMesh.CUBE;
         };
         mesh.draw(draw, angle, materials.body, state);
-        if (materials.disk != null && disks != 0) drawDisks(draw, materials, id, angle, disks);
+        if (materials.disk != null && disks != 0 && !draw.hidden(RSMesh.diskSide(angle, RSContent.isPortable(id)))) {
+            drawDisks(draw, materials, id, angle, disks);
+        }
     }
 
     private static void drawCable(RSMesh.Draw draw, String id, RSMaterials materials, RSNode node,
@@ -243,7 +249,7 @@ public final class RSRender implements ISimpleBlockRenderingHandler, IItemRender
         boolean drive = id.equals("disk_drive");
         boolean portable = RSContent.isPortable(id);
         // DiskDriveRenderingProperties lays out pairs by row. DiskInterfaceRenderingProperties groups by column.
-        int count = portable ? 1 : drive ? 8 : 6;
+        int count = portable ? 1 : rackSlots(id);
         for (int slot = 0; slot < count; ++slot) {
             int packed = (disks >>> (slot * 4)) & 15;
             int led = packed & 7;
@@ -271,12 +277,11 @@ public final class RSRender implements ISimpleBlockRenderingHandler, IItemRender
 
     @Override
     public boolean handleRenderType(ItemStack stack, ItemRenderType type) {
-        // ISBRH receives only metadata. Stack-aware rendering preserves dyed machines and portable disk indicators.
-        return type != ItemRenderType.FIRST_PERSON_MAP && stack.hasTagCompound()
-            && (stack.getTagCompound()
-                .hasKey("Color")
-                || stack.getTagCompound()
-                    .hasKey("Disk"));
+        // ISBRH receives only metadata. Use the stack-aware path for dyed machines and retained disks.
+        if (type == ItemRenderType.FIRST_PERSON_MAP || !stack.hasTagCompound()) return false;
+        NBTTagCompound tag = stack.getTagCompound();
+        return tag.hasKey("Color") || tag.hasKey("Disk")
+            || (tag.hasKey("Contents", NBT.TAG_LIST) && rackSlots(RSContent.id(stack)) > 0);
     }
 
     @Override
@@ -300,6 +305,35 @@ public final class RSRender implements ISimpleBlockRenderingHandler, IItemRender
             case "autocrafter" -> ForgeDirection.UP;
             default -> ForgeDirection.SOUTH;
         };
+    }
+
+    private static int rackSlots(String id) {
+        return switch (id) {
+            case "disk_drive" -> 8;
+            case "disk_interface" -> 6;
+            default -> 0;
+        };
+    }
+
+    /** Like DiskDriveItemModel and DiskInterfaceItemModel, show the original slots with unpowered LEDs. */
+    private static int retainedDisks(String id, ItemStack stack) {
+        int slots = rackSlots(id);
+        if (slots == 0 || stack == null || !stack.hasTagCompound()) return 0;
+        NBTTagList contents = stack.getTagCompound()
+            .getTagList("Contents", NBT.TAG_COMPOUND);
+        int packed = 0;
+        for (int i = 0; i < contents.tagCount(); i++) {
+            NBTTagCompound entry = contents.getCompoundTagAt(i);
+            int slot = entry.getByte("Slot");
+            if (slot < 0 || slot >= slots || !entry.hasKey("Slot") || entry.getInteger("Size") != 1) continue;
+            // Read only the registry name. Reconstructing the RSKey would copy its full NBT on every frame.
+            String name = entry.getCompoundTag("Key")
+                .getString("item");
+            if (!(Item.itemRegistry.getObject(name) instanceof RSItem disk) || !RSContent.isDisk(disk.id)) continue;
+            int light = StorageState.INACTIVE.ordinal() | (RSStorage.isFluid(disk.id) ? 8 : 0);
+            packed |= light << (slot * 4);
+        }
+        return packed;
     }
 
     private static int portableDisk(ItemStack stack) {
@@ -326,7 +360,7 @@ public final class RSRender implements ISimpleBlockRenderingHandler, IItemRender
                     ? stack.getTagCompound()
                         .getByte("Color") & 15
                     : RSContent.defaultColor(id);
-        int disks = RSContent.isPortable(id) ? portableDisk(stack) : 0;
+        int disks = RSContent.isPortable(id) ? portableDisk(stack) : retainedDisks(id, stack);
         int state = switch (id) {
             case "interface" -> OFF;
             case "portable_grid", "creative_portable_grid" -> (disks & 7) >= StorageState.NORMAL.ordinal() ? color

@@ -68,7 +68,7 @@ final class RSSlots {
             case "disk_interface" -> slot < 3 && RSContent.isDisk(item);
             case "interface" -> slot >= 9;
             case "crafting_grid" -> true;
-            case "pattern_grid" -> "pattern".equals(item) && (slot == 0 || RSPattern.encoded(stack));
+            case "pattern_grid" -> "pattern".equals(item) && RSPattern.encoded(stack) == (slot == 1);
             case "autocrafter" -> "pattern".equals(item) && RSPattern.encoded(stack);
             case "network_transmitter" -> "network_card".equals(item) && RSWireless.bound(stack);
             case "security_manager" -> RSAccess.validCard(stack, slot == 18);

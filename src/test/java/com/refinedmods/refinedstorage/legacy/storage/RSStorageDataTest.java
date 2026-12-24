@@ -4,6 +4,7 @@ import static com.refinedmods.refinedstorage.api.core.Action.EXECUTE;
 import static com.refinedmods.refinedstorage.api.core.Action.SIMULATE;
 import static org.junit.Assert.*;
 
+import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.nbt.NBTTagList;
 
@@ -14,6 +15,7 @@ import com.refinedmods.refinedstorage.api.resource.ResourceKey;
 import com.refinedmods.refinedstorage.api.storage.Actor;
 import com.refinedmods.refinedstorage.api.storage.StorageImpl;
 import com.refinedmods.refinedstorage.api.storage.limited.LimitedStorageImpl;
+import com.refinedmods.refinedstorage.legacy.RSItem;
 import com.refinedmods.refinedstorage.legacy.RSKey;
 import com.refinedmods.refinedstorage.legacy.RSKeyTest;
 import com.refinedmods.refinedstorage.legacy.RSNode;
@@ -67,8 +69,106 @@ public class RSStorageDataTest {
         disk.release();
         assertTrue(data.removeIfEmpty(reference, KIND));
         assertFalse(disk.acquire());
+        assertFalse(disk.expand("4k_storage_disk"));
         assertNull(data.resolve(clone, KIND));
         data.writeToNBT(new NBTTagCompound());
+    }
+
+    @Test
+    public void reloadRevokesOldHandlesAndLoosePartsCannotAllocateStorage() {
+        RSStorageData data = repository();
+        NBTTagCompound reference = new NBTTagCompound();
+        assertNull(data.resolve(reference, "1k_storage_part"));
+        assertTrue(reference.hasNoTags());
+        StorageDisk previous = data.resolve(reference, KIND);
+        assertTrue(previous.acquire());
+        NBTTagCompound save = new NBTTagCompound();
+        data.writeToNBT(save);
+        data.readFromNBT(save);
+        StorageDisk current = data.resolve(reference, KIND);
+        assertTrue(current.acquire());
+        assertFalse(previous.inUse());
+        RSKey key = RSKeyTest.sampleItem("example:part");
+        assertEquals(0, previous.insert(key, 1, EXECUTE, Actor.EMPTY));
+        assertFalse(previous.expand("4k_storage_disk"));
+        assertEquals(1, current.insert(key, 1, EXECUTE, Actor.EMPTY));
+        data.writeToNBT(save);
+    }
+
+    @Test
+    public void interfaceReservesBothSidesWithoutPublishingTheirContents() {
+        RSStorageData data = repository();
+        RSNode node = new RSNode("disk_interface");
+        RSItem medium = new RSItem(KIND);
+        RSKey key = RSKeyTest.sampleItem("example:part");
+        for (int slot : new int[] { 0, 3 }) {
+            ItemStack stack = new ItemStack(medium);
+            StorageDisk disk = data.resolve(RSStorage.tag(stack), KIND);
+            assertTrue(disk.acquire());
+            assertEquals(5, disk.insert(key, 5, EXECUTE, Actor.EMPTY));
+            disk.release();
+            node.setInventorySlotContents(slot, stack);
+        }
+        DiskMount mounted = new DiskMount(node, null, data);
+        assertFalse(mounted.load());
+        assertEquals(0, mounted.getStored());
+        assertTrue(
+            mounted.getSources()
+                .isEmpty());
+        assertEquals(0, mounted.root.get(key));
+        assertEquals(DiskInterface.Result.BLOCKED, mounted.transfer(3));
+        for (int slot : new int[] { 0, 3 }) {
+            assertTrue(mounted.present(slot));
+            assertFalse(
+                data.resolve(RSStorage.tag(node.getStackInSlot(slot)), KIND)
+                    .acquire());
+        }
+        mounted.root.addSource(new LimitedStorageImpl(100));
+        assertEquals(DiskInterface.Result.PARTIAL, mounted.transfer(0));
+        assertEquals(1, mounted.root.get(key));
+        assertEquals(4, RSStorage.stored(node.getStackInSlot(0)));
+        assertEquals(5, RSStorage.stored(node.getStackInSlot(3)));
+        mounted.close();
+        for (int slot : new int[] { 0, 3 }) {
+            assertTrue(
+                data.resolve(RSStorage.tag(node.getStackInSlot(slot)), KIND)
+                    .acquire());
+        }
+    }
+
+    @Test
+    public void removingInterfaceDuringExternalInsertKeepsTheLeaseUntilRefundCompletes() {
+        RSStorageData data = repository();
+        RSNode node = new RSNode("disk_interface");
+        ItemStack stack = new ItemStack(new RSItem(KIND));
+        StorageDisk disk = data.resolve(RSStorage.tag(stack), KIND);
+        RSKey key = RSKeyTest.sampleItem("example:part");
+        assertTrue(disk.acquire());
+        assertEquals(1, disk.insert(key, 1, EXECUTE, new RSPlayerActor("player")));
+        disk.release();
+        node.setInventorySlotContents(0, stack);
+        DiskMount mounted = new DiskMount(node, null, data);
+        assertFalse(mounted.load());
+        mounted.root.addSource(new StorageImpl() {
+
+            @Override
+            public long insert(ResourceKey resource, long amount, Action action, Actor actor) {
+                if (action == SIMULATE) return amount;
+                mounted.close();
+                assertFalse(disk.acquire());
+                return 0;
+            }
+        });
+        assertEquals(DiskInterface.Result.BLOCKED, mounted.transfer(0));
+        assertTrue(disk.acquire());
+        assertEquals(1, disk.getStored());
+        assertEquals(0, mounted.root.get(key));
+        assertEquals(
+            "player",
+            disk.findTrackedResourceByActorType(key, RSPlayerActor.class)
+                .get()
+                .getSourceName());
+        disk.release();
     }
 
     @Test
@@ -160,7 +260,7 @@ public class RSStorageDataTest {
         StorageDisk disk = repository().resolve(new NBTTagCompound(), KIND);
         assertTrue(disk.acquire());
         RSKey key = RSKeyTest.sampleItem("example:part");
-        disk.insert(key, 1, EXECUTE, Actor.EMPTY);
+        disk.insert(key, 1, EXECUTE, new RSPlayerActor("player"));
         StorageImpl network = new StorageImpl() {
 
             @Override
@@ -170,7 +270,40 @@ public class RSStorageDataTest {
         };
         assertEquals(DiskInterface.Result.BLOCKED, DiskInterface.transfer(node, disk, network));
         assertEquals(1, disk.extract(key, 1, SIMULATE, Actor.EMPTY));
+        assertEquals(
+            "player",
+            disk.findTrackedResourceByActorType(key, RSPlayerActor.class)
+                .get()
+                .getSourceName());
         assertEquals(0, network.getStored());
+    }
+
+    @Test
+    public void interfaceMovesPastARejectedResourceAndFindsLaterRefills() {
+        RSNode node = new RSNode("disk_interface");
+        StorageDisk disk = repository().resolve(new NBTTagCompound(), KIND);
+        assertTrue(disk.acquire());
+        RSKey blocked = RSKeyTest.sampleItem("example:blocked");
+        RSKey second = RSKeyTest.sampleItem("example:second");
+        RSKey third = RSKeyTest.sampleItem("example:third");
+        disk.insert(blocked, 5, EXECUTE, Actor.EMPTY);
+        disk.insert(second, 1, EXECUTE, Actor.EMPTY);
+        StorageImpl network = new StorageImpl() {
+
+            @Override
+            public long insert(ResourceKey resource, long amount, Action action, Actor actor) {
+                return blocked.equals(resource) ? 0 : super.insert(resource, amount, action, actor);
+            }
+        };
+        assertEquals(DiskInterface.Result.PARTIAL, DiskInterface.transfer(node, disk, network));
+        assertEquals(DiskInterface.Result.BLOCKED, DiskInterface.transfer(node, disk, network));
+        disk.insert(third, 1, EXECUTE, Actor.EMPTY);
+        assertEquals(DiskInterface.Result.PARTIAL, DiskInterface.transfer(node, disk, network));
+        node.filters[0] = blocked;
+        assertEquals(DiskInterface.Result.COMPLETE, DiskInterface.transfer(node, disk, network));
+        assertEquals(5, disk.getStored());
+        assertEquals(1, network.extract(second, 1, SIMULATE, Actor.EMPTY));
+        assertEquals(1, network.extract(third, 1, SIMULATE, Actor.EMPTY));
     }
 
     @Test

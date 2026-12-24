@@ -25,8 +25,20 @@ final class EnergyMath {
         return (int) Math.ceil(Math.max(0, value));
     }
 
-    static int chargeCost(double chargedEU, int rfToEuPercent, int offeredRF) {
-        if (!(chargedEU > 0) || rfToEuPercent <= 0 || offeredRF <= 0) return 0;
+    /** A battery can supply the charger's IC2 input again. Never return more EU than that input would cost. */
+    static double batteryRate(int rfToEuPercent, int euToRfPercent) {
+        if (rfToEuPercent <= 0) return 0;
+        if (euToRfPercent <= 0) return rfToEuPercent;
+        return Math.min(rfToEuPercent, 10_000.0 / euToRfPercent);
+    }
+
+    static boolean safeTransformerRate(int rfToEuPercent, int euToRfPercent) {
+        // A GT transformer divides by the reverse rate after a successful one-RF probe.
+        return rfToEuPercent > 0 && (long) rfToEuPercent * euToRfPercent <= 10_000;
+    }
+
+    static int chargeCost(double chargedEU, double rfToEuPercent, int offeredRF) {
+        if (!(chargedEU > 0) || !(rfToEuPercent > 0) || offeredRF <= 0) return 0;
         return Math.min(offeredRF, total(chargedEU * 100.0 / rfToEuPercent));
     }
 

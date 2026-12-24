@@ -16,10 +16,14 @@ import java.util.UUID;
 
 import net.minecraftforge.common.util.ForgeDirection;
 
+import com.google.gson.Gson;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
+
+import li.cil.oc2.api.util.RobotOperationSide;
+import li.cil.oc2.api.util.Side;
 
 /**
  * Strict inbound data conversion. Guest JSON cannot instantiate arbitrary Java classes, even if a callback
@@ -28,9 +32,15 @@ import com.google.gson.JsonPrimitive;
 final class RpcArguments {
 
     private final byte[][] blobs;
+    private Gson gson;
 
     RpcArguments(byte[][] blobs) {
         this.blobs = blobs;
+    }
+
+    Gson gson() {
+        if (gson == null) gson = RpcTypes.forInvocation(this);
+        return gson;
     }
 
     Object convert(JsonElement value, Type type) {
@@ -43,6 +53,13 @@ final class RpcArguments {
             return null;
         }
         if (type == byte[].class) return binary(value);
+        if (type instanceof Class<?>target && RpcTypes.readable(target)) {
+            try {
+                return target.cast(gson().fromJson(value, target));
+            } catch (RuntimeException e) {
+                throw invalid();
+            }
+        }
         if (value.isJsonObject()) return object(value.getAsJsonObject(), type);
         if (value.isJsonArray()) return array(value.getAsJsonArray(), type);
         JsonPrimitive scalar = value.getAsJsonPrimitive();
@@ -110,6 +127,12 @@ final class RpcArguments {
         if (type == Object.class || type == String.class) return text;
         if (type == UUID.class) return uuid(text);
         if (type == RpcSide.class) return RpcSide.byName(text);
+        if (type == Side.class) return Side.valueOf(
+            RpcSide.byName(text)
+                .name());
+        if (type == RobotOperationSide.class) return RobotOperationSide.valueOf(
+            RpcSide.byName(text)
+                .name());
         if (type == ForgeDirection.class) {
             ForgeDirection direction = ForgeDirection.valueOf(text.toUpperCase(Locale.ROOT));
             if (direction == ForgeDirection.UNKNOWN) throw invalid();
@@ -160,6 +183,8 @@ final class RpcArguments {
             if (Float.isFinite(value)) return value;
         }
         if (type == RpcSide.class) return RpcSide.byIndex(number.intValueExact());
+        if (type == Side.class) return Side.byIndex(number.intValueExact());
+        if (type == RobotOperationSide.class) return RobotOperationSide.byIndex(number.intValueExact());
         if (type == ForgeDirection.class) {
             ForgeDirection direction = ForgeDirection.getOrientation(number.intValueExact());
             if (direction != ForgeDirection.UNKNOWN) return direction;

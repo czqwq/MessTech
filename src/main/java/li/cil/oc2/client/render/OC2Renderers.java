@@ -21,6 +21,7 @@ import net.minecraftforge.client.MinecraftForgeClient;
 import net.minecraftforge.common.util.ForgeDirection;
 
 import org.lwjgl.opengl.GL11;
+import org.lwjgl.opengl.GL12;
 
 import cpw.mods.fml.client.registry.ClientRegistry;
 import cpw.mods.fml.client.registry.ISimpleBlockRenderingHandler;
@@ -110,16 +111,15 @@ public final class OC2Renderers implements ISimpleBlockRenderingHandler {
 
         BlockModel model = MODELS.get(kind);
         if (model == null) return false;
-        ForgeDirection facing = ForgeDirection.getOrientation(world.getBlockMetadata(x, y, z));
-        if (facing == ForgeDirection.UNKNOWN) facing = ForgeDirection.NORTH;
-        model.render(draw, facing, WHITE);
+        int meta = world.getBlockMetadata(x, y, z);
+        model.render(draw, meta, WHITE);
         if ("transposer".equals(kind)) {
             MODELS.get("transposer_glow")
-                .render(draw, facing, WHITE);
+                .render(draw, meta, WHITE);
         } else if ("network_connector".equals(kind) && world.getTileEntity(x, y, z) instanceof DeviceTile tile
             && tile.active()) {
                 MODELS.get("network_connector_indicator")
-                    .render(draw, facing, WHITE);
+                    .render(draw, meta, WHITE);
             }
         return true;
     }
@@ -253,6 +253,7 @@ public final class OC2Renderers implements ISimpleBlockRenderingHandler {
                     Minecraft.getMinecraft()
                         .getTextureManager()
                         .bindTexture(TextureMap.locationBlocksTexture);
+                    GL11.glEnable(GL12.GL_RESCALE_NORMAL);
                     GL11.glScalef(1.5f, 1.5f, 1.5f);
                     GL11.glTranslatef(-0.5f, -0.5f, -13.5f / 16);
                     Tessellator.instance.startDrawingQuads();

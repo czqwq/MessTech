@@ -29,16 +29,16 @@ public final class R5MemoryRangeAllocationStrategy implements MemoryRangeAllocat
     @Override
     public OptionalLong findMemoryRange(final MemoryMappedDevice device,
         final Function<MemoryRange, Optional<? extends MemoryRange>> intersectProvider, final long start) {
-        if (device.getLength() == 0) {
+        if (device.getLength() <= 0) {
             return OptionalLong.empty();
         }
 
         final long clampedStart, end;
         if (device instanceof PhysicalMemory) {
-            clampedStart = Math.max(PHYSICAL_MEMORY_FIRST, Math.min(PHYSICAL_MEMORY_LAST, start));
+            clampedStart = Math.max(PHYSICAL_MEMORY_FIRST, start);
             end = PHYSICAL_MEMORY_LAST - device.getLength() + 1;
         } else {
-            clampedStart = Math.max(DEVICE_MEMORY_FIRST, Math.min(DEVICE_MEMORY_LAST, start));
+            clampedStart = Math.max(DEVICE_MEMORY_FIRST, start);
             end = DEVICE_MEMORY_LAST - device.getLength() + 1;
         }
 
@@ -47,40 +47,18 @@ public final class R5MemoryRangeAllocationStrategy implements MemoryRangeAllocat
 
     private OptionalLong findFreeRange(long start, final long end, final int size,
         final Function<MemoryRange, Optional<? extends MemoryRange>> intersectProvider) {
-        if (size == 0) {
-            return OptionalLong.empty();
+        // "end" is already the last possible start address, with the size deducted once.
+        // Check the aligned address too. Both R5 windows are below 2^32, so alignment cannot overflow.
+        while (start <= end) {
+            long mask = Sizes.SIZE_64_BYTES - 1L;
+            start = (start + mask) & ~mask;
+            if (start > end) break;
+            Optional<? extends MemoryRange> intersect = intersectProvider.apply(MemoryRange.at(start, size));
+            if (!intersect.isPresent()) return OptionalLong.of(start);
+            long occupiedEnd = intersect.get().end;
+            if (occupiedEnd < start || occupiedEnd >= end) break;
+            start = occupiedEnd + 1;
         }
-
-        if (Long.compareUnsigned(end, start) < 0) {
-            return OptionalLong.empty();
-        }
-
-        if (Long.compareUnsigned(end - start, size - 1) < 0) {
-            return OptionalLong.empty();
-        }
-
-        if (Long.compareUnsigned(start, -1L - size) > 0) {
-            return OptionalLong.empty();
-        }
-
-        // Always align to 64 bit. Otherwise, device I/O may require load/stores of
-        // individual byte values, which most device implementations do not support.
-        final int alignment = (int) (start % Sizes.SIZE_64_BYTES);
-        if (alignment != 0) {
-            start = start + (Sizes.SIZE_64_BYTES - alignment);
-        }
-
-        final MemoryRange candidateRange = MemoryRange.at(start, size);
-        final Optional<? extends MemoryRange> intersect = intersectProvider.apply(candidateRange);
-        if (intersect.isPresent()) {
-            final long intersectEnd = intersect.get().end;
-            if (intersectEnd != -1L) { // Avoid overflow.
-                return findFreeRange(intersectEnd + 1, end, size, intersectProvider);
-            } else {
-                return OptionalLong.empty();
-            }
-        }
-
-        return OptionalLong.of(start);
+        return OptionalLong.empty();
     }
 }

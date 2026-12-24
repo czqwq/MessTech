@@ -6,6 +6,7 @@ import java.util.List;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.item.ItemStack;
+import net.minecraft.nbt.NBTBase;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.world.World;
 import net.minecraftforge.common.util.Constants.NBT;
@@ -243,15 +244,37 @@ public final class RSMenu implements IGuiHandler {
         }
     }
 
+    static NBTBase diskTag(ItemStack terminal) {
+        return terminal != null && terminal.hasTagCompound() ? terminal.getTagCompound()
+            .getTag(DISK) : null;
+    }
+
+    static boolean canStoreDisk(RSContext context, ItemStack disk) {
+        // Check the combined item before taking the disk from its owner. The first mount adds a UUID
+        // and usage hint, and a placed grid also picks up its charge and name when dismantled.
+        if (disk.stackSize != 1 || !RSContent.isDisk(RSContent.id(disk))) return false;
+        RSKey key = RSKey.of(disk);
+        if (key == null) return false;
+        ItemStack terminal = context.handheld ? context.held() : RSContent.stack(context.node.id, 1);
+        if (terminal == null || !context.node.id.equals(RSContent.id(terminal))) return false;
+        ItemStack candidate = terminal.copy();
+        setDisk(candidate, key);
+        return RSContainer.fitsVanilla(candidate, 24 * 1024);
+    }
+
+    private static void setDisk(ItemStack stack, RSKey key) {
+        if (!stack.hasTagCompound()) stack.setTagCompound(new NBTTagCompound());
+        stack.getTagCompound()
+            .setTag(DISK, key.write());
+    }
+
     public static void writePortable(RSNode node, ItemStack stack) {
         if (!RSContent.isPortable(node.id) || !node.id.equals(RSContent.id(stack))) return;
         ItemStack disk = node.getStackInSlot(0);
         if (disk != null) {
             RSKey key = RSKey.of(disk);
             if (key == null || !RSContent.isDisk(RSContent.id(disk))) return;
-            if (!stack.hasTagCompound()) stack.setTagCompound(new NBTTagCompound());
-            stack.getTagCompound()
-                .setTag(DISK, key.write());
+            setDisk(stack, key);
         } else if (stack.hasTagCompound()) {
             stack.getTagCompound()
                 .removeTag(DISK);

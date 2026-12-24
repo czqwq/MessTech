@@ -43,7 +43,7 @@ for i = 13, 19 do nativeKeys[170 + i] = keys["f" .. i] end
 local function state()
   local process = require("oc1.computer")._state()
   if not process.keyboard then
-    process.keyboard = {pressedChars={}, pressedCodes={}, pendingMods={}, partial=""}
+    process.keyboard = {pressedChars={}, pressedCodes={}, charsByCode={}, partial=""}
   end
   return process.keyboard
 end
@@ -73,17 +73,19 @@ function keyboard.isAltDown()
 end
 
 -- Maintain state when signals reach the script, not when they are queued.
-function keyboard._signal(name, address, char, code)
+function keyboard._signal(name, address, char, code, mods)
   if name ~= "key_down" and name ~= "key_up" then return end
   local owner = state()
   local pressed = name == "key_down" or nil
+  if type(code) == "number" and code > 0 then
+    local old = owner.charsByCode[code]
+    if old then owner.pressedChars[old] = nil end
+    owner.charsByCode[code] = pressed and char
+    owner.pressedCodes[code] = pressed
+  end
   if type(char) == "number" and char > 0 then owner.pressedChars[char] = pressed end
-  if type(code) ~= "number" then return end
-  if code > 0 then owner.pressedCodes[code] = pressed end
-  local mods = owner.pendingMods[code]
   if mods then
     owner.shift, owner.control, owner.alt = pressed and mods[1], pressed and mods[2], pressed and mods[3]
-    if not pressed then owner.pendingMods[code] = nil end
   end
 end
 
@@ -145,7 +147,7 @@ function keyboard._poll(timeoutMillis)
   if tty.isTerminal and io.input and not tty.isTerminal(io.input()) then return false end
   local owner = state()
   if not owner.active then
-    tty.write("\27[?1000h\27[?1006h\27[?2004h")
+    tty.write("\27[?1002h\27[?1006h\27[?2004h")
     owner.active = true
   end
   local key, data
@@ -156,6 +158,14 @@ function keyboard._poll(timeoutMillis)
     key, data = tty.key(math.max(timeoutMillis or 0, 0) / 1000)
   end
   if not key then return false end
+  if owner.partial ~= "" and (#key ~= 1 or key:byte() & 0xc0 ~= 0x80) then
+    -- A truncated multibyte character must not swallow a following key.
+    owner.nextKey, owner.nextData = key, data
+    owner.partial, owner.partialAlt, key = "", nil, "?"
+  end
+  if #key == 5 and key:sub(1,4) == "alt-" and key:byte(5) >= 128 then
+    key, owner.partialAlt = key:sub(5), true
+  end
   if #key == 1 and key:byte() >= 128 then
     owner.partial = owner.partial .. key
     local first = owner.partial:byte()
@@ -171,9 +181,9 @@ function keyboard._poll(timeoutMillis)
       end
       owner.partial = owner.partial .. nextKey
     end
-    key, owner.partial = utf8.len(owner.partial) and owner.partial or "?", ""
-  else
-    owner.partial = ""
+    key = utf8.len(owner.partial) and owner.partial or "?"
+    if owner.partialAlt then key = "alt-" .. key end
+    owner.partial, owner.partialAlt = "", nil
   end
   if key == "unknown" then return false end
   local push = require("oc1.computer").pushSignal
@@ -189,19 +199,12 @@ function keyboard._poll(timeoutMillis)
   end
   local id = address("keyboard")
   if key == "paste" then return push("clipboard", id, data, "") end
-  local char, code, modifiers = decode(key)
-  owner.pendingMods[code] = modifiers
-  if not push("key_down", id, char, code, "") then
-    owner.pendingMods[code] = nil
-    return false
-  end
-  push("key_up", id, char, code, "")
-  return true
+  return require("oc1.computer")._serialKey(id, decode(key))
 end
 
 function keyboard._restore()
   local process = require("oc1.computer")._state()
-  if process.keyboard and process.keyboard.active then console.write("\27[?1000l\27[?1006l\27[?2004l") end
+  if process.keyboard and process.keyboard.active then console.write("\27[?1002l\27[?1006l\27[?2004l") end
   process.keyboard = nil
 end
 

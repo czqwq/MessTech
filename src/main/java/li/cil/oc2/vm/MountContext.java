@@ -35,9 +35,9 @@ public final class MountContext implements AutoCloseable {
 
     // Keep the ranges in R5Architecture. In particular /dev/vda must be the first internal drive.
     private static final long MLAPI_BASE = 0x10000000L;
-    private static final long SLOT_BASE = 0x20000000L;
-    private static final long SLOT_STRIDE = 0x1000L;
-    private static final long BUS_BASE = 0x30000000L;
+    static final long SLOT_BASE = 0x20000000L;
+    static final long SLOT_STRIDE = 0x1000L;
+    static final long BUS_BASE = 0x30000000L;
     static final int FLASH_SIZE = 8 * 1024;
 
     private static long allocated;
@@ -46,10 +46,12 @@ public final class MountContext implements AutoCloseable {
     private final MachineHost host;
     private final Board board;
     private int nextInterrupt;
+    private int claimed;
     private byte[] firmware;
 
+    final VMDevices extensions = new VMDevices(this);
     final List<Supplier<String>> identities = new ArrayList<>();
-    final List<Object> states = new ArrayList<>();
+    final List<State> states = new ArrayList<>();
     private final List<AutoCloseable> cleanup = new ArrayList<>();
     private final List<Action> saving = new ArrayList<>();
     private final List<Action> ticking = new ArrayList<>();
@@ -66,6 +68,19 @@ public final class MountContext implements AutoCloseable {
 
     public MachineHost host() {
         return host;
+    }
+
+    Board board() {
+        return board;
+    }
+
+    /** Add-ons are mounted last. All lower interrupt lines already belong to board and slot devices. */
+    boolean claimInterrupt(int id) {
+        if (id < 1 || id >= board.getInterruptCount()) throw new IllegalArgumentException("Invalid interrupt");
+        if (id < nextInterrupt || (claimed & (1 << id)) != 0) return false;
+        claimed |= 1 << id;
+        identity("irq/" + id);
+        return true;
     }
 
     public boolean z80() {
@@ -96,13 +111,21 @@ public final class MountContext implements AutoCloseable {
         }
         // Internal media are mounted first and take precedence over external flash drives.
         if (firmware == null) {
-            reserve(FLASH_SIZE);
-            firmware = new byte[FLASH_SIZE];
-            System.arraycopy(bytes, 0, firmware, 0, bytes.length);
+            System.arraycopy(bytes, 0, firmwareBuffer(), 0, bytes.length);
         }
     }
 
+    /** A saved Z80 ROM can be restored after the boot cartridge has been removed. */
+    byte[] firmwareBuffer() throws IOException {
+        if (firmware == null) {
+            reserve(FLASH_SIZE);
+            firmware = new byte[FLASH_SIZE];
+        }
+        return firmware;
+    }
+
     byte[] firmware() throws IOException {
+        if (firmware == null && extensions.hasFirmwareLoader()) return firmwareBuffer();
         if (firmware == null) throw new Failure("missing_firmware");
         return firmware;
     }
@@ -169,8 +192,15 @@ public final class MountContext implements AutoCloseable {
 
     /** Register a Ceres-serializable device in deterministic order for in-place state restoration. */
     public void state(Object device) {
-        states.add(device);
+        state(device, device);
     }
+
+    /** Protect a snapshot with the same monitor as an external event producer. Only one lock is held at a time. */
+    public void state(Object device, Object lock) {
+        states.add(new State(device, lock));
+    }
+
+    record State(Object device, Object lock) {}
 
     public void onSave(Action action) {
         saving.add(action);
@@ -243,12 +273,22 @@ public final class MountContext implements AutoCloseable {
     }
 
     /** A user-facing boot failure. Pass the suffix of a gui.oc2.computer.error localization key. */
-    public static final class Failure extends IOException {
+    public static class Failure extends IOException {
 
         private static final long serialVersionUID = 1L;
 
         public Failure(String code) {
             super("gui.oc2.computer.error." + code);
+        }
+    }
+
+    /** A temporary resource conflict during mount. Other operations handle this as an ordinary failure. */
+    public static final class Retry extends Failure {
+
+        private static final long serialVersionUID = 1L;
+
+        public Retry(String code) {
+            super(code);
         }
     }
 }

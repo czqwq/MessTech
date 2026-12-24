@@ -26,6 +26,7 @@ import li.cil.oc2.Content;
 import li.cil.oc2.MachineHost;
 import li.cil.oc2.OC2;
 import li.cil.oc2.block.DeviceTile;
+import li.cil.oc2.integration.computercraft.ComputerCraft;
 import li.cil.oc2.integration.oc.OCEnvironment;
 import li.cil.oc2.vm.MountContext;
 import li.cil.sedna.device.virtio.VirtIONetworkDevice;
@@ -37,6 +38,8 @@ import li.cil.sedna.device.virtio.VirtIONetworkDevice;
 public final class NetworkDevices {
 
     public static final int GUI_ID = 38;
+    public static final int MAX_CABLE_DISTANCE = NetworkCable.MAX_DISTANCE;
+    public static final int CABLE_RENDER_DISTANCE = 100;
     static final String NIC = "network_interface_card";
     private static final String TUNNEL = "oc2:tunnel";
     private static final String SIDES = "oc2:nicSides";
@@ -157,7 +160,12 @@ public final class NetworkDevices {
     }
 
     public static void tick(DeviceTile tile) {
+        ComputerCraft.tick(tile);
         NetworkCable.tick(tile);
+    }
+
+    public static void unload(DeviceTile tile) {
+        ComputerCraft.unload(tile);
     }
 
     public static void broken(DeviceTile tile) {
@@ -173,6 +181,7 @@ public final class NetworkDevices {
     }
 
     public static void shutdown() {
+        ComputerCraft.shutdown();
         TUNNELS.clear();
         Ethernet.clear();
     }

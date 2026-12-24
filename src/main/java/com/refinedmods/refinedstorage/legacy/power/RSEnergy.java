@@ -12,6 +12,7 @@ import net.minecraftforge.common.config.Configuration;
 
 import com.refinedmods.refinedstorage.legacy.RSContent;
 import com.refinedmods.refinedstorage.legacy.RSNode;
+import com.refinedmods.refinedstorage.legacy.wireless.RSWirelessKeys;
 
 import cpw.mods.fml.common.Loader;
 import cpw.mods.fml.common.network.simpleimpl.SimpleNetworkWrapper;
@@ -243,7 +244,7 @@ public final class RSEnergy {
         if (!required || amount == 0 || capacity == Long.MAX_VALUE) return true;
         long stored = energy(stack);
         if (stored < amount) return false;
-        if (!simulate) write(stack, stored - amount, remainder(stack.getTagCompound()));
+        if (!simulate) write(stack, stored - amount, stored < capacity ? remainder(stack.getTagCompound()) : 0);
         return true;
     }
 
@@ -294,7 +295,8 @@ public final class RSEnergy {
 
     @SideOnly(Side.CLIENT)
     static void tooltip(ItemStack stack, List<String> lines) {
-        long capacity = PowerDisplay.capacity(RSContent.id(stack));
+        String id = RSContent.id(stack);
+        long capacity = PowerDisplay.capacity(id);
         if (capacity == Long.MAX_VALUE) {
             lines.add(StatCollector.translateToLocal("refinedstorage.energy.unlimited"));
         } else if (displayRequired()) {
@@ -306,8 +308,19 @@ public final class RSEnergy {
                     capacity,
                     stored * 100 / Math.max(1, capacity)));
             lines.add(StatCollector.translateToLocal("refinedstorage.energy.charge"));
-        } else if (RSContent.isController(RSContent.id(stack))) {
+            PowerDisplay.Costs costs = PowerDisplay.costs(id);
+            if (costs != null) {
+                String key = id.equals("wireless_autocrafting_monitor") ? "monitor_cost" : "grid_cost";
+                lines.add(
+                    StatCollector.translateToLocalFormatted(
+                        "refinedstorage.energy." + key,
+                        costs.open(),
+                        costs.insertOrCancel(),
+                        costs.extractOrCancelAll()));
+            }
+        } else if (RSContent.isController(id)) {
             lines.add(StatCollector.translateToLocal("refinedstorage.energy.optional"));
         }
+        RSWirelessKeys.addShortcut(id, lines);
     }
 }

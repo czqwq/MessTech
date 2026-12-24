@@ -35,6 +35,7 @@ public final class GridContainer extends RSContainer {
     String message;
     private final GridStream stream;
     private final GridOrders orders;
+    private final GridTasks tasks = new GridTasks();
     private NBTTagCompound previousRefund;
 
     public GridContainer(RSContext context) {
@@ -53,7 +54,7 @@ public final class GridContainer extends RSContainer {
     }
 
     boolean localGrid() {
-        return !context.handheld && !portable && !monitor;
+        return !context.handheld && !monitor;
     }
 
     @Override
@@ -61,6 +62,8 @@ public final class GridContainer extends RSContainer {
         super.detectAndSendChanges();
         if (context.player.worldObj.isRemote || windowId <= 0 || !context.valid()) return;
         stream.tick(this);
+        orders.tick();
+        tasks.update(this, stream);
         if (editor) matrix.detectChanges();
         if (!monitor) {
             NBTTagCompound balance = GridTransfers.pending(context.player);
@@ -122,6 +125,7 @@ public final class GridContainer extends RSContainer {
         if (editor && matrix.receive(action, payload)) return;
         switch (action) {
             case "grid" -> catalog.receive(payload);
+            case "tasks" -> catalog.tasks(payload);
             case "order" -> order = payload;
             case "notice" -> message = payload.getString("key");
             case "refund" -> refund = payload.hasNoTags() ? null : payload;

@@ -26,15 +26,13 @@ public final class SnapshotStore implements Closeable {
 
     private static final int MAGIC = 0x4F435301; // OCS, format 1
     private static final int ARRAY_LIMIT = 128 * 1024 * 1024;
+    // Tagged DIMMs may exceed the three configured defaults. Include all four banks and device/CPU state.
+    private static final int STREAM_LIMIT = 4 * Config.MAX_MEMORY_BANK_SIZE + (64 << 20);
     private static final int BUFFER_SIZE = 64 * 1024;
     private final WorldBlob file;
-    private final int limit;
 
     SnapshotStore(WorldBlob file) {
         this.file = file;
-        // The largest permitted hardware layout has four RAM slots. Allow headroom for device and CPU state.
-        int bank = Math.max(Config.memorySmallSize, Math.max(Config.memoryMediumSize, Config.memoryLargeSize));
-        limit = Math.max(ARRAY_LIMIT, 4 * Math.min(bank, 256 << 20) + (64 << 20));
     }
 
     /** Only an absent reference creates a snapshot. A lost or malformed existing file is reported to the VM. */
@@ -66,7 +64,7 @@ public final class SnapshotStore implements Closeable {
             raw.writeLong(file.id.getLeastSignificantBits());
             try (GZIPOutputStream gzip = new FastGzip(raw);
                 DataOutputStream out = new DataOutputStream(
-                    new BufferedOutputStream(new LimitedOutput(gzip, limit), BUFFER_SIZE))) {
+                    new BufferedOutputStream(new LimitedOutput(gzip, STREAM_LIMIT), BUFFER_SIZE))) {
                 writer.write(out);
             }
         });
@@ -74,14 +72,14 @@ public final class SnapshotStore implements Closeable {
 
     public void read(Reader reader) throws IOException {
         // Leave headroom for incompressible data and the gzip envelope. Bound the inflated size separately.
-        try (DataInputStream raw = file.input(limit + 1024 * 1024)) {
+        try (DataInputStream raw = file.input(STREAM_LIMIT + 1024 * 1024)) {
             if (raw.readInt() != MAGIC || raw.readLong() != file.id.getMostSignificantBits()
                 || raw.readLong() != file.id.getLeastSignificantBits()) {
                 throw new IOException("Invalid OC2 snapshot header");
             }
             try (GZIPInputStream gzip = new GZIPInputStream(raw, BUFFER_SIZE);
                 DataInputStream input = new DataInputStream(
-                    new BufferedInputStream(ByteStreams.limit(gzip, limit), BUFFER_SIZE))) {
+                    new BufferedInputStream(ByteStreams.limit(gzip, STREAM_LIMIT), BUFFER_SIZE))) {
                 reader.read(input);
                 // Force the gzip trailer CRC check, even when the reader consumed the exact expected byte count.
                 if (input.read() != -1 || gzip.read() != -1) throw new IOException("Invalid OC2 snapshot length");

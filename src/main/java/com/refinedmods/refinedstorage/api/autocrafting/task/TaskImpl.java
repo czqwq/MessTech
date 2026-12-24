@@ -157,10 +157,22 @@ public class TaskImpl implements Task {
         initialRequirements.getAll()
             .forEach(
                 requiredResource -> builder.extracting(requiredResource, initialRequirements.get(requiredResource)));
+        final double completed = getPercentageCompleted(builder);
+        internalStorage.getAll()
+            .forEach(internalResource -> builder.stored(internalResource, internalStorage.get(internalResource)));
+        return builder.build(completed);
+    }
+
+    /** The grid only needs a fraction, without allocating per-resource monitor entries. */
+    public double getPercentageCompleted() {
+        return getPercentageCompleted(null);
+    }
+
+    private double getPercentageCompleted(final TaskStatusBuilder builder) {
         double totalWeightedCompleted = 0;
         double totalWeight = 0;
         for (final AbstractTaskPattern pattern : patterns.values()) {
-            pattern.appendStatus(builder);
+            if (builder != null) pattern.appendStatus(builder);
             totalWeightedCompleted += pattern.getPercentageCompleted() * pattern.getWeight();
             totalWeight += pattern.getWeight();
         }
@@ -168,9 +180,7 @@ public class TaskImpl implements Task {
             totalWeightedCompleted += pattern.getWeight();
             totalWeight += pattern.getWeight();
         }
-        internalStorage.getAll()
-            .forEach(internalResource -> builder.stored(internalResource, internalStorage.get(internalResource)));
-        return builder.build(totalWeight == 0 ? 0 : totalWeightedCompleted / totalWeight);
+        return totalWeight == 0 ? 0 : totalWeightedCompleted / totalWeight;
     }
 
     public TaskSnapshot createSnapshot() {

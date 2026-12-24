@@ -19,11 +19,9 @@ import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.common.util.ForgeDirection;
 import net.minecraftforge.event.ForgeEventFactory;
 import net.minecraftforge.event.entity.player.EntityItemPickupEvent;
-import net.minecraftforge.event.entity.player.PlayerInteractEvent;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent.Action;
 
 import cpw.mods.fml.common.eventhandler.Event.Result;
-import li.cil.oc2.block.DeviceTile;
 import li.cil.oc2.io.IOCallback;
 import li.cil.oc2.io.IODeviceDescription;
 import li.cil.oc2.io.IOInputStream;
@@ -48,13 +46,22 @@ public final class BlockOperationsModule extends RobotModule {
 
     @RpcMethod(energy = 1, parameters = "side")
     public boolean excavate(String side) {
+        return excavateOn(side, -1, false);
+    }
+
+    @RpcMethod(energy = 1, parameters = { "side", "face", "sneaky" })
+    public boolean excavateOn(String side, int face, boolean sneaky) {
         ForgeDirection dir = direction(side);
+        ForgeDirection clicked = clickedFace(robot.facing(), dir, face, false);
         if (!beginOperation()) return false;
         WorldServer world = server();
         int x = robot.x() + dir.offsetX;
         int y = robot.y() + dir.offsetY;
         int z = robot.z() + dir.offsetZ;
-        if (!world.blockExists(x, y, z) || world.isAirBlock(x, y, z)) return false;
+        if (!world.blockExists(x, y, z) || world.isAirBlock(x, y, z)
+            || world.captureBlockSnapshots
+            || world.restoringBlockSnapshots
+            || !world.capturedBlockSnapshots.isEmpty()) return false;
         Block block = world.getBlock(x, y, z);
         if (block instanceof BlockCommandBlock || block.getMaterial()
             .isLiquid() || block.getBlockHardness(world, x, y, z) < 0) {
@@ -62,15 +69,19 @@ public final class BlockOperationsModule extends RobotModule {
         }
         int slot = robot.selectedSlot();
         IInventory inventory = cargo();
-        ItemStack tool = inventory.getStackInSlot(slot);
+        boolean equipped = robot.robotTool()
+            .getStackInSlot(0) != null;
+        IInventory tools = equipped ? robot.robotTool() : inventory;
+        int toolSlot = equipped ? 0 : slot;
+        ItemStack tool = tools.getStackInSlot(toolSlot);
         AxisAlignedBB bounds = AxisAlignedBB.getBoundingBox(x, y, z, x + 1, y + 1, z + 1)
             .expand(0.5, 0.5, 0.5);
         Set<EntityItem> existing;
         RobotPlayer player = actor();
         try {
-            if (tool != null) player.hold(inventory.decrStackSize(slot, tool.stackSize));
-            if (!mayInteract(player, x, y, z, dir.getOpposite(), Action.LEFT_CLICK_BLOCK)
-                || world.getBlock(x, y, z) != block
+            player.aim(dir, sneaky);
+            if (tool != null) player.hold(tools.decrStackSize(toolSlot, tool.stackSize));
+            if (!player.mayInteract(x, y, z, clicked, Action.LEFT_CLICK_BLOCK) || world.getBlock(x, y, z) != block
                 || !block.canHarvestBlock(player, world.getBlockMetadata(x, y, z))) {
                 return false;
             }
@@ -85,9 +96,10 @@ public final class BlockOperationsModule extends RobotModule {
             if (!player.theItemInWorldManager.tryHarvestBlock(x, y, z)) return false;
             cooldown(Math.max(MIN_COOLDOWN, ticks));
         } finally {
-            player.returnItems(robot, slot);
+            player.returnHeld(robot, slot, equipped);
         }
 
+        player.prepare(robot);
         try {
             for (EntityItem item : world.getEntitiesWithinAABB(EntityItem.class, bounds)) {
                 if (existing.contains(item) || item.isDead || item.func_145798_i() != null) continue;
@@ -113,17 +125,44 @@ public final class BlockOperationsModule extends RobotModule {
 
     @RpcMethod(parameters = "side")
     public boolean place(String side) {
-        return useOnBlock(side, true);
+        return placeOn(side, -1, false);
     }
 
-    /** OC1 robot.use on a block. This deliberately does not emulate GUI, entity or long-press actions. */
+    @RpcMethod(parameters = { "side", "face", "sneaky" })
+    public boolean placeOn(String side, int face, boolean sneaky) {
+        return useOnBlock(side, face, sneaky, true);
+    }
+
     @RpcMethod(parameters = "side")
     public boolean use(String side) {
-        return useOnBlock(side, false);
+        return useOn(side, -1, false);
     }
 
-    private boolean useOnBlock(String side, boolean placing) {
+    @RpcMethod(parameters = { "side", "face", "sneaky" })
+    public boolean useOn(String side, int face, boolean sneaky) {
+        return useOnBlock(side, face, sneaky, false);
+    }
+
+    /** OC1 has local side 4 on the robot's right. Use clicks a face, swing/place aim towards a face. */
+    static ForgeDirection clickedFace(ForgeDirection facing, ForgeDirection target, int index, boolean use) {
+        if (index == -1) return use ? target : target.getOpposite();
+        ForgeDirection local = switch (index) {
+            case 0 -> ForgeDirection.DOWN;
+            case 1 -> ForgeDirection.UP;
+            case 2 -> facing.getOpposite();
+            case 3 -> facing;
+            case 4 -> facing.getRotation(ForgeDirection.UP);
+            case 5 -> facing.getRotation(ForgeDirection.DOWN);
+            default -> throw new IllegalArgumentException("invalid side");
+        };
+        if (use) return local;
+        if (local == target.getOpposite()) throw new IllegalArgumentException("unsupported side");
+        return local.getOpposite();
+    }
+
+    private boolean useOnBlock(String side, int index, boolean sneaky, boolean placing) {
         ForgeDirection dir = direction(side);
+        ForgeDirection face = clickedFace(robot.facing(), dir, index, !placing);
         if (!beginOperation()) return false;
         WorldServer world = server();
         int x = robot.x() + dir.offsetX;
@@ -133,36 +172,50 @@ public final class BlockOperationsModule extends RobotModule {
             || world.restoringBlockSnapshots
             || !world.capturedBlockSnapshots.isEmpty()) return false;
         int slot = robot.selectedSlot();
-        IInventory inventory = cargo();
-        ItemStack held = inventory.getStackInSlot(slot);
-        if (held == null || held.stackSize < 1) return false;
+        boolean equipped = !placing && robot.robotTool()
+            .getStackInSlot(0) != null;
+        IInventory inventory = equipped ? robot.robotTool() : cargo();
+        int toolSlot = equipped ? 0 : slot;
+        ItemStack held = inventory.getStackInSlot(toolSlot);
+        if (held != null && held.stackSize < 1) return false;
 
-        boolean blockItem = held.getItem() instanceof ItemBlock;
+        boolean blockItem = held != null && held.getItem() instanceof ItemBlock;
         Block target = world.getBlock(x, y, z);
         if (target instanceof BlockCommandBlock) return false;
         if (blockItem) {
             // ItemBlock normally offsets the target when the clicked block is solid. Do not silently
             // redirect a placement back into the robot's cell or to a different protected coordinate.
             if (Block.getBlockFromItem(held.getItem()) instanceof BlockCommandBlock
-                || !target.isReplaceable(world, x, y, z)) return false;
+                || placing && !target.isReplaceable(world, x, y, z)) return false;
         } else if (placing || world.isAirBlock(x, y, z)) return false;
 
-        ForgeDirection face = dir.getOpposite();
         float hitX = (face.offsetX + 1) * 0.5f;
         float hitY = (face.offsetY + 1) * 0.5f;
         float hitZ = (face.offsetZ + 1) * 0.5f;
         RobotPlayer player = actor();
         try {
-            ItemStack item = inventory.decrStackSize(slot, blockItem ? 1 : held.stackSize);
+            player.aim(dir, sneaky);
+            ItemStack item = held == null ? null : inventory.decrStackSize(toolSlot, placing ? 1 : held.stackSize);
             player.hold(item);
-            if (!mayInteract(player, x, y, z, face, Action.RIGHT_CLICK_BLOCK) || world.getBlock(x, y, z) != target) {
+            if (!player.mayInteract(x, y, z, face, Action.RIGHT_CLICK_BLOCK) || world.getBlock(x, y, z) != target) {
                 return false;
             }
-            if (!placing && item.getItem()
-                .onItemUseFirst(item, player, world, x, y, z, face.ordinal(), hitX, hitY, hitZ)) {
+            if (!placing && item != null
+                && item.getItem()
+                    .onItemUseFirst(item, player, world, x, y, z, face.ordinal(), hitX, hitY, hitZ)) {
+                if (item.stackSize <= 0) ForgeEventFactory.onPlayerDestroyItem(player, item);
                 return true;
             }
-            if (item.stackSize <= 0 || player.getHeldItem() != item) return false;
+            if (world.getBlock(x, y, z) != target || player.getHeldItem() != item) return false;
+            if (!placing && !world.isAirBlock(x, y, z)
+                && (!sneaky || item == null
+                    || item.getItem()
+                        .doesSneakBypassUse(world, x, y, z, player))
+                && target.onBlockActivated(world, x, y, z, player, face.ordinal(), hitX, hitY, hitZ)) return true;
+            if (item == null || item.stackSize <= 0
+                || player.getHeldItem() != item
+                || world.getBlock(x, y, z) != target
+                || blockItem && !target.isReplaceable(world, x, y, z)) return false;
             // Stack.tryPlaceItemIntoWorld posts Forge's single/multi-block PlaceEvent and restores
             // both block snapshots and item count when the event is cancelled.
             return item.tryPlaceItemIntoWorld(player, world, x, y, z, face.ordinal(), hitX, hitY, hitZ);
@@ -171,7 +224,7 @@ public final class BlockOperationsModule extends RobotModule {
                 // In 1.7.10 a throwing third-party Item.onItemUse can leave global capture enabled.
                 if (world.captureBlockSnapshots) rollbackPlacement(world);
             } finally {
-                player.returnItems(robot, slot);
+                player.returnHeld(robot, slot, equipped);
             }
         }
     }
@@ -190,22 +243,12 @@ public final class BlockOperationsModule extends RobotModule {
         }
     }
 
-    private boolean mayInteract(RobotPlayer player, int x, int y, int z, ForgeDirection face, Action action) {
-        WorldServer world = server();
-        if (!world.canMineBlock(player, x, y, z)
-            || !player.canPlayerEdit(x, y, z, face.ordinal(), player.getHeldItem())) {
-            return false;
-        }
-        if (world.getTileEntity(x, y, z) instanceof DeviceTile tile && !RobotEntity.canOperate(tile.owner(), player)) {
-            return false;
-        }
-        PlayerInteractEvent event = ForgeEventFactory.onPlayerInteract(player, action, x, y, z, face.ordinal(), world);
-        return !event.isCanceled() && event.useBlock != Result.DENY && event.useItem != Result.DENY;
-    }
-
     @RpcMethod
     public int durability() {
-        ItemStack tool = cargo().getStackInSlot(robot.selectedSlot());
+        IInventory inventory = cargo();
+        ItemStack tool = robot.robotTool()
+            .getStackInSlot(0);
+        if (tool == null) tool = inventory.getStackInSlot(robot.selectedSlot());
         if (tool == null || !tool.isItemStackDamageable()) return 0;
         return Math.max(0, tool.getMaxDamage() - tool.getItemDamage());
     }

@@ -14,11 +14,15 @@ import net.minecraft.item.ItemDye;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.tileentity.TileEntity;
+import net.minecraft.util.ChatComponentTranslation;
+import net.minecraft.util.MovingObjectPosition;
+import net.minecraft.util.Vec3;
 import net.minecraft.world.IBlockAccess;
 import net.minecraft.world.World;
 import net.minecraftforge.common.util.ForgeDirection;
 
 import li.cil.oc2.Content;
+import li.cil.oc2.block.DeviceBlock;
 import li.cil.oc2.block.DeviceTile;
 
 /**
@@ -96,6 +100,23 @@ public final class BusCable {
         return cover;
     }
 
+    /** Use the actual hit, including its position along an arm, not just the normal of its box. */
+    public static ItemStack pick(DeviceTile tile, MovingObjectPosition target) {
+        ItemStack cover = facade(tile);
+        if (cover != null) return cover;
+        if (!hasCable(tile) && interfaces(tile) != 0) return Content.stack(INTERFACE);
+        if (target != null && target.hitVec != null) {
+            Vec3 pos = target.hitVec;
+            ForgeDirection side = hit(
+                ForgeDirection.getOrientation(target.sideHit),
+                pos.xCoord - tile.xCoord,
+                pos.yCoord - tile.yCoord,
+                pos.zCoord - tile.zCoord);
+            if ((interfaces(tile) & side.flag) != 0) return Content.stack(INTERFACE);
+        }
+        return Content.stack(CABLE);
+    }
+
     static boolean hasFacade(DeviceTile tile) {
         return tile.data()
             .hasKey(FACADE, 10);
@@ -126,9 +147,7 @@ public final class BusCable {
         if (savedConnections(tile) == mask) return;
         tile.data()
             .setByte(CONNECTIONS, (byte) mask);
-        // TileEntity.markDirty() also walks comparator neighbors, which may load a border chunk.
-        tile.getWorldObj()
-            .markTileEntityChunkModified(tile.xCoord, tile.yCoord, tile.zCoord, tile);
+        tile.markDirty();
     }
 
     static boolean acceptsWire(DeviceTile tile, ForgeDirection side) {
@@ -197,7 +216,7 @@ public final class BusCable {
             tile.data()
                 .removeTag(NO_CORE);
             consume(player, stack);
-            changed(tile);
+            changed(tile, true);
         }
         return true;
     }
@@ -231,7 +250,14 @@ public final class BusCable {
             }
             return true;
         }
-        if (interfaces(tile) != 0 || !validFacade(stack)) return false;
+        if (interfaces(tile) != 0 || !(stack.getItem() instanceof ItemBlock)) return false;
+        if (!validFacade(stack)) {
+            // Claim the interaction just as upstream does. Otherwise Forge places the rejected
+            // cover in the neighboring cell, possibly obstructing another interface.
+            if (!world.isRemote)
+                player.addChatMessage(new ChatComponentTranslation("message.oc2.invalid_facade_block"));
+            return true;
+        }
         if (editable(tile, player, face, stack) && !world.isRemote) {
             ItemStack cover = stack.copy();
             cover.stackSize = 1;
@@ -281,8 +307,9 @@ public final class BusCable {
     private static void install(DeviceTile tile, ForgeDirection face) {
         NBTTagCompound data = tile.data();
         data.setByte(INTERFACES, (byte) (interfaces(tile) | face.flag));
+        data.removeTag(NAME + face.ordinal());
         assignId(tile, face);
-        changed(tile);
+        changed(tile, true);
     }
 
     static void assignId(DeviceTile tile, ForgeDirection face) {
@@ -322,12 +349,12 @@ public final class BusCable {
             data.removeTag(NAME + face.ordinal());
             data.removeTag(PORT + face.ordinal() + "Most");
             data.removeTag(PORT + face.ordinal() + "Least");
-            changed(tile);
+            changed(tile, false);
             giveBack(player, Content.stack(INTERFACE));
         } else if (hasCable(tile)) {
             data.setBoolean(NO_CORE, true);
             data.removeTag(CONNECTIONS);
-            changed(tile);
+            changed(tile, false);
             giveBack(player, Content.stack(CABLE));
         }
         return true;
@@ -353,24 +380,33 @@ public final class BusCable {
             && !block.hasTileEntity(item.getMetadata(stack.getItemDamage()));
     }
 
-    private static void changed(DeviceTile tile) {
+    private static void changed(DeviceTile tile, boolean installed) {
         tile.sync();
         tile.busChanged();
         World world = tile.getWorldObj();
+        Block.SoundType sound = Content.block(CABLE).stepSound;
+        world.playSoundEffect(
+            tile.xCoord + 0.5,
+            tile.yCoord + 0.5,
+            tile.zCoord + 0.5,
+            installed ? sound.func_150496_b() : sound.getBreakSound(),
+            (sound.getVolume() + 1) / 2,
+            sound.getPitch() * 0.8F);
         for (ForgeDirection face : ForgeDirection.VALID_DIRECTIONS) {
             int x = tile.xCoord + face.offsetX, y = tile.yCoord + face.offsetY, z = tile.zCoord + face.offsetZ;
-            if (!world.blockExists(x, y, z)) continue;
+            if (!world.blockExists(x, y, z) || !(world.getBlock(x, y, z) instanceof DeviceBlock)) continue;
             if (world.getTileEntity(x, y, z) instanceof DeviceTile neighbor && !neighbor.isInvalid()) {
                 neighbor.busChanged();
             }
         }
     }
 
-    private static ForgeDirection hit(ForgeDirection fallback, float x, float y, float z) {
+    /** Select a cable part from block-local coordinates, using the surface normal only to break ties. */
+    public static ForgeDirection hit(ForgeDirection fallback, double x, double y, double z) {
         ForgeDirection result = fallback;
-        float distance = 0;
+        double distance = 0;
         for (ForgeDirection side : ForgeDirection.VALID_DIRECTIONS) {
-            float value = (x - 0.5F) * side.offsetX + (y - 0.5F) * side.offsetY + (z - 0.5F) * side.offsetZ;
+            double value = (x - 0.5) * side.offsetX + (y - 0.5) * side.offsetY + (z - 0.5) * side.offsetZ;
             if (value > distance || value == distance && side == fallback) {
                 distance = value;
                 result = side;

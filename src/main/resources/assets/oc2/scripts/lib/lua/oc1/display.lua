@@ -2,6 +2,7 @@
 -- Screen readback and off-screen pages live in the guest. The serial terminal
 -- has no readback command, so only writes through this GPU can be retrieved.
 local unicode = require("oc1.unicode")
+local reclaim = require("oc1.memory")
 local display = {gpu = {}, screen = {}}
 local gpu, screen = display.gpu, display.screen
 local WIDTH, HEIGHT = 80, 24
@@ -40,10 +41,38 @@ end
 local function buffer(w, h)
   return {
     w=w, h=h, vw=w, vh=h, depth=8, fg=0xffffff, bg=0,
-    palette=palette(8), text={}, styles={}, default=blank
+    palette=palette(8), blocks={}, default=blank
   }
 end
 pages[0] = buffer(WIDTH, HEIGHT)
+
+-- A single sparse 80x24 table can require a large contiguous allocation when
+-- it is rehashed, even with ample free memory in a 2 MiB OpenOS II guest.
+-- Limit each allocation to a terminal row. Off-screen pages can have arbitrary
+-- dimensions, so split their linear cell indices into the same sized blocks.
+local function read(p, i)
+  local block = p.blocks[(i - 1) // WIDTH + 1]
+  if not block then return nil, p.default end
+  local col = (i - 1) % WIDTH + 1
+  return block[col], block.styles[col] or p.default
+end
+
+local function write(p, i, ch, style)
+  local k, col = (i - 1) // WIDTH + 1, (i - 1) % WIDTH + 1
+  local block = p.blocks[k]
+  if style == p.default then style = nil end
+  if not block then
+    if not ch and not style then return end
+    block = {styles={}}
+    p.blocks[k] = block
+  end
+  block[col], block.styles[col] = ch, style
+end
+
+local function eraseGlyph(p, i)
+  local block = p.blocks[(i - 1) // WIDTH + 1]
+  if block then block[(i - 1) % WIDTH + 1] = nil end
+end
 
 local function paletteIndex(value)
   if value >= FLAG then return value - FLAG end
@@ -139,12 +168,12 @@ local function render(p, x1, y1, x2, y2)
     local last
     local base = (y - 1) * p.w
     for i = base + x1, base + x2 do
-      local style = p.styles[i] or p.default
+      local ch, style = read(p, i)
       if style ~= last then
         row[#row+1] = sgr(p, style)
         last = style
       end
-      row[#row+1] = glyph(p.text[i])
+      row[#row+1] = glyph(ch)
     end
     row[#row+1] = "\0278"
     display.send(table.concat(row))
@@ -258,15 +287,15 @@ function gpu.setResolution(w, h)
     if nextUsed > VRAM then return nil, "not enough video memory" end
     used = nextUsed
   end
-  local text, styles = {}, {}
+  local nextPage = {blocks={}, default=p.default}
   for y = 0, math.min(h, p.h) - 1 do
     for x = 1, math.min(w, p.w) do
       local old, new = y * p.w + x, y * w + x
-      text[new], styles[new] = p.text[old], p.styles[old]
+      write(nextPage, new, read(p, old))
     end
-    if w < p.w and p.text[y * p.w + w + 1] == "" then text[(y+1) * w] = nil end
+    if w < p.w and read(p, y * p.w + w + 1) == "" then eraseGlyph(nextPage, (y+1) * w) end
   end
-  p.w, p.h, p.vw, p.vh, p.text, p.styles = w, h, w, h, text, styles
+  p.w, p.h, p.vw, p.vh, p.blocks = w, h, w, h, nextPage.blocks
   resized(p)
   return true
 end
@@ -305,7 +334,10 @@ function gpu.setDepth(depth)
       return updated
     end
     p.default = convert(p.default)
-    for i, style in pairs(p.styles) do p.styles[i] = convert(style) end
+    for _, block in pairs(p.blocks) do
+      converted = {}
+      for i, style in pairs(block.styles) do block.styles[i] = convert(style) end
+    end
     render(p, 1, 1, p.vw, p.vh)
   end
   return old
@@ -346,10 +378,10 @@ function gpu.get(x, y)
   x, y = int(x), int(y)
   assert(x >= 1 and x <= p.w and y >= 1 and y <= p.h, "index out of bounds")
   local i = (y - 1) * p.w + x
-  local fg, bg = string.unpack("<I4I4", p.styles[i] or p.default)
+  local ch, style = read(p, i)
+  local fg, bg = string.unpack("<I4I4", style)
   local foreground, fi = actual(p, fg)
   local background, bi = actual(p, bg)
-  local ch = p.text[i]
   return (ch and ch ~= "") and ch or " ", foreground, background, fi, bi
 end
 
@@ -359,14 +391,23 @@ local function put(p, x, y, ch, wide, style)
   if x < 1 or x > p.w or y < 1 or y > p.h then return x, x end
   local left, right = x, x
   local i = (y - 1) * p.w + x
-  if x > 1 and p.text[i] == "" then p.text[i-1], left = nil, x-1 end
-  if x < p.w and p.text[i+1] == "" then p.text[i+1], right = nil, x+1 end
+  if x > 1 and read(p, i) == "" then
+    eraseGlyph(p, i-1)
+    left = x-1
+  end
+  if x < p.w and read(p, i+1) == "" then
+    eraseGlyph(p, i+1)
+    right = x+1
+  end
   if wide and x < p.w then
     right = x + 1
-    if x + 1 < p.w and p.text[i+2] == "" then p.text[i+2], right = nil, x+2 end
-    p.text[i+1], p.styles[i+1] = "", style
+    if x + 1 < p.w and read(p, i+2) == "" then
+      eraseGlyph(p, i+2)
+      right = x+2
+    end
+    write(p, i+1, "", style)
   end
-  p.text[i], p.styles[i] = wide and x == p.w and " " or ch, style
+  write(p, i, wide and x == p.w and " " or ch, style)
   return left, right
 end
 
@@ -398,7 +439,7 @@ function gpu.fill(x, y, w, h, ch)
   local style = styleOf(p)
   local left, right = x1, x2
   if x1 == 1 and y1 == 1 and x2 == p.w and y2 == p.h and ch == " " then
-    p.default, p.text, p.styles = style, {}, {}
+    p.default, p.blocks = style, {}
     if p == pages[0] and on and p.vw == WIDTH and p.vh == HEIGHT then
       display.send("\0277" .. sgr(p, style) .. "\27[2J\0278")
       return true
@@ -416,32 +457,34 @@ function gpu.fill(x, y, w, h, ch)
   return true
 end
 
--- Overlap-safe row copies. table.move on each row avoids a page-sized
--- intermediate buffer for programs that scroll by one line at a time.
+-- Copy in the direction that preserves unread source cells, including when
+-- a row crosses a storage block or the two pages use different defaults.
 local function blit(dst, x, y, w, h, src, sx, sy)
   local left, top = math.max(0, 1 - x, 1 - sx), math.max(0, 1 - y, 1 - sy)
   local right, bottom = math.min(w-1, dst.w-x, src.w-sx), math.min(h-1, dst.h-y, src.h-sy)
   if right < left or bottom < top then return true end
   local down = src == dst and sy < y
+  local reverse = src == dst and sy == y and sx < x
   local x1, x2 = x+left, x+right
   for row = down and bottom or top, down and top or bottom, down and -1 or 1 do
     local from = (sy+row-1) * src.w + sx
     local to = (y+row-1) * dst.w + x
     local l, r = to + left, to + right
-    local clipped = sx + right < src.w and src.text[from+right+1] == ""
-    table.move(src.text, from+left, from+right, l, dst.text)
-    table.move(src.styles, from+left, from+right, l, dst.styles)
-    if src.default ~= dst.default then
-      for i = l, r do dst.styles[i] = dst.styles[i] or src.default end
+    local clipped = sx + right < src.w and read(src, from+right+1) == ""
+    for col = reverse and right or left, reverse and left or right, reverse and -1 or 1 do
+      write(dst, to + col, read(src, from + col))
     end
-    if dst.text[l] == "" then dst.text[l] = nil end
-    if x + left > 1 and dst.text[l-1] and unicode.isWide(dst.text[l-1]) then
-      dst.text[l-1], x1 = nil, x+left-1
+    if read(dst, l) == "" then eraseGlyph(dst, l) end
+    local before = x + left > 1 and read(dst, l-1)
+    if before and unicode.isWide(before) then
+      eraseGlyph(dst, l-1)
+      x1 = x+left-1
     end
-    if x + right < dst.w and dst.text[r+1] == "" then
-      dst.text[r+1], x2 = nil, x+right+1
+    if x + right < dst.w and read(dst, r+1) == "" then
+      eraseGlyph(dst, r+1)
+      x2 = x+right+1
     end
-    if clipped then dst.text[r] = nil end
+    if clipped then eraseGlyph(dst, r) end
   end
   render(dst, x1, y+top, x2, y+bottom)
   return true
@@ -465,15 +508,19 @@ end
 function display.scroll(lines)
   local p = pages[0]
   if active ~= 0 or p.vw ~= WIDTH or p.vh ~= HEIGHT or math.abs(lines) >= HEIGHT then return false end
-  local count = math.abs(lines) * WIDTH
-  local size = WIDTH * HEIGHT
+  reclaim()
+  local count = math.abs(lines)
   local from = lines > 0 and count + 1 or 1
   local dest = lines > 0 and 1 or count + 1
-  local gap = lines > 0 and size - count + 1 or 1
-  table.move(p.text, from, from + size - count - 1, dest)
-  table.move(p.styles, from, from + size - count - 1, dest)
+  local gap = lines > 0 and HEIGHT - count + 1 or 1
+  table.move(p.blocks, from, from + HEIGHT - count - 1, dest)
   local style = styleOf(p)
-  for i = gap, gap + count - 1 do p.text[i], p.styles[i] = nil, style end
+  for row = gap, gap + count - 1 do
+    p.blocks[row] = nil
+    if style ~= p.default then
+      for i = (row-1)*WIDTH + 1, row*WIDTH do write(p, i, nil, style) end
+    end
+  end
   if on then
     local command = lines > 0 and "S" or "T"
     display.send("\0277" .. sgr(p, style) .. "\27[" .. math.abs(lines) .. command .. "\0278")

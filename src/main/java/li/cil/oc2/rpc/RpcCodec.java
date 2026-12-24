@@ -18,7 +18,9 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.zip.CRC32;
 
+import net.minecraft.item.ItemStack;
 import net.minecraftforge.common.util.ForgeDirection;
+import net.minecraftforge.fluids.FluidStack;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
@@ -28,6 +30,8 @@ import com.google.gson.JsonPrimitive;
 import com.google.gson.stream.JsonReader;
 import com.google.gson.stream.JsonToken;
 import com.google.gson.stream.JsonWriter;
+
+import li.cil.oc2.device.world.WorldDevices;
 
 /** The JSON and binary representation consumed by OC2's OpenOS II, Lua and MicroPython device libraries. */
 final class RpcCodec {
@@ -258,6 +262,12 @@ final class RpcCodec {
                 writer.value(flag.booleanValue());
             } else if (value instanceof UUID uuid) {
                 writer.value(uuid.toString());
+            } else if (value instanceof ItemStack item) {
+                write(WorldDevices.item(item), depth);
+            } else if (value instanceof FluidStack fluid) {
+                write(WorldDevices.fluid(fluid), depth);
+            } else if (RpcTypes.writable(value.getClass())) {
+                write(RpcTypes.encode(value), depth + 1);
             } else if (value instanceof ForgeDirection || value instanceof RpcSide) {
                 writer.value(
                     ((Enum<?>) value).name()

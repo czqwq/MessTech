@@ -22,6 +22,7 @@ import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
 import gregtech.api.enums.HatchElement;
 import gregtech.api.enums.Mods;
+import gregtech.api.enums.SoundResource;
 import gregtech.api.enums.Textures;
 import gregtech.api.enums.TierEU;
 import gregtech.api.interfaces.IIconContainer;
@@ -119,6 +120,22 @@ public abstract class MTEAICModuleBase extends MTWirelessMultiMachineBase<MTEAIC
 
     /** 模块所属分组；具体模块返回自己的 {@link AICModuleGroup}。 */
     public abstract AICModuleGroup getModuleGroup();
+
+    @Override
+    @SideOnly(Side.CLIENT)
+    protected SoundResource getActivitySoundLoop() {
+        return switch (getModuleGroup()) {
+            case SMELTING -> SoundResource.GT_MACHINES_EBF_LOOP;
+            case MOLTEN -> SoundResource.GT_MACHINES_ARC_FURNACE_LOOP;
+            case PLASMA -> SoundResource.GT_MACHINES_PLASMAFORGE_LOOP;
+            case EXOTIC, EXOTIC_MAGMATTER -> SoundResource.GT_MACHINES_EYE_OF_HARMONY_LOOP;
+            case ASSEMBLY -> SoundResource.GTCEU_LOOP_ASSEMBLER;
+            case FORMING -> SoundResource.GTCEU_LOOP_FORGE_HAMMER;
+            case CHEMICAL -> SoundResource.GTCEU_LOOP_CHEMICAL;
+            case SEPARATION -> SoundResource.GT_MACHINES_DISTILLERY_LOOP;
+            case PARTICLE -> SoundResource.GT_MACHINES_FUSION_LOOP;
+        };
+    }
 
     protected int getCycleDuration() {
         return 20;

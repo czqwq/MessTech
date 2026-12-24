@@ -65,7 +65,10 @@ final class RobotMotion {
 
     int enqueue(Action action) {
         if (queue.size() >= CAPACITY) return -1;
-        lastId = lastId == Integer.MAX_VALUE ? 1 : lastId + 1;
+        // A partial save can lose Last while retaining pending commands. Wire IDs must also stay unambiguous.
+        do {
+            lastId = lastId == Integer.MAX_VALUE ? 1 : lastId + 1;
+        } while (result(lastId & 0xFFFF, true) != null);
         queue.addLast(new Command(lastId, action));
         return lastId;
     }
@@ -139,15 +142,25 @@ final class RobotMotion {
         NBTTagList actions = tag.getTagList("Queue", 10);
         for (int i = 0; i < Math.min(CAPACITY, actions.tagCount()); i++) {
             Command command = Command.read(actions.getCompoundTagAt(i), i == 0);
-            if (command != null) queue.addLast(command);
+            if (command != null && result(command.id & 0xFFFF, true) == null) queue.addLast(command);
         }
         NBTTagList history = tag.getTagList("Results", 10);
         for (int i = 0; i < Math.min(CAPACITY, history.tagCount()); i++) {
             NBTTagCompound entry = history.getCompoundTagAt(i);
             int id = entry.getInteger("Id");
-            if (id > 0)
+            if (id > 0 && result(id & 0xFFFF, true) == null)
                 results.addLast(new Completion(id, entry.getBoolean("Success") ? Result.SUCCESS : Result.FAILURE));
         }
+    }
+
+    /** Signed distance outside the two cells of a step, also valid for negative directions. */
+    static long displacement(int position, int start, int direction) {
+        long delta = (long) position - start;
+        long first = Math.min(0, direction);
+        long last = Math.max(0, direction);
+        if (delta < first) return delta - first;
+        if (delta > last) return delta - last;
+        return 0;
     }
 
     private static final class Command {
@@ -199,6 +212,15 @@ final class RobotMotion {
         }
 
         private Result move(RobotEntity robot, ForgeDirection direction) {
+            // Shift both endpoints after a one-block piston push. This also keeps collision recovery
+            // on the shifted path and persists the new origin if the chunk unloads mid-step.
+            long ox = displacement(robot.x(), x, direction.offsetX);
+            long oy = displacement(robot.y(), y, direction.offsetY);
+            long oz = displacement(robot.z(), z, direction.offsetZ);
+            if (Math.abs(ox) + Math.abs(oy) + Math.abs(oz) > 1) return Result.FAILURE;
+            x += (int) ox;
+            y += (int) oy;
+            z += (int) oz;
             int tx = returning ? x : x + direction.offsetX;
             int ty = returning ? y : y + direction.offsetY;
             int tz = returning ? z : z + direction.offsetZ;
@@ -209,7 +231,7 @@ final class RobotMotion {
             double dy = ty + RobotEntity.BASE_OFFSET - robot.posY;
             double dz = tz + 0.5 - robot.posZ;
             double distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
-            // A teleport or a piston moved us off the current path. Never try to traverse unrelated chunks.
+            // Never chase a distant target after a teleport.
             if (distance > 1.5) return Result.FAILURE;
             if (distance > EPSILON) {
                 double scale = Math.min(1, STEP / distance);
@@ -250,6 +272,8 @@ final class RobotMotion {
             }
             Command command = new Command(id, action);
             if (current && tag.hasKey("Facing")) {
+                if (!tag.hasKey("Facing", 1) || !tag.hasKey("X", 3) || !tag.hasKey("Y", 3) || !tag.hasKey("Z", 3))
+                    return null;
                 ForgeDirection facing = ForgeDirection.getOrientation(tag.getByte("Facing"));
                 if (facing == ForgeDirection.UNKNOWN || facing.offsetY != 0) return null;
                 command.facing = facing;
@@ -278,11 +302,26 @@ final class RobotMotion {
             bounds.maxZ);
         List<?> riders = robot.worldObj.getEntitiesWithinAABBExcludingEntity(robot, platform);
         if (dy > 0) {
+            // Check every passenger before lifting any of them. A ceiling must block ascent even for a
+            // player whose own entity canBePushed() hook returns false.
+            for (Object value : riders) {
+                Entity entity = (Entity) value;
+                if (!rider(entity, top)) continue;
+                AxisAlignedBB box = entity.boundingBox;
+                double lift = top + dy - box.minY;
+                if (lift > 0 && !hasClearance(
+                    box,
+                    lift,
+                    robot.worldObj.getCollidingBoundingBoxes(entity, box.addCoord(0, lift, 0)))) return false;
+            }
             for (Object value : riders) {
                 Entity entity = (Entity) value;
                 if (rider(entity, top)) {
                     double lift = top + dy - entity.boundingBox.minY;
-                    if (lift > 0) entity.moveEntity(0, lift, 0);
+                    if (lift > 0) {
+                        entity.moveEntity(0, lift, 0);
+                        if (entity.boundingBox.minY + EPSILON < top + dy) return false;
+                    }
                 }
             }
         }
@@ -297,6 +336,13 @@ final class RobotMotion {
             }
         }
         return Math.abs(dx - movedX) < EPSILON && Math.abs(dy - movedY) < EPSILON && Math.abs(dz - movedZ) < EPSILON;
+    }
+
+    static boolean hasClearance(AxisAlignedBB box, double lift, List<AxisAlignedBB> collisions) {
+        for (AxisAlignedBB obstacle : collisions) {
+            if (obstacle.calculateYOffset(box, lift) + EPSILON < lift) return false;
+        }
+        return true;
     }
 
     private static boolean rider(Entity entity, double top) {

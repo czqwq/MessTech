@@ -86,6 +86,10 @@ public final class RSWireless {
         return insert ? gridInsert : gridExtract;
     }
 
+    public static int openCost(boolean monitor) {
+        return monitor ? monitorOpen : gridOpen;
+    }
+
     public static int cancelCost(boolean all) {
         return all ? monitorCancelAll : monitorCancel;
     }
@@ -135,7 +139,7 @@ public final class RSWireless {
             return true;
         }
         boolean allowed = card ? node.allows(player, Permission.BUILD)
-            : RSAccess.allowsNetwork(node.network, player.getUniqueID(), Permission.OPEN);
+            : RSAccess.allowsPlayerNetwork(node.network, player, Permission.OPEN);
         if (!allowed) {
             player.addChatMessage(new ChatComponentTranslation(KEY + "denied"));
             return true;
@@ -233,22 +237,47 @@ public final class RSWireless {
         return (int) Math.min(Integer.MAX_VALUE, base + (long) upgrades * increment);
     }
 
+    static boolean covers(int radius, double squaredDistance) {
+        // Widen before squaring so the creative range does not wrap in integer arithmetic.
+        return squaredDistance >= 0 && squaredDistance <= (double) radius * radius;
+    }
+
+    private static boolean online(RSNode anchor) {
+        // The bound block only identifies the network. Redstone can disable its own function while another
+        // transmitter on that network still provides wireless access (NetworkItemContextImpl.resolveNetwork).
+        return anchor != null && !anchor.isInvalid() && anchor.network != null && anchor.network.online();
+    }
+
     private static String connectionIssue(RSNode anchor, EntityPlayer player) {
-        if (anchor == null || !anchor.online()) return "offline";
-        if (!RSAccess.allowsNetwork(anchor.network, player.getUniqueID(), Permission.OPEN)) return "denied";
+        if (!online(anchor)) return "offline";
+        if (!RSAccess.allowsPlayerNetwork(anchor.network, player, Permission.OPEN)) return "denied";
+        return transmitterInRange(anchor, player) == null ? "out_of_range" : null;
+    }
+
+    /**
+     * Resolve the live node for actions which need a powered source. The enclosing menu checks the slot
+     * and the action-specific permission, while this lookup enforces network identity, OPEN and coverage.
+     */
+    public static RSNode accessPoint(RSNode anchor, EntityPlayer player) {
+        if (player == null || player.worldObj.isRemote
+            || !online(anchor)
+            || !RSAccess.allowsPlayerNetwork(anchor.network, player, Permission.OPEN)) return null;
+        return transmitterInRange(anchor, player);
+    }
+
+    private static RSNode transmitterInRange(RSNode anchor, EntityPlayer player) {
         for (RSNode transmitter : anchor.network.wirelessTransmitters()) {
             if (transmitter.getWorldObj() != player.worldObj || transmitter.network != anchor.network
-                || transmitter.isInvalid()
-                || !transmitter.active) continue;
+                || !transmitter.online()) continue;
             // Upstream WirelessTransmitterNetworkNodeContainer measures to the block coordinates, inclusively.
-            double radius = range(transmitter);
-            if (player.getDistanceSq(transmitter.xCoord, transmitter.yCoord, transmitter.zCoord) <= radius * radius
-                && RSNode.at(player.worldObj, transmitter.xCoord, transmitter.yCoord, transmitter.zCoord)
-                    == transmitter) {
-                return null;
+            double distance = player.getDistanceSq(transmitter.xCoord, transmitter.yCoord, transmitter.zCoord);
+            if (covers(range(transmitter), distance)
+                && RSNode.at(player.worldObj, transmitter.xCoord, transmitter.yCoord, transmitter.zCoord) == transmitter
+                && transmitter.enabled()) {
+                return transmitter;
             }
         }
-        return "out_of_range";
+        return null;
     }
 
     /** Menu validation rechecks reach after movement, topology changes, inventory changes and card revocation. */
@@ -261,7 +290,7 @@ public final class RSWireless {
         return !player.worldObj.isRemote && anchor != null
             && inSlot(player, stack, slot)
             && anchor(stack) == anchor
-            && connectionIssue(anchor, player) == null;
+            && accessPoint(anchor, player) != null;
     }
 
     public static boolean open(EntityPlayer player, ItemStack stack) {
@@ -278,7 +307,7 @@ public final class RSWireless {
         WirelessLink link = location(stack);
         RSNode anchor = resolve(link);
         String issue = link == null ? "bind_device" : connectionIssue(anchor, player);
-        int cost = id.endsWith("wireless_grid") ? gridOpen : monitorOpen;
+        int cost = openCost(id.endsWith("wireless_autocrafting_monitor"));
         if (issue != null) {
             player.addChatMessage(new ChatComponentTranslation(KEY + issue));
         } else if (!RSEnergy.use(stack, cost, true)) {

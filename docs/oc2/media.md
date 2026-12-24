@@ -16,8 +16,8 @@
 
 1. 从[上游 Maven 仓库下载 sedna-buildroot-0.2.12.jar](https://fnuecke.github.io/maven/li/cil/sedna/sedna-buildroot/0.2.12/sedna-buildroot-0.2.12.jar)。
 2. 选一种放置方式。最简单的是新建 `config/oc2/media/`，把原文件直接放到 `config/oc2/media/sedna-buildroot-0.2.12.jar`，保留文件名，勿放入 `mods/`。也可以作为 ZIP 打开，只取 `generated/rootfs.ext2`，另存为 `config/oc2/media/hdd/sedna.bin`。两者同时存在时优先读裸盘。
-3. 重新启动服务器或单机实例。模组校验 8 MiB 的根文件系统内容。路径错误、大小不符或校验失败时不提供这份模板。检查日志中的 `oc2-media`。管理员把 `admin.storage.maxBlobCapacity` 设到 8 MiB 以下也会使这份模板不可用。
-4. 用大型硬盘与 RISC-V 处理器刻录系统盘。闪存仍刻录内置的 RISC-V 固件。客户端会在连接时接收服务器的介质清单，无需复制服务器的系统盘。
+3. 管理员执行 `/oc2reload media`，或重新启动服务器或单机实例。模组校验 8 MiB 的根文件系统内容。路径错误、大小不符或校验失败时，检查日志中的 `oc2-media`。管理员把 `admin.storage.maxBlobCapacity` 设为小于 8 MiB 的正数也会使这份模板不可用。
+4. 用大型硬盘与 RISC-V 处理器刻录系统盘。闪存仍刻录内置的 RISC-V 固件。客户端会在连接和重载成功时接收服务器的介质清单，无需复制服务器的系统盘。
 
 可在实例目录运行以下 PowerShell 命令核对原文件。表中列出上游发布包与解出的裸盘各自的 SHA-256，二者任选其一。
 
@@ -62,6 +62,46 @@ config/oc2/data/
 
 **模板只在首次挂载时复制。** 玩家写入的数据由存档中的 [Medium](../../src/main/java/li/cil/oc2/storage/Medium.java) 管理。更新或移除模板不改写已经初始化的介质。要重做系统盘，先备份重要数据，再刻录新盘。联机只同步名称、颜色、标识和容量等元数据，镜像不会通过此通道发给玩家。
 
+### 在线更新模板
+
+把文件在扫描目录外写完，一起放入目标目录，再执行 `/oc2reload media`。移除模板时也要同时移走描述文件和镜像。首次启动会跳过读取失败的可选文件。显式重载时，遇到无效描述文件、缺失镜像、超出容量或 CP/M 文件写入失败，服务器保留上次成功载入的目录。详情见[管理员命令](filesystem.md#管理员命令)。
+
+自定义二进制镜像在介质首次挂载时读取。重载失败保留清单，无法还原管理员已改动或删除的文件。文件大小、修改时间或文件标识与清单不符会中止初始化。修复文件并重载后，取出尚未初始化的介质再重新插入。客户端收齐本次传输的全部分页后才切换显示内容。
+
+### 换盘和排错
+
+外接软驱和闪存驱动器允许带电换盘。请先在客体中完成存盘并停止访问，已挂载的卷应先卸载。手持软盘右键软驱，或手持闪存芯片右键闪存驱动器，即可插入或直接替换介质。生存模式下，手中只有一件新介质时，旧介质直接回到手持槽。空手潜行右键可单独退盘，生存背包已满时请拾取掉落物。创造模式保留手中的新介质，换盘或退盘前需留一个空槽接收旧介质。
+
+若旧介质写入失败，驱动器保留原物品和内存中的改动，手中的新介质也会保留。检查服务器的可用磁盘空间、存档目录权限和文件占用情况，处理后重试。强制卸载时会尝试保存少量改动到 `.pages`，若存储仍不可写，数据仍有丢失风险。
+
+热插时，损坏、被占用、额度不足或缺少模板的介质会留在插槽中，客体看到空驱动器。排除故障后，取出再插入以重试。正在恢复的虚拟机仍需挂载快照对应的原盘。如果保存快照时驱动器已拒绝某张盘，恢复后它也会保持空载。
+
+驱动器 RPC 的 `hasMedia()` 表示实物已插入，`isMounted()` 表示客体可以访问介质。`getMediaError()` 返回空串或最近一次挂载失败的原因。Z80 的 `DRIVE` 功能 1 继续返回插入状态、软驱标志和容量，功能 2 返回一个字节的挂载标志，随后是无终止符的 ASCII 错误代码。
+
+| 错误代码 | 处理 |
+|---|---|
+| `storage_inconsistent` | 同一盘只能由一个驱动器挂载。先关闭占用它的机器。若物品是过期副本，扳手确认后使用存档中的现有版本 |
+| `storage_corrupted`、`missing_firmware` | 先检查模板与存档备份。扳手重置损坏盘会放弃旧文件的引用，并保留合法容量 |
+| `storage_full`、`insufficient_memory` | 核对单盘大小、存档配额和虚拟机内存总预算 |
+| `io_error` | 检查服务器日志、镜像是否完整，以及存档目录是否可读写 |
+
+### 备份与回收
+
+建议停服后备份整个世界。区块、玩家和物品 NBT 中保存的是引用。回档时要同时恢复同一时刻的 `<世界>/oc2/`，包括以下文件。
+
+| 存档相对路径 | 用途 |
+|---|---|
+| `oc2/media/<UUID>.oc2` | 可写磁盘、软盘和闪存的主文件 |
+| `oc2/media/<UUID>.pages` | 客体已刷盘、等待合并的写入记录。丢弃它可能使已写入的数据消失 |
+| `oc2/snapshots/<UUID>.oc2` | 虚拟机快照 |
+| `oc2/trash/<UUID>.oc2`、`oc2/media/<UUID>.retired` | 玩家主动擦除或重新刻录后仍可能恢复的旧版本 |
+
+`admin.storage.maxBlobCapacity` 控制每张盘的字节上限。设为 0 时仍受 256 MiB 的实现上限约束。降低上限不会截断已初始化的盘，超过上限的旧盘需要恢复足够的配额才能再次挂载。默认 CP/M 盘需要至少 512 KiB 的 `vm.sizes.floppySize`。
+
+`admin.storage.maxBlobCount` 分别限制每个世界中的介质和快照文件数，设为 0 关闭数量限制。回收目录最多保留 `admin.storage.maxTrashedBlobCount` 份旧盘。设为 0 时，经过验证的主动擦除会直接删除旧文件。回收目录已满且旧盘都处在 `admin.storage.blobEvictionGraceHours` 宽限期内时，新擦除的盘暂存为 `.retired`，继续计入介质额度。额度紧张时才按时间先后回收已过宽限期的旧盘。普通盘即使长时间未挂载也不会因此被删除。实现见 [WorldBlob](../../src/main/java/li/cil/oc2/storage/WorldBlob.java)。
+
+机器人合成模块擦除或重新刻录介质时，先确认原材料已从货舱扣除、最终产物已放入货舱，再根据实际消耗的九格原材料核对旧盘。其他模组修改合成结果、改动货舱或导致产物无法放入时，若合成未能提交，旧盘文件会保留。即使关闭回收目录，这条保护仍然生效。
+
 ## 给 Z80 提供 CP/M 文件
 
 `config/oc2/data/<命名空间>/cpm/` 的文件会加入默认 CP/M 软盘。无需 JSON。软盘自带 `ZMAC.COM`、`ZML.COM`、`DEVLIB.INC` 等文件，OC2 还加入 `OCAPI.INC`、`REDSTN.Z80`、`REDWAIT.Z80`、`SERCHAT.Z80`。整盘覆盖 `oc2:block_devices/floppy/cpm.bin` 时使用覆盖盘原样内容。
@@ -72,7 +112,7 @@ config/oc2/data/
 
 RISC-V 的 `/mnt/builtin` 是独立的只读 9P 文件系统。`config/oc2/data/<命名空间>/file_systems/` 下的每一层由同名 JSON 和 ZIP 组成。上例的 `programs.json` 可写 `{"order": 100}`。把脚本放在 `programs.zip` 中的 `bin/hello.lua`，挂载后路径为 `/mnt/builtin/bin/hello.lua`。该文件层只供 RISC-V 使用。
 
-`order` 默认为 0，数值大的层覆盖较小的层。同序号按命名空间和路径字典序靠后的层覆盖之前的层。内置脚本层为 `oc2/scripts`，序号 0。外部层最多 64 份描述文件，每份最多 4 KiB。压缩包合计最多 32 MiB，解压合计最多 16 MiB，单文件最多 4 MiB，共 4096 项，含目录。路径支持中文，每段最多 255 个 UTF-8 字节。禁止绝对路径、反斜线、冒号和 `..`。详见 [BuiltinFileSystem.java](../../src/main/java/li/cil/oc2/fs/BuiltinFileSystem.java) 和 [LayerReader.java](../../src/main/java/li/cil/oc2/fs/LayerReader.java)。
+更新后执行 `/oc2reload scripts`。文件层顺序、容量限制和生效时间见[只读脚本盘与在线重载](filesystem.md)。
 
 ## 来源与分发边界
 

@@ -14,6 +14,9 @@ import net.minecraft.client.audio.PositionedSoundRecord;
 import net.minecraft.client.audio.SoundCategory;
 import net.minecraft.util.ResourceLocation;
 import net.minecraft.world.World;
+import net.minecraftforge.client.event.sound.SoundLoadEvent;
+import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.event.world.WorldEvent;
 
 import org.lwjgl.openal.AL;
 
@@ -47,9 +50,38 @@ public final class SoundPlayer {
 
     public static void initialize() {
         SoundMessage.setReceiver(SoundPlayer::receive);
+        SoundPlayer player = new SoundPlayer();
         FMLCommonHandler.instance()
             .bus()
-            .register(new SoundPlayer());
+            .register(player);
+        MinecraftForge.EVENT_BUS.register(player);
+    }
+
+    @SubscribeEvent
+    public void onSoundReload(SoundLoadEvent event) {
+        // 1.7.10 posts this after stopping Paulscode and starting its loader thread. Its old source ids are invalid.
+        STREAMS.clear();
+        context = null;
+        FANS.clear();
+        lastBell = 0;
+    }
+
+    @SubscribeEvent
+    public void onWorldUnload(WorldEvent.Unload event) {
+        if (!event.world.isRemote) return;
+        if (event.world == fanWorld.get()) {
+            stopFans(Minecraft.getMinecraft());
+            fanWorld.clear();
+        }
+        if (event.world == world.get()) {
+            try {
+                releaseStreams();
+            } catch (RuntimeException | LinkageError error) {
+                onError(error);
+            }
+            world.clear();
+        }
+        lastBell = 0;
     }
 
     public static void bell() {
@@ -64,15 +96,14 @@ public final class SoundPlayer {
     public static void tickComputer(DeviceTile tile) {
         Minecraft client = Minecraft.getMinecraft();
         if (client.theWorld != fanWorld.get()) {
-            FANS.clear();
+            stopFans(client);
             fanWorld = new WeakReference<>(client.theWorld);
         }
         Fan fan = FANS.get(tile);
         if (!audible(client, tile)) {
             if (fan != null) {
                 FANS.remove(tile);
-                client.getSoundHandler()
-                    .stopSound(fan);
+                fan.stop(client);
             }
             return;
         }
@@ -85,20 +116,29 @@ public final class SoundPlayer {
                 .isSoundPlaying(fan)) return;
         }
         if (fan == null && FANS.size() >= MAX_FANS) return;
+        if (fan != null) fan.stop(client);
         Fan replacement = new Fan(tile);
         FANS.put(tile, replacement);
         client.getSoundHandler()
             .playSound(replacement);
     }
 
+    private static void stopFans(Minecraft client) {
+        for (Fan fan : FANS.values()) fan.stop(client);
+        FANS.clear();
+    }
+
     private static boolean audible(Minecraft client, DeviceTile tile) {
         return tile != null && !tile.isInvalid()
             && tile.active()
+            && client.theWorld != null
             && tile.getWorldObj() == client.theWorld
             && client.thePlayer != null
             && client.gameSettings.getSoundLevel(SoundCategory.MASTER) > 0
             && client.gameSettings.getSoundLevel(SoundCategory.BLOCKS) > 0
-            && client.thePlayer.getDistanceSq(tile.xCoord + 0.5, tile.yCoord + 0.5, tile.zCoord + 0.5) <= 16 * 16;
+            && client.thePlayer.getDistanceSq(tile.xCoord + 0.5, tile.yCoord + 0.5, tile.zCoord + 0.5) <= 16 * 16
+            && client.theWorld.blockExists(tile.xCoord, tile.yCoord, tile.zCoord)
+            && client.theWorld.getTileEntity(tile.xCoord, tile.yCoord, tile.zCoord) == tile;
     }
 
     private static void receive(int dimension, int id, int x, int y, int z, int rate, byte[] data) {
@@ -121,7 +161,7 @@ public final class SoundPlayer {
                     > SoundCards.AUDIBLE_DISTANCE * SoundCards.AUDIBLE_DISTANCE)
                 return;
             if (stream == null) {
-                if (STREAMS.size() >= MAX_STREAMS) return;
+                if (STREAMS.size() >= MAX_STREAMS && !reclaimIdle()) return;
                 stream = PlaybackStream.create(rate);
                 if (stream == null) return;
                 STREAMS.put(id, stream);
@@ -132,26 +172,55 @@ public final class SoundPlayer {
         }
     }
 
+    private static boolean reclaimIdle() {
+        Iterator<PlaybackStream> it = STREAMS.values()
+            .iterator();
+        while (it.hasNext()) {
+            PlaybackStream stream = it.next();
+            if (stream.idle()) {
+                it.remove();
+                stream.release();
+                return true;
+            }
+        }
+        return false;
+    }
+
     @SubscribeEvent
     public void onTick(TickEvent.ClientTickEvent event) {
         if (event.phase != TickEvent.Phase.END) return;
         Minecraft client = Minecraft.getMinecraft();
-        if (client.theWorld == null && !FANS.isEmpty()) FANS.clear();
+        if (client.theWorld == null && !FANS.isEmpty()) stopFans(client);
         if (STREAMS.isEmpty()) return;
         try {
             if (!syncContext(client)) return;
             long now = System.nanoTime();
+            boolean paused = client.isGamePaused();
+            float gain = client.gameSettings.getSoundLevel(SoundCategory.MASTER) > 0
+                ? client.gameSettings.getSoundLevel(SoundCategory.RECORDS)
+                : 0;
             Iterator<PlaybackStream> iterator = STREAMS.values()
                 .iterator();
             while (iterator.hasNext()) {
                 PlaybackStream stream = iterator.next();
-                if (!stream.tick(client, now)) {
+                if (!stream
+                    .tick(now, paused, gain, client.thePlayer.posX, client.thePlayer.posY, client.thePlayer.posZ)) {
                     iterator.remove();
                     stream.release();
                 }
             }
         } catch (RuntimeException | LinkageError error) {
             onError(error);
+        }
+    }
+
+    private static void releaseStreams() {
+        try {
+            if (!STREAMS.isEmpty() && AL.isCreated() && context == AL.getContext()) {
+                for (PlaybackStream stream : STREAMS.values()) stream.release();
+            }
+        } finally {
+            STREAMS.clear();
         }
     }
 
@@ -164,8 +233,7 @@ public final class SoundPlayer {
             context = current;
         }
         if (client.theWorld == null || client.thePlayer == null || world.get() != client.theWorld) {
-            for (PlaybackStream stream : STREAMS.values()) stream.release();
-            STREAMS.clear();
+            releaseStreams();
             world = new WeakReference<>(client.theWorld);
         }
         return current != null && client.theWorld != null && client.thePlayer != null;
@@ -177,13 +245,10 @@ public final class SoundPlayer {
             OC2.LOG.warn("Unable to play OC2 sound card audio with the current OpenAL backend", error);
         }
         try {
-            if (AL.isCreated() && context == AL.getContext()) {
-                for (PlaybackStream stream : STREAMS.values()) stream.release();
-            }
+            releaseStreams();
         } catch (RuntimeException | LinkageError ignored) {
             // The context may have already been destroyed.
         }
-        STREAMS.clear();
     }
 
     private static final class Fan extends MovingSound {
@@ -202,10 +267,16 @@ public final class SoundPlayer {
             volume = 1f / 40;
         }
 
+        void stop(Minecraft client) {
+            donePlaying = true;
+            client.getSoundHandler()
+                .stopSound(this);
+        }
+
         @Override
         public void update() {
             DeviceTile tile = target.get();
-            if (!audible(Minecraft.getMinecraft(), tile)) {
+            if (donePlaying || !audible(Minecraft.getMinecraft(), tile)) {
                 donePlaying = true;
                 if (tile != null) FANS.remove(tile, this);
             } else {

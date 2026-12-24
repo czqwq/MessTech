@@ -85,28 +85,44 @@ public final class SecurityData extends WorldSavedData {
 
     /** A missing registry after a damaged save is different from a known manager having been dismantled. */
     boolean retired(Reference ref) {
-        return saveId.equals(ref.save()) && !managers.containsKey(ref.id());
+        return saveId != null && saveId.equals(ref.save())
+            && !ref.id()
+                .isEmpty()
+            && !managers.containsKey(ref.id());
     }
 
     Account resolve(Reference ref) {
-        return saveId.equals(ref.save()) ? managers.get(ref.id()) : null;
+        if (saveId == null || !saveId.equals(ref.save())) return null;
+        Account account = managers.get(ref.id());
+        return account != null && account.owner()
+            .equals(ref.owner()) ? account : null;
+    }
+
+    // getTagList silently substitutes an empty list for the wrong element type. A damaged list must not
+    // be interpreted as "all managers retired" or "no matching player, use the fallback".
+    private static NBTTagList compounds(NBTTagCompound tag, String key) {
+        if (!(tag.getTag(key) instanceof NBTTagList list)) return null;
+        return list.tagCount() == 0 || list.func_150303_d() == NBT.TAG_COMPOUND ? list : null;
     }
 
     @Override
     public void readFromNBT(NBTTagCompound tag) {
         saveId = null;
         managers.clear();
+        revision++;
         if (tag.getInteger("Version") != VERSION || tag.getString("Save")
-            .isEmpty() || !tag.hasKey("Managers", NBT.TAG_LIST)) return;
-        NBTTagList list = tag.getTagList("Managers", NBT.TAG_COMPOUND);
+            .isEmpty()) return;
+        NBTTagList list = compounds(tag, "Managers");
+        if (list == null) return;
         for (int i = 0; i < list.tagCount(); ++i) {
             NBTTagCompound entry = list.getCompoundTagAt(i);
             String id = entry.getString("Id");
             if (id.isEmpty() || managers.containsKey(id)) return;
-            managers.put(id, Account.read(entry));
+            Account account = Account.read(entry);
+            if (account == null) return;
+            managers.put(id, account);
         }
         saveId = tag.getString("Save");
-        revision++;
     }
 
     @Override
@@ -186,18 +202,21 @@ public final class SecurityData extends WorldSavedData {
 
         static Account read(NBTTagCompound tag) {
             Map<UUID, SecurityPolicy> cards = new HashMap<>();
-            NBTTagList entries = tag.getTagList("Cards", NBT.TAG_COMPOUND);
+            NBTTagList entries = compounds(tag, "Cards");
+            UUID owner = getUUID(tag);
+            if (entries == null || entries.tagCount() > FALLBACK || owner == null) return null;
             for (int i = 0; i < entries.tagCount(); ++i) {
                 NBTTagCompound entry = entries.getCompoundTagAt(i);
                 UUID player = getUUID(entry);
-                if (player != null) cards.put(player, unmask(entry.getInteger("Grants")));
+                if (player == null || cards.containsKey(player) || !entry.hasKey("Grants", NBT.TAG_INT)) return null;
+                cards.put(player, unmask(entry.getInteger("Grants")));
             }
             return new Account(
                 tag.getInteger("Dimension"),
                 tag.getInteger("X"),
                 tag.getInteger("Y"),
                 tag.getInteger("Z"),
-                getUUID(tag),
+                owner,
                 cards,
                 tag.hasKey("Fallback", NBT.TAG_INT) ? unmask(tag.getInteger("Fallback")) : null);
         }

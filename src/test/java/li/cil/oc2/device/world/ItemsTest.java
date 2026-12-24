@@ -45,6 +45,98 @@ public class ItemsTest {
     }
 
     @Test
+    public void physicalCountersIncludeHiddenSlotsAndRetainTheTypeOfGtGhosts() {
+        Sided machine = new Sided();
+        machine.setInventorySlotContents(0, new ItemStack(input, 3));
+        machine.setInventorySlotContents(1, new ItemStack(input, 0));
+        Items.Inventory port = new Items.Inventory(machine, ForgeDirection.NORTH);
+        assertEquals(3, port.physicalCount(0, false));
+        assertEquals(64, port.physicalCount(0, true));
+        assertEquals(0, port.physicalCount(1, false));
+        assertEquals(64, port.physicalCount(1, true));
+        assertEquals(0, port.physicalCount(2, true));
+        assertThrows(IllegalArgumentException.class, () -> port.physicalCount(4, false));
+        assertFalse(port.rename(0, "hidden"));
+        assertFalse(port.rename(1, "ghost"));
+        machine.setInventorySlotContents(2, new ItemStack(input, 1));
+        assertFalse(port.rename(2, "output only"));
+        assertFalse(
+            machine.getStackInSlot(2)
+                .hasDisplayName());
+    }
+
+    @Test
+    public void renamingPreservesPrivateTagsAndTrimsTheName() {
+        ItemStack existing = new ItemStack(input, 2);
+        existing.setTagCompound(new NBTTagCompound());
+        existing.getTagCompound()
+            .setInteger("state", 42);
+        source.setInventorySlotContents(0, existing);
+        Items.Inventory writable = Items.internal(source);
+        assertTrue(writable.rename(0, "  工具  "));
+        assertSame(existing, source.getStackInSlot(0));
+        assertEquals("工具", existing.getDisplayName());
+        assertEquals(
+            42,
+            existing.getTagCompound()
+                .getInteger("state"));
+        assertFalse(new Items.Inventory(source, null, () -> false).rename(0, "denied"));
+        assertThrows(IllegalArgumentException.class, () -> writable.rename(0, "line\nbreak"));
+        assertThrows(IllegalArgumentException.class, () -> writable.rename(0, null));
+        assertEquals("工具", existing.getDisplayName());
+        assertTrue(writable.rename(0, " "));
+        assertFalse(existing.hasDisplayName());
+        assertEquals(
+            42,
+            existing.getTagCompound()
+                .getInteger("state"));
+        assertEquals(2, existing.stackSize);
+        assertFalse(writable.rename(1, "empty"));
+    }
+
+    @Test
+    public void stagedContainerMoveAbortsWhenNeitherCopyAcceptsTheRemainder() {
+        InventoryBasic first = new InventoryBasic("no restore", false, 1) {
+
+            @Override
+            public void setInventorySlotContents(int slot, ItemStack stack) {
+                if (stack.stackSize == 4) super.setInventorySlotContents(slot, stack);
+            }
+        };
+        InventoryBasic second = new InventoryBasic("no insert", false, 1) {
+
+            @Override
+            public void setInventorySlotContents(int slot, ItemStack stack) {
+                stack.stackSize = 1;
+                super.setInventorySlotContents(slot, stack);
+            }
+        };
+        first.setInventorySlotContents(0, new ItemStack(input, 4));
+        assertThrows(IllegalStateException.class, () -> WorldDevices.moveStaged(first, 0, second, 0, 4));
+        assertEquals(1, second.getStackInSlot(0).stackSize);
+        assertNull(first.getStackInSlot(0));
+    }
+
+    @Test
+    public void extractionSurvivesAnInventoryListenerThrowingAfterCommit() {
+        InventoryBasic machine = new InventoryBasic("listener", false, 1) {
+
+            @Override
+            public ItemStack decrStackSize(int slot, int count) {
+                super.decrStackSize(slot, count);
+                throw new IllegalStateException("listener failed after extract");
+            }
+        };
+        machine.setInventorySlotContents(0, new ItemStack(input, 9));
+        assertEquals(5, move(machine, 0, target, 0, 5));
+        assertEquals(4, machine.getStackInSlot(0).stackSize);
+        assertEquals(5, target.getStackInSlot(0).stackSize);
+        assertEquals(4, move(machine, 0, target, 0, 5));
+        assertNull(machine.getStackInSlot(0));
+        assertEquals(9, target.getStackInSlot(0).stackSize);
+    }
+
+    @Test
     public void unifiedItemsAreNotRefundedWhenTheMachineRewritesTheirId() {
         InventoryBasic machine = new InventoryBasic("unifier", false, 1) {
 

@@ -1,5 +1,6 @@
 package com.MessTech.common.machine;
 
+import static com.MessTech.common.machine.MTOmegaHadronCollider.MAX_BUFFER;
 import static com.MessTech.common.machine.MTOmegaHadronCollider.MAX_PARALLEL;
 import static com.MessTech.common.machine.MTOmegaHadronCollider.THREADS;
 import static gregtech.api.recipe.RecipeMaps.BEAMCRAFTER_METADATA;
@@ -24,6 +25,11 @@ import net.minecraftforge.fluids.FluidStack;
 
 import org.jetbrains.annotations.NotNull;
 
+import com.MessTech.common.machine.omega.OmegaChancePattern;
+import com.MessTech.common.machine.omega.OmegaOutput;
+import com.MessTech.common.machine.omega.OmegaParticleBuffer;
+import com.MessTech.common.machine.omega.OmegaStockingHatches;
+
 import appeng.api.networking.IGrid;
 import appeng.me.GridAccessException;
 import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
@@ -43,10 +49,15 @@ import gregtech.common.tileentities.machines.MTEHatchInputBusME;
 import gregtech.common.tileentities.machines.MTEHatchInputME;
 import gregtech.loaders.postload.recipes.beamcrafter.BeamCrafterMetadata;
 import gtPlusPlus.xmod.gregtech.api.metatileentity.implementations.MTEHatchSolidifier;
+import gtnhlanth.common.beamline.Particle;
 
 /** Material side of the four Beam Crafter workers. The controller owns particle allocation and progress. */
 public abstract class OmegaCraftingBase extends OmegaStructureBase {
 
+    protected final OmegaParticleBuffer particles = new OmegaParticleBuffer(
+        Particle.VALUES.length,
+        MAX_BUFFER,
+        THREADS);
     private Inputs inputs;
 
     protected OmegaCraftingBase(int id, String name, String regional) {
@@ -123,16 +134,29 @@ public abstract class OmegaCraftingBase extends OmegaStructureBase {
             if (!(hatch instanceof MetaTileEntity tile) || !tile.isValid()) continue;
             int color = tile.getColor();
             if (color != -1 && color % THREADS != index) continue;
+            boolean stocking = OmegaStockingHatches.isStocking(hatch);
             ItemStack[] shared = hatch.getSharedItems();
             for (var it = hatch.inventories(); it.hasNext();) {
                 IDualInputInventory slot = it.next();
                 if (slot == null || slot.isEmpty()) continue;
                 List<ItemStack> items = new ArrayList<>();
                 ItemStack[] stored = slot.getItemInputs();
+                FluidStack[] fluids = slot.getFluidInputs();
+                if (stocking) {
+                    stored = OmegaStockingHatches.distinctStock(stored, GTUtility.ItemId::createNoCopy);
+                    fluids = OmegaStockingHatches.distinctStock(
+                        fluids,
+                        stack -> GTUtility.FluidId.createNoCopy(stack.getFluid(), null, stack.tag));
+                }
                 if (shared != null) Collections.addAll(items, shared);
                 if (stored != null) Collections.addAll(items, stored);
-                FluidStack[] fluids = slot.getFluidInputs();
-                if (tryRecipe(thread, limit, budget, items, fluids == null ? new FluidStack[0] : liveFluids(fluids))) {
+                if (tryRecipe(
+                    thread,
+                    limit,
+                    budget,
+                    slot,
+                    items,
+                    fluids == null ? new FluidStack[0] : liveFluids(fluids))) {
                     return SUCCESSFUL;
                 }
             }
@@ -155,34 +179,51 @@ public abstract class OmegaCraftingBase extends OmegaStructureBase {
             .toArray(FluidStack[]::new);
     }
 
-    private boolean tryRecipe(WorkThread thread, int limit, long budget, List<ItemStack> offeredItems,
-        FluidStack[] offeredFluids) {
+    private boolean tryRecipe(WorkThread thread, int limit, long budget, IDualInputInventory slot,
+        List<ItemStack> offeredItems, FluidStack[] offeredFluids) {
         Set<ItemStack> seen = Collections.newSetFromMap(new IdentityHashMap<>());
         ItemStack[] items = offeredItems.stream()
             .filter(s -> s != null && (s.stackSize > 0 || GTUtility.isAnyIntegratedCircuit(s)) && seen.add(s))
             .toArray(ItemStack[]::new);
         if (items.length == 0 && offeredFluids.length == 0) return false;
-        GTRecipe recipe = beamcrafterRecipes.findRecipeQuery()
+        OmegaChancePattern.Sources sources = slot == null ? inputs.mirrors
+            : OmegaChancePattern.separateShared(slot, items, offeredFluids);
+        var candidates = beamcrafterRecipes.findRecipeQuery()
             .items(items)
             .fluids(offeredFluids)
             .filter(
                 candidate -> candidate.mEnabled && !candidate.mFakeRecipe
                     && candidate.mEUt >= 0
-                    && candidate.mEUt <= budget
-                    && candidate.getMetadata(BEAMCRAFTER_METADATA) != null
-                    && candidate.isRecipeInputEqual(false, false, matchingFluids(candidate, offeredFluids), items))
-            .find();
-        if (recipe == null) return false;
+                    && candidate.mEUt <= budget)
+            .findAll()
+            .iterator();
+        // A full item bus must not prevent a different recipe from using an empty fluid hatch (and vice versa).
+        while (candidates.hasNext()) {
+            GTRecipe recipe = candidates.next();
+            FluidStack[] fluids = matchingFluids(recipe, offeredFluids);
+            if (sources != null) {
+                if (sources.match(
+                    recipe,
+                    items,
+                    fluids,
+                    (source, selectedItems,
+                        selectedFluids) -> tryBatch(thread, limit, source, recipe, selectedItems, selectedFluids)))
+                    return true;
+            } else if (tryBatch(thread, limit, slot, recipe, items, fluids)) return true;
+        }
+        return false;
+    }
+
+    private boolean tryBatch(WorkThread thread, int limit, IDualInputInventory slot, GTRecipe recipe, ItemStack[] items,
+        FluidStack[] fluids) {
         BeamCrafterMetadata meta = recipe.getMetadata(BEAMCRAFTER_METADATA);
         if (meta == null || meta.amount_A <= 0 || meta.amount_B <= 0) return false;
-        FluidStack[] fluids = matchingFluids(recipe, offeredFluids);
         int materialLimit = (int) recipe.maxParallelCalculatedByInputs(limit, fluids, items);
-        // MTEBeamCrafter permits one waiting recipe even with empty particle buffers. Reserve demand for older
-        // workers when sizing the batch, including any workers started earlier in this same scheduling pass.
-        long particleLimit = meta.particleID_A == meta.particleID_B
-            ? available(meta.particleID_A) / ((long) meta.amount_A + meta.amount_B)
-            : Math.min(available(meta.particleID_A) / meta.amount_A, available(meta.particleID_B) / meta.amount_B);
-        int parallel = (int) Math.min(materialLimit, Math.max(1L, particleLimit));
+        if (materialLimit <= 0) return false;
+        // As in the Beam Crafter, allow one waiting recipe. It cannot reserve another worker's complete set.
+        long particleLimit = particles
+            .parallelLimit(meta.particleID_A, meta.particleID_B, meta.amount_A, meta.amount_B);
+        int parallel = OmegaOutput.limit(this, recipe, (int) Math.min(materialLimit, Math.max(1L, particleLimit)));
         if (parallel <= 0 || !recipe.isRecipeInputEqual(false, false, parallel, fluids, items)) return false;
 
         // Roll once per paid task. Output retries and saves must retain these exact rolls.
@@ -201,19 +242,15 @@ public abstract class OmegaCraftingBase extends OmegaStructureBase {
                 .calculateIntegralChancedOutputMultiplier(recipe.getFluidOutputChance(i), parallel);
             ParallelHelper.addFluidsLong(effluents, stack, rolls * stack.amount);
         }
+        ItemStack[] itemOutputs = products.toArray(new ItemStack[0]);
+        FluidStack[] fluidOutputs = effluents.toArray(new FluidStack[0]);
+        OmegaChancePattern chance = OmegaChancePattern.capture(slot);
         recipe.consumeInput(parallel, fluids, items);
-        startBeamTask(
-            thread,
-            meta,
-            parallel,
-            recipe.mEUt,
-            products.toArray(new ItemStack[0]),
-            effluents.toArray(new FluidStack[0]));
+        if (chance != null) {
+            afterInputSettlement(chance.consumed(this, recipe, parallel, itemOutputs, fluidOutputs));
+        }
+        startBeamTask(thread, meta, parallel, recipe.mEUt, itemOutputs, fluidOutputs);
         return true;
-    }
-
-    private long available(int id) {
-        return Math.max(0L, getParticleStock(id) - getParticleDemand(id));
     }
 
     // GT counts inputs by fluid ID but debits by fluid and tag. Do not count stacks the debit would skip.
@@ -243,8 +280,17 @@ public abstract class OmegaCraftingBase extends OmegaStructureBase {
 
         private final Map<MTEHatchInputBus, List<ItemStack>> busses = new LinkedHashMap<>();
         private final Map<MTEHatchInput, List<FluidStack>> hatches = new LinkedHashMap<>();
+        private OmegaChancePattern.Sources mirrors;
         private boolean bussesIndexed;
         private int colors;
+
+        private void indexMirror(MetaTileEntity hatch, List<?> stacks) {
+            if (stacks.isEmpty()) return;
+            IDualInputInventory buffer = OmegaChancePattern.mirrorInventory(hatch);
+            if (buffer == null) return;
+            if (mirrors == null) mirrors = new OmegaChancePattern.Sources();
+            mirrors.addMirror(buffer, stacks);
+        }
 
         // Avoid walking an entire ME item network when only the accelerator needs its booster.
         void indexBusses() {
@@ -255,22 +301,28 @@ public abstract class OmegaCraftingBase extends OmegaStructureBase {
                 if (bus instanceof IDualInputHatch) continue;
                 bus.mRecipeMap = beamcrafterRecipes;
                 List<ItemStack> list = new ArrayList<>();
-                Map<GTUtility.ItemId, ItemStack> grid = null;
+                IGrid network = OmegaStockingHatches.stockingGrid(bus);
+                boolean mirror = network != null;
+                ItemStack circuit = mirror ? OmegaStockingHatches.localCircuit(bus) : null;
+                ItemStack manual = null;
                 if (bus instanceof MTEHatchInputBusME me) {
+                    manual = me.mInventory[me.getManualSlot()];
+                    circuit = me.mInventory[me.getCircuitSlot()];
                     try {
-                        grid = networkItems.computeIfAbsent(
-                            me.getProxy()
-                                .getGrid(),
-                            ignored -> new HashMap<>());
+                        network = me.getProxy()
+                            .getGrid();
                     } catch (GridAccessException ignored) {
                         // The manual and circuit slots are local to the bus.
                     }
                 }
-                for (int slot = bus.getSizeInventory() - 1; slot >= 0; slot--) {
-                    ItemStack stack = bus.getStackInSlot(slot);
+                Map<GTUtility.ItemId, ItemStack> grid = network == null ? null
+                    : networkItems.computeIfAbsent(network, ignored -> new HashMap<>());
+                int size = bus.getSizeInventory();
+                for (int i = 0; i < size; i++) {
+                    // Mirrored PH stock can be split into full int stacks followed by a smaller remainder.
+                    ItemStack stack = bus.getStackInSlot(mirror ? i : size - 1 - i);
                     if (stack == null) continue;
-                    if (bus instanceof MTEHatchInputBusME me && stack != me.mInventory[me.getManualSlot()]
-                        && stack != me.mInventory[me.getCircuitSlot()]) {
+                    if ((mirror || bus instanceof MTEHatchInputBusME) && stack != manual && stack != circuit) {
                         if (grid == null || stack.stackSize <= 0) continue;
                         // GT's recipe trie deduplicates ingredients by linear search. Keep the candidate set small
                         // even when an inventory bus exposes every item in the grid, retaining ore substitutions.
@@ -281,6 +333,7 @@ public abstract class OmegaCraftingBase extends OmegaStructureBase {
                     } else list.add(stack);
                 }
                 if (bus.getColor() >= 0) colors |= 1 << bus.getColor();
+                indexMirror(bus, list);
                 busses.put(bus, list);
             }
         }
@@ -292,29 +345,36 @@ public abstract class OmegaCraftingBase extends OmegaStructureBase {
                 if (hatch instanceof MTEHatchSolidifier || hatch instanceof IDualInputHatch) continue;
                 setHatchRecipeMap(hatch);
                 List<FluidStack> list = new ArrayList<>();
+                IGrid network = OmegaStockingHatches.stockingGrid(hatch);
+                FluidStack[] stored = null;
                 if (hatch instanceof MTEHatchInputME me) {
                     try {
-                        Map<GTUtility.FluidId, FluidStack> grid = networkFluids.computeIfAbsent(
-                            me.getProxy()
-                                .getGrid(),
-                            ignored -> new HashMap<>());
-                        for (FluidStack stack : me.getStoredFluids()) {
-                            if (stack == null || stack.amount <= 0) continue;
-                            if (!beamcrafterRecipes.containsInput(stack) && !stack.isFluidEqual(booster)) continue;
-                            GTUtility.FluidId id = GTUtility.FluidId.createNoCopy(stack.getFluid(), null, stack.tag);
-                            list.add(grid.computeIfAbsent(id, ignored -> stack));
-                        }
+                        network = me.getProxy()
+                            .getGrid();
+                        stored = me.getStoredFluids();
                     } catch (GridAccessException ignored) {
                         continue;
                     }
                 } else if (hatch instanceof MTEHatchMultiInput multi) {
-                    Collections.addAll(list, multi.getStoredFluid());
+                    stored = multi.getStoredFluid();
                 } else if (hatch instanceof MTEHatchInputDebug debug) {
                     for (FluidStack fluid : debug.getFluidList()) {
                         if (fluid != null) list.add(new FluidStack(fluid, Integer.MAX_VALUE));
                     }
                 } else list.add(hatch.getFillableStack());
+                if (stored != null && network == null) Collections.addAll(list, stored);
+                else if (stored != null) {
+                    Map<GTUtility.FluidId, FluidStack> grid = networkFluids
+                        .computeIfAbsent(network, ignored -> new HashMap<>());
+                    for (FluidStack stack : stored) {
+                        if (stack == null || stack.amount <= 0) continue;
+                        if (!beamcrafterRecipes.containsInput(stack) && !stack.isFluidEqual(booster)) continue;
+                        GTUtility.FluidId id = GTUtility.FluidId.createNoCopy(stack.getFluid(), null, stack.tag);
+                        list.add(grid.computeIfAbsent(id, ignored -> stack));
+                    }
+                }
                 if (hatch.getColor() >= 0) colors |= 1 << hatch.getColor();
+                indexMirror(hatch, list);
                 hatches.put(hatch, list);
             }
         }
@@ -336,10 +396,10 @@ public abstract class OmegaCraftingBase extends OmegaStructureBase {
                     .getColor();
                 if (dye != -1 && dye != color) continue;
                 if (isInputSeparationEnabled()) {
-                    if (tryRecipe(thread, limit, budget, entry.getValue(), fluids)) return true;
+                    if (tryRecipe(thread, limit, budget, null, entry.getValue(), fluids)) return true;
                 } else items.addAll(entry.getValue());
             }
-            return tryRecipe(thread, limit, budget, items, fluids);
+            return tryRecipe(thread, limit, budget, null, items, fluids);
         }
     }
 }

@@ -77,6 +77,35 @@ public class RelayRoutesTest {
     }
 
     @Test
+    public void staleRouteCannotTransferOrShadowLiveSiblingBeforeReconciliation() {
+        StorageNetworkComponent source = network(9);
+        StorageNetworkComponent sink = network(0);
+        AtomicInteger grants = new AtomicInteger(1);
+        Route gated = new Route(
+            source,
+            sink,
+            10,
+            10,
+            AccessMode.INSERT_EXTRACT,
+            key -> true,
+            inserting -> grants.get() > 0);
+        mounts.reconcile(Collections.singletonList(gated));
+        assertEquals(9, sink.extract(Key.IRON, 10, Action.SIMULATE, Actor.EMPTY));
+        grants.set(0);
+        assertEquals(0, sink.extract(Key.IRON, 10, Action.EXECUTE, Actor.EMPTY));
+        assertEquals(0, sink.insert(Key.IRON, 2, Action.EXECUTE, Actor.EMPTY));
+        assertEquals(9, source.get(Key.IRON));
+        mounts.reconcile(Arrays.asList(gated, link(source, sink)));
+        assertEquals(9, sink.get(Key.IRON));
+        assertEquals(9, sink.extract(Key.IRON, 10, Action.SIMULATE, Actor.EMPTY));
+        assertEquals(2, sink.insert(Key.IRON, 2, Action.EXECUTE, Actor.EMPTY));
+        assertEquals(11, sink.extract(Key.IRON, 20, Action.EXECUTE, Actor.EMPTY));
+        assertEquals(0, source.get(Key.IRON));
+        assertEquals(0, sink.get(Key.IRON));
+        mounts.clear();
+    }
+
+    @Test
     public void diamondPreservesPrivateDisksAndVisitsSharedDiskOnce() {
         StorageNetworkComponent a = network(10);
         StorageNetworkComponent b = network(2);

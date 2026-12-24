@@ -17,6 +17,7 @@ public final class Update implements IMessage {
     static final int DELTA = 3;
     static final int HISTORY = 4;
     static final int CHECKPOINT = 5;
+    static final int COSTS = 6;
     private static final int MAX_ERROR = 192;
 
     record Status(int mode, boolean running, boolean starting, boolean connected, int energy, int capacity,
@@ -57,6 +58,7 @@ public final class Update implements IMessage {
     int kind;
     boolean linux;
     int[] settings;
+    DisplayConfig.Costs costs;
     int dimension;
     int window;
     long token;
@@ -80,7 +82,10 @@ public final class Update implements IMessage {
         valid = false;
         if (!in.isReadable()) return;
         kind = in.readUnsignedByte();
-        if (kind == SETTINGS) {
+        if (kind == COSTS) {
+            costs = DisplayConfig.Costs.read(in);
+            if (costs == null) return;
+        } else if (kind == SETTINGS) {
             if (in.readableBytes() != 1 + DisplayConfig.COUNT * 4) return;
             linux = in.readBoolean();
             settings = new int[DisplayConfig.COUNT];
@@ -126,6 +131,10 @@ public final class Update implements IMessage {
     @Override
     public void toBytes(ByteBuf out) {
         out.writeByte(kind);
+        if (kind == COSTS) {
+            costs.write(out);
+            return;
+        }
         if (kind == SETTINGS) {
             out.writeBoolean(linux);
             for (int value : settings) out.writeInt(value);

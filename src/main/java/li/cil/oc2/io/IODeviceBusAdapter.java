@@ -129,6 +129,10 @@ final class IODeviceBusAdapter implements MemoryMappedDevice, InterruptSource, R
         return events.getInterrupt();
     }
 
+    Object eventLock() {
+        return events;
+    }
+
     void close() {
         registry.close();
         reset();
@@ -149,8 +153,20 @@ final class IODeviceBusAdapter implements MemoryMappedDevice, InterruptSource, R
     }
 
     void rebuild(final List<RpcDevice> devices) {
-        registry.rebuild(devices);
-        events.dropEventsOfDroppedDevices();
+        final IODeviceRegistry.Binding previous = registry.byKey(pendingDeviceId);
+        registry.rebuild(devices, events);
+        final IODeviceRegistry.Binding current = registry.byKey(pendingDeviceId);
+        if (requestSequence != completedSequence && previous != null
+            && (current == null || (previous.device()
+                .guarded()
+                || current.device()
+                    .guarded())
+                && previous.device()
+                    .identity()
+                    != current.device()
+                        .identity())) {
+            pendingDeviceId = null;
+        }
     }
 
     void step() {

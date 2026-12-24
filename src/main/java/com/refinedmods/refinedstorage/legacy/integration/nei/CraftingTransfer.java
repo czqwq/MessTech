@@ -2,7 +2,6 @@ package com.refinedmods.refinedstorage.legacy.integration.nei;
 
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
@@ -13,7 +12,6 @@ import net.minecraft.item.ItemStack;
 import com.refinedmods.refinedstorage.legacy.RSKey;
 import com.refinedmods.refinedstorage.legacy.grid.GridContainer;
 import com.refinedmods.refinedstorage.legacy.grid.GridScreen;
-import com.refinedmods.refinedstorage.legacy.matrix.GridMatrix;
 
 import codechicken.nei.PositionedStack;
 import codechicken.nei.recipe.GuiOverlayButton.ItemOverlayState;
@@ -23,24 +21,31 @@ import codechicken.nei.recipe.StackInfo;
 /** Transfer shaped inputs, including holes, or the 3x3 layout chosen by NEI for a shapeless recipe. */
 final class CraftingTransfer extends GridTransfer {
 
-    private static final int OPTIONS = 64;
     private static final int PITCH = 18;
 
     @Override
     public void overlayRecipe(GuiContainer gui, IRecipeHandler handler, int index, boolean maxTransfer) {
+        transferRecipe(gui, handler, index, maxTransfer ? 0 : 1);
+    }
+
+    @Override
+    public int transferRecipe(GuiContainer gui, IRecipeHandler handler, int index, int multiplier) {
         if (!(gui instanceof GridScreen grid) || grid.modal() || !(gui.inventorySlots instanceof GridContainer menu))
-            return;
+            return 0;
         List<PositionedStack> inputs = handler.getIngredientStacks(index);
         Layout layout = layout(inputs, new Stock(grid));
         if (layout == null) {
             message(grid, "unsupported");
-            return;
+            return 0;
         }
         List<List<RSKey>> cells = layout.cells();
 
         // A tag-heavy ore dictionary may exceed the menu packet budget. transferCrafting returns false
         // before any send in that case, so retry with fewer variants while preserving every occupied cell.
-        for (int limit = OPTIONS; limit >= 1; limit /= 2) {
+        // NEI sends zero for its ordinary "fill as many as possible" click and one for Ctrl-click.
+        // Bookmark transfers can request a particular number of batches.
+        int batches = multiplier == 0 ? 64 : multiplier;
+        for (int limit = CraftingIngredients.OPTIONS; limit >= 1; limit /= 2) {
             for (int i = 0; i < cells.size(); i++) {
                 if (cells.get(i)
                     .size() > limit)
@@ -49,9 +54,11 @@ final class CraftingTransfer extends GridTransfer {
                         cells.get(i)
                             .subList(0, limit));
             }
-            if (menu.matrix.transferCrafting(cells, maxTransfer)) return;
+            // The server decides what it can actually move. Do not claim synchronous completion to NEI.
+            if (menu.matrix.transferCrafting(cells, batches)) return 0;
         }
         message(grid, "too_large");
+        return 0;
     }
 
     @Override
@@ -59,20 +66,14 @@ final class CraftingTransfer extends GridTransfer {
         Layout layout = grid.ready() ? layout(inputs, stock) : null;
         List<ItemOverlayState> result = new ArrayList<>(inputs.size());
         if (layout == null) {
-            for (PositionedStack slot : inputs) result.add(new Marker(slot, true, false, false));
+            for (PositionedStack slot : inputs) result.add(new Marker(slot, true, null, false));
             return result;
         }
         // Use the server's allocation algorithm so one flexible ingredient can free a scarce item for another.
-        RSKey[] chosen = GridMatrix
-            .previewIngredients(layout.cells(), key -> (int) Math.min(Integer.MAX_VALUE, stock.count(key)));
+        CraftingIngredients chosen = CraftingIngredients.preview(layout.cells(), stock::count, grid::craftable);
         for (int i = 0; i < inputs.size(); i++) {
             int cell = layout.positions()[i];
-            boolean present = chosen[cell] != null;
-            boolean craftable = !present && layout.cells()
-                .get(cell)
-                .stream()
-                .anyMatch(grid::craftable);
-            result.add(new Marker(inputs.get(i), present, craftable, true));
+            result.add(new Marker(inputs.get(i), chosen.present(cell), chosen.request(cell), true));
         }
         return result;
     }
@@ -122,12 +123,7 @@ final class CraftingTransfer extends GridTransfer {
         if (slot.items != null) {
             for (ItemStack stack : slot.items) add(keys, stack);
         }
-        List<RSKey> result = new ArrayList<>(keys);
-        // Keep the displayed variant first for ties. A broad dictionary must not crowd out stocked variants.
-        result.sort(
-            Comparator.comparingLong(stock::count)
-                .reversed());
-        return result.size() <= OPTIONS ? result : result.subList(0, OPTIONS);
+        return CraftingIngredients.rank(keys, stock::count, stock::craftable);
     }
 
     private static void add(Set<RSKey> keys, ItemStack stack) {

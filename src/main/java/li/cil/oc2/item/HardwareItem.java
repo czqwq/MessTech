@@ -10,7 +10,6 @@ import net.minecraft.creativetab.CreativeTabs;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
-import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.util.IIcon;
 import net.minecraft.util.StatCollector;
 import net.minecraft.world.World;
@@ -20,7 +19,6 @@ import cpw.mods.fml.relauncher.SideOnly;
 import li.cil.oc2.Content;
 import li.cil.oc2.OC2;
 import li.cil.oc2.bus.BusCable;
-import li.cil.oc2.energy.Energy;
 import li.cil.oc2.ethernet.NetworkDevices;
 import li.cil.oc2.media.MediaImages;
 import li.cil.oc2.net.DisplayConfig;
@@ -29,7 +27,7 @@ import li.cil.oc2.robot.RobotEntity;
 import li.cil.oc2.serial.SerialDevices;
 import li.cil.oc2.storage.MediaState;
 
-public final class HardwareItem extends Item {
+public class HardwareItem extends Item {
 
     private final String kind;
     private final String layers;
@@ -175,16 +173,24 @@ public final class HardwareItem extends Item {
     public void getSubItems(Item item, CreativeTabs tab, List<ItemStack> items) {
         super.getSubItems(item, tab, items);
         switch (kind) {
-            case "robot" -> items.add(RobotEntity.preconfigured());
-            case "hard_drive_small" -> items.add(Content.imaged(kind, "hdd/openos2"));
+            case "robot" -> {
+                if (Recipes.clientComputerAvailable(false, Recipes.clientLinuxAvailable())) {
+                    items.add(RobotEntity.preconfigured());
+                }
+            }
+            case "hard_drive_small" -> {
+                if (MediaImages.available("hdd/openos2")) items.add(Content.imaged(kind, "hdd/openos2"));
+            }
             case "hard_drive_large" -> {
                 if (Recipes.clientLinuxAvailable()) items.add(Content.imaged(kind, "hdd/sedna"));
             }
             case "flash_memory" -> {
-                items.add(Content.imaged(kind, "flash/riscv"));
-                items.add(Content.imaged(kind, "flash/z80"));
+                if (MediaImages.available("flash/riscv")) items.add(Content.imaged(kind, "flash/riscv"));
+                if (MediaImages.available("flash/z80")) items.add(Content.imaged(kind, "flash/z80"));
             }
-            case "floppy" -> items.add(Content.imaged(kind, "floppy/cpm"));
+            case "floppy" -> {
+                if (MediaImages.available("floppy/cpm")) items.add(Content.imaged(kind, "floppy/cpm"));
+            }
         }
         if (layers.isEmpty()) return;
         for (MediaImages.Descriptor image : MediaImages.customImages()) {
@@ -213,13 +219,9 @@ public final class HardwareItem extends Item {
         }
         // Both the modern bare keys and Forge's .name keys exist: avoid translating a translated key twice.
         String result = StatCollector.translateToLocal(getUnlocalizedName(stack) + ".name");
-        int size = DisplayConfig.capacity(kind);
+        int size = DisplayConfig.capacity(stack);
         if (size > 0) {
             MediaImages.Descriptor info = MediaImages.describe(Content.image(stack));
-            if (info != null) size = Math.max(size, info.size);
-            int capacity = stack.hasTagCompound() ? stack.getTagCompound()
-                .getInteger("oc2Capacity") : 0;
-            if (capacity > 0) size = capacity;
             result += " (" + (size % 1048576 == 0 ? (size / 1048576) + " MiB"
                 : size % 1024 == 0 ? (size / 1024) + " KiB" : size + " B") + ")";
             if (info != null) result += " — " + info.name;
@@ -232,19 +234,22 @@ public final class HardwareItem extends Item {
     public void addInformation(ItemStack stack, EntityPlayer player, List<String> lines, boolean advanced) {
         lines.add(StatCollector.translateToLocal("item.oc2." + kind + ".desc"));
         if (kind.startsWith("cpu_")) {
-            int frequency = DisplayConfig.frequency(kind);
-            NBTTagCompound cpu = stack.hasTagCompound() && stack.getTagCompound()
-                .hasKey("oc2", 10) ? stack.getTagCompound()
-                    .getCompoundTag("oc2") : null;
-            if (cpu != null && cpu.hasKey("frequency", 3))
-                frequency = Math.max(20, Math.min(frequency, cpu.getInteger("frequency")));
+            int frequency = DisplayConfig.frequency(stack);
             lines.add(String.format(Locale.ROOT, "%,d Hz", frequency));
         }
         if ("robot".equals(kind)) {
+            int capacity = DisplayConfig.robotCapacity();
             lines.add(
-                StatCollector.translateToLocalFormatted("tooltip.oc2.energy", RobotEntity.itemEnergy(stack) + " RF"));
+                StatCollector.translateToLocalFormatted(
+                    "tooltip.oc2.energy",
+                    RobotEntity.itemEnergy(stack, capacity) + " / " + capacity + " RF"));
+            ItemStack tool = RobotEntity.itemTool(stack);
+            if (tool != null && !"robot".equals(Content.id(tool))) {
+                lines
+                    .add(StatCollector.translateToLocalFormatted("tooltip.oc2.robot_tool", Content.hardwareName(tool)));
+            }
             for (ItemStack part : RobotEntity.itemHardware(stack)) {
-                if (part != null && !"robot".equals(Content.id(part))) lines.add("  " + part.getDisplayName());
+                if (part != null && !"robot".equals(Content.id(part))) lines.add("  " + Content.hardwareName(part));
             }
         }
         if (!layers.isEmpty()) {
@@ -261,7 +266,7 @@ public final class HardwareItem extends Item {
                 lines.add(StatCollector.translateToLocal(warning + ".hint"));
             }
         }
-        int cost = Energy.itemCost(stack);
+        int cost = DisplayConfig.itemCost(stack);
         if (cost > 0) lines.add(StatCollector.translateToLocalFormatted("tooltip.oc2.energyConsumption", cost + " RF"));
         String serial = SerialDevices.tooltip(stack);
         if (!serial.isEmpty()) lines.add(serial);

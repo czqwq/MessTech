@@ -1,6 +1,8 @@
 package com.refinedmods.refinedstorage.legacy.world;
 
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
 
 import net.minecraft.block.Block;
 import net.minecraft.item.ItemStack;
@@ -20,6 +22,7 @@ import com.refinedmods.refinedstorage.api.storage.Actor;
 import com.refinedmods.refinedstorage.api.storage.root.RootStorage;
 import com.refinedmods.refinedstorage.legacy.RSKey;
 import com.refinedmods.refinedstorage.legacy.RSNode;
+import com.refinedmods.refinedstorage.legacy.automation.RSAutomation;
 
 import cpw.mods.fml.common.eventhandler.Event;
 import cpw.mods.fml.relauncher.Side;
@@ -31,6 +34,7 @@ public final class RSWorld {
     private static final String PENDING = "rsWorldReturn";
     private static final Actor CONSTRUCTOR = () -> "Constructor";
     private static final Actor DESTRUCTOR = () -> "Destructor";
+    private static final Map<RSNode, PanelDrop> ACTIVE = new IdentityHashMap<>();
 
     final RSNode node;
     final WorldServer world;
@@ -41,10 +45,8 @@ public final class RSWorld {
     final Actor actor;
     final RootStorage storage;
     final WorldPlayer player;
-    final boolean requestCrafting;
 
-    private RSWorld(RSNode node, WorldServer world, ForgeDirection direction, WorldPlayer player,
-        boolean requestCrafting) {
+    private RSWorld(RSNode node, WorldServer world, ForgeDirection direction, WorldPlayer player) {
         this.node = node;
         this.world = world;
         this.direction = direction;
@@ -54,7 +56,6 @@ public final class RSWorld {
         this.actor = node.is("constructor") ? CONSTRUCTOR : DESTRUCTOR;
         this.storage = node.network.storage();
         this.player = player;
-        this.requestCrafting = requestCrafting;
     }
 
     public static void tick(RSNode node) {
@@ -76,10 +77,9 @@ public final class RSWorld {
 
         WorldPlayer player = WorldPlayer.acquire(world, node, direction);
         if (player == null) return;
-        try {
-            // Throttle missing-input calculations in line with RSAutomation.request.
-            boolean request = clock % (interval * ((20 + interval - 1) / interval)) == 0;
-            RSWorld work = new RSWorld(node, world, direction, player, request);
+        try (PanelDrop ignored = new PanelDrop(node)) {
+            if (!node.online()) return;
+            RSWorld work = new RSWorld(node, world, direction, player);
             if (work.pending()) {
                 work.refund();
             } else if (work.loaded()) {
@@ -103,6 +103,12 @@ public final class RSWorld {
         return node.data.hasKey(PENDING, NBT.TAG_COMPOUND);
     }
 
+    public static int constructorState(RSNode node, int index) {
+        if (node == null || !node.is("constructor")) return RSAutomation.OK;
+        int state = RSAutomation.status(node, index);
+        return state == RSAutomation.RETURN_BLOCKED && !node.data.hasKey(PENDING) ? RSAutomation.OK : state;
+    }
+
     boolean mayChangeBlock() {
         // Neighbor notifications in this Forge version can load an otherwise unloaded chunk.
         return loaded() && !world.captureBlockSnapshots
@@ -118,10 +124,16 @@ public final class RSWorld {
     }
 
     boolean allowed(PlayerInteractEvent.Action action) {
-        int face = direction.getOpposite()
-            .ordinal();
-        if (!canEdit(player.getHeldItem())) return false;
-        PlayerInteractEvent event = ForgeEventFactory.onPlayerInteract(player, action, x, y, z, face, world);
+        return allowed(action, false);
+    }
+
+    boolean allowed(PlayerInteractEvent.Action action, boolean support) {
+        if (!canEdit(player.getHeldItem()) || (support && (y <= 0 || !world.canMineBlock(player, x, y - 1, z)))) {
+            return false;
+        }
+        int face = (support ? ForgeDirection.UP : direction.getOpposite()).ordinal();
+        PlayerInteractEvent event = ForgeEventFactory
+            .onPlayerInteract(player, action, x, support ? y - 1 : y, z, face, world);
         return !event.isCanceled() && event.useBlock != Event.Result.DENY
             && event.useItem != Event.Result.DENY
             && loaded();
@@ -147,8 +159,8 @@ public final class RSWorld {
             if (accepted >= amount) return;
             amount -= (int) accepted;
         }
-        if (node.isInvalid() && !key.isFluid()) {
-            // A callback may have already broken the machine and written its block drop.
+        if (node.isInvalid() && !key.isFluid() && !hasDrop(node)) {
+            // A third-party removal may bypass the block's break callback altogether.
             node.drop(key.item(amount));
             return;
         }
@@ -172,8 +184,47 @@ public final class RSWorld {
         node.markDirty();
     }
 
+    /**
+     * An inventory, block or event callback can break the panel while we are still learning how much
+     * was accepted. In that case the block item must wait until the balance has been settled.
+     * Only holds references during a single server-side invocation of tick.
+     */
+    static final class PanelDrop implements AutoCloseable {
+
+        private final RSNode node;
+        private ItemStack stack;
+        private boolean creative;
+
+        PanelDrop(RSNode node) {
+            this.node = node;
+            ACTIVE.put(node, this);
+        }
+
+        @Override
+        public void close() {
+            if (ACTIVE.remove(node) != this || stack == null) return;
+            writeDrop(node, stack);
+            if (!creative || stack.hasTagCompound()) node.drop(stack);
+        }
+    }
+
+    private static boolean hasDrop(RSNode node) {
+        PanelDrop active = ACTIVE.get(node);
+        return active != null && active.stack != null;
+    }
+
+    public static boolean deferDrop(RSNode node, ItemStack stack, boolean creative) {
+        PanelDrop active = ACTIVE.get(node);
+        if (active == null || stack == null) return false;
+        if (active.stack == null) {
+            active.stack = stack;
+            active.creative = creative;
+        }
+        return true;
+    }
+
     public static void writeDrop(RSNode node, ItemStack drop) {
-        if (drop == null || !node.data.hasKey(PENDING, NBT.TAG_COMPOUND)) return;
+        if (drop == null || ACTIVE.containsKey(node) || !node.data.hasKey(PENDING, NBT.TAG_COMPOUND)) return;
         if (!drop.hasTagCompound()) drop.setTagCompound(new NBTTagCompound());
         drop.getTagCompound()
             .setTag(
@@ -191,7 +242,16 @@ public final class RSWorld {
         NBTTagCompound pending = drop.getTagCompound()
             .getCompoundTag(PENDING);
         int amount = pending.getInteger("amount");
-        if (amount <= 0 || amount > (pending.hasKey("fluid") ? FluidContainerRegistry.BUCKET_VOLUME : 64)) return;
+        boolean fluid = pending.hasKey("fluid", NBT.TAG_STRING);
+        if (pending.hasKey("fluid") == pending.hasKey("item") || !pending.hasKey("amount", NBT.TAG_INT)
+            || (fluid ? pending.getString("fluid")
+                .isEmpty() || pending.hasKey("meta")
+                : pending.getString("item")
+                    .isEmpty() || !pending.hasKey("meta", NBT.TAG_INT)
+                    || pending.getInteger("meta") < 0)
+            || (pending.hasKey("tag") && !pending.hasKey("tag", NBT.TAG_COMPOUND))
+            || amount <= 0
+            || amount > (fluid ? FluidContainerRegistry.BUCKET_VOLUME : 64)) return;
         node.data.setTag(PENDING, pending.copy());
         node.markDirty();
     }

@@ -281,6 +281,12 @@ public final class R5Board implements Board {
                     if (Long.compareUnsigned(address, memoryRange.start) < 0) {
                         continue;
                     }
+                    // A tiny first bank may fit either the FDT or the boot firmware on its own.
+                    // Never let the later firmware copy overwrite the FDT passed to the guest.
+                    if (firmwareSize > 0 && Long.compareUnsigned(address, programStart + firmwareSize) < 0
+                        && Long.compareUnsigned(address + dtb.length, programStart) > 0) {
+                        continue;
+                    }
 
                     if (fdtAddress.isEmpty() || Long.compareUnsigned(address, fdtAddress.getAsLong()) > 0) {
                         fdtAddress = OptionalLong.of(address);

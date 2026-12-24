@@ -36,6 +36,23 @@ public interface MachineHost {
 
     void changed();
 
+    /** Optional native devices share the same inventory lifecycle on a case and a robot. */
+    default void saveOCDevices() {}
+
+    default void syncOCDevices() {}
+
+    default void addOCDevices(List<RpcDevice> out) {}
+
+    default void saveInstalledDevices() {
+        saveOCDevices();
+        state().exportCards();
+    }
+
+    /** A visible native OC database, or null when the upgrade or the integration is unavailable. */
+    default Object visibleDatabase(String address) {
+        return null;
+    }
+
     default void onOCShutdown() {}
 
     default UUID machineId() {

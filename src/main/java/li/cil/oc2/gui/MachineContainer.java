@@ -2,6 +2,8 @@
 
 package li.cil.oc2.gui;
 
+import java.util.List;
+
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.inventory.ICrafting;
 import net.minecraft.inventory.IInventory;
@@ -17,7 +19,6 @@ import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
 import li.cil.oc2.Content;
 import li.cil.oc2.MachineHost;
-import li.cil.oc2.block.ComputerTile;
 import li.cil.oc2.block.DeviceTile;
 import li.cil.oc2.net.Session;
 import li.cil.oc2.robot.RobotEntity;
@@ -37,6 +38,7 @@ public final class MachineContainer extends Session {
     public static final int BOARD_Y = 19;
     public static final int CARGO_X = PANEL_X + 115;
     public static final int PLAYER_Y = 115;
+    private static final int PLAYER_SLOTS = 36;
     private static final int FLUID_ID_LOW = 16;
     private static final int FLUID_ID_HIGH = 17;
     private static final int FLUID_AMOUNT = 18;
@@ -78,26 +80,41 @@ public final class MachineContainer extends Session {
         if (robot) {
             IInventory cargo = player.worldObj.isRemote ? new InventoryBasic("oc2", false, 12) : host.robotCargo();
             for (int i = 0; i < 12; i++) {
-                addSlotToContainer(new Slot(cargo, i, CARGO_X + 1 + i % 3 * 18, BOARD_Y + 1 + i / 3 * 18) {
-
-                    @Override
-                    public boolean isItemValid(ItemStack stack) {
-                        return !"robot".equals(Content.id(stack))
-                            && inventory.isItemValidForSlot(getSlotIndex(), stack);
-                    }
-                });
+                cargoSlot(cargo, i, CARGO_X + 1 + i % 3 * 18, BOARD_Y + 1 + i / 3 * 18);
             }
         }
         firstPlayerSlot = inventorySlots.size();
-        for (int i = 0; i < 36; i++) {
+        for (int i = 0; i < PLAYER_SLOTS; i++) {
             int row = i / 9;
             addSlotToContainer(
                 new Slot(
                     player.inventory,
-                    (i + 9) % 36,
+                    (i + 9) % PLAYER_SLOTS,
                     PANEL_X + 8 + i % 9 * 18,
                     PLAYER_Y + 1 + row * 18 + (row == 3 ? 4 : 0)));
         }
+        // The equipment slot is independent of robot.select() and the twelve cargo slots.
+        // Append it after the hotbar so add-ons can keep their existing slot numbers.
+        if (robot) {
+            IInventory tool = player.worldObj.isRemote ? new InventoryBasic("oc2", false, 1)
+                : ((RobotEntity) host).robotTool();
+            cargoSlot(tool, 0, x + 80, y + 58);
+        }
+    }
+
+    private void cargoSlot(IInventory cargo, int index, int x, int y) {
+        addSlotToContainer(new Slot(cargo, index, x, y) {
+
+            @Override
+            public boolean isItemValid(ItemStack stack) {
+                return stack != null && !"robot".equals(Content.id(stack))
+                    && inventory.isItemValidForSlot(getSlotIndex(), stack);
+            }
+        });
+    }
+
+    public Slot toolSlot() {
+        return mode() == ROBOT_INVENTORY ? getSlot(firstPlayerSlot + PLAYER_SLOTS) : null;
     }
 
     public static MachineContainer open(int id, EntityPlayer player, World world, int x, int y, int z) {
@@ -113,10 +130,22 @@ public final class MachineContainer extends Session {
             || (!world.isRemote && !tile.canUse(player))) return null;
         if (id == REMOTE_TERMINAL || id == KEYBOARD) {
             if (!(id == REMOTE_TERMINAL ? "terminal" : "keyboard").equals(tile.kind())) return null;
+            if (id == KEYBOARD && !world.isRemote && tile.keyboardBlocked()) return null;
             return new MachineContainer(player, tile);
         }
         if (!(tile instanceof MachineHost computer) || computer.robot()) return null;
         return new MachineContainer(player, computer, id == COMPUTER_TERMINAL);
+    }
+
+    @Override
+    public boolean canDragIntoSlot(Slot slot) {
+        // Vanilla rewrites occupied slots during a drag even if the stack limit is already reached.
+        // Replacing a card with a copy of the cursor stack would discard the device's live state.
+        return !(slot instanceof Socket) || !powered() && !slot.getHasStack();
+    }
+
+    private boolean isCardSlot(int index) {
+        return index >= (host.robot() ? 8 : 10) && index < hardwareSlots;
     }
 
     public int boardX() {
@@ -164,15 +193,19 @@ public final class MachineContainer extends Session {
             return null;
         if (slotId >= 0 && slotId < hardwareSlots) {
             if (powered()) return null;
-            // Vanilla may copy the card for a hotbar swap before calling decrStackSize.
-            if (!player.worldObj.isRemote && slotId >= 10 && host instanceof ComputerTile computer) {
-                computer.saveOCDevices();
-            }
             // Vanilla's hotbar-swap path ignores Slot.getSlotStackLimit() on insertion.
             if (click == 2 && button >= 0 && button < 9 && !getSlot(slotId).getHasStack()) {
                 ItemStack hotbar = player.inventory.getStackInSlot(button);
                 if (hotbar != null && hotbar.stackSize > 1) return null;
             }
+        }
+        // A hotbar swap copies before removing. Double-click collection starts anywhere in the
+        // container and compares tags before calling decrStackSize. Shift-click saves in transferStackInSlot.
+        if (!player.worldObj.isRemote && click != 1
+            && click != 5
+            && !powered()
+            && (click == 6 || isCardSlot(slotId) && getSlot(slotId).getHasStack())) {
+            host.saveInstalledDevices();
         }
         return super.slotClick(slotId, button, click, player);
     }
@@ -183,22 +216,14 @@ public final class MachineContainer extends Session {
             return null;
         Slot source = getSlot(index);
         if (!source.getHasStack() || !source.canTakeStack(player)) return null;
-        if (!player.worldObj.isRemote && index >= 10
-            && index < hardwareSlots
-            && host instanceof ComputerTile computer) {
-            computer.saveOCDevices();
-        }
+        if (!player.worldObj.isRemote && isCardSlot(index)) host.saveInstalledDevices();
         ItemStack stack = source.getStack();
         ItemStack before = stack.copy();
-        if (index < firstPlayerSlot) {
-            mergeItemStack(stack, firstPlayerSlot, inventorySlots.size(), true);
+        if (index < firstPlayerSlot || index >= firstPlayerSlot + PLAYER_SLOTS) {
+            // Shift-click never equips an item, even if cargo or the player's inventory is full.
+            mergeItemStack(stack, firstPlayerSlot, firstPlayerSlot + PLAYER_SLOTS, true);
         } else {
-            // 1.7.10's mergeItemStack merges into occupied slots without checking their type or size limit.
-            for (int i = 0; i < hardwareSlots && stack.stackSize > 0; i++) {
-                Slot socket = getSlot(i);
-                if (!socket.getHasStack() && socket.isItemValid(stack)) socket.putStack(stack.splitStack(1));
-            }
-            if (stack.stackSize > 0 && firstPlayerSlot > hardwareSlots) insertCargo(stack);
+            insertFromPlayer(stack, inventorySlots, hardwareSlots, firstPlayerSlot);
         }
         if (stack.stackSize == before.stackSize) return null;
         if (stack.stackSize == 0) source.putStack(null);
@@ -207,17 +232,25 @@ public final class MachineContainer extends Session {
         return before;
     }
 
-    private void insertCargo(ItemStack stack) {
+    // 1.7.10's mergeItemStack merges into occupied slots without checking their type or size limit.
+    // Only the range before the player's inventory is eligible. The equipment slot is after the hotbar.
+    static void insertFromPlayer(ItemStack stack, List<Slot> slots, int hardwareSlots, int firstPlayerSlot) {
+        for (int i = 0; i < hardwareSlots && stack.stackSize > 0; i++) {
+            Slot socket = slots.get(i);
+            if (!socket.getHasStack() && socket.isItemValid(stack)) socket.putStack(stack.splitStack(1));
+        }
         for (int pass = 0; pass < 2; pass++) {
             for (int i = hardwareSlots; i < firstPlayerSlot && stack.stackSize > 0; i++) {
-                Slot slot = getSlot(i);
+                Slot slot = slots.get(i);
                 if (!slot.isItemValid(stack)) continue;
                 int limit = Math.min(stack.getMaxStackSize(), slot.getSlotStackLimit());
                 ItemStack target = slot.getStack();
                 if (pass == 0 && target != null
-                    && target.stackSize < limit
                     && target.isItemEqual(stack)
                     && ItemStack.areItemStackTagsEqual(target, stack)) {
+                    // Modded items can derive their own limit from damage or NBT.
+                    limit = Math.min(limit, target.getMaxStackSize());
+                    if (target.stackSize >= limit) continue;
                     int count = Math.min(stack.stackSize, limit - target.stackSize);
                     target.stackSize += count;
                     stack.stackSize -= count;
@@ -231,13 +264,16 @@ public final class MachineContainer extends Session {
 
     @Override
     public void detectAndSendChanges() {
+        if (!isCurrent()) return;
         super.detectAndSendChanges();
         if (hardwareSlots == 0 || host.world().isRemote || crafters.isEmpty()) return;
         if (mode() == COMPUTER_INVENTORY) {
             // External drives may supply boot firmware. Only share the presence of a cartridge with the GUI.
             boolean present = false;
             for (DeviceTile device : host.peripherals()) {
-                if (!device.isInvalid() && "flash_drive".equals(device.kind()) && device.getStackInSlot(0) != null) {
+                if (!device.isInvalid() && "flash_drive".equals(device.kind())
+                    && device.driveInventory()
+                        .getStackInSlot(0) != null) {
                     present = true;
                     break;
                 }

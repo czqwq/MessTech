@@ -11,7 +11,10 @@ import net.minecraft.client.gui.inventory.GuiContainer;
 import net.minecraft.client.resources.I18n;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.world.World;
+import net.minecraftforge.client.event.RenderGameOverlayEvent;
+import net.minecraftforge.common.MinecraftForge;
 
+import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
 import li.cil.oc2.gui.MachineContainer;
@@ -48,13 +51,62 @@ public abstract class MachineGui extends GuiContainer {
         tools = remote ? SERIAL_TOOLS : inventory ? INVENTORY_TOOLS : TERMINAL_TOOLS;
     }
 
+    public static void initialize() {
+        MinecraftForge.EVENT_BUS.register(new KeyboardOverlay());
+    }
+
+    /** Let the player see the projection without changing a global HUD preference or unbinding hotbar keys. */
+    public static final class KeyboardOverlay {
+
+        @SubscribeEvent
+        public void beforeOverlay(RenderGameOverlayEvent.Pre event) {
+            if (event.type == RenderGameOverlayEvent.ElementType.HOTBAR
+                && Minecraft.getMinecraft().currentScreen instanceof KeyboardScreen) {
+                event.setCanceled(true);
+            }
+        }
+    }
+
     public static GuiScreen open(int id, EntityPlayer player, World world, int x, int y, int z) {
         MachineContainer session = MachineContainer.open(id, player, world, x, y, z);
-        if (session == null) return null;
+        if (session == null) return unavailable();
         return switch (id) {
             case MachineContainer.COMPUTER_INVENTORY, MachineContainer.ROBOT_INVENTORY -> new HardwareScreen(session);
             case MachineContainer.KEYBOARD -> new KeyboardScreen(session);
             default -> new TerminalScreen(session, id == MachineContainer.REMOTE_TERMINAL_SETTINGS);
+        };
+    }
+
+    /**
+     * FML assigns the server window ID to player.openContainer after it displays the screen. If a
+     * robot or tile vanished between the two opens, returning null would redirect the machine's
+     * slot updates to the player's inventory. Keep an empty window until the ID is known.
+     */
+    public static GuiScreen unavailable() {
+        return new GuiScreen() {
+
+            private final UnavailableWindow discardedWindow = new UnavailableWindow();
+
+            @Override
+            public void initGui() {
+                mc.thePlayer.openContainer = discardedWindow;
+            }
+
+            @Override
+            public void updateScreen() {
+                if (mc.thePlayer != null && mc.currentScreen == this
+                    && discardedWindow.mayClose(mc.thePlayer.openContainer)) {
+                    mc.thePlayer.closeScreen();
+                }
+            }
+
+            @Override
+            protected void keyTyped(char character, int code) {}
+
+            @Override
+            public boolean doesGuiPauseGame() {
+                return false;
+            }
         };
     }
 

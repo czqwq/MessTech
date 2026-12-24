@@ -1,4 +1,8 @@
+/* SPDX-License-Identifier: MIT */
+
 package li.cil.oc2.net;
+
+import java.util.BitSet;
 
 import net.minecraft.entity.player.EntityPlayerMP;
 
@@ -15,6 +19,7 @@ public final class Command implements IMessage {
 
     static final int MAX_INPUT = 4096;
     static final int MAX_KEY = 767;
+    static final int MAX_PRESSED = 32;
     static final int POWER = 0;
     static final int SWITCH = 1;
     static final int INPUT = 2;
@@ -23,6 +28,7 @@ public final class Command implements IMessage {
     static final int RESYNC = 5;
     static final int WATCH = 6;
     static final int HISTORY = 7;
+    static final int KEY_STATE = 8;
 
     int operation;
     int dimension;
@@ -31,6 +37,7 @@ public final class Command implements IMessage {
     long oldestLine;
     int a, b, c;
     byte[] bytes;
+    BitSet keys;
     boolean valid;
 
     public Command() {}
@@ -72,6 +79,13 @@ public final class Command implements IMessage {
                 b = in.readUnsignedByte();
                 if (a < 1 || a > MAX_KEY || b > 1) return;
             }
+            case KEY_STATE -> {
+                if (size > MAX_KEY / 8 + 1) return;
+                byte[] bitmap = new byte[size];
+                in.readBytes(bitmap);
+                keys = BitSet.valueOf(bitmap);
+                if (keys.get(0) || keys.length() > MAX_KEY + 1 || keys.cardinality() > MAX_PRESSED) return;
+            }
             case CONFIGURE -> {
                 if (size != 5) return;
                 a = in.readUnsignedByte();
@@ -107,6 +121,7 @@ public final class Command implements IMessage {
             case INPUT -> out.writeBytes(bytes);
             case KEY -> out.writeShort(a)
                 .writeByte(b);
+            case KEY_STATE -> out.writeBytes(keys.toByteArray());
             case CONFIGURE -> out.writeByte(a)
                 .writeInt(b);
             case WATCH -> out.writeInt(a)

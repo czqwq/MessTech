@@ -39,7 +39,7 @@ final class Fluids {
         return stack == null || stack.amount <= 0 || stack.getFluid() == null;
     }
 
-    private static FluidStack sized(FluidStack stack, int amount) {
+    static FluidStack sized(FluidStack stack, int amount) {
         return new FluidStack(stack, amount);
     }
 
@@ -154,13 +154,21 @@ final class Fluids {
         }
     }
 
-    /** The robot's own tank is not a sided external handler. */
+    /** A robot tank has one physical reservoir. External callers must also validate the robot on each operation. */
     static final class Tank implements Port {
 
         private final IFluidTank tank;
+        private final BooleanSupplier available;
+        private final Runnable changed;
 
         Tank(IFluidTank tank) {
+            this(tank, () -> true, () -> {});
+        }
+
+        Tank(IFluidTank tank, BooleanSupplier available, Runnable changed) {
             this.tank = tank;
+            this.available = available;
+            this.changed = changed;
         }
 
         @Override
@@ -169,20 +177,41 @@ final class Fluids {
         }
 
         @Override
+        public int size() {
+            return available.getAsBoolean() ? 1 : 0;
+        }
+
+        @Override
         public FluidTankInfo info(int index) {
-            WorldDevices.check(index, 1);
-            return tank.getInfo();
+            WorldDevices.check(index, size());
+            FluidTankInfo info = tank.getInfo();
+            return new FluidTankInfo(empty(info.fluid) ? null : info.fluid.copy(), info.capacity);
         }
 
         @Override
         public FluidStack drain(int amount, FluidStack type, boolean execute) {
-            if (type != null && !type.isFluidEqual(tank.getFluid())) return null;
-            return tank.drain(amount, execute);
+            if (amount <= 0 || !available.getAsBoolean() || type != null && !type.isFluidEqual(tank.getFluid())) {
+                return null;
+            }
+            FluidStack removed = tank.drain(amount, execute);
+            if (execute && !empty(removed)) markChanged();
+            return removed;
         }
 
         @Override
         public int fill(FluidStack stack, boolean execute) {
-            return tank.fill(stack.copy(), execute);
+            if (empty(stack) || !available.getAsBoolean()) return 0;
+            int amount = tank.fill(stack.copy(), execute);
+            if (execute && amount > 0) markChanged();
+            return amount;
+        }
+
+        private void markChanged() {
+            try {
+                changed.run();
+            } catch (RuntimeException error) {
+                OC2.LOG.warn("Robot failed to mark its chunk after changing the tank", error);
+            }
         }
     }
 
@@ -209,8 +238,16 @@ final class Fluids {
             return BUCKET * level / 3;
         }
 
-        private void setLevel(int level) {
-            ((BlockCauldron) Blocks.cauldron).func_150024_a(at.world, at.x, at.y, at.z, level);
+        private boolean setLevel(int level) {
+            try {
+                ((BlockCauldron) Blocks.cauldron).func_150024_a(at.world, at.x, at.y, at.z, level);
+            } catch (RuntimeException error) {
+                // Vanilla writes the metadata before notifying comparators. A failing listener must not refund it.
+                if (!at.loaded() || at.block() != Blocks.cauldron || level() != level) throw error;
+                OC2.LOG.warn("Neighbor notification failed after setting cauldron level", error);
+                return true;
+            }
+            return at.loaded() && at.block() == Blocks.cauldron && level() == level;
         }
 
         @Override
@@ -230,7 +267,7 @@ final class Fluids {
             for (int next = 0; next < current; next++) {
                 int difference = volume(current) - volume(next);
                 if (difference > amount) continue;
-                if (execute) setLevel(next);
+                if (execute && !setLevel(next)) return null;
                 return new FluidStack(FluidRegistry.WATER, difference);
             }
             return null;
@@ -243,7 +280,7 @@ final class Fluids {
             for (int next = 3; next > current; next--) {
                 int difference = volume(next) - volume(current);
                 if (difference > stack.amount) continue;
-                if (execute) setLevel(next);
+                if (execute && !setLevel(next)) return 0;
                 return difference;
             }
             return 0;
@@ -315,7 +352,6 @@ final class Fluids {
             if (stack.amount < BUCKET || stack.tag != null || !supported(at) || !empty(source())) return 0;
             Fluid fluid = stack.getFluid();
             World world = at.world;
-            if (world.captureBlockSnapshots || world.restoringBlockSnapshots) return 0;
             if (fluid == FluidRegistry.WATER && world.provider.isHellWorld) return 0;
             Block place = fluid == FluidRegistry.WATER ? Blocks.flowing_water
                 : fluid == FluidRegistry.LAVA ? Blocks.flowing_lava : fluid.getBlock();
@@ -354,6 +390,49 @@ final class Fluids {
         }
     }
 
+    /** Simulate the drain and both sides' granularity without mutating either endpoint. */
+    static FluidStack plan(Port source, Port target, int amount, int sourceTank) {
+        if (sourceTank < -1) throw new IllegalArgumentException("tank out of range: " + sourceTank);
+        if (amount <= 0 || source.identity() == target.identity()) return null;
+        return exact(source, target, sample(source, amount, sourceTank));
+    }
+
+    private static FluidStack sample(Port source, int amount, int sourceTank) {
+        FluidStack requested = null;
+        int limit = amount;
+        if (sourceTank >= 0) {
+            // Forge 1.7 handlers select by fluid, not physical tank. Restrict both type and visible amount.
+            requested = source.info(sourceTank).fluid;
+            if (empty(requested)) return null;
+            limit = Math.min(requested.amount, amount);
+        }
+        FluidStack available = source.drain(limit, requested, false);
+        if (empty(available) || requested != null && !available.isFluidEqual(requested)) return null;
+        return sized(available, Math.min(available.amount, limit));
+    }
+
+    private static FluidStack exact(Port source, Port target, FluidStack offer) {
+        if (empty(offer)) return null;
+        int accepted = Math.min(offer.amount, target.fill(offer.copy(), false));
+        if (accepted <= 0) return null;
+        // A whole bucket or a cauldron level must not be split by a partially filled destination.
+        FluidStack exact = source.drain(accepted, offer, false);
+        if (empty(exact) || exact.amount > accepted || !offer.isFluidEqual(exact)) return null;
+        if (exact.amount != accepted && target.fill(exact.copy(), false) != exact.amount) return null;
+        return exact.copy();
+    }
+
+    static void restore(Port source, FluidStack removed, int remaining, Consumer<FluidStack> overflow) {
+        if (remaining <= 0) return;
+        int returned = 0;
+        try {
+            returned = Math.max(0, source.fill(sized(removed, remaining), true));
+        } catch (RuntimeException error) {
+            OC2.LOG.warn("Fluid handler refused rollback", error);
+        }
+        if (returned < remaining) overflow.accept(sized(removed, remaining - returned));
+    }
+
     static int transfer(List<Port> sources, List<Port> targets, int amount, int sourceTank) {
         return transfer(
             sources,
@@ -370,27 +449,14 @@ final class Fluids {
         if (amount <= 0) return 0;
         boolean validTank = sourceTank < 0;
         for (Port source : sources) {
-            FluidStack requested = null;
-            int limit = amount;
-            if (sourceTank >= 0) {
-                if (sourceTank >= source.size()) continue;
-                validTank = true;
-                // Forge 1.7 handlers select by fluid, not physical tank. Restrict both type and visible amount.
-                requested = source.info(sourceTank).fluid;
-                if (empty(requested)) continue;
-                limit = Math.min(requested.amount, amount);
-            }
-            FluidStack available = source.drain(limit, requested, false);
-            if (empty(available) || requested != null && !available.isFluidEqual(requested)) continue;
-            FluidStack offer = sized(available, Math.min(available.amount, limit));
+            if (sourceTank >= 0 && sourceTank >= source.size()) continue;
+            validTank = true;
+            FluidStack offer = sample(source, amount, sourceTank);
+            if (empty(offer)) continue;
             for (Port target : targets) {
                 if (source.identity() == target.identity()) continue;
-                int accepted = Math.min(offer.amount, target.fill(offer, false));
-                if (accepted <= 0) continue;
-                // A whole bucket or a cauldron level must not be split by a partially filled destination.
-                FluidStack exact = source.drain(accepted, offer, false);
-                if (empty(exact) || exact.amount > accepted || !offer.isFluidEqual(exact)) continue;
-                if (exact.amount != accepted && target.fill(exact, false) != exact.amount) continue;
+                FluidStack exact = exact(source, target, offer);
+                if (exact == null) continue;
                 FluidStack removed = source.drain(exact.amount, offer, true);
                 if (empty(removed)) return 0;
                 int filled = 0;
@@ -400,16 +466,7 @@ final class Fluids {
                     }
                     return filled;
                 } finally {
-                    int remaining = removed.amount - filled;
-                    if (remaining > 0) {
-                        int returned = 0;
-                        try {
-                            returned = Math.max(0, source.fill(sized(removed, remaining), true));
-                        } catch (RuntimeException error) {
-                            OC2.LOG.warn("Fluid handler refused rollback", error);
-                        }
-                        if (returned < remaining) overflow.accept(sized(removed, remaining - returned));
-                    }
+                    restore(source, removed, removed.amount - filled, overflow);
                 }
             }
         }

@@ -6,9 +6,11 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertThrows;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import org.junit.Assume;
 import org.junit.Rule;
@@ -34,6 +36,42 @@ public class FileExchangeTest {
         assertThrows(IOException.class, () -> exchange.save("large", new byte[FileCard.MAX_SIZE + 1]));
         assertFalse(Files.exists(game.resolve("oc2/unsafe")));
         assertArrayEquals(file, Files.readAllBytes(game.resolve("oc2/export/程序.lua")));
+    }
+
+    @Test
+    public void canceledOrLateConflictingSaveCleansUpTemporaryFile() throws IOException {
+        Path game = folder.getRoot()
+            .toPath();
+        FileExchange exchange = new FileExchange(game);
+        Path exports = game.resolve("oc2/export");
+        String name = "程序（副本）.lua";
+        AtomicInteger checks = new AtomicInteger();
+        assertThrows(IOException.class, () -> exchange.save(name, new byte[FileCard.MAX_SIZE], () -> {
+            if (checks.incrementAndGet() == 1) return false;
+            assertFalse(Files.exists(exports.resolve(name)));
+            return true;
+        }));
+        assertEquals(2, checks.get());
+        try (var files = Files.list(exports)) {
+            assertEquals(0, files.count());
+        }
+
+        checks.set(0);
+        byte[] earlier = { 12, 42, -1 };
+        assertThrows(IOException.class, () -> exchange.save(name, new byte[0], () -> {
+            if (checks.incrementAndGet() == 2) {
+                try {
+                    exchange.save(name, earlier);
+                } catch (IOException e) {
+                    throw new UncheckedIOException(e);
+                }
+            }
+            return false;
+        }));
+        assertArrayEquals(earlier, Files.readAllBytes(exports.resolve(name)));
+        try (var files = Files.list(exports)) {
+            assertEquals(1, files.count());
+        }
     }
 
     @Test

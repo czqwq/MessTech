@@ -39,6 +39,8 @@ final class NetworkEntry {
     final Set<NetworkEntry> senders;
     NetworkEntry receiver;
     long retryAfter;
+    long receiverEpoch;
+    boolean waitingForReceiver;
     int facing;
     int color;
     long revision;

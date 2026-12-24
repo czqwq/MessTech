@@ -10,6 +10,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 
 import net.minecraft.item.ItemStack;
 
@@ -49,17 +50,24 @@ final class CraftCatalog {
             gather(input, nodes);
         }
         nodes.sort(ORDER);
+        Map<UUID, PatternLayout> identities = new HashMap<>();
         for (RSNode node : nodes) {
             for (Pattern pattern : SLOTS.computeIfAbsent(node, n -> new Slots(n.slots()))
                 .read(node)) {
                 if (pattern == null) continue;
                 if (node.network != network && !RSRelay.passesPattern(network, node.network, pattern)) continue;
-                if (owners.putIfAbsent(pattern, node) == null) {
+                // Saved deliveries refer to a pattern by UUID. Never plan two different layouts under one id.
+                PatternLayout previous = identities.putIfAbsent(pattern.id(), pattern.layout());
+                if (previous != null && !previous.equals(pattern.layout())) continue;
+                owners.putIfAbsent(pattern, node);
+                List<RSNode> locations = providers.computeIfAbsent(pattern.layout(), ignored -> new ArrayList<>());
+                // Replicas add machine throughput, not more calculation branches. ORDER puts the preferred
+                // provider first. All equivalent machines remain eligible for delivery and task recovery.
+                if (locations.isEmpty()) {
                     patterns.add(pattern, node.priority);
                     for (ResourceAmount output : pattern.layout()
                         .outputs()) outputs.add((RSKey) output.resource());
                 }
-                List<RSNode> locations = providers.computeIfAbsent(pattern.layout(), ignored -> new ArrayList<>());
                 if (locations.isEmpty() || locations.get(locations.size() - 1) != node) locations.add(node);
             }
         }

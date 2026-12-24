@@ -23,9 +23,9 @@ import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import cpw.mods.fml.common.gameevent.TickEvent;
 import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
+import li.cil.oc2.block.DeviceOrientation;
 import li.cil.oc2.block.DeviceTile;
 import li.cil.oc2.projector.Framebuffer;
-import li.cil.oc2.projector.PixelBands;
 import li.cil.oc2.projector.ProjectorNetwork;
 import li.cil.oc2.projector.ProjectorStreams;
 
@@ -34,6 +34,8 @@ import li.cil.oc2.projector.ProjectorStreams;
 public final class ProjectorRenderer {
 
     private static final Map<DeviceTile, Surface> SURFACES = new IdentityHashMap<>();
+    private static final Map<DeviceTile, Long> EMPTY_UNTIL = new IdentityHashMap<>();
+    private static final int SCAN_INTERVAL = 8;
     private static final ByteBuffer BLACK = BufferUtils.createByteBuffer(Framebuffer.SIZE);
     private static final ByteBuffer TRANSFER = BufferUtils.createByteBuffer(Framebuffer.BAND_SIZE);
     private static long tick;
@@ -48,18 +50,13 @@ public final class ProjectorRenderer {
     }
 
     private static void receive(int dimension, int x, int y, int z, long session, int band, int revision,
-        byte[] payload) {
+        byte[] payload, boolean framed, int[] commit) {
         World world = Minecraft.getMinecraft().theWorld;
         if (world == null || world.provider.dimensionId != dimension || !world.blockExists(x, y, z)) return;
         if (!(world.getTileEntity(x, y, z) instanceof DeviceTile tile)) return;
         Surface surface = SURFACES.get(tile);
         if (surface == null || session != surface.session || ProjectorStreams.session(tile) != session) return;
-        if (surface.seen[band] != 0 && revision - surface.seen[band] <= 0) return;
-        byte[] raw = PixelBands.decode(payload);
-        if (raw != null) {
-            surface.pending[band] = raw;
-            surface.seen[band] = revision;
-        }
+        surface.frame.accept(band, revision, payload, framed, commit, tick);
     }
 
     @SubscribeEvent
@@ -67,6 +64,10 @@ public final class ProjectorRenderer {
         if (event.phase != TickEvent.Phase.END) return;
         tick++;
         World world = Minecraft.getMinecraft().theWorld;
+        EMPTY_UNTIL.entrySet()
+            .removeIf(
+                entry -> tick >= entry.getValue() || entry.getKey()
+                    .getWorldObj() != world);
         Iterator<Map.Entry<DeviceTile, Surface>> iterator = SURFACES.entrySet()
             .iterator();
         while (iterator.hasNext()) {
@@ -86,7 +87,8 @@ public final class ProjectorRenderer {
     public static void render(DeviceTile tile, double x, double y, double z, float partialTicks) {
         long session = ProjectorStreams.session(tile);
         if (session == 0) return;
-        ForgeDirection facing = tile.facing();
+        int orientation = tile.getBlockMetadata();
+        ForgeDirection facing = DeviceOrientation.facing("projector", orientation);
         World world = tile.getWorldObj();
         int frontX = tile.xCoord + facing.offsetX;
         int frontY = tile.yCoord + facing.offsetY;
@@ -109,7 +111,8 @@ public final class ProjectorRenderer {
         GL11.glPushMatrix();
         try {
             GL11.glTranslated(x + 0.5, y + 0.5, z + 0.5);
-            orient(facing);
+            GL11.glRotatef(-DeviceOrientation.rotationY("projector", orientation), 0, 1, 0);
+            GL11.glRotatef(-DeviceOrientation.rotationX("projector", orientation), 1, 0, 0);
             OpenGlHelper.setActiveTexture(OpenGlHelper.defaultTexUnit);
             OpenGlHelper.setLightmapTextureCoords(OpenGlHelper.lightmapTexUnit, 240, 240);
             GL11.glDisable(GL11.GL_LIGHTING);
@@ -117,7 +120,7 @@ public final class ProjectorRenderer {
             GL11.glEnable(GL11.GL_BLEND);
             GL11.glDepthMask(false);
             renderLight(session > 0);
-            if (session > 0) {
+            if (session > 0 && !EMPTY_UNTIL.containsKey(tile)) {
                 Surface surface = SURFACES.get(tile);
                 if (surface == null || session != surface.session) {
                     if (surface != null) surface.close();
@@ -125,23 +128,18 @@ public final class ProjectorRenderer {
                     surface = new Surface(session);
                     SURFACES.put(tile, surface);
                 }
-                surface.render(tile, facing);
+                surface.render(tile, orientation);
+                // Projectors pointing into the sky must not occupy all 16 display slots.
+                if (surface.mesh.faces.isEmpty()) {
+                    surface.close();
+                    SURFACES.remove(tile);
+                    EMPTY_UNTIL.put(tile, tick + SCAN_INTERVAL);
+                }
             }
         } finally {
             OpenGlHelper.setLightmapTextureCoords(OpenGlHelper.lightmapTexUnit, lastX, lastY);
             GL11.glPopMatrix();
             GL11.glPopAttrib();
-        }
-    }
-
-    private static void orient(ForgeDirection facing) {
-        switch (facing) {
-            case SOUTH -> GL11.glRotatef(180, 0, 1, 0);
-            case WEST -> GL11.glRotatef(90, 0, 1, 0);
-            case EAST -> GL11.glRotatef(-90, 0, 1, 0);
-            case UP -> GL11.glRotatef(90, 1, 0, 0);
-            case DOWN -> GL11.glRotatef(-90, 1, 0, 0);
-            default -> {}
         }
     }
 
@@ -186,29 +184,31 @@ public final class ProjectorRenderer {
     private static final class Surface {
 
         private final long session;
-        private final int[] seen = new int[Framebuffer.BAND_COUNT];
-        private final byte[][] pending = new byte[Framebuffer.BAND_COUNT][];
+        private final ProjectionFrame frame = new ProjectionFrame();
         private final ProjectionMesh mesh = new ProjectionMesh();
         private int texture;
         private long lastRender;
         private long nextRequest;
         private long nextScan;
-        private ForgeDirection orientation;
+        private int orientation = -1;
 
         private Surface(long session) {
             this.session = session;
         }
 
-        private void render(DeviceTile tile, ForgeDirection facing) {
+        private void render(DeviceTile tile, int metadata) {
             lastRender = tick;
-            if (orientation != facing || tick >= nextScan) {
-                orientation = facing;
-                nextScan = tick + 8;
-                scan(tile, facing);
+            if (orientation != metadata || tick >= nextScan) {
+                orientation = metadata;
+                nextScan = tick + SCAN_INTERVAL;
+                scan(tile);
             }
             if (mesh.faces.isEmpty()) return;
             if (tick >= nextRequest) {
-                ProjectorNetwork.watch(tile, session, seen);
+                int[] seen = frame.acknowledgement(tick);
+                ProjectorNetwork.watch(tile, session, seen, true);
+                // Older WIP servers ignore the extended watch. New ones keep the first request.
+                if (nextRequest != 0 && !frame.framed()) ProjectorNetwork.watch(tile, session, seen);
                 nextRequest = tick + 20;
             }
             GL11.glEnable(GL11.GL_TEXTURE_2D);
@@ -216,7 +216,8 @@ public final class ProjectorRenderer {
             GL11.glEnable(GL11.GL_CULL_FACE);
             GL11.glEnable(GL11.GL_POLYGON_OFFSET_FILL);
             GL11.glPolygonOffset(-1, -1);
-            GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA);
+            // Projected light adds to the wall and to other projectors. Black emits no light.
+            GL11.glBlendFunc(GL11.GL_SRC_ALPHA, GL11.GL_ONE);
             Tessellator t = Tessellator.instance;
             t.startDrawingQuads();
             for (ProjectionMesh.Face face : mesh.faces) {
@@ -229,14 +230,12 @@ public final class ProjectorRenderer {
             t.draw();
         }
 
-        private void scan(DeviceTile tile, ForgeDirection front) {
+        private void scan(DeviceTile tile) {
             World world = tile.getWorldObj();
-            int rightX = front.offsetY == 0 ? -front.offsetZ : 1;
-            int upY = front.offsetY == 0 ? 1 : 0;
-            mesh.update((forward, right, up) -> {
-                int x = tile.xCoord + front.offsetX * forward + rightX * right;
-                int y = tile.yCoord + front.offsetY * forward + upY * up;
-                int z = tile.zCoord + front.offsetZ * forward + front.offsetX * right + front.offsetY * up;
+            mesh.update(orientation, (dx, dy, dz) -> {
+                int x = tile.xCoord + dx;
+                int y = tile.yCoord + dy;
+                int z = tile.zCoord + dz;
                 return world.blockExists(x, y, z) && world.getBlock(x, y, z)
                     .isOpaqueCube();
             });
@@ -244,6 +243,7 @@ public final class ProjectorRenderer {
 
         private boolean upload() {
             if (texture != 0) GL11.glBindTexture(GL11.GL_TEXTURE_2D, texture);
+            byte[][] pending = frame.pending;
             int first = 0;
             while (first < pending.length && pending[first] == null) first++;
             if (first == pending.length) return texture != 0;

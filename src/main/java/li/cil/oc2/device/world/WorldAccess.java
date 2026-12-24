@@ -31,14 +31,19 @@ import net.minecraftforge.common.util.ForgeDirection;
 import net.minecraftforge.event.ForgeEventFactory;
 import net.minecraftforge.event.entity.player.EntityInteractEvent;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
+import net.minecraftforge.fluids.FluidTank;
 import net.minecraftforge.fluids.IFluidHandler;
+import net.minecraftforge.fluids.IFluidTank;
 
 import com.mojang.authlib.GameProfile;
 
 import cpw.mods.fml.common.eventhandler.Event;
 import li.cil.oc2.Config;
+import li.cil.oc2.Content;
 import li.cil.oc2.MachineHost;
+import li.cil.oc2.block.ComputerTile;
 import li.cil.oc2.block.DeviceTile;
+import li.cil.oc2.robot.RobotEntity;
 
 /** Geometry and Forge protection checks for a single face. Never retain a live external handler across requests. */
 final class WorldAccess {
@@ -53,6 +58,7 @@ final class WorldAccess {
     final int y;
     final int z;
     final ForgeDirection side;
+    private final RobotPort controller;
 
     WorldAccess(MachineHost host, int x, int y, int z, ForgeDirection side) {
         this.host = host;
@@ -61,6 +67,7 @@ final class WorldAccess {
         this.y = y;
         this.z = z;
         this.side = side;
+        this.controller = host instanceof RobotEntity robot ? new RobotPort(robot) : null;
     }
 
     static WorldAccess neighbor(MachineHost host, int x, int y, int z, ForgeDirection dir) {
@@ -69,7 +76,10 @@ final class WorldAccess {
     }
 
     boolean loaded() {
-        return world instanceof WorldServer && !world.isRemote && host.world() == world && world.blockExists(x, y, z);
+        return world instanceof WorldServer && !world.isRemote
+            && host.world() == world
+            && world.blockExists(x, y, z)
+            && (controller == null || controller.current());
     }
 
     Block block() {
@@ -132,10 +142,44 @@ final class WorldAccess {
     }
 
     private boolean ownerAllows(TileEntity target) {
+        if (target instanceof ComputerTile computer) return machineAllowed(computer);
         return !Config.ownerOnly || !(target instanceof DeviceTile device)
             || device.owner() == null
             || device.owner()
                 .equals(host.owner());
+    }
+
+    private boolean machineAllowed(MachineHost target) {
+        // A Forge fake player's UUID is used only for the region's protection event, never as the owner's identity.
+        return target != host && WorldDevices.ownersMatch(Config.ownerOnly, host.owner(), target.owner());
+    }
+
+    private boolean computerPresent(ComputerTile computer) {
+        return machineAllowed(computer) && computer.world() == world
+            && computer.x() == x
+            && computer.y() == y
+            && computer.z() == z
+            && tile() == computer
+            && block() == Content.block("computer");
+    }
+
+    boolean computerFront(ComputerTile computer) {
+        return computerPresent(computer) && side == computer.facing();
+    }
+
+    private Items.Inventory computerPort(ComputerTile computer) {
+        if (!computerPresent(computer)) throw new IllegalArgumentException("computer unavailable");
+        IInventory hardware = computer.hardware();
+        return Items.machine(
+            hardware,
+            computer,
+            () -> computerPresent(computer) && computer.hardware() == hardware,
+            () -> computerPresent(computer) && computer.hardware() == hardware
+                && canNotifyNeighbors()
+                && !computer.active()
+                && computer.state()
+                    .hardwareIdle(),
+            computer::saveInstalledDevices);
     }
 
     void requireAccess() {
@@ -144,7 +188,9 @@ final class WorldAccess {
 
     boolean canNotifyNeighbors() {
         // TileEntity.markDirty() and comparator updates can walk two blocks horizontally.
-        return loaded() && world.checkChunksExist(x - 2, y, z - 2, x + 2, y, z + 2);
+        return loaded() && !world.captureBlockSnapshots
+            && !world.restoringBlockSnapshots
+            && world.checkChunksExist(x - 2, y, z - 2, x + 2, y, z + 2);
     }
 
     AxisAlignedBB bounds() {
@@ -168,26 +214,95 @@ final class WorldAccess {
         return loaded() && !entity.isDead && entity.worldObj == world && entity.boundingBox.intersectsWith(bounds());
     }
 
+    /** A robot may be in two bounding boxes while moving. Only its centre cell provides access. */
+    private final class RobotPort {
+
+        private final RobotEntity robot;
+        private final double startX;
+        private final double startY;
+        private final double startZ;
+        private final int entityId;
+
+        RobotPort(RobotEntity robot) {
+            this.robot = robot;
+            startX = robot.posX;
+            startY = robot.posY;
+            startZ = robot.posZ;
+            entityId = robot.getEntityId();
+            if (robot != host && (!current() || MinecraftForge.EVENT_BUS.post(new EntityInteractEvent(player(), robot))
+                || !current())) {
+                throw new IllegalArgumentException("robot removed or protected");
+            }
+        }
+
+        private boolean current() {
+            return robot.canAccessCargo() && robot.world() == world
+                && robot.posX == startX
+                && robot.posY == startY
+                && robot.posZ == startZ
+                && robot.getEntityId() == entityId
+                && world.getEntityByID(entityId) == robot
+                && (robot == host ? world.blockExists(robot.x(), robot.y(), robot.z())
+                    : machineAllowed(robot) && robotAtTarget(robot) && present(robot));
+        }
+
+        Items.Inventory items() {
+            IInventory cargo = robot.robotCargo();
+            return Items.machine(
+                cargo,
+                robot,
+                () -> current() && robot.robotCargo() == cargo,
+                () -> current() && robot.robotCargo() == cargo
+                    && !world.captureBlockSnapshots
+                    && !world.restoringBlockSnapshots,
+                null);
+        }
+
+        Fluids.Port tank() {
+            FluidTank tank = robot.tank();
+            return new Fluids.Tank(
+                tank,
+                () -> current() && robot.tank() == tank
+                    && !world.captureBlockSnapshots
+                    && !world.restoringBlockSnapshots,
+                robot::changed);
+        }
+    }
+
+    private boolean robotAtTarget(RobotEntity robot) {
+        return robot != host && robot.world() == world && robot.x() == x && robot.y() == y && robot.z() == z;
+    }
+
+    Items.Inventory localCargo() {
+        return controller == null ? Items.internal(host.robotCargo()) : controller.items();
+    }
+
+    Fluids.Port localTank(IFluidTank tank) {
+        if (controller == null) return new Fluids.Tank(tank);
+        if (controller.robot.tank() != tank) throw new IllegalArgumentException("unexpected robot tank");
+        return controller.tank();
+    }
+
     int slots() {
-        List<Items.Port> ports = items(false);
+        List<Items.Port> ports = items(false, 1);
         return ports.isEmpty() ? 0
             : ports.get(0)
                 .size();
     }
 
     int physicalSlots() {
-        List<Items.Port> ports = items(false);
+        List<Items.Port> ports = items(false, 1);
         return ports.isEmpty() ? 0 : ((Items.Inventory) ports.get(0)).physicalSize();
     }
 
     Items.Inventory inventory() {
-        List<Items.Port> ports = items(false);
+        List<Items.Port> ports = items(false, 1);
         if (ports.isEmpty()) throw new IllegalArgumentException("no inventory");
         return (Items.Inventory) ports.get(0);
     }
 
     String inventoryName() {
-        Object source = inventory().identity();
+        Object source = inventory().owner();
         return source instanceof Entity entity ? EntityList.getEntityString(entity) : block().getUnlocalizedName();
     }
 
@@ -209,7 +324,6 @@ final class WorldAccess {
     }
 
     private boolean usable(IInventory inventory) {
-        // OC2 drive access is governed by the controller's owner, not the fake player's UUID.
         if (inventory instanceof DeviceTile device) return ownerAllows(device);
         return inventory.isUseableByPlayer(player());
     }
@@ -230,20 +344,42 @@ final class WorldAccess {
     }
 
     List<Items.Port> items(boolean allowWorld) {
+        return items(allowWorld, MAX_HANDLERS);
+    }
+
+    private List<Items.Port> items(boolean allowWorld, int limit) {
         requireAccess();
         List<Items.Port> ports = new ArrayList<>();
         TileEntity target = tile();
-        if (target instanceof IInventory inventory) {
+        if (target instanceof ComputerTile computer) {
+            ports.add(computerPort(computer));
+        } else if (target instanceof DeviceTile device) {
+            // This controller has passed the owner and Forge checks. Anonymous automation uses the tile instead.
+            if (device.isDrive()) {
+                ports.add(
+                    Items.machine(
+                        device.driveInventory(),
+                        device,
+                        () -> tile() == device && ownerAllows(device),
+                        () -> tile() == device && ownerAllows(device) && canNotifyNeighbors(),
+                        null));
+            }
+        } else if (target instanceof IInventory inventory) {
             if (inventory instanceof TileEntityChest && block() instanceof BlockChest chest) {
                 inventory = chest(chest);
                 if (inventory == null) throw new IllegalArgumentException("chest obstructed");
             }
             ports.add(itemPort(inventory, target));
         }
-        for (Entity entity : entities()) {
-            if (entity instanceof IInventory inventory && mayUse(entity)) {
-                ports.add(itemPort(inventory, null));
-                if (ports.size() >= MAX_HANDLERS) break;
+        // A single-device read must not dispatch interaction events to unrelated entities in the block.
+        if (ports.size() < limit) {
+            for (Entity entity : entities()) {
+                if (entity instanceof RobotEntity robot && robotAtTarget(robot)) {
+                    ports.add(new RobotPort(robot).items());
+                } else if (entity instanceof IInventory inventory && mayUse(entity)) {
+                    ports.add(itemPort(inventory, null));
+                }
+                if (ports.size() >= limit) break;
             }
         }
         if (tile() != target) throw new IllegalStateException("inventory removed");
@@ -254,19 +390,23 @@ final class WorldAccess {
     }
 
     int tanks() {
-        List<Fluids.Port> ports = fluids(false);
+        List<Fluids.Port> ports = fluids(false, 1);
         return ports.isEmpty() ? 0
             : ports.get(0)
                 .size();
     }
 
     Fluids.Port tank() {
-        List<Fluids.Port> ports = fluids(false);
+        List<Fluids.Port> ports = fluids(false, 1);
         if (ports.isEmpty()) throw new IllegalArgumentException("no fluid container");
         return ports.get(0);
     }
 
     List<Fluids.Port> fluids(boolean allowWorld) {
+        return fluids(allowWorld, MAX_HANDLERS);
+    }
+
+    private List<Fluids.Port> fluids(boolean allowWorld, int limit) {
         requireAccess();
         List<Fluids.Port> ports = new ArrayList<>();
         TileEntity target = tile();
@@ -281,17 +421,21 @@ final class WorldAccess {
                     () -> tile() == target && canNotifyNeighbors()
                         && (!(target instanceof IInventory inventory) || usable(inventory))));
         } else if (block() == Blocks.cauldron) ports.add(new Fluids.Cauldron(this));
-        for (Entity entity : entities()) {
-            if (entity instanceof IFluidHandler handler && mayUse(entity)) {
-                if (entity instanceof IInventory inventory && !usable(inventory)) {
-                    throw new IllegalArgumentException("tank protected");
+        if (ports.size() < limit) {
+            for (Entity entity : entities()) {
+                if (entity instanceof RobotEntity robot && robotAtTarget(robot)) {
+                    ports.add(new RobotPort(robot).tank());
+                } else if (entity instanceof IFluidHandler handler && mayUse(entity)) {
+                    if (entity instanceof IInventory inventory && !usable(inventory)) {
+                        throw new IllegalArgumentException("tank protected");
+                    }
+                    ports.add(
+                        new Fluids.Handler(
+                            handler,
+                            side,
+                            () -> present(entity) && (!(entity instanceof IInventory inventory) || usable(inventory))));
                 }
-                ports.add(
-                    new Fluids.Handler(
-                        handler,
-                        side,
-                        () -> present(entity) && (!(entity instanceof IInventory inventory) || usable(inventory))));
-                if (ports.size() >= MAX_HANDLERS) break;
+                if (ports.size() >= limit) break;
             }
         }
         if (tile() != target) throw new IllegalStateException("tank removed");

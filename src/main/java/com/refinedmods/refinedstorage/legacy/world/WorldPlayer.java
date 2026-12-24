@@ -5,6 +5,8 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.WeakHashMap;
 
+import net.minecraft.init.Items;
+import net.minecraft.item.ItemBucket;
 import net.minecraft.item.ItemStack;
 import net.minecraft.network.NetHandlerPlayServer;
 import net.minecraft.network.NetworkManager;
@@ -30,6 +32,7 @@ final class WorldPlayer extends FakePlayer {
 
     private boolean busy;
     private ItemStack hand;
+    private boolean bucket;
 
     private WorldPlayer(WorldServer world) {
         super(world, PROFILE);
@@ -76,6 +79,25 @@ final class WorldPlayer extends FakePlayer {
         inventory.currentItem = 0;
         inventory.mainInventory[0] = stack;
         hand = stack;
+        bucket = false;
+    }
+
+    void holdBucket(ItemStack stack) {
+        hold(stack);
+        bucket = true;
+    }
+
+    /** A cancellation handler may have changed hotbar selection or moved the stack to a different slot. */
+    boolean reclaim(ItemStack stack) {
+        for (int i = 0; i < inventory.getSizeInventory(); i++) {
+            if (inventory.getStackInSlot(i) == stack) {
+                inventory.setInventorySlotContents(i, null);
+                return true;
+            }
+        }
+        if (inventory.getItemStack() != stack) return false;
+        inventory.setItemStack(null);
+        return true;
     }
 
     void release(RSNode node) {
@@ -83,13 +105,24 @@ final class WorldPlayer extends FakePlayer {
             // Return extra drops pushed straight into a player's inventory by modded harvest handlers.
             // The held stack itself is either a synthetic tool or accounted for by the constructor.
             if (openContainer != inventoryContainer) closeScreen();
+            ItemStack cursor = inventory.getItemStack();
+            inventory.setItemStack(null);
+            if (cursor != null && cursor != hand && cursor.stackSize > 0) node.drop(cursor);
             for (int i = 0; i < inventory.getSizeInventory(); i++) {
                 ItemStack stack = inventory.getStackInSlotOnClosing(i);
-                if (stack != null && stack != hand && stack.stackSize > 0) node.drop(stack);
+                if (stack == null || stack == hand || stack.stackSize <= 0) continue;
+                // There is no physical bucket in the network. A handler that swaps the hand for its
+                // empty/filled counterpart must not pay that synthetic container out as another drop.
+                if (bucket && i == 0
+                    && (stack.getItem() == Items.bucket || stack.getItem() instanceof ItemBucket
+                        || ItemStack.areItemStacksEqual(stack, hand)))
+                    continue;
+                node.drop(stack);
             }
         } finally {
             inventory.clearInventory(null, -1);
             hand = null;
+            bucket = false;
             busy = false;
         }
     }

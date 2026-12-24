@@ -62,7 +62,7 @@ public final class RpcBus {
         throws IOException {
         context.reserve(RpcCodec.MAX_PAYLOAD);
         RpcBus bus = new RpcBus(context.host(), rpc, blob, event);
-        context.state(bus);
+        context.state(bus, bus.channels);
         context.onClose(bus::close);
         context.onStep(bus::step);
         context.onTick(bus::tick);
@@ -82,6 +82,10 @@ public final class RpcBus {
 
     void rebuild(List<RpcDevice> devices) {
         if (closed) return;
+        // A provider id names a slot or face. The next physical device there must not receive the
+        // previous one's already queued writes, even when both advertise the same methods.
+        UUID pendingId = pendingDeviceId();
+        Group previous = pendingId == null ? null : groups.get(pendingId);
         // A provider can be reached through multiple interfaces. A stable ordering keeps list/find deterministic.
         Map<Object, UUID> lowest = new IdentityHashMap<>();
         for (RpcDevice device : devices) {
@@ -97,7 +101,7 @@ public final class RpcBus {
             for (String alias : device.aliases()) {
                 if (alias != null && !alias.isEmpty()) group.names.add(alias);
             }
-            if (!id.equals(device.id()) || RpcCallbacks.of(device)
+            if (!id.equals(device.id()) || device.methods()
                 .isEmpty() || !published.add(device.identity())) {
                 continue;
             }
@@ -114,14 +118,29 @@ public final class RpcBus {
         }
         savedLayout = liveLayout;
         generation++;
+        if (pendingId != null && changedBinding(previous, groups.get(pendingId))) {
+            int requestId = pendingInvocation.has("id") ? RpcArguments.integer(pendingInvocation.get("id")) : 0;
+            pendingInvocation = null;
+            reply("error", requestId, "unknown device");
+        }
+        Map<DeviceAttachment, RpcDevice> bindings = new IdentityHashMap<>();
+        for (RpcDevice device : current) {
+            if (device.guarded()) bindings.put(device.attachment(), device);
+        }
+        Map<RpcDevice, RpcContext> renamed = new IdentityHashMap<>();
         Iterator<Map.Entry<RpcDevice, RpcContext>> iterator = contexts.entrySet()
             .iterator();
         while (iterator.hasNext()) {
             Map.Entry<RpcDevice, RpcContext> entry = iterator.next();
             if (current.contains(entry.getKey())) continue;
-            unmount(entry.getKey(), entry.getValue());
+            RpcDevice alias = bindings.get(
+                entry.getKey()
+                    .attachment());
+            if (alias == null) unmount(entry.getKey(), entry.getValue());
+            else renamed.put(alias, entry.getValue());
             iterator.remove();
         }
+        contexts.putAll(renamed);
         for (RpcDevice device : current) {
             if (contexts.containsKey(device)) continue;
             RpcContext context = new RpcContext(device.id(), this);
@@ -129,6 +148,35 @@ public final class RpcBus {
             device.mount(context);
         }
         sendEvent(null, "devicesChanged", null);
+    }
+
+    private UUID pendingDeviceId() {
+        if (pendingInvocation == null) return null;
+        JsonElement data = pendingInvocation.get("data");
+        if (data == null || !data.isJsonObject()) return null;
+        try {
+            return RpcArguments.uuid(RpcCodec.string(data.getAsJsonObject(), "deviceId"));
+        } catch (RuntimeException malformed) {
+            // Normal dispatch will report a malformed request.
+            return null;
+        }
+    }
+
+    private static boolean changedBinding(Group previous, Group current) {
+        if (previous == null || current == null) return true;
+        for (RpcDevice device : previous.devices) {
+            if (device.guarded() && current.devices.stream()
+                .noneMatch(d -> d.identity() == device.identity())) {
+                return true;
+            }
+        }
+        for (RpcDevice device : current.devices) {
+            if (device.guarded() && previous.devices.stream()
+                .noneMatch(d -> d.identity() == device.identity())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     void close() {
@@ -207,8 +255,14 @@ public final class RpcBus {
                     Group device = device(RpcCodec.string(invocation, "deviceId"));
                     String name = RpcCodec.string(invocation, "name");
                     JsonArray parameters = RpcCodec.parameters(invocation);
-                    Object result = RpcCallbacks.invoke(device.devices, contexts, name, parameters, blobs);
-                    reply("result", id, result);
+                    int requestId = id;
+                    RpcCallbacks.invoke(
+                        device.devices,
+                        contexts,
+                        name,
+                        parameters,
+                        blobs,
+                        result -> reply("result", requestId, result));
                 }
                 default -> throw new RpcException("unknown message type");
             }

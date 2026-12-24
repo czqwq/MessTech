@@ -22,6 +22,7 @@ public final class RSPoweredNode extends RSNode implements IEnergyReceiver, IEne
 
     private static final boolean HAS_IC2 = Loader.isModLoaded("IC2");
     private boolean ic2Registered;
+    private boolean unloaded;
     private int lastLevel = -1;
     private int syncDelay;
     long clientCapacity;
@@ -35,9 +36,13 @@ public final class RSPoweredNode extends RSNode implements IEnergyReceiver, IEne
 
     void tickPower() {
         if (worldObj == null || worldObj.isRemote || isInvalid()) return;
+        // A dormant chunk may return with its original tile instances and no validate() callback.
+        unloaded = false;
         long stored = RSEnergy.energy(this);
-        if (energy != stored) {
+        boolean overflow = stored == RSEnergy.capacity(this) && data.hasKey(RSEnergy.FRACTION);
+        if (energy != stored || overflow) {
             energy = stored;
+            if (overflow) data.removeTag(RSEnergy.FRACTION);
             markDirty();
         }
         if (HAS_IC2 && !ic2Registered && canConnectEnergy(ForgeDirection.UNKNOWN) && RSEnergy.euRatio() > 0) {
@@ -46,7 +51,7 @@ public final class RSPoweredNode extends RSNode implements IEnergyReceiver, IEne
             Industrial.load(this);
         }
         if (RSContent.isPortable(id)) {
-            boolean ready = getStackInSlot(0) != null && (!RSEnergy.required() || stored > 0);
+            boolean ready = getStackInSlot(0) != null && (!RSEnergy.required() || stored > 0) && enabled();
             if (active != ready) {
                 active = ready;
                 sync();
@@ -65,6 +70,8 @@ public final class RSPoweredNode extends RSNode implements IEnergyReceiver, IEne
     }
 
     void unloadPower() {
+        // A neighbouring conduit may still cache this tile until its next update.
+        unloaded = true;
         if (!ic2Registered) return;
         ic2Registered = false;
         Industrial.unload(this);
@@ -73,7 +80,7 @@ public final class RSPoweredNode extends RSNode implements IEnergyReceiver, IEne
     @Override
     public boolean canConnectEnergy(ForgeDirection side) {
         long capacity = RSEnergy.capacity(this);
-        return !isInvalid() && RSEnergy.required() && capacity > 0 && capacity != Long.MAX_VALUE;
+        return !unloaded && !isInvalid() && RSEnergy.required() && capacity > 0 && capacity != Long.MAX_VALUE;
     }
 
     @Override

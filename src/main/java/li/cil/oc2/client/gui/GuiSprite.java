@@ -41,6 +41,7 @@ enum GuiSprite {
     FLASH("icon/flash_memory", 16, 16),
     FLOPPY("icon/floppy", 16, 16),
     CARD("icon/card", 16, 16),
+    TOOL("icon/tool", 16, 16),
     MODULE("icon/robot_module", 16, 16);
 
     private final ResourceLocation texture;

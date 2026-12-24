@@ -23,7 +23,9 @@ import li.cil.oc2.api.API;
 import li.cil.oc2.block.ComputerTile;
 import li.cil.oc2.block.DeviceBlock;
 import li.cil.oc2.block.DeviceTile;
+import li.cil.oc2.energy.RobotBatteryItem;
 import li.cil.oc2.integration.computronics.ComputronicsCards;
+import li.cil.oc2.integration.oc.NativeUpgrades;
 import li.cil.oc2.item.DeviceBlockItem;
 import li.cil.oc2.item.HardwareItem;
 import li.cil.oc2.media.MediaImages;
@@ -62,7 +64,7 @@ public final class Content {
             ITEMS.put(id, Item.getItemFromBlock(block));
         }
         for (String id : ITEM_IDS) {
-            Item item = new HardwareItem(id);
+            Item item = "robot".equals(id) ? new RobotBatteryItem() : new HardwareItem(id);
             GameRegistry.registerItem(item, id);
             ITEMS.put(id, item);
         }
@@ -117,6 +119,23 @@ public final class Content {
         return id.equals("flash_memory") || id.equals("floppy") || id.startsWith("hard_drive_");
     }
 
+    /** A custom RAM size affects both the server's allocation and the client's display. */
+    public static int memoryCapacity(ItemStack stack, int fallback) {
+        if (stack == null || !stack.hasTagCompound()) return fallback;
+        return memoryCapacity(stack.getTagCompound(), fallback);
+    }
+
+    static int memoryCapacity(NBTTagCompound tag, int fallback) {
+        int size = 0;
+        if (tag.hasKey("oc2Capacity", 3)) {
+            size = tag.getInteger("oc2Capacity");
+        } else if (tag.hasKey("oc2", 10)) {
+            NBTTagCompound oc2 = tag.getCompoundTag("oc2");
+            if (oc2.hasKey("capacity", 3)) size = oc2.getInteger("capacity");
+        }
+        return size >= 4096 && size <= Config.MAX_MEMORY_BANK_SIZE && (size & 3) == 0 ? size : fallback;
+    }
+
     public static int capacity(ItemStack stack) {
         String kind = id(stack);
         int size = switch (kind) {
@@ -130,10 +149,12 @@ public final class Content {
             case "floppy" -> Config.floppySize;
             default -> 0;
         };
+        if (kind.startsWith("memory_")) return memoryCapacity(stack, size);
         if (media(kind) && stack.hasTagCompound()) {
             int stored = stack.getTagCompound()
                 .getInteger("oc2Capacity");
-            if (stored > 0 && stored <= Config.maxBlobCapacity) return stored;
+            // A smaller new server quota must never silently shrink an already formatted disk.
+            if (stored > 0 && stored <= Config.MEDIA_SIZE_LIMIT) return stored;
             MediaImages.Descriptor resource = MediaImages.describeLocal(image(stack));
             if (resource != null) size = Math.max(size, resource.size);
         }
@@ -162,8 +183,40 @@ public final class Content {
         if (slot <= (robot ? 5 : 8)) return id.startsWith("hard_drive_");
         if (robot && slot == 6) return id.equals("floppy");
         if (slot == (robot ? 7 : 9)) return id.equals("flash_memory");
-        return (robot ? id.endsWith("_module") : id.endsWith("_card") || ComputronicsCards.accepts(stack))
+        return (robot ? id.endsWith("_module") || ComputronicsCards.acceptsUpgrade(stack)
+            : id.endsWith("_card") || ComputronicsCards.accepts(stack)) || NativeUpgrades.accepts(stack)
             || API.accepts(robot, stack);
+    }
+
+    public static boolean validHardwareEntry(NBTTagCompound entry) {
+        return entry.hasKey("Slot", 1) && entry.hasKey("id", 2)
+            && entry.hasKey("Count", 1)
+            && entry.getByte("Count") == 1
+            && entry.hasKey("Damage", 2)
+            && (!entry.hasKey("tag") || entry.hasKey("tag", 10));
+    }
+
+    /** A mod may reject an old or malformed item tag while loading it. Never propagate that to a tooltip. */
+    public static ItemStack readHardwareItem(NBTTagCompound entry) {
+        if (!validHardwareEntry(entry)) return null;
+        try {
+            // Vanilla shares the nested "tag" compound with the stack. A driver or item may
+            // initialize it on read, including while displaying a creative inventory preview.
+            ItemStack item = ItemStack.loadItemStackFromNBT((NBTTagCompound) entry.copy());
+            return item != null && item.getItem() != null && item.stackSize == 1 ? item : null;
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
+    @SideOnly(Side.CLIENT)
+    public static String hardwareName(ItemStack stack) {
+        try {
+            return stack.getDisplayName();
+        } catch (RuntimeException invalidItemData) {
+            // A disabled or old upgrade may still be recoverable from a packed machine.
+            return String.valueOf(Item.itemRegistry.getNameForObject(stack.getItem()));
+        }
     }
 
     /** Legacy PacketBuffer uses a signed short for the compressed payload and a separate NBT allocation budget. */

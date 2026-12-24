@@ -1,11 +1,14 @@
 package com.refinedmods.refinedstorage.legacy.wireless;
 
 import java.util.EnumMap;
+import java.util.List;
 import java.util.Map;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiScreen;
+import net.minecraft.client.settings.GameSettings;
 import net.minecraft.client.settings.KeyBinding;
+import net.minecraft.util.StatCollector;
 
 import org.lwjgl.input.Keyboard;
 
@@ -45,6 +48,22 @@ public final class RSWirelessKeys {
 
     private static KeyBinding key(String name) {
         return new KeyBinding("refinedstorage.wireless.key." + name, Keyboard.KEY_NONE, "itemGroup.refinedstorage");
+    }
+
+    public static void addShortcut(String id, List<String> lines) {
+        for (var entry : OPEN.entrySet()) {
+            if (!entry.getKey()
+                .matches(id)) continue;
+            int code = entry.getValue()
+                .getKeyCode();
+            if (code != Keyboard.KEY_NONE) {
+                lines.add(
+                    StatCollector.translateToLocalFormatted(
+                        "refinedstorage.wireless.shortcut",
+                        GameSettings.getKeyDisplayString(code)));
+            }
+            return;
+        }
     }
 
     @SubscribeEvent

@@ -7,10 +7,13 @@ import net.minecraft.block.Block;
 import net.minecraft.init.Blocks;
 import net.minecraft.init.Items;
 import net.minecraft.item.ItemStack;
+import net.minecraft.util.MovingObjectPosition;
+import net.minecraft.util.Vec3;
 import net.minecraft.world.WorldServer;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.common.util.BlockSnapshot;
 import net.minecraftforge.event.ForgeEventFactory;
+import net.minecraftforge.event.entity.player.FillBucketEvent;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
 import net.minecraftforge.event.world.BlockEvent;
 import net.minecraftforge.fluids.BlockFluidFinite;
@@ -21,7 +24,10 @@ import net.minecraftforge.fluids.FluidStack;
 import net.minecraftforge.fluids.IFluidBlock;
 
 import com.refinedmods.refinedstorage.api.core.Action;
+import com.refinedmods.refinedstorage.legacy.RSFluids;
 import com.refinedmods.refinedstorage.legacy.RSKey;
+
+import cpw.mods.fml.common.eventhandler.Event;
 
 /** Source blocks always trade one whole bucket with the network. A flowing cell is never a free bucket. */
 final class WorldFluids {
@@ -76,9 +82,7 @@ final class WorldFluids {
         try {
             if (!world.setBlock(at.x, at.y, at.z, block, sourceMeta(block), 3)) return false;
             if (block instanceof IFluidBlock && !key.equals(RSKey.of(source(at, block)))) return false;
-            changes = new ArrayList<>(world.capturedBlockSnapshots);
-            world.capturedBlockSnapshots.clear();
-            world.captureBlockSnapshots = false;
+            changes = finishCapture(world);
         } finally {
             if (world.captureBlockSnapshots) rollbackCapture(world);
         }
@@ -90,16 +94,7 @@ final class WorldFluids {
                 ? ForgeEventFactory.onPlayerBlockPlace(at.player, changes.get(0), at.direction)
                 : ForgeEventFactory.onPlayerMultiBlockPlace(at.player, changes, at.direction);
             if (event.isCanceled()) return false;
-            for (BlockSnapshot change : changes) {
-                world.markAndNotifyBlock(
-                    change.x,
-                    change.y,
-                    change.z,
-                    null,
-                    change.getReplacedBlock(),
-                    change.getCurrentBlock(),
-                    change.flag);
-            }
+            notifyChanges(world, changes);
             accepted = true;
             return true;
         } finally {
@@ -107,11 +102,28 @@ final class WorldFluids {
         }
     }
 
-    static void rollbackCapture(WorldServer world) {
+    private static List<BlockSnapshot> finishCapture(WorldServer world) {
         world.captureBlockSnapshots = false;
         List<BlockSnapshot> changes = new ArrayList<>(world.capturedBlockSnapshots);
         world.capturedBlockSnapshots.clear();
-        restore(world, changes);
+        return changes;
+    }
+
+    private static void notifyChanges(WorldServer world, List<BlockSnapshot> changes) {
+        for (BlockSnapshot change : changes) {
+            world.markAndNotifyBlock(
+                change.x,
+                change.y,
+                change.z,
+                null,
+                change.getReplacedBlock(),
+                change.getCurrentBlock(),
+                change.flag);
+        }
+    }
+
+    static void rollbackCapture(WorldServer world) {
+        restore(world, finishCapture(world));
     }
 
     private static void restore(WorldServer world, List<BlockSnapshot> changes) {
@@ -137,6 +149,7 @@ final class WorldFluids {
     }
 
     private static FluidStack source(RSWorld at, Block block) {
+        if (!at.world.blockExists(at.x, at.y, at.z) || at.world.getBlock(at.x, at.y, at.z) != block) return null;
         if (block instanceof IFluidBlock liquid) {
             if (!liquid.canDrain(at.world, at.x, at.y, at.z)) return null;
             FluidStack sample = liquid.drain(at.world, at.x, at.y, at.z, false);
@@ -148,27 +161,73 @@ final class WorldFluids {
     }
 
     static void drain(RSWorld at, Block block, int meta) {
+        // The bucket API cannot roll back a direct mutation of a tile's internal tank.
+        if (block.hasTileEntity(meta) || at.world.getTileEntity(at.x, at.y, at.z) != null) return;
         FluidStack sample = source(at, block);
         RSKey key = RSKey.of(sample);
         if (key == null || !at.node.matches(key) || at.storage.insert(key, BUCKET, Action.SIMULATE, at.actor) != BUCKET)
             return;
-        at.player.hold(new ItemStack(Items.bucket));
+        ItemStack bucket = new ItemStack(Items.bucket);
+        at.player.holdBucket(bucket);
         if (!at.allowed(PlayerInteractEvent.Action.RIGHT_CLICK_BLOCK) || !at.sameBlock(block, meta)
             || MinecraftForge.EVENT_BUS
                 .post(new BlockEvent.BreakEvent(at.x, at.y, at.z, at.world, block, meta, at.player))
+            || at.player.getHeldItem() != bucket
+            || !at.mayChangeBlock()
             || !at.sameBlock(block, meta)
             || !key.equals(RSKey.of(source(at, block)))) return;
 
-        if (block instanceof IFluidBlock liquid) {
-            FluidStack drained = liquid.drain(at.world, at.x, at.y, at.z, true);
-            // Some 1.7.10 blocks return a copy even when the underlying removal failed.
-            if (!at.world.blockExists(at.x, at.y, at.z) || (at.world.getBlock(at.x, at.y, at.z) == block
-                && (at.world.getBlockMetadata(at.x, at.y, at.z) == meta || source(at, block) != null))) return;
-            // Forge's BlockFluidFinite computes its return amount after replacing the source with air.
-            if (block instanceof BlockFluidFinite && at.world.isAirBlock(at.x, at.y, at.z)) drained = sample;
-            if (key.sameFluid(drained)) at.returnResource(key, Math.min(BUCKET, drained.amount));
-        } else if (at.world.setBlockToAir(at.x, at.y, at.z)) {
+        // A modded bucket handler may remove the source itself. Never drain it a second time, or credit
+        // a result whose fluid, tags or volume differ from the source we simulated.
+        // Post before capturing world writes. Protection handlers own their side effects and can also
+        // break the panel. Rolling their writes back could restore an already-dropped tile.
+        MovingObjectPosition target = new MovingObjectPosition(
+            at.x,
+            at.y,
+            at.z,
+            at.direction.getOpposite()
+                .ordinal(),
+            Vec3.createVectorHelper(at.x + 0.5, at.y + 0.5, at.z + 0.5));
+        FillBucketEvent event = new FillBucketEvent(at.player, bucket, at.world, target);
+        if (MinecraftForge.EVENT_BUS.post(event) || event.getResult() == Event.Result.DENY) return;
+        if (event.getResult() == Event.Result.ALLOW) {
+            if (event.result != null && event.result.stackSize == 1
+                && sample.isFluidStackIdentical(RSFluids.contained(event.result))
+                && at.world.blockExists(at.x, at.y, at.z)
+                && at.world.getBlock(at.x, at.y, at.z) == Blocks.air) {
+                // Some legacy handlers also install their result into the fake player's inventory.
+                at.player.reclaim(event.result);
+                at.returnResource(key, BUCKET);
+            }
+            return;
+        }
+        if (!at.mayChangeBlock() || !at.sameBlock(block, meta)
+            || at.player.getHeldItem() != bucket
+            || !sample.isFluidStackIdentical(source(at, block))) return;
+        WorldServer world = at.world;
+        List<BlockSnapshot> changes;
+        world.captureBlockSnapshots = true;
+        try {
+            if (!drainBucket(at, block, sample) || world.capturedBlockSnapshots.isEmpty()
+                || !world.blockExists(at.x, at.y, at.z)
+                || world.getBlock(at.x, at.y, at.z) != Blocks.air) return;
+            changes = finishCapture(world);
+        } finally {
+            if (world.captureBlockSnapshots) rollbackCapture(world);
+        }
+        try {
+            notifyChanges(world, changes);
+        } finally {
             at.returnResource(key, BUCKET);
         }
+    }
+
+    private static boolean drainBucket(RSWorld at, Block block, FluidStack sample) {
+        if (block instanceof IFluidBlock liquid) {
+            FluidStack drained = liquid.drain(at.world, at.x, at.y, at.z, true);
+            // Forge's BlockFluidFinite computes its return amount after replacing the source with air.
+            return block instanceof BlockFluidFinite || sample.isFluidStackIdentical(drained);
+        }
+        return at.world.setBlockToAir(at.x, at.y, at.z);
     }
 }

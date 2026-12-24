@@ -3,6 +3,8 @@ package com.refinedmods.refinedstorage.legacy.automation;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
+import java.util.WeakHashMap;
 
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.item.ItemStack;
@@ -27,6 +29,17 @@ public final class RSAutomation {
     private static final String PENDING = "TransferRemainder";
     private static final String DROP = "RSAutomation";
     static final Actor MACHINE = () -> "Refined Storage";
+    public static final int OK = 0;
+    public static final int DESTINATION_BLOCKED = 1;
+    public static final int MISSING = 2;
+    public static final int CRAFTING = 3;
+    public static final int CRAFT_FAILED = 4;
+    public static final int RETURN_BLOCKED = 5;
+
+    // Server-only, short-lived UI state. Never persist indicators in settings or retain unloaded tiles.
+    private static final Map<RSNode, TransferResult[]> RESULTS = new WeakHashMap<>();
+
+    private record TransferResult(RSKey filter, int status, RSKey requested, long tick) {}
 
     private RSAutomation() {}
 
@@ -104,7 +117,7 @@ public final class RSAutomation {
     }
 
     static long count(RSNode node, RSKey key) {
-        if (key == null) return 0;
+        if (key == null || !node.online()) return 0;
         RootStorage storage = node.network.storage();
         if (!node.config.getBoolean("fuzzy")) return storage.get(key);
         long amount = 0;
@@ -138,11 +151,50 @@ public final class RSAutomation {
             + node.zCoord * 13L;
     }
 
-    static void request(RSNode node, RSKey key, long shortage, int interval) {
-        if (shortage > 0 && clock(node) % (interval * ((20 + interval - 1) / interval)) == 0
-            && node.upgrades("autocrafting_upgrade") > 0) {
-            RSCrafting.ensure(node, key, shortage);
+    /** Last result per physical filter position, including gaps and repeated resource keys. */
+    public static int status(RSNode node, int slot) {
+        if (node == null || !node.online() || slot < 0 || slot >= node.filterSlots()) return OK;
+        TransferResult[] results = RESULTS.get(node);
+        TransferResult last = results == null ? null : results[slot];
+        return last == null || !last.filter.equals(node.filters[slot]) ? OK : last.status;
+    }
+
+    public static void result(RSNode node, int slot, int status) {
+        RSKey filter = node.filters[slot];
+        if (filter == null || status == OK) {
+            TransferResult[] results = RESULTS.get(node);
+            if (results != null) results[slot] = null;
+            return;
         }
+        TransferResult[] results = RESULTS.computeIfAbsent(node, n -> new TransferResult[n.filters.length]);
+        TransferResult last = results[slot];
+        if (last == null || last.status != status || !last.filter.equals(filter) || last.requested != null) {
+            results[slot] = new TransferResult(filter, status, null, 0);
+        }
+    }
+
+    public static void request(RSNode node, int slot, RSKey key, long shortage) {
+        if (shortage <= 0 || node.upgrades("autocrafting_upgrade") <= 0) {
+            result(node, slot, MISSING);
+            return;
+        }
+        // A rotating exporter may never visit this slot on an exact multiple of 20 ticks.
+        // Rate-limit from the last actual attempt for this slot instead.
+        TransferResult[] results = RESULTS.computeIfAbsent(node, n -> new TransferResult[n.filters.length]);
+        TransferResult last = results[slot];
+        long now = clock(node);
+        RSKey filter = node.filters[slot];
+        if (filter == null) return;
+        if (last != null && last.filter.equals(filter)
+            && key.equals(last.requested)
+            && now >= last.tick
+            && now - last.tick < 20) return;
+        int status = MISSING;
+        if (RSCrafting.outputs(node.network)
+            .contains(key)) {
+            status = RSCrafting.ensure(node, key, shortage) ? CRAFTING : CRAFT_FAILED;
+        }
+        results[slot] = new TransferResult(filter, status, key, now);
     }
 
     /**
@@ -189,7 +241,8 @@ public final class RSAutomation {
         if (inserted < amount) pending.setLong("Amount", amount - inserted);
         else node.data.removeTag(PENDING);
         node.markDirty();
-        return inserted == amount;
+        // An external inventory can disconnect the machine in its insertion callback.
+        return inserted == amount && node.online();
     }
 
     /** Carry only real buffered contents across break/place. Upgrades and item inventory drop separately. */

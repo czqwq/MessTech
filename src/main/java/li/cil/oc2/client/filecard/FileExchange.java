@@ -16,6 +16,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
+import java.util.function.BooleanSupplier;
 
 import li.cil.oc2.filecard.FileCard;
 import li.cil.oc2.filecard.TransferPacket;
@@ -117,18 +118,41 @@ final class FileExchange {
         return data;
     }
 
-    /** CREATE_NEW is also the collision check. No existence test followed by an overwrite. */
     void save(String name, byte[] bytes) throws IOException {
+        save(name, bytes, () -> false);
+    }
+
+    /**
+     * Stage the download on the same volume. A failed write, disconnect or closed picker must not leave a
+     * partial file under the chosen name. Never pass REPLACE_EXISTING or ATOMIC_MOVE (which may replace).
+     */
+    void save(String name, byte[] bytes, BooleanSupplier canceled) throws IOException {
         if (!TransferPacket.validName(name) || bytes.length > FileCard.MAX_SIZE) {
             throw new IOException("invalid download");
         }
-        Path path = root("export").resolve(name);
-        try (SeekableByteChannel channel = Files
-            .newByteChannel(path, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE, NO_LINK)) {
-            ByteBuffer input = ByteBuffer.wrap(bytes);
-            while (input.hasRemaining()) {
-                if (channel.write(input) <= 0) throw new IOException("short write");
+        if (canceled.getAsBoolean()) throw new IOException("transfer closed");
+        Path exports = root("export");
+        Path target = exports.resolve(name);
+        Path stage = Files.createTempFile(exports, ".oc2-", ".tmp");
+        try {
+            try (SeekableByteChannel channel = Files.newByteChannel(stage, StandardOpenOption.WRITE, NO_LINK)) {
+                ByteBuffer input = ByteBuffer.wrap(bytes);
+                while (input.hasRemaining()) {
+                    if (channel.write(input) <= 0) throw new IOException("short write");
+                }
             }
+            if (canceled.getAsBoolean() || !root("export").equals(exports)) throw new IOException("transfer closed");
+            try {
+                // Link creation is exclusive even if two clients save simultaneously into the same folder.
+                Files.createLink(target, stage);
+            } catch (FileAlreadyExistsException occupied) {
+                throw occupied;
+            } catch (UnsupportedOperationException | java.nio.file.FileSystemException unavailable) {
+                // Non-linking file systems (e.g. FAT) still support a move without replacement.
+                Files.move(stage, target);
+            }
+        } finally {
+            Files.deleteIfExists(stage);
         }
     }
 }

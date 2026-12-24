@@ -6,7 +6,6 @@ import java.io.IOException;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ThreadLocalRandom;
 
@@ -15,7 +14,14 @@ import net.minecraft.block.BlockCrops;
 import net.minecraft.block.material.MapColor;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityList;
+import net.minecraft.entity.effect.EntityLightningBolt;
+import net.minecraft.entity.monster.EntitySkeleton;
+import net.minecraft.entity.monster.EntityZombie;
+import net.minecraft.entity.passive.EntityHorse;
+import net.minecraft.entity.passive.EntityOcelot;
 import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.entity.projectile.EntityEgg;
+import net.minecraft.entity.projectile.EntityFishHook;
 import net.minecraft.init.Blocks;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.util.AxisAlignedBB;
@@ -26,6 +32,7 @@ import net.minecraftforge.fluids.Fluid;
 import net.minecraftforge.fluids.FluidRegistry;
 import net.minecraftforge.fluids.IFluidBlock;
 
+import li.cil.oc2.device.vanilla.SpawnerDevice;
 import li.cil.oc2.io.IOCallback;
 import li.cil.oc2.io.IODeviceDescription;
 import li.cil.oc2.io.IOInputStream;
@@ -62,8 +69,38 @@ public final class ScannerModule extends RobotModule {
 
     @RpcMethod(energy = 1, parameters = "side")
     public Map<String, Object> analyze(RpcSide side) {
+        return analyze(side, Map.of());
+    }
+
+    @RpcMethod(energy = 1, parameters = { "side", "options" })
+    public Map<String, Object> analyze(RpcSide side, Map<String, Object> options) {
+        Geolyzer target = adjacent(side);
+        // Keep ordinary OC2 inspect independent of add-on listeners, including when a scan is canceled.
+        if (!Geolyzer.nativeAnalysis()) return inspectBlock(target.direction());
+        Map<String, Object> result = target.analyze(options);
+        server(); // An Analyze listener may have removed the module.
+        return result;
+    }
+
+    @RpcMethod(energy = 1, parameters = { "side", "database", "slot" })
+    public boolean store(RpcSide side, String database, int slot) {
+        return adjacent(side).store(database, slot);
+    }
+
+    @RpcMethod(energy = 1)
+    public Map<String, Object> scanUndergroundFluids() {
+        return geolyzer(ForgeDirection.UNKNOWN).undergroundFluids();
+    }
+
+    private Geolyzer adjacent(RpcSide side) {
         if (side == null) throw new IllegalArgumentException("missing side");
-        return inspectBlock(side.toGlobal(robot.facing()));
+        return geolyzer(side.toGlobal(robot.facing()));
+    }
+
+    private Geolyzer geolyzer(ForgeDirection direction) {
+        Geolyzer target = Geolyzer.at(robot, server(), direction);
+        server(); // Recheck the installed stack after Forge protection listeners run.
+        return target;
     }
 
     private Map<String, Object> inspectBlock(ForgeDirection dir) {
@@ -241,14 +278,33 @@ public final class ScannerModule extends RobotModule {
             .toArray(String[]::new);
     }
 
-    private static String name(Entity entity) {
+    static String name(Entity entity) {
         if (entity instanceof EntityPlayer) return "minecraft:player";
         if (entity instanceof RobotEntity) return "oc2:robot";
         String raw = EntityList.getEntityString(entity);
-        if (raw == null) return "unknown";
-        if (raw.contains(":")) return raw;
-        if (raw.contains(".")) return raw.replaceFirst("\\.", ":");
-        return "minecraft:" + raw.toLowerCase(Locale.ROOT);
+        if (raw == null) {
+            // These have no save ID in vanilla 1.7.10.
+            if (entity instanceof EntityEgg) return "minecraft:egg";
+            if (entity instanceof EntityFishHook) return "minecraft:fishing_bobber";
+            if (entity instanceof EntityLightningBolt) return "minecraft:lightning_bolt";
+            return "unknown";
+        }
+        int variant = switch (raw) {
+            case "Skeleton" -> entity instanceof EntitySkeleton skeleton ? skeleton.getSkeletonType() : 0;
+            case "Zombie" -> entity instanceof EntityZombie zombie && zombie.isVillager() ? 1 : 0;
+            case "EntityHorse" -> entity instanceof EntityHorse horse ? horse.getHorseType() : 0;
+            case "Ozelot" -> entity instanceof EntityOcelot cat ? cat.getTameSkin() : 0;
+            default -> 0;
+        };
+        return entityName(raw, variant);
+    }
+
+    static String entityName(String raw, int variant) {
+        if (raw.indexOf(':') >= 0) return raw;
+        // FML uses modid.entityName. Keep the mod's spelling, including any dots inside the path.
+        int separator = raw.indexOf('.');
+        if (separator > 0) return raw.substring(0, separator) + ":" + raw.substring(separator + 1);
+        return SpawnerDevice.entityName(raw, variant);
     }
 
     private static Fluid fluid(Block block) {
