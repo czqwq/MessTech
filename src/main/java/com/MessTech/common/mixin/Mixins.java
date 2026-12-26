@@ -129,6 +129,11 @@ public enum Mixins {
         .setPhase(Phase.LATE)
         .addTargetMod(TargetMod.NOT_ENOUGH_ITEMS)),
 
+    CHAOS_METEOR_PAGES(new MixinClass("MixinNEIMeteorRecipeHandler").setClass("MixinNEIMeteorRecipeHandler")
+        .setPhase(Phase.LATE)
+        .addTargetMod(TargetMod.BLOOD_MAGIC, TargetMod.NOT_ENOUGH_ITEMS)
+        .addCondition(Side.CLIENT.equals(FMLLaunchHandler.side()))),
+
     YSMU_ANGEL_WINGS(new MixinClass("MixinGeoReplacedEntityRenderer_AngelWings")
         .setClass("MixinGeoReplacedEntityRenderer_AngelWings")
         .setPhase(Phase.LATE)

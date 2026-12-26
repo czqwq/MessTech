@@ -4,12 +4,32 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
+import java.util.Arrays;
+
+import net.minecraft.nbt.NBTTagCompound;
+
 import org.junit.Test;
 
 import com.refinedmods.refinedstorage.legacy.RSKeyTest;
 import com.refinedmods.refinedstorage.legacy.RSNode;
 
 public class DeviceOptionTest {
+
+    @Test
+    public void exposerOnlyOffersRedstoneAndAccessControl() {
+        RSNode node = new RSNode("exposer");
+        assertEquals(Arrays.asList(DeviceOption.REDSTONE, DeviceOption.ACCESS), DeviceOption.forNode(node));
+        assertEquals(0, node.filterSlots());
+        assertEquals(0, node.upgradeSlots());
+        DeviceOption.ACCESS.set(node, 2);
+        DeviceOption.REDSTONE.set(node, 1);
+        NBTTagCompound settings = new NBTTagCompound();
+        node.writeConfig(settings);
+        RSNode restored = new RSNode("exposer");
+        restored.readConfig(settings);
+        assertEquals(2, DeviceOption.ACCESS.value(restored));
+        assertEquals(1, DeviceOption.REDSTONE.value(restored));
+    }
 
     @Test
     public void prioritiesSupportBothAndIndependentUpdatesIncludingLegacyFallback() {

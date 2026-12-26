@@ -175,6 +175,7 @@ public final class MTExplosionTunnel {
 
         int steps = Math.max(1, (int) Math.ceil(length));
         int reach = Math.max(0, (int) Math.ceil(radius));
+        int top = world.getHeight() - 1;
         double stepX = deltaX / steps, stepY = deltaY / steps, stepZ = deltaZ / steps;
         double toX = fromX + deltaX, toY = fromY + deltaY, toZ = fromZ + deltaZ;
 
@@ -186,7 +187,7 @@ public final class MTExplosionTunnel {
             int minX = MathHelper.floor_double(pointX) - reach;
             int maxX = MathHelper.floor_double(pointX) + reach;
             int minY = Math.max(0, MathHelper.floor_double(pointY) - reach);
-            int maxY = Math.min(255, MathHelper.floor_double(pointY) + reach);
+            int maxY = Math.min(top, MathHelper.floor_double(pointY) + reach);
             int minZ = MathHelper.floor_double(pointZ) - reach;
             int maxZ = MathHelper.floor_double(pointZ) + reach;
 

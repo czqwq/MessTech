@@ -21,10 +21,10 @@ import org.apache.commons.lang3.tuple.Pair;
 import org.jetbrains.annotations.NotNull;
 
 import com.MessTech.common.gui.module.SpaceModulePumpInfinityGui;
+import com.MessTech.common.machine.Base.MTLongMEOutput;
 import com.gtnewhorizon.structurelib.structure.IStructureDefinition;
 import com.gtnewhorizon.structurelib.structure.ISurvivalBuildEnvironment;
 
-import appeng.api.storage.data.IAEFluidStack;
 import appeng.util.item.AEFluidStack;
 import cpw.mods.fml.relauncher.Side;
 import cpw.mods.fml.relauncher.SideOnly;
@@ -253,14 +253,8 @@ public class SpaceModulePumpInfinity extends SpaceModuleInfinityBase<SpaceModule
             for (IOutputHatch hatch : hatches) {
                 if (remaining <= 0) break;
                 if (hatch instanceof MTEHatchOutputME me) {
-                    // ME hatches accept long quantities directly.
-                    var provider = me.getProvider();
-                    long amount = provider.getCheckMode() ? Math.min(remaining, provider.getPhysicalSpace())
-                        : remaining;
-                    if (amount <= 0) continue;
-                    IAEFluidStack stack = AEFluidStack.create(output.fluid())
-                        .setStackSize(amount);
-                    if (provider.storePartial(stack, false)) remaining -= amount;
+                    remaining -= MTLongMEOutput
+                        .insert(me.getProvider(), AEFluidStack.create(output.fluid()), remaining);
                 } else {
                     int amount = (int) Math.min(remaining, Integer.MAX_VALUE);
                     FluidStack chunk = new FluidStack(output.fluid(), amount);

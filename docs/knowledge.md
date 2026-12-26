@@ -204,6 +204,10 @@ MTMultiMachineBase<T>
 
 ## Machines
 
+### 巨型植物栽培、生物演化与电路装配
+
+三台主机的结构与模式、培育费用、EEC 掉落和压印存储见[使用与数值说明](mega-machines/README.md)及[离线结构预览](mega-machines/preview.html)。
+
 ### 工业蒸汽多方块
 
 20 款双等级加工机、供汽仓、四档超频及配方见 [设计说明](steam/design.md) 和 [离线预览](steam/preview.html)。五档锅炉、输出仓、上下行仓、命令和蒸汽能源护目镜见[进阶锅炉与无线蒸汽网络](steam/boilers-and-network.md)。原有需求与验收步骤见[蒸汽系列实现清单](steam/TODO.md)。

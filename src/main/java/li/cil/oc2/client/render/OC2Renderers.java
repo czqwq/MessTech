@@ -182,7 +182,7 @@ public final class OC2Renderers implements ISimpleBlockRenderingHandler {
             int x = cable.xCoord + side.offsetX;
             int y = cable.yCoord + side.offsetY;
             int z = cable.zCoord + side.offsetZ;
-            if (y < 0 || y >= 256 || world instanceof World level && !level.blockExists(x, y, z)) continue;
+            if (world instanceof World level ? !level.blockExists(x, y, z) : y < 0 || y >= world.getHeight()) continue;
             if (world.isSideSolid(x, y, z, side.getOpposite(), false)) {
                 if ((plugs & mask) != 0) return null;
                 if (support == null) support = side;

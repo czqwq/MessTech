@@ -8,7 +8,9 @@
   "mixins": [
     "MixinCommandHandler",
     "MixinEntityPlayer_Sustenance",
-    "MixinFoodStats_Nourishment"
+    "MixinFoodStats_Nourishment",
+    "MixinWorldProvider_ExtendedHeight",
+    "MixinSaveHandler_HeightGuard"
   ],
   "client": [
     "MixinBatchingFontRenderer_TextEffect",

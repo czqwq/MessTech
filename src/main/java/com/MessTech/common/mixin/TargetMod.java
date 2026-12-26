@@ -10,6 +10,7 @@ public enum TargetMod {
     PROGRAMMABLE_HATCHES("Programmable Hatches", "programmablehatches"),
     NOT_ENOUGH_ENERGISTICS("Not Enough Energistics", "neenergistics"),
     ANGELICA("Angelica", "angelica"),
+    BLOOD_MAGIC("Blood Magic", "AWWayofTime"),
     ENDER_IO("Ender IO", "EnderIO"),
     THAUMCRAFT("Thaumcraft", "Thaumcraft"),
     /** Applied Energistics 2, the target of the ultra dense channel/controller mixins. */

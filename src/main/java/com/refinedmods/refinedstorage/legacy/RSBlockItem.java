@@ -78,6 +78,10 @@ public class RSBlockItem extends ItemBlock {
     @SideOnly(Side.CLIENT)
     public void addInformation(ItemStack stack, EntityPlayer player, List<String> lines, boolean advanced) {
         if (RSContent.isStorageBlock(id)) RSItem.storageInfo(stack, id, lines);
+        if (id.equals("exposer")) {
+            lines.add(StatCollector.translateToLocal("refinedstorage.tool.exposer"));
+            lines.add(StatCollector.translateToLocal("refinedstorage.tool.exposer.access"));
+        }
         if (RSPackedContents.present(stack)) {
             ItemStack[] slots = RSPackedContents.decode(id, stack.getTagCompound());
             if (slots == null) lines.add(StatCollector.translateToLocal("refinedstorage.tool.unknown_contents"));

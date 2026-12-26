@@ -1,0 +1,2330 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#060d19">
+<title>塔迪斯の盒 · MessTech 多方块结构预览</title>
+<style>
+:root {
+  color-scheme: dark;
+  --paper: #eff8ff;
+  --muted: #9cb1c8;
+  --ice: #66e4ff;
+  --line: #91c6ee32;
+  --well: #081522dc;
+  --num: Bahnschrift, "Segoe UI", "Microsoft YaHei UI", sans-serif;
+  --edge: clamp(26px,4.4vw,86px);
+  --head: clamp(64px,8.5vh,88px);
+  --aside: clamp(296px,24vw,385px);
+  --gap: clamp(18px,2.4vh,36px);
+  font-family: "Microsoft YaHei UI","PingFang SC","Noto Sans CJK SC",sans-serif;
+  color: var(--paper);
+  background: #050b16;
+  font-synthesis: none;
+}
+* { box-sizing: border-box }
+body,h1,h2,h3,p,dl,dd { margin: 0 }
+button,input { font: inherit; color: inherit; min-width: 0 }
+button {
+  display: inline-flex; gap: 9px; align-items: center; justify-content: center;
+  background: transparent; padding: 0; border: 0; cursor: pointer; touch-action: manipulation;
+  transition: color .16s,background-color .16s,border-color .16s,box-shadow .16s;
+}
+button:disabled { opacity: .38; cursor: default }
+button:hover:enabled, a:hover { color: #a4efff }
+:focus-visible { outline: 2px solid var(--ice); outline-offset: 3px }
+button svg, .icon { width: 20px; height: 20px; fill: none; stroke: currentColor;
+  stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0 }
+a { color: var(--ice); text-underline-offset: .22em; overflow-wrap: anywhere }
+input { accent-color: var(--ice) }
+input[type=range] { height: 24px; cursor: pointer; margin: 0; min-width: 48px }
+input[type=number] {
+  padding: 7px 10px; height: 37px; border: 1px solid #547690; border-radius: 6px;
+  background: #071323; text-align: center; font-family: var(--num);
+}
+[hidden] { display: none !important }
+::selection { color: #001822; background: var(--ice) }
+::-webkit-scrollbar { width: 5px }
+::-webkit-scrollbar-thumb { background: #6aabc24a; border-radius: 4px }
+.pixel { image-rendering: pixelated; object-fit: contain; flex-shrink: 0 }
+.page { isolation: isolate; position: relative; height: 100vh; height: 100dvh;
+  min-height: 610px; overflow: hidden; background: #050b16; }
+#sky, .wash { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: -2 }
+.wash {
+  z-index: -1;
+  background: linear-gradient(90deg, #040b16ee 0, #050d19c2 19%, #050d1900 47%),
+    linear-gradient(#030a17b0,transparent 17%,transparent 84%,#0309169c);
+}
+.mast {
+  height: var(--head); padding: 0 var(--edge);
+  display: flex; align-items: center; gap: 16px;
+  border-bottom: 1px solid #84beff1d;
+}
+.brand { display: flex; align-items: center; gap: 12px; font: 650 23px/1 var(--num); letter-spacing: -.5px }
+.brand svg { width: 34px; height: 36px }
+.mast-title { font-size: 14px; letter-spacing: .1em; color: #b0c1d3; border-left: 1px solid #8aacca52; padding-left: 17px }
+.spacer { flex: 1 }
+.quiet { color: #c3d4e4; font-size: 14px; height: 40px; padding: 0 6px }
+.square { width: 40px; height: 40px; border-radius: 7px; color: #c5daef }
+.square:hover:enabled, .square[aria-pressed=true] { color: var(--ice); background: #58ceff17 }
+.body { height: calc(100% - var(--head)); display: grid; grid-template-columns: calc(var(--aside) + var(--edge)) minmax(0,1fr) }
+.side {
+  position: relative; z-index: 3; align-self: center; margin-left: var(--edge);
+  height: min(81vh,730px); max-height: calc(100% - 46px); min-height: 0;
+  display: flex; flex-direction: column; justify-content: center;
+}
+.identity { flex: none }
+h1 { font-size: clamp(45px,3.8vw,66px); line-height: 1.22; letter-spacing: .035em;
+  font-weight: 700; text-shadow: 0 2px 32px #65bef321 }
+.family { display: flex; align-items: center; gap: 10px; color: var(--ice); margin-top: 12px;
+  letter-spacing: .14em; font-size: 15px; font-weight: 500 }
+.family::before { content:""; height: 2px; width: 32px; background: var(--ice); box-shadow: 0 0 12px #38c8fc77 }
+.size { margin-top: var(--gap); display: flex; align-items: center; gap: 9px; color: #b2c7dc; font-size: 14px }
+.size .icon { width: 18px; height: 18px; color: #90b4d7 }
+.size { white-space: nowrap; gap: clamp(5px,.55vw,9px) }
+.size span { font: 400 clamp(14px,1.1vw,16px) var(--num); font-variant-numeric: tabular-nums }
+.sep { height: 13px; border-right: 1px solid #86a6c45c; margin: 0 5px }
+.side-tabs {
+  margin-top: calc(var(--gap) * 1.5); display: flex; gap: 27px; align-items: center;
+  flex: none; border-bottom: 1px solid var(--line);
+}
+.side-tabs button {
+  position: relative; font-size: 15px; padding: 0 0 14px; letter-spacing: .045em;
+  font-weight: 600; color: var(--muted);
+}
+.side-tabs button[aria-pressed=true] { color: var(--ice) }
+.side-tabs button[aria-pressed=true]::after {
+  content: ""; height: 2px; background: currentColor; box-shadow: 0 0 10px #66e4ff66;
+  bottom: -1px; border-radius: 2px; left: 0; width: 100%; position: absolute;
+}
+.trait { display: grid; grid-template-columns: 46px 1fr; gap: 16px; align-items: center;
+  padding: var(--gap) 0; border-bottom: 1px solid #80bfed1a }
+.trait:last-of-type { border: 0 }
+.trait > svg { width: 46px; height: 46px; color: var(--ice); fill: none; stroke: currentColor;
+  stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 0 9px #57c7ff36) }
+.trait h2 { display: flex; align-items: baseline; gap: 8px; font-size: 17px; font-weight: 600; letter-spacing: .04em }
+.trait b { font: 500 24px/1 var(--num); color: var(--ice); letter-spacing: 0; margin-left: auto }
+.trait p { font-size: 13px; color: #a4bad1; margin-top: 6px; line-height: 1.6 }
+.action {
+  font-size: 15px; font-weight: 600; color: #9ceeff; border: 1px solid #55d9fa82;
+  border-radius: 8px; letter-spacing: .06em; padding: 0 18px; height: 48px; gap: 10px;
+  background: linear-gradient(100deg,#13456180,#12315063); width: 100%; margin-top: calc(var(--gap) * .55);
+}
+.action:hover:enabled { color: #ddfaff; background-color: #215379; border-color: var(--ice) }
+.action .last { width: 16px; margin-left: auto }
+#parts {
+  min-height: 0; display: flex; flex-direction: column;
+  height: calc(267px + 6.5 * var(--gap)); font-size: 13px;
+}
+.list-head { display: flex; align-items: center; padding: 14px 0 10px; gap: 8px; color: #b6cadd; font-size: 12px }
+.list-head button { font-size: 12px; color: var(--ice); height: 27px }
+#materials { min-height: 0; flex: 1; overflow: auto; overscroll-behavior: contain; padding-right: 6px; scrollbar-color: #6aabc24a transparent }
+.material {
+  width: 100%; display: grid; grid-template-columns: 28px 1fr auto; gap: 11px; min-height: 43px;
+  font-size: 13px; padding: 6px 9px; text-align: left; color: #d7e5f4; border-radius: 5px;
+}
+.material img { width: 26px; height: 26px }
+.material[aria-pressed=true] { color: #9aefff; background: #183c51; box-shadow: inset 3px 0 var(--ice) }
+.material:hover:enabled { background: #123048b8 }
+.material b { font: 400 15px var(--num); font-variant-numeric: tabular-nums }
+.material i { font-style: normal; color: #85abc4; font-size: 12px }
+.material:focus-visible { outline-offset: -2px }
+.category { padding: 13px 7px 6px; font-size: 12px; color: #8db4d2; letter-spacing: .12em }
+.category:first-child { padding-top: 3px }
+.stage { position: relative; margin-left: 8px; margin-right: calc(var(--edge)*.45); min-height: 0; min-width: 0 }
+.viewport { position: absolute; inset: 0 0 clamp(80px,11vh,124px); isolation: isolate }
+.viewport canvas { display: block; position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none }
+#world { pointer-events: auto; touch-action: none; cursor: grab; -webkit-tap-highlight-color: transparent; user-select: none }
+#world:active { cursor: grabbing }
+#world:focus-visible { outline: 1px dashed #7ac5de77; outline-offset: -3px }
+.dock, .tools, .layer, .switch { background: var(--well); border: 1px solid #74afd644; box-shadow: 0 7px 28px #0003; border-radius: 10px }
+.dock {
+  display: flex; position: absolute; bottom: clamp(28px,5.3vh,64px); left: 50%;
+  transform: translateX(-50%); gap: 4px; padding: 5px; align-items: stretch; white-space: nowrap;
+}
+.dock button { padding: 0 clamp(12px,1.08vw,24px); height: 42px; border-radius: 6px; font-size: 14px; color: #b7cde0; gap: 8px }
+.dock button[aria-pressed=true] {
+  background: #15405a; box-shadow: inset 0 0 0 1px #5ddbff57; color: #93ebff; font-weight: 600;
+}
+.dock button:hover:enabled { color: #caf4ff; background-color: #16344b }
+.tools {
+  display: flex; flex-direction: column; padding: 4px; gap: 2px; border-radius: 9px;
+  position: absolute; right: calc(var(--edge) * .55); top: 50%; transform: translateY(-53%);
+}
+.tools hr { border: 0; height: 1px; width: 65%; background: var(--line); margin: 4px auto }
+.tools button { position: relative }
+@media (hover:hover) {
+  .tools button::after {
+    content: attr(aria-label); position: absolute; right: calc(100% + 15px); padding: 7px 10px; border-radius: 6px;
+    background: #081523fa; border: 1px solid var(--line); color: #ddf0ff; font-size: 12px;
+    white-space: nowrap; pointer-events: none; visibility: hidden;
+  }
+  .tools button:hover::after { visibility: visible }
+}
+.hint { position: absolute; bottom: 12px; display: flex; gap: 18px; left: 50%; transform: translateX(-50%);
+  font-size: 12px; color: #8da6c0; white-space: nowrap; align-items: center; pointer-events: none }
+.hint span { display: inline-flex; gap: 6px; align-items: center }
+.hint svg { width: 15px; height: 15px }
+.layer, .switch { display: flex; align-items: center; position: absolute; left: 50%; top: 15px; transform: translateX(-50%);
+  gap: 8px; padding: 4px 8px; white-space: nowrap; font-size: 13px; max-width: 100% }
+.layer .square,.switch .square { height: 34px; width: 34px; flex-shrink: 0 }
+.layer input[type=range] { width: min(18vw,230px); flex: 1 }
+.layer label { display: flex; align-items: center; gap: 5px }
+.layer input[type=number] {
+  width: 42px; height: 30px; padding: 2px; font-size: 15px; appearance: textfield; border-color: #3c728f;
+}
+.layer input::-webkit-inner-spin-button,.layer input::-webkit-outer-spin-button { appearance: none; margin: 0 }
+.layer .toggle,.switch .toggle { padding: 0 10px; height: 32px; color: var(--muted); border-radius: 5px }
+.layer .toggle[aria-pressed=true],.switch .toggle[aria-pressed=true] { background: #16415b; color: var(--ice) }
+.switch img { width: 26px; height: 26px }
+.switch { padding-left: 13px; color: #d9eafa }
+.switch output { color: var(--ice); font-family: var(--num) }
+#readout {
+  position: absolute; max-width: calc(100% - 36px); pointer-events: none; padding: 10px 14px;
+  display: flex; align-items: center; gap: 12px; border-radius: 6px; border: 1px solid #80daff4d;
+  background: #040e1df2; box-shadow: 0 4px 16px #0003; font-size: 14px;
+}
+#readout img { width: 32px; height: 32px }
+#readout p { font: 13px var(--num); color: #a9c5db; margin-top: 4px }
+.fatal { position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%); max-width: 80%; line-height: 1.8; color: #ffce90 }
+dialog {
+  color: var(--paper); width: min(620px,94vw); max-height: 88vh; max-height: 88dvh;
+  border: 1px solid #6192ac88; padding: 0; border-radius: 16px;
+  box-shadow: 0 24px 100px #0008; background: linear-gradient(150deg,#10273e,#091625 55%);
+  scrollbar-color: #567994 transparent; overscroll-behavior: contain;
+}
+dialog::backdrop { background: #010712bc; backdrop-filter: blur(7px) }
+dialog header { display: flex; align-items: center; padding: 18px 23px 15px 29px; gap: 12px;
+  position: sticky; top: 0; z-index: 2; background: #0e2236f7; border-bottom: 1px solid var(--line) }
+dialog header .icon { color: var(--ice); width: 23px; height: 23px }
+dialog h2 { font-size: 21px; letter-spacing: .04em }
+dialog article { padding: 24px 30px 29px; font-size: 14px; line-height: 1.8; color: #bfd1e1 }
+dialog article h3 { font-size: 16px; color: #ecf8ff; margin: 21px 0 5px; letter-spacing: .03em }
+dialog article h3:first-child { margin-top: 0 }
+dialog p+p { margin-top: 12px }
+dialog strong, dialog output { color: #8ae8ff }
+dialog :is(code, .number) { font-family: Consolas, monospace; font-size: .95em; color: #d8ebff; overflow-wrap: anywhere }
+dialog details { margin-top: 18px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 13px }
+dialog summary { cursor: pointer; color: #d4eafb; padding: 3px 0 }
+dialog details p { margin-top: 9px }
+.adjust { display: flex; align-items: center; gap: 10px; margin: 20px 0 9px; font-size: 15px; color: #e3f2ff }
+.adjust label { font-weight: 600 }
+.adjust input { width: 98px }
+.adjust .pixel { width: 28px; height: 28px }
+.adjust button { border: 1px solid var(--line); width: 36px; height: 36px; border-radius: 6px }
+.adjust button:hover { background-color: #123554 }
+.adjust output { font: 500 17px var(--num) }
+.presets { display: flex; gap: 7px; flex-wrap: wrap }
+.presets button { border: 1px solid #6ab4e940; border-radius: 5px; padding: 3px 10px;
+  color: #b2cce3; font: 400 14px var(--num); flex: 1; height: 33px }
+.presets button[aria-pressed=true] { background: #12425e; border-color: #50c2df99; color: var(--ice) }
+#clock { width: 100% }
+.simline { display: flex; justify-content: space-between; align-items: center; font-size: 13px; color: #a2bacf; gap: 8px }
+.result { margin-top: 22px; background: #030e1b8c; border: 1px solid var(--line); border-radius: 9px; padding: 13px 18px }
+.result div { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 7px 0; line-height: 1.4 }
+.result dd { text-align: right; color: #e9f8ff; font-family: var(--num); font-size: 18px; font-variant-numeric: tabular-nums }
+.result dd small { font: 13px "Microsoft YaHei UI",sans-serif; color: #a9c1d7 }
+.result div:first-child dd { color: var(--ice); font-size: 23px }
+.result dt { flex-shrink: 0 }
+#debit { overflow-wrap: anywhere }
+.note { font-size: 13px; color: #a2b9cd; margin-top: 13px }
+.refs { display: grid; gap: 9px; margin-top: 8px }
+@media (max-height: 810px) and (min-width: 881px) {
+  :root { --gap: clamp(12px,2vh,17px); --head: 60px }
+  .side { height: calc(100% - 44px); max-height: 620px }
+  h1 { font-size: clamp(40px,6.4vh,52px) }
+  .family { margin-top: 8px; font-size: 14px }
+  .side-tabs button { padding-bottom: 10px }
+  .trait { gap: 13px; grid-template-columns: 41px 1fr }
+  .trait>svg { width: 40px; height: 40px }
+  .trait h2 { font-size: 16px }
+  .trait p { margin-top: 4px }
+  .action { height: 43px }
+  .dock { bottom: 36px }
+  .dock button { height: 37px }
+  .hint { bottom: 9px }
+}
+@media (max-width: 1100px) and (min-width: 881px) {
+  :root { --aside: 273px; --edge: 28px }
+  h1 { font-size: 43px }
+  .size { font-size: 13px; gap: 6px }
+  .size .sep { margin: 0 3px }
+  .trait { gap: 11px; grid-template-columns: 39px 1fr }
+  .trait>svg { width: 38px; height: 38px }
+  .dock button { padding: 0 9px; gap: 6px }
+}
+@media (max-width: 880px) {
+  :root { --edge: clamp(18px,5vw,36px); --head: 58px; --gap: 17px }
+  .page { height: auto; min-height: 100vh; min-height: 100dvh; overflow: clip }
+  .body { display: flex; flex-direction: column; height: auto }
+  .side { display: contents }
+  .identity { order: 0; padding: 19px var(--edge) 3px; position: relative }
+  .brand { font-size: 19px; gap: 8px }
+  .brand svg { width: 28px; height: 30px }
+  .mast { gap: 10px }
+  .mast-title { font-size: 12px; padding-left: 12px }
+  .quiet { font-size: 13px; gap: 6px }
+  h1 { font-size: clamp(29px,6vw,42px); display: inline-block }
+  .family { font-size: 12px; letter-spacing: .04em; margin: 0 0 3px 10px; display: inline-flex; vertical-align: middle; gap: 7px }
+  .family::before { width: 15px; height: 1px }
+  .size { margin-top: 9px; font-size: 12px; gap: 6px }
+  .size span { font-size: 14px }
+  .size .icon { width: 15px; height: 15px }
+  .stage { order: 1; margin: 0; height: clamp(465px,64svh,795px) }
+  .viewport { inset: 0 0 67px }
+  .dock { bottom: 10px; gap: 1px; padding: 4px; max-width: calc(100% - 20px) }
+  .dock button { font-size: 13px; padding: 0 clamp(8px,2.4vw,18px); height: 40px; gap: 6px }
+  .dock button svg { width: 17px; height: 17px }
+  .tools { padding: 2px; right: 9px; transform: translateY(-57%); gap: 0 }
+  .tools .square { width: 38px; height: 41px }
+  .tools hr { margin: 1px auto }
+  .hint { display: none }
+  .layer,.switch { top: 4px; padding: 4px; gap: 3px; font-size: 12px; max-width: calc(100% - 16px) }
+  .layer { width: min(540px,100% - 20px) }
+  .layer .toggle,.switch .toggle { padding: 0 7px }
+  .layer label { gap: 3px }
+  .layer input[type=number] { width: 37px; font-size: 16px }
+  .wash { background: linear-gradient(#040a15ca,transparent 29%, transparent 58%,#040c18 88%) }
+  .side-tabs,#traits,#parts { order: 2; margin-left: var(--edge); margin-right: var(--edge) }
+  .side-tabs { margin-top: 19px }
+  #traits,#parts { padding-bottom: 28px }
+  #parts { height: 480px }
+  .trait { gap: 13px; grid-template-columns: 38px 1fr }
+  .trait>svg { width: 38px; height: 38px }
+  .trait h2 { font-size: 16px }
+  .trait p { font-size: 13px; margin-top: 4px }
+  dialog header { padding: 12px 14px 12px 19px }
+  dialog article { padding: 17px 19px 21px }
+  dialog h2 { font-size: 19px }
+}
+@media (max-width: 680px) {
+  .stage { height: min(660px,calc(92vw + 145px)); min-height: 430px }
+  .viewport { inset: 0 0 117px }
+  .tools {
+    left: 50%; top: auto; right: auto; bottom: 69px; transform: translateX(-50%); flex-direction: row;
+    padding: 1px 5px; align-items: center; border-color: transparent; background: #0517299e; box-shadow: none;
+    width: max-content;
+  }
+  .stage .tools .square { width: clamp(44px,12vw,53px); height: 44px; flex: none }
+  .stage .tools hr { height: 18px; width: 1px; margin: 0 4px }
+  .stage .tools button::after { display:none }
+  .dock { bottom: 10px }
+  .dock button { min-width: 54px }
+}
+@media (max-width: 510px) {
+  .mast-title { display: none }
+  .dock button { padding: 0 clamp(7px,2.1vw,12px); gap: 5px }
+  .tools .square { width: 34px; height: 40px }
+  .tools button svg { width: 18px; height: 18px }
+  .tools { right: 7px }
+  .material { min-height: 46px }
+  .adjust { gap: 6px }
+  .adjust input { width: 79px }
+  .presets { gap: 4px }
+  .presets button { padding: 2px 6px; font-size: 13px }
+  .result { padding: 9px 13px }
+  .result dd { font-size: 16px }
+  .simline { font-size: 12px }
+}
+@media (max-width: 360px) {
+  .dock button svg { display: none }
+  .dock button { padding: 0 12px }
+  .family { font-size: 11px; margin-left: 5px }
+  .family::before { display: none }
+  .layer .square { width: 27px }
+  .layer .toggle { padding: 0 4px }
+  .layer label span { display: none }
+  .result dd small { display: block }
+}
+@media (max-width: 600px) {
+  .dock { bottom: 4px }
+  .dock button { flex-direction: column; padding: 3px 0; gap: 3px; width: clamp(40px,12.7vw,70px); height: 52px; font-size: 12px; min-width: 0 }
+  .dock button svg { display: block; width: 18px; height: 18px }
+  .stage .tools { bottom: 69px }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important } }
+</style>
+</head>
+<body>
+<svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-cube" viewBox="0 0 24 24"><path d="M12 2 3 7v10l9 5 9-5V7zM3 7l9 5 9-5m-9 5v10"/></symbol>
+  <symbol id="i-orbit" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.5"/><path d="M4.6 10c-2.6 2-4 4.2-3.1 5.4 1.7 2.4 8.3 1.3 13-1s9.2-5.8 7.8-7.9c-.6-.9-2.4-1.1-4.8-.8"/></symbol>
+  <symbol id="i-slice" viewBox="0 0 24 24"><path d="m12 2 10 5-10 5L2 7zM2 12l10 5 10-5M2 17l10 5 10-5"/></symbol>
+  <symbol id="i-cut" viewBox="0 0 24 24"><path d="M14 3.2 12 2 3 7v10l2 1m5 2.9 2 1.1 9-5V7l-2-1M3 7l7 4m4 0 7-4m-9 8v7M17 1 7 23"/></symbol>
+  <symbol id="i-plan" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="1"/><path d="M9 3v18M15 3v18M3 9h18M3 15h18"/></symbol>
+  <symbol id="i-star" viewBox="0 0 24 24"><path d="m12 4 2.3 6.1 6.2 2.4-6.2 2.4L12 21l-2.4-6.1-6.1-2.4 6.1-2.4zM5 2v4M3 4h4m12 13v4m-2-2h4"/></symbol>
+  <symbol id="i-tower" viewBox="0 0 24 24"><path d="M3 21h18M5 21V6h14v15M4 6h16M8 3.5h8M12 1.5v2M5 10h14m-7 0v11M8.5 13v2m7-2v2"/></symbol>
+  <symbol id="i-core" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><ellipse cx="12" cy="12" rx="6" ry="11" transform="rotate(45 12 12)"/><path d="M7.5 13C4 10.4 1.9 5.4 4 3.8 6.4 2 10 4 13 7.5m3.3 3.3c3.4 3.7 5.6 7.9 3.6 9.4-1.7 1.5-6-.7-9-3.8"/></symbol>
+  <symbol id="i-camera" viewBox="0 0 24 24"><path d="M8 4H4v4m12-4h4v4M8 20H4v-4m12 4h4v-4"/><path d="m12 7-5 2.6v5L12 17l5-2.4v-5z"/></symbol>
+  <symbol id="i-max" viewBox="0 0 24 24"><path d="M9 3H3v6m12-6h6v6M9 21H3v-6m12 6h6v-6"/></symbol>
+  <symbol id="i-min" viewBox="0 0 24 24"><path d="M3 9h6V3m12 6h-6V3M3 15h6v6m12-6h-6v6"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><path d="M2 4.5c4-1 7-.6 10 1.2 3-1.8 6-2.2 10-1.2V20c-4-1-7-.7-10 1-3-1.7-6-2-10-1zm10 1.2V21"/></symbol>
+  <symbol id="i-spin" viewBox="0 0 24 24"><path d="M6 8a10 5.4 0 1 0 5-1.5m4-3-4 3 4 3.5M12 12v9"/></symbol>
+  <symbol id="i-pin" viewBox="0 0 24 24"><path d="M5 3h8l9 9-10 10-9-9V5z"/><circle cx="8" cy="8" r="1.5"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M4 12h16M12 4v16"/></symbol>
+  <symbol id="i-minus" viewBox="0 0 24 24"><path d="M4 12h16"/></symbol>
+  <symbol id="i-cross" viewBox="0 0 24 24"><path d="M5 5l14 14m0-14L5 19"/></symbol>
+  <symbol id="i-left" viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></symbol>
+  <symbol id="i-right" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+  <symbol id="i-dial" viewBox="0 0 24 24"><path d="M3.3 19a10 10 0 1 1 17.4 0zM12 14l4.8-6M5 13h1m1-5 .7.7M12 5v1m6 7h1"/><circle cx="12" cy="14" r="1.4"/></symbol>
+  <symbol id="i-mouse" viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" rx="7"/><path d="M12 6v4"/></symbol>
+  <symbol id="i-pan" viewBox="0 0 24 24"><path d="M2 12h20M12 2v20M5 9l-3 3 3 3m14-6 3 3-3 3M9 5l3-3 3 3M9 19l3 3 3-3"/></symbol>
+  <symbol id="i-port" viewBox="0 0 24 24"><path d="M3 5h18v14H3zM7 9h10v6H7zm3-7v3m4-3v3m-4 14v3m4-3v3"/></symbol>
+</svg>
+<div class="page" id="page">
+  <canvas id="sky" aria-hidden="true"></canvas>
+  <div class="wash"></div>
+  <header class="mast">
+    <div class="brand">
+      <svg viewBox="0 0 38 42" aria-hidden="true">
+        <path fill="#79e4ff" d="M2 10 19 0l17 10-6 3.5L19 7l-11 6.5z"/>
+        <path fill="#4ab7f7" d="m2 13 15 9v18l-6-3.5V25L8 23v12l-6-3.5z"/>
+        <path fill="#99f1ff" d="m36 13-15 9v18l6-3.5V25l3-2v12l6-3.5zM19 11l7 4-7 4-7-4z"/>
+      </svg>MessTech
+    </div>
+    <div class="mast-title">多方块结构预览</div>
+    <div class="spacer"></div>
+    <button id="about" class="quiet" aria-haspopup="dialog"><svg><use href="#i-info"/></svg>设计说明</button>
+    <button id="fullScreen" class="square" aria-label="进入全屏" title="进入全屏"><svg><use href="#i-max"/></svg></button>
+  </header>
+  <main class="body">
+    <aside class="side" aria-label="机器信息">
+      <div class="identity">
+        <h1>塔迪斯の盒</h1>
+        <div class="family">Mega 级鸿蒙之眼上位机</div>
+        <div class="size" title="宽 × 高 × 深，数量按整机实际方块统计">
+          <svg class="icon"><use href="#i-cube"/></svg>
+          <span id="dims">1025 × 249 × 1025</span><i class="sep"></i>
+          <span id="total">…</span>方块
+        </div>
+      </div>
+      <div class="side-tabs" role="group" aria-label="机器资料">
+        <button id="tabTraits" aria-pressed="true" aria-controls="traits">运行特性</button>
+        <button id="tabParts" aria-pressed="false" aria-controls="parts">结构用料</button>
+      </div>
+      <section id="traits" aria-label="设计特性">
+        <div class="trait">
+          <svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="25" r="19" opacity=".23"/>
+            <path d="M37 39a19 19 0 1 1 5-22M24 10v3m-15 12h3m12 15v-3M13 14l2 2m20-2-2 2"/>
+            <path d="m20 18 7 7-7 7m10-14 7 7-7 7" stroke-width="2.7"/></svg>
+          <div><h2>电路超频<b>4×</b></h2><p>每档总耗电 ×4，工时缩至 1/4</p></div>
+        </div>
+        <div class="trait">
+          <svg viewBox="0 0 48 48" aria-hidden="true">
+            <g opacity=".95"><path d="m24 3-9 5v10l9 5 9-5V8zM15 8l9 5 9-5m-9 5v10"/>
+            <path d="m13 22-9 5v10l9 5 9-5V27zM4 27l9 5 9-5m-9 5v10"/>
+            <path d="m35 22-9 5v10l9 5 9-5V27zM26 27l9 5 9-5m-9 5v10"/></g>
+            <path d="m24 3-9 5 9 5 9-5zm-11 19-9 5 9 5 9-5zm22 0-9 5 9 5 9-5z" fill="currentColor" opacity=".25"/></svg>
+          <div><h2>基础并行<b>128</b></h2><p>放入星阵可继续增加并行</p></div>
+        </div>
+        <div class="trait">
+          <svg viewBox="0 0 48 48" aria-hidden="true">
+            <path d="M12 12Q3 24 12 36m24-24q9 12 0 24M7 7Q-5 24 7 41M41 7q12 17 0 34" opacity=".7"/>
+            <path d="M27 8 15 26h8l-2 14 13-19h-9z" fill="#4adfff25" stroke-width="2.1"/></svg>
+          <div><h2>无线耗电<b>EU</b></h2><p>开工时整批预扣，无需能源仓</p></div>
+        </div>
+        <button class="action" id="trySim" aria-haspopup="dialog"><svg><use href="#i-dial"/></svg>运行试算<svg class="last"><use href="#i-right"/></svg></button>
+      </section>
+      <section id="parts" aria-label="结构材料清单" hidden>
+        <div class="list-head"><span id="partCaption">点选单独查看</span><span class="spacer"></span><button id="clearPart">显示全部</button></div>
+        <div id="materials"></div>
+      </section>
+    </aside>
+    <section class="stage" id="stage" aria-label="立体模型">
+      <div class="viewport" id="viewport">
+        <canvas id="ground" aria-hidden="true"></canvas>
+        <canvas id="world" tabindex="0" aria-label="拖动旋转，右键平移，滚轮或双指缩放，单击查看方块。方向键旋转，Home 复位"></canvas>
+        <canvas id="ink" aria-hidden="true"></canvas>
+        <div id="readout" hidden><img alt="" class="pixel"><div><b></b><p></p></div></div>
+        <div id="status" class="fatal" role="status">正在构建多方块结构…</div>
+        <noscript><div class="fatal">请在启用 JavaScript 的浏览器中打开此页面。</div></noscript>
+      </div>
+      <div id="layerBar" class="layer" hidden>
+        <button id="prev" class="square" aria-label="降低一层"><svg><use href="#i-left"/></svg></button>
+        <label><input id="levelLabel" type="number" min="1" max="249" value="19" step="1" inputmode="numeric" aria-label="跳到指定层"><span>/ 249 层</span></label>
+        <button id="next" class="square" aria-label="升高一层"><svg><use href="#i-right"/></svg></button>
+        <input id="level" type="range" min="1" max="249" value="19" aria-label="从底部数的层号">
+        <button id="local" class="toggle" aria-pressed="false" title="仅查看中枢区域">中枢</button>
+        <button id="stack" class="toggle" aria-pressed="false" title="保留所选层及下方方块">累积</button>
+      </div>
+      <div class="switch" id="focusBar" hidden>
+        <img alt="" class="pixel" id="focusIcon"><span id="focusLabel"></span><output id="focusCount"></output>
+        <button id="closeFocus" class="square" aria-label="取消材料筛选"><svg><use href="#i-cross"/></svg></button>
+      </div>
+      <div class="tools" role="group" aria-label="视角控制">
+        <button id="in" class="square" aria-label="放大"><svg><use href="#i-plus"/></svg></button>
+        <button id="out" class="square" aria-label="缩小"><svg><use href="#i-minus"/></svg></button>
+        <button id="fit" class="square" aria-label="复位视角"><svg><use href="#i-camera"/></svg></button>
+        <hr>
+        <button id="spin" class="square" aria-label="自动旋转" aria-pressed="false"><svg><use href="#i-spin"/></svg></button>
+        <button id="markers" class="square" aria-label="部件标注" aria-pressed="true"><svg><use href="#i-pin"/></svg></button>
+        <button id="ports" class="square" aria-label="主控与仓位" aria-pressed="false"><svg><use href="#i-port"/></svg></button>
+      </div>
+      <nav class="dock" aria-label="预览视图">
+        <button data-view="all" aria-pressed="true"><svg><use href="#i-orbit"/></svg>全景</button>
+        <button data-view="plan" aria-pressed="false"><svg><use href="#i-plan"/></svg>占地</button>
+        <button data-view="tower" aria-pressed="false"><svg><use href="#i-tower"/></svg>中枢</button>
+        <button data-view="cut" aria-pressed="false"><svg><use href="#i-cut"/></svg>剖面</button>
+        <button data-view="core" aria-pressed="false"><svg><use href="#i-core"/></svg>内核</button>
+        <button data-view="star" aria-pressed="false"><svg><use href="#i-star"/></svg>星阵</button>
+        <button data-view="layer" aria-pressed="false"><svg><use href="#i-slice"/></svg>分层</button>
+      </nav>
+      <div class="hint" aria-hidden="true">
+        <span id="rotateHint"><svg class="icon"><use href="#i-spin"/></svg>拖动旋转</span>
+        <span><svg class="icon"><use href="#i-mouse"/></svg>滚轮缩放</span>
+        <span><svg class="icon"><use href="#i-pan"/></svg><span id="panHint">右键平移</span></span>
+        <span><svg class="icon"><use href="#i-cube"/></svg>点击查方块</span>
+      </div>
+    </section>
+  </main>
+</div>
+<dialog id="notes" aria-labelledby="notesHeading">
+  <header><svg class="icon"><use href="#i-info"/></svg><h2 id="notesHeading">设计说明</h2><span class="spacer"></span><button class="square close" aria-label="关闭说明"><svg><use href="#i-cross"/></svg></button></header>
+  <article>
+    <h3>把鸿蒙之眼放进时间转子</h3>
+    <p>从远处看，三重场环像一面巨大的钟。十二条桥对应十二个时位，桥心立着一座蓝色警亭。切到「剖面」，能看到六面控制台环抱中轴，鸿蒙之眼悬在上下两段转子之间。</p>
+    <p>《神秘博士》的塔迪斯看起来像英国旧式警用电话亭，内部却比外面大得多。这里把一整个配方维度折叠在两段转子之间。控制室的六面控制台、圆形壁饰和时间转子取自原型，黑洞的灵感来自官方资料列出的动力来源之一 Eye of Harmony。机器开工时仍从无线电网扣除 EU。</p>
+    <h3>从里向外看三道场环</h3>
+    <p><strong>时间膨胀环</strong>围绕警亭，对应集成电路指定的超频档位。<strong>时空压缩环</strong>外缘分布着六座直立的星阵节点，分别与一面控制台呼应。最外侧的<strong>稳定力场环</strong>由环形基座和支撑塔托起，封闭整个结构。</p>
+    <h3>整机占地</h3>
+    <p>外廓宽、深均为 1,025 格，高 249 格。底层放在世界 Y=0 至 7 时，顶灯能落在 1.7.10 的建造高度内。用料按实际占用格统计，空气、发光效果和悬浮投影不计入。</p>
+    <p>「占地」按区块画出俯视图，橙色方框用同一比例标出原版鸿蒙之眼的 33 × 33 占地。<span id="coverageNote"></span>拖动可平移，放大后能看清单个区块。</p>
+    <h3>主控与物流</h3>
+    <p>主控位于警亭正面基座，自下往上第 23 层。左侧是 1 个输入总线和 2 个输入仓，右侧是输出总线（ME）和输出仓（ME）。星阵从输入总线装入，六座星阵节点共用全机的星阵数量。无需能源仓。工具栏的「主控与仓位」可直接定位接口。</p>
+    <p>「中枢」聚焦警亭与内环，「全景」展示整机。「分层」从底部第 1 层起算，可切到中枢或保留下方各层。点击方块显示坐标，原点在底层中心，面向正门时 X 向右、Z 向前门外侧、Y 向上。</p>
+    <details>
+      <summary>设计边界与数值依据</summary>
+      <p>主控放星球方块，输入总线放集成电路和星阵。两只输入仓合计提供恒星等离子体，按原配方氦需求 × 0.0000124 × 并行数向上取整。保留配方基础成功率，成功时按原量输出，失败时补偿熔融时空。整批不返电。物品与流体都支持超过 2,147,483,647 的数量，ME 堵塞时余量留在主控。</p>
+      <p>星阵和电路取自 GT5-Unofficial 5.09.54.264 的 <code>MTEEyeOfHarmony.java</code> 第 122–131、1103–1133 行。工时基准见 <code>EyeOfHarmonyRecipeStorage.java</code> 第 207–208 行。塔迪斯的整批结算见 MessTech 的 <code>TardisCycle.java</code> 和 <code>TardisBatch.java</code>。</p>
+    </details>
+    <details>
+      <summary>原型与贴图来源</summary>
+      <p>方块贴图内嵌自本地 GT5-Unofficial 5.09.54.264 的 <code>assets/gregtech/textures/blocks/iconsets/</code>，星阵图标来自 <code>assets/tectech/textures/items/</code>。预览取贴图静帧，叠加方向光、环境光和发光效果。警亭字牌单独排版，附着在结构表面。贴图归原作者所有。</p>
+      <div class="refs">
+        <a href="https://www.doctorwho.tv/characters/the-tardis" target="_blank" rel="noopener noreferrer">Doctor Who · The TARDIS</a>
+        <a href="https://www.doctorwho.tv/news-and-features/what-is-the-tardis" target="_blank" rel="noopener noreferrer">Doctor Who · What is the TARDIS?</a>
+        <a href="https://github.com/GTNewHorizons/GT5-Unofficial/tree/5.09.54.264" target="_blank" rel="noopener noreferrer">GTNewHorizons · GT5-Unofficial 5.09.54.264</a>
+        <a href="https://github.com/GTNewHorizons/GT5-Unofficial/blob/5.09.54.264/LICENSE.txt" target="_blank" rel="noopener noreferrer">GT5-Unofficial · LGPL v3</a>
+      </div>
+    </details>
+  </article>
+</dialog>
+<dialog id="sim" aria-labelledby="simHeading">
+  <header><svg class="icon"><use href="#i-dial"/></svg><h2 id="simHeading">运行试算</h2><span class="spacer"></span><button class="square close" aria-label="关闭试算"><svg><use href="#i-cross"/></svg></button></header>
+  <article>
+    <p>以火箭等级 0 的配方原始工时 <strong>360,000 tick</strong> 为例。单份启动耗能记作 E₀，调整星阵和超频档位，比较满并行时的工时和无线预扣量。</p>
+    <div class="adjust">
+      <img class="pixel" id="starIcon" alt=""><label for="stars">星阵数量</label><span class="spacer"></span>
+      <button id="starMinus" aria-label="减少星阵"><svg><use href="#i-minus"/></svg></button>
+      <input id="stars" type="number" min="0" max="8637" step="1" value="0" inputmode="numeric">
+      <button id="starPlus" aria-label="增加星阵"><svg><use href="#i-plus"/></svg></button>
+    </div>
+    <div class="presets" role="group" aria-label="星阵数量预设">
+      <button data-stars="0">0</button><button data-stars="1">1</button><button data-stars="8">8</button>
+      <button data-stars="64">64</button><button data-stars="1024">1,024</button><button data-stars="8637">8,637</button>
+    </div>
+    <div class="adjust"><img class="pixel" id="clockIcon" alt=""><label for="clock">集成电路</label><span class="spacer"></span><output for="clock" id="clockLabel"></output></div>
+    <input id="clock" type="range" min="0" max="24" value="2" step="1">
+    <div class="simline"><span>0 档</span><span id="ratio"></span><span>24 档</span></div>
+    <dl class="result" aria-live="polite">
+      <div><dt>总并行</dt><dd id="running"></dd></div>
+      <div><dt>整批工时</dt><dd id="duration"></dd></div>
+      <div><dt>恒星等离子体</dt><dd id="plasma"></dd></div>
+      <div><dt>无线预扣</dt><dd id="debit"></dd></div>
+    </dl>
+    <p class="note" id="clockNote"></p>
+    <details>
+      <summary>星阵与超频的计算方式</summary>
+      <p>本方案把原机的星阵档位作为额外并行。在 128 基础并行上，0 个星阵不加成，1 至 8,637 个星阵增加 <code>2 ^ floor(log(8 × 数量) / log(1.7))</code>。星阵数量上限沿用鸿蒙之眼。</p>
+      <p>每档总耗电 ×4、工时 ÷4。整批工时为 <code>ceil(360000 / 4^档位)</code>，预扣为 <code>总并行 × E₀ × 4^档位</code>。火箭等级 0 的配方每份消耗 12,400 L 恒星等离子体。</p>
+    </details>
+  </article>
+</dialog>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const fmt = n => n.toLocaleString('en-US');
+const clamp = (n,lo,hi) => Math.max(lo,Math.min(hi,n));
+const tau = Math.PI*2;
+const narrow = matchMedia('(max-width:880px)');
+const phone = matchMedia('(max-width:680px)');
+const press = (node,on) => node.setAttribute('aria-pressed',String(on));
+const pressed = node => node.getAttribute('aria-pressed')==='true';
+const openDialog = id => { const dialog = $(id); dialog.showModal(); dialog.scrollTop=0; };
+$('about').onclick = () => openDialog('notes');
+$('trySim').onclick = () => openDialog('sim');
+for (const dialog of document.querySelectorAll('dialog')) {
+  dialog.querySelector('.close').onclick=()=>dialog.close();
+  dialog.addEventListener('click',e=>{
+    if(e.target!==dialog)return;
+    const r=dialog.getBoundingClientRect();
+    if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)dialog.close();
+  });
+}
+$('fullScreen').hidden = !document.fullscreenEnabled;
+$('fullScreen').onclick = async()=>{
+  try{
+    if(document.fullscreenElement)await document.exitFullscreen();
+    else await document.documentElement.requestFullscreen();
+  } catch { $('fullScreen').hidden=true; }
+};
+document.addEventListener('fullscreenchange',()=>{
+  const b=$('fullScreen'),active=!!document.fullscreenElement;
+  b.setAttribute('aria-label',b.title=active?'退出全屏':'进入全屏');
+  b.querySelector('use').setAttribute('href',active?'#i-min':'#i-max');
+});
+const baseTime=18000*20, maxArrays=8637;
+const countArrays = () => clamp(Math.floor($('stars').valueAsNumber||0),0,maxArrays);
+function simulate(){
+  const n=countArrays(), oc=+$('clock').value;
+  const bonus=n>0?2**Math.floor(Math.log(8*n)/Math.log(1.7)):0;
+  const parallel=128+bonus, ticks=Math.max(1,Math.ceil(baseTime/4**oc));
+  $('starMinus').disabled=n===0;
+  $('starPlus').disabled=n===maxArrays;
+  for(const button of document.querySelectorAll('[data-stars]'))press(button,n===+button.dataset.stars);
+  $('clockLabel').textContent=oc+' 档';
+  const multiplier=4n**BigInt(oc);
+  $('ratio').textContent='总耗电 ×'+fmt(multiplier);
+  $('clockNote').textContent=ticks===1?'已达到 1 tick 下限。本配方用 10 档即可，再升档只会增加耗电。':'每档整批总耗电乘 4，工时缩至 1/4 并向上取整。最低 1 tick，完工不返电。';
+  $('running').innerHTML='<small>128 + '+fmt(bonus)+' = </small>'+fmt(parallel);
+  $('duration').innerHTML=fmt(ticks)+' tick <small>('+fmt(ticks/20)+' 秒)</small>';
+  $('plasma').textContent=fmt(12400*parallel)+' L';
+  $('debit').textContent=fmt(BigInt(parallel)*multiplier)+' × E₀';
+}
+function setArrays(n){ $('stars').value=clamp(n,0,maxArrays); simulate(); }
+$('stars').oninput=simulate;
+$('stars').onchange=()=>setArrays(countArrays());
+$('clock').oninput=simulate;
+$('starMinus').onclick=()=>setArrays(countArrays()-1);
+$('starPlus').onclick=()=>setArrays(countArrays()+1);
+for(const button of document.querySelectorAll('[data-stars]'))button.onclick=()=>setArrays(+button.dataset.stars);
+simulate();
+
+// Original, unmodified GT5-Unofficial PNGs. Animated strips are sampled at a single frame.
+const textures={
+  MACHINE_CASING_ROBUST_TUNGSTENSTEEL:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAMAAAAoLQ9TAAAACXBIWXMAAAsSAAALEgHS3X78AAAAB3RJTUUH3gYXDh8b68+nAQAAAMxQTFRFDxsuER0yEiA3FCQ9FiZBFidDGCpHGSxMGi5PGy9QHDJVHTNWHzZcIDlhITpkIjtlIz5qJD9rJEBtJUFwJkJxJ0R0J0V2KUh6KUh8Kkl9Kkp/K0yCLE2DLU+GLlCJLlGLL1KML1OOMFSPMFWRMVaSMleVMliXM1mYNFubNFydNV6gNl6hNl+jN2CkOGKnOWOoOmWrO2auO2ewPGixPmy3P268QG+9RHK/RXTASHbBSnfBTnrDUHvDVH/FVoDFWoPHW4TIYIjJZozL////357b+QAAAAFiS0dEQ2fQDWIAAACESURBVBgZBcFbagJBAABBHCeCrAFznNz/Oqv4gPw43Z2qw6+ZCggx3TIlo8V92EseaHtr11FbXiquiyvMpChaBAx4YtIibjRzy2whXGyiaQsBbWIqCCgMU0FAsYF7CwHhTQN/PgqInnEqCohKjbV2uSO+4K+O36eTfIlOOvqZ3MRKs+ofR1fuGxGd+tUAAAAASUVORK5CYII=',
+  EM_CASING:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAMAAAAoLQ9TAAAACXBIWXMAAAsTAAALEwEAmpwYAAABJlBMVEUAEyQAHDMAHDQAI0AAJEIAJEQAJUMAJUQAJUUAJkUAJkcAJ0gAKEoAKUwAKk0AK08ALFAALVIALlQALlUAL1cAMFYAMFgAMVoAMlwAM10ANF8ANV4ANWAANWIANmQAN2EAN2MAN2UAOGMAOGQAOGcAOWkAOmYAOmcAOmgAOmoAO2kAO2wAPGsAPG0APWwAPW8APXAAPm4AP3AAP3EAQHEAQXMAQXQAQnUAQnYAQ3YAQ3gARHgARHkARXkARXsARnwAR34AR4AASIAASIEASYEASYMASoMASoQAS4QAS4YATIYATIcATIgATYkATokATosAT4wAUI4AUZAAUpEAU5QAU5UAVJQAVJYAVZYAVZgAVpkAV5sAWJwAWZ4AXKMAX6kAZrSKwvHcvkbnAAAAAWJLR0RhsrBMhgAAAOFJREFUGBkFwctOwlAUBVDa7r5va6MDjExMjHNNGMCX8x+aoLMOiGlqQei73nLPZi28UUSuNIYUkgTfWzWE2qYO67RY7SDtvny5a9zFGB3Plw0hqmyfVGJz9oJ8Xn5C+tfHcuhcmeJqc6iIa5TEWQzHBKFkbUZQN6pddA6na426JYztOQ4A8W24cAhDUgxFRCgUgnrU/94Ima1RD5pgEPlRLI4gUL6KCWmOXjV34KgK65QSTM/5NvNd0b71NawFLC5z/vDnLfrk1PNAcLVd/mb3rkwqXf88f4M7fpAkSdLseQMKEp5tqCsxtgAAAABJRU5ErkJggg==',
+  EM_INNER_SPACETIME_REINFORCED_EOH_CASING:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAMAAAAoLQ9TAAAABGdBTUEAALGPC/xhBQAAAAFzUkdCAK7OHOkAAAFWUExURQAoTAAvVwA9cAAyXAAvWQAlSAAnSwA6awA8bQAtVAA1YgA3ZQAnSgAuVwA4ZwAmSgAuVQAwWQAmRwArUQAzYAAlRgA2YwAkRQA7bQBBdgAvWAA0YAAoTQBAdQBDegAwWAAxWgAkQgA9bwAuVAAzXwA1YQAzXQAsUwAtUgAnSAAoSgAsUAA0XwAlRwA7bAA4aAApTAArTwAzXgAqTQA1YAA6agA/cgA4ZgA+cgA5aQA/dQA2ZQA2ZAAmSQAgPgBCeQAjQwAhQAAxWwAqTwAtVgAqUAAzYQA0YgAlQwAjQAAoSwAmRQAlRQAlRAAxWQBGfwA6aQApTQA8bgAeOwBBdwAfOwAiQQAtUwAhQQAhPwA/dgBHgQAfPgBGgABCeAAkQwA8bwA9cgAiQgA/dAA9cQAmSAAkRAA0YQAvWgAqUQA/cwBIgwBEfwAtVQBJhAA2YgBDewApTseSxHAAAAD4SURBVBgZBcHTgsNQAAXAE944ddPUtm1jbdvW/7/sDOiIUKi3Nbkn1XIJJhREZEf2FF+/2dmV6BC2aQpC03H+4nPxeiVv7icpCwqHQ79/9rlcDKcCIcUo6pr03kUT+g83IRSbQpvFl88eePu7hhvHyEL7kH61AA3dePB2WE8Zssov+Sl80HFjnilV9FRlocwB3ta/Vy+5EqQLb0D2G9wTaTC3YiuDmsjNOXh4PDrH7gN3GjmHVZg8e0cjZnzigt2GhCEQgpap3jm7cVdsE4w1ScRTy2AgHu3F8thCiLbusuj0lYbTXlmPhxGkLNFUtlwtZdK2jVV47R8zYiWs2dm6LgAAAABJRU5ErkJggg==',
+  EM_OUTER_SPACETIME_REINFORCED_EOH_CASING:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAMAAAAoLQ9TAAAABGdBTUEAALGPC/xhBQAAAAFzUkdCAK7OHOkAAAEaUExURQA0XAAsTwAwVgA5ZgA3YgA2YAAyWQA4YwA/bwA2XwA1XgAcNAA7aQA2YgBCdgA5ZQAyWAA4ZAAjQABCdQA6aAAvUwAlRQA8agAxVgA9bQAVKAAsTgAwWAA9bwAkQgAxWgAvVwA8bQAyXAAuVQBEeQA7bAAzXQA3ZQAuVAA4ZwA2ZAA6agBJgQBBcwBBdAA1YgA5aQBGfQA0XwAmRwA1YAAyWgAtUgA1XAAnSAA+bgAoSgArTAA8awAlQgApTAArTwApSAAqTQAvVAAzXAAsUAAtUAA5ZAA9cABOigAlRAA8aQAlQwAuUgAmRQAsUQAPHAA/cQA/cgAzWgBAcQBDdwBAcwAfOQA6ZgAVJwApSQA6ZwA3YwAqSgAqTGOi4o0AAADvSURBVBjTDc2DgcRQAAXAl+Qzztq2bfNso/827qaBwTmZLdY71XKtPeiVcukEkhei8dht+lvixbRJIYOsuPO5nAEqlJAh8yg2fEbYjoqpKbgRe66g/sDCQ+9JR0Qe5dwaodPlfkdoAY2b47AaPaDaZAs4kDqjQWvO1yj7IfQA5WRM1JPibFFrYQpNEgq643FvhbZQAy5h++F/q3/KGQY2hDTptwUe8ZT3CXqmQo77oLpTIht3yfoo2SGDLqwT1z33LaaFkCNG7Ef9jcc3yvLj/uYS6QJ9taJcc+QX04JXKSQy+crosN6uZpP+7XXK9wf2jx28WIBUmQAAAABJRU5ErkJggg==',
+  EM_POWER_INFINITE:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAMAAAAoLQ9TAAAABGdBTUEAALGPC/xhBQAAAAFzUkdCAK7OHOkAAAEvUExURbXZ67ze7r/g77vc7bvd7QBuwsTi8FOr9bbZ7L7f7rbb7MDh8ABmvLLX6rnc7bzd7lGq9bPZ6wB4zFat9sHh73G++XbB+rnb7cLh8FWs9cfk8Vuv9wAkQgAwWAAxWrPY62+9+VCp9LXa62u7+QAyXAAvV7ja7Fqy9gAmR1iu9gA9bwAnSGS4+Eum8wA0XwAzXQAoSgA1YHK/+gAuVQAqTQApTAArTwAuVAAtUgAsUAA1Yl2w9wA2ZAA8bQA5aQA6agA4ZwA3ZQA7bAByygAjQAAlRF+19wA9cAAlQwBpugBdtLjc7ABqxFaw9rba7LHX6QAmRWm6+QAlRW28+bHW6WKz+GS0+LTY6mC2+HrC+nTA+r7e7nq/+r/f7wB80n3E+7nd7Vuz902n81qu9sXj8UMvevsAAADwSURBVBjTBcEDYsRQAAXAl+QzXtu27d3attv7n6EzOKwutqvlejOfdpqtfDKBalSyd+1TCz3bjkH8BSzkx84RdYEnEC/96mHLdrQbe3twXnw5aqojrFQZlkJySJeo39oYy1nkN1IJVi4Yh/jhE6yj8k8N+iMwAgrT2BCbGH8VPt1LXe6ZNXgf8xC/5z5BzSxSMQsDTKNKUDIDrhomt3a4jY6NcwgmeDrTyNyhhqZDcsSjpDwH1mldL5bRMrz0mge0UBryzFRukCfUtB9LllW61I9P9H0k/UTVRBfZAIqKrsSRKPRG48mwP2jXyldH8b1/XTUfWbocuGkAAAAASUVORK5CYII=',
+  EM_FIELD_8:'data:image/png;base64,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',
+  EM_DIM_8:'data:image/png;base64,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',
+  STABILITY_CASING_8:'data:image/png;base64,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',
+  EM_PC:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAMAAAAoLQ9TAAAACXBIWXMAAAsTAAALEwEAmpwYAAAAB3RJTUUH4QMVCwMLgQHaUAAAAGlQTFRFHlOCJmCRLGqkLG2kMHCoMnmyNX2zPIm5rNH/zN/tzeDuz+Hu0OLv0uPv0+Tw1eXw1ubx2Ofx2ejy2+jy3Onz3urz3+v04u315O715e/25/D26PH36vL36/P47fP47vT58PX58fb68/f6qMDAMAAAAAFiS0dECIbelXoAAABiSURBVBgZBcExDsIwFEAxD39kplLE/Y+GKsbuycOet0iSNF6hiDyj7/kUce/V5Owi2ifDp4ismBIRpSEiClNEhBpEFDGJCGFEJKiJKKIM914hfvtqap8k2jGsJOpS45Eokj8it28662CMygAAAABJRU5ErkJggg==',
+  EM_PC_NONSIDE:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAMAAAAoLQ9TAAAACXBIWXMAAAsTAAALEwEAmpwYAAAAB3RJTUUH4QMVCwgyPfCLkwAAAFFQTFRFrNH/zN/tzeDuz+Hu0OLv0uPv0+Tw1eXw1ubx2Ofx2ejy2+jy3Onz3urz3+v04u315O715e/25/D26PH36vL36/P47fP47vT58PX58fb68/f6M+1iggAAAAFiS0dEAIgFHUgAAABNSURBVBgZBcGxEQAgAAMhipSe+8/pAi/siiRJc0IReROKiBaKiAxFRKxERGlERGFFRKghooglIoSJSFCLKKKMCFFakURhSKKoeRJF8gEq22PdTF83qAAAAABJRU5ErkJggg==',
+  EM_PC_ADV:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAMAAAAoLQ9TAAAACXBIWXMAAAsTAAALEwEAmpwYAAAAB3RJTUUH4QMVCwgDbC6LqQAAAMZQTFRFHlOCJmCRLGqkLG2kMHCoMnmyNX2zPIm5i8Hui8Luk8Xuk8bumMnwmMrwoMzwoc3woc7wos/xpNDxqtPxrNH/rtHyrtLyrtbzsNbzs9T0s9X0s9fyttbzt9r0uNfzuNv0utn1vNn0vtr0vt30wNz1wN31weD1yOD1zN/tzeDuz+Hu0OLv0uPv0+Tw1eXw1ubx2Ofx2ejy2+jy3Onz3urz3+v04u315O715e/25/D26PH36vL36/P47fP47vT58PX58fb68/f6Zoi/hAAAAAFiS0dEFJLfyTUAAACfSURBVBgZBcErb1RBAIDRszc3fQAJHgQVrUIj9v+LFcji6upJ6ApIc2fm45zTD5EkafcpFJHrrsv6Nt87jbzNc3vW/BrRZWXn4UuvxrbG4/kXW41e3X68/9BLszbeuXX89XmErRiOw7+J2hAHayyLLYPurTvCJo43N3fjitqjp5ff69T8bmXnz+X8KPFzaq+5nk+ztGbsnJMoaneVKJL/pZJ7wVptbxwAAAAASUVORK5CYII=',
+  EM_PC_ADV_NONSIDE:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAMAAAAoLQ9TAAAACXBIWXMAAAsTAAALEwEAmpwYAAAAB3RJTUUH4QMVCwkHclh+8QAAAIFQTFRFoMzwos/xpNDxqtPxrNH/rtbzsNbzs9fyttbzt9r0uNfzuNv0utn1vtr0vt30weD1yOD1zN/tzeDuz+Hu0OLv0uPv0+Tw1eXw1ubx2Ofx2ejy2+jy3Onz3urz3+v04u315O715e/25/D26PH36vL36/P47fP47vT58PX58fb68/f642pGUgAAAAFiS0dEBI9o2VEAAAB3SURBVBgZBcHRSQNRFEDBUW4iBGtwxf6Lyk8aCGE/wr49zsyPSJI0vkMReY5QRDShiMigHo7P89zElB5mtN+3NMRYx/X2ClMcsw7vC2oQB+c6xSS6vs+vJYxY++1i7aiJfu+v86P+lCE2idIUSRQGSRQ1nhJF8g9HbW34mehDJgAAAABJRU5ErkJggg==',
+  EM_COIL:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAMAAAAoLQ9TAAAACXBIWXMAAAsTAAALEwEAmpwYAAAAkFBMVEUgO1wgPFshO1shO1whPFshPFwnRWgnRmgoRWgoRWkoRmgoRmkvT3UvT3YvUHUvUHYwT3UwUHY2WYI2WYM2WoI3WYI3WYM3WoI3WoM9Y48+Yo8+Y48+Y5A+ZI9FbJxFbZtFbZxFbZ1GbZxGbZ1MdqlMd6hMd6lMd6pNd6lTgLZTgbVTgbZUgLZUgbVUgbb///+Mpk4hAAAAAWJLR0QvI9QgEQAAAGtJREFUGFdtjyEWQjEQAzO7LQqLQGGQ3P9yv03wFJv3kswwd9q15qqSK/ApG4jSuqaLmwDYLYeyeAsFPOwRXNx7qzeZV7vl5qWUSlaZqMXDtcdqKSNSwrMkgyR2wZ/gqByjx+0BdqAfcr/6X1OZV6NzuLWzAAAAAElFTkSuQmCC',
+  EM_COIL_NONSIDE:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAMAAAAoLQ9TAAAABGdBTUEAALGPC/xhBQAAAAFzUkdCAK7OHOkAAABXUExURSE8XFSAtiE8Wy9PdS9PdkZtnDZaglSBtidGaEx3qChFaShFaEx2qShGaTdZgkVtnCE7WyA8W013qSE7XEx3qVOBti9QdlOAtlOBtTBQdihGaCA7XFSBtXTnJigAAABuSURBVBjTfY/ZDoUwCERpC1Ja677d5f+/0zbGaDBxwgsnGZgB6Hrb2R/0I8AIFrLMNpu/MTPzymVnjuGbYkohBi6Eva9lqoc83h9AxKH7uEXkBIjUtoR4AaKmIbqDKusdaIs+qt/qYDr6o5yqvwNEhAgFWBKKdgAAAABJRU5ErkJggg==',
+  GLASS_TINTED_INDUSTRIAL_LIGHT_BLUE:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAIElEQVQ4T2NwbL25mRLMAGX0kIlHDRg1YNQAahtANgYAiBE0Q6lTib0AAAAASUVORK5CYII=',
+  GLASS_TINTED_INDUSTRIAL_WHITE:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAIElEQVQ4T2P48f//ZkowA5TRQyYeNWDUgFEDqG0A2RgApXeLUuBMMTIAAAAASUVORK5CYII=',
+  MACHINE_CASING_REFINED_GRAPHITE:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAMAAAAoLQ9TAAAAAXNSR0IArs4c6QAAABtQTFRFXl5eSkpKOTg5KSgpISEhHBwcFxcXFBQUFBQUHTg0LgAAAHRJREFUGJU1jgESACEIAlXU+v+LD/RqyloSyoqje4q2Y+VmEe4ekelOwTIhUh9WECPpAuJYB2I5gRzh8dguQ8m8W15hGOrqusr4WbE5oT9TgYRcv0ZAltq8ytI2wvsmY2VpHVqNbAMFvrWsv8a1cy7nnaL1AQt9BDr7A6gwAAAAAElFTkSuQmCC',
+  EM_ULTIMATE_CASING:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAMAAAAoLQ9TAAAABGdBTUEAALGPC/xhBQAAAAFzUkdCAK7OHOkAAAEaUExURQA0XAAsTwAwVgA5ZgA3YgA2YAAyWQA4YwA/bwA2XwA1XgAcNAA7aQA2YgBCdgA5ZQAyWAA4ZAAjQABCdQA6aAAvUwAlRQA8agAxVgA9bQAVKAAsTgAwWAA9bwAkQgAxWgAvVwA8bQAyXAAuVQBEeQA7bAAzXQA3ZQAuVAA4ZwA2ZAA6agBJgQBBcwBBdAA1YgA5aQBGfQA0XwAmRwA1YAAyWgAtUgA1XAAnSAA+bgAoSgArTAA8awAlQgApTAArTwApSAAqTQAvVAAzXAAsUAAtUAA5ZAA9cABOigAlRAA8aQAlQwAuUgAmRQAsUQAPHAA/cQA/cgAzWgBAcQBDdwBAcwAfOQA6ZgAVJwApSQA6ZwA3YwAqSgAqTGOi4o0AAADvSURBVBjTDc2DgcRQAAXAl+Qzztq2bfNso/827qaBwTmZLdY71XKtPeiVcukEkhei8dht+lvixbRJIYOsuPO5nAEqlJAh8yg2fEbYjoqpKbgRe66g/sDCQ+9JR0Qe5dwaodPlfkdoAY2b47AaPaDaZAs4kDqjQWvO1yj7IfQA5WRM1JPibFFrYQpNEgq643FvhbZQAy5h++F/q3/KGQY2hDTptwUe8ZT3CXqmQo77oLpTIht3yfoo2SGDLqwT1z33LaaFkCNG7Ef9jcc3yvLj/uYS6QJ9taJcc+QX04JXKSQy+crosN6uZpP+7XXK9wf2jx28WIBUmQAAAABJRU5ErkJggg==',
+  EM_BHG_ACTIVE:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAACQCAMAAAA2nRuLAAAABGdBTUEAALGPC/xhBQAAAAFzUkdCAK7OHOkAAAB+UExURQAAAAAVZwALNwATWwAPRgAXbAAMOQAAADKr/wALOJf/4ABLoAAhSgBMqgAlUgFz/wBQsgA/jgBm5ABn2gAoWgBYvAA+hAA2eABZyAw1bAAYNgAcPgAdQA15/wBDlgBEmABw+gB1+ABw7gBx8AAuZgAwZgBd0ABe0gAxbgAycDFKgwwAAAABdFJOUwBA5thmAAABEklEQVRIS+3VR2/DMAyG4de2LH5S9o679/j/f7AHDyU5tEGT+hCURwISyQeEBEfE7eThab54266mowEAE+viDoBHM/MheDObAfBslmdlmeVmawDmVmWFc0VW2QaAhULpzFwZ9AHAe0q8ArA1qXCukGwJwMosl6TcbAzANJUdAjBKjV0DMLifrTefL8vx8OaKc8XfeMR2/Nh4pMR3HjFeqMel7Ye071GFoEMP7Xj4rHCukG89rB5fwRqPlGg9uiPJo7k0eTRldzzqxnr3iPEsHvHQI57qUTfWu8f/fux5SNKuh3wIXslD9fuh1kP1cJnX0e9HOtJ6dJd2Hm3Z5NE01rtHjKd5/Py//NKjbqx3j4vcjy8C6Trr4Lak+wAAAABJRU5ErkJggg==',
+  OVERLAY_PIPE_IN:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAACXBIWXMAAAsSAAALEgHS3X78AAAAB3RJTUUH3gQWES0RM2zKJgAAAAZiS0dEAP8A/wD/oL2nkwAAAJtJREFUOMvlk0EKg1AMRGfhrdSzVdGj2AtIL+e8AbvQUu2iCm4KDYT8zbxMfkgxz7OuRKGL8YOAYbg3YNmWsTDL25aN+r5rvgKM9RjHGyASJRGgEJV12R46iC2yFxMEkc3xCJMt2ItDlCDwMQDYiKM4KwQxnQDYXiFLZzbVnBgBvxysmTfEPuMAq6rqFk+aPtbImU/suv2e/+AWniXtvzrPT/2XAAAAAElFTkSuQmCC',
+  OVERLAY_ME_HATCH_ACTIVE:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQAgMAAABinRfyAAAABGdBTUEAALGPC/xhBQAAAAFzUkdCAK7OHOkAAAAMUExURQAAAEBAQO95EmRkZGu9X+YAAAABdFJOUwBA5thmAAAAJUlEQVQI12NggAOuVasWMHCGhiZAifq/MKJuL4xAiMHVgbXBAQD1+BMlqIPN9wAAAABJRU5ErkJggg==',
+  OVERLAY_ME_FLUID_HATCH_ACTIVE:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQAgMAAABinRfyAAAABGdBTUEAALGPC/xhBQAAAAFzUkdCAK7OHOkAAAAMUExURQAAAEBAQA1BomRkZLwSWLIAAAABdFJOUwBA5thmAAAAJUlEQVQI12NggAOuVasWMHCGhiZAifq/MKJuL4xAiMHVgbXBAQD1+BMlqIPN9wAAAABJRU5ErkJggg==',
+  OVERLAY_PIPE_COLOR_ORANGE:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAMAAAAoLQ9TAAAABGdBTUEAALGPC/xhBQAAAAFzUkdCAK7OHOkAAABFUExURQAAAOR5DvGJH/awadt1DtFwDfOdRfOXPO5/D/WrYfKSMvShTfKTMvGNKMhrDeV6DvGJIPSmV/SmWPSiT/CDFvCEFvGOKlrnIFYAAAAXdFJOUwCAgICAgICAgICAgICAgICAgICAgICALfPAIAAAADxJREFUGBmtwYcNgDAAA8EHUmmh7z8qkiVvkDt6mep5pzxvWEVG7EIebEEKlpABy0jAViRi3/GWFuJOJz+Z9AElqNZ8aQAAAABJRU5ErkJggg==',
+  OVERLAY_PIPE_COLOR_CYAN:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAMAAAAoLQ9TAAAABGdBTUEAALGPC/xhBQAAAAFzUkdCAK7OHOkAAAA5UExURQAAAACxsQCkpACdnQBnZwBubgCqqgCCggCWlgB8fACJiQC4uACPjwCQkAC3twB0dAB1dQC9vQBhYc8yo+IAAAATdFJOUwCAgICAgICAgICAgICAgICAgIB4L2XdAAAAO0lEQVQYGa3Bhw2AMAADwU8vlAD7D4tkyRvkjl3eI9SY+ondyMQC0rCKDCwiC0tIwTqSsWu28ZT8sckPdc0A4+GKQEcAAAAASUVORK5CYII=',
+  MACHINE_COIL_ELECTRUMFLUX:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAgCAMAAAAsVwj+AAABOFBMVEV1dHVxcHFpaGldXF2VlJWLiouBgIFxcHJ8fH2YmJmTk5SEhIVsbW53eHhub29kZWWfoKCIiYlwcnGlp6ZjZWN+f354eXhsbWxmZ2ZkZWRjZGOnqKemp6afoJ+XmJeFhoVra2l3d3ZeXl2jo6KZmZiMjIv583nt6HPh223UzmfHwmH77UHz5lbCuEXo21LPw0nbzk703T742i7q1lTfy1DHtUe7q0PTwUzxyizsyju1n0Lix1PXvU/Ms0vAqUfywy3ptyrktzfrsyvhpyfkpCntrS3cpjTZlyXmnirckybfkCjVhCTYgSZeXVyIh4bRcyN/fn5XVlaMi4uqqqqpqamhoaGfn5+bm5uampqZmZmSkpKQkJCPj4+MjIyFhYWDg4N+fn57e3tzc3NqampgYGBdXV1WVlZSUlIFf8kYAAAACXBIWXMAAAsTAAALEwEAmpwYAAAH8GlUWHRYTUw6Y29tLmFkb2JlLnhtcAAAAAAAPD94cGFja2V0IGJlZ2luPSLvu78iIGlkPSJXNU0wTXBDZWhpSHpyZVN6TlRjemtjOWQiPz4gPHg6eG1wbWV0YSB4bWxuczp4PSJhZG9iZTpuczptZXRhLyIgeDp4bXB0az0iQWRvYmUgWE1QIENvcmUgOS4xLWMwMDIgNzkuYTZhNjM5NiwgMjAyNC8wMy8xMi0wNzo0ODoyMyAgICAgICAgIj4gPHJkZjpSREYgeG1sbnM6cmRmPSJodHRwOi8vd3d3LnczLm9yZy8xOTk5LzAyLzIyLXJkZi1zeW50YXgtbnMjIj4gPHJkZjpEZXNjcmlwdGlvbiByZGY6YWJvdXQ9IiIgeG1sbnM6eG1wPSJodHRwOi8vbnMuYWRvYmUuY29tL3hhcC8xLjAvIiB4bWxuczpkYz0iaHR0cDovL3B1cmwub3JnL2RjL2VsZW1lbnRzLzEuMS8iIHhtbG5zOnBob3Rvc2hvcD0iaHR0cDovL25zLmFkb2JlLmNvbS9waG90b3Nob3AvMS4wLyIgeG1sbnM6eG1wTU09Imh0dHA6Ly9ucy5hZG9iZS5jb20veGFwLzEuMC9tbS8iIHhtbG5zOnN0RXZ0PSJodHRwOi8vbnMuYWRvYmUuY29tL3hhcC8xLjAvc1R5cGUvUmVzb3VyY2VFdmVudCMiIHhtcDpDcmVhdG9yVG9vbD0iQWRvYmUgUGhvdG9zaG9wIDI1LjEyIChXaW5kb3dzKSIgeG1wOkNyZWF0ZURhdGU9IjIwMjYtMDEtMTJUMjE6MDQ6MzktMDY6MDAiIHhtcDpNb2RpZnlEYXRlPSIyMDI2LTAyLTEwVDIxOjM5OjM5LTA2OjAwIiB4bXA6TWV0YWRhdGFEYXRlPSIyMDI2LTAyLTEwVDIxOjM5OjM5LTA2OjAwIiBkYzpmb3JtYXQ9ImltYWdlL3BuZyIgcGhvdG9zaG9wOkNvbG9yTW9kZT0iMiIgcGhvdG9zaG9wOkhpc3Rvcnk9IjIwMjYtMDItMTBUMjE6MTI6MjUtMDY6MDAmI3g5O0ZpbGUgTUFDSElORV9DT0lMX0VMRUNUUlVNRkxVWC5wbmcgb3BlbmVkJiN4QTsyMDI2LTAyLTEwVDIxOjMwOjIwLTA2OjAwJiN4OTtGaWxlIEQ6XFVzZXJzXEF1eW5hXGd0NXVcc3JjXG1haW5ccmVzb3VyY2VzXGFzc2V0c1xncmVndGVjaFx0ZXh0dXJlc1xibG9ja3NcaWNvbnNldHNcTUFDSElORV9DT0lMX0VMRUNUUlVNRkxVWC5wbmcgc2F2ZWQmI3hBOzIwMjYtMDItMTBUMjE6Mzk6MjktMDY6MDAmI3g5O0ZpbGUgRDpcVXNlcnNcQXV5bmFcZ3Q1dVxzcmNcbWFpblxyZXNvdXJjZXNcYXNzZXRzXGdyZWd0ZWNoXHRleHR1cmVzXGJsb2Nrc1xpY29uc2V0c1xNQUNISU5FX0NPSUxfRUxFQ1RSVU1GTFVYLnBuZyBzYXZlZCYjeEE7MjAyNi0wMi0xMFQyMTozOTozOS0wNjowMCYjeDk7RmlsZSBEOlxVc2Vyc1xBdXluYVxndDV1XHNyY1xtYWluXHJlc291cmNlc1xhc3NldHNcZ3JlZ3RlY2hcdGV4dHVyZXNcYmxvY2tzXGljb25zZXRzXE1BQ0hJTkVfQ09JTF9FTEVDVFJVTUZMVVgucG5nIHNhdmVkJiN4QTsiIHhtcE1NOkluc3RhbmNlSUQ9InhtcC5paWQ6MjVjODZiMjgtY2QzZS00YTQwLWIwMWEtN2RjNmRlYzJkNDVhIiB4bXBNTTpEb2N1bWVudElEPSJ4bXAuZGlkOmYwMDE4ZGRhLTA2NDctNmI0Yi1hMDA3LTU4NWVhZjVlMTg3YiIgeG1wTU06T3JpZ2luYWxEb2N1bWVudElEPSJ4bXAuZGlkOmYwMDE4ZGRhLTA2NDctNmI0Yi1hMDA3LTU4NWVhZjVlMTg3YiI+IDx4bXBNTTpIaXN0b3J5PiA8cmRmOlNlcT4gPHJkZjpsaSBzdEV2dDphY3Rpb249ImNyZWF0ZWQiIHN0RXZ0Omluc3RhbmNlSUQ9InhtcC5paWQ6ZjAwMThkZGEtMDY0Ny02YjRiLWEwMDctNTg1ZWFmNWUxODdiIiBzdEV2dDp3aGVuPSIyMDI2LTAxLTEyVDIxOjA0OjM5LTA2OjAwIiBzdEV2dDpzb2Z0d2FyZUFnZW50PSJBZG9iZSBQaG90b3Nob3AgMjUuMTIgKFdpbmRvd3MpIi8+IDxyZGY6bGkgc3RFdnQ6YWN0aW9uPSJzYXZlZCIgc3RFdnQ6aW5zdGFuY2VJRD0ieG1wLmlpZDoyNWM4NmIyOC1jZDNlLTRhNDAtYjAxYS03ZGM2ZGVjMmQ0NWEiIHN0RXZ0OndoZW49IjIwMjYtMDItMTBUMjE6Mzk6MzktMDY6MDAiIHN0RXZ0OnNvZnR3YXJlQWdlbnQ9IkFkb2JlIFBob3Rvc2hvcCAyNS4xMiAoV2luZG93cykiIHN0RXZ0OmNoYW5nZWQ9Ii8iLz4gPC9yZGY6U2VxPiA8L3htcE1NOkhpc3Rvcnk+IDwvcmRmOkRlc2NyaXB0aW9uPiA8L3JkZjpSREY+IDwveDp4bXBtZXRhPiA8P3hwYWNrZXQgZW5kPSJyIj8+eZhyCgAAANFJREFUKBVjCJZWDguX44ph9YsXTVRM4mNQTg/0lVIQ4g2QV42KlJWRYIjQ1bIyA2JTfU07IFZisNawNTcAYj11GxMgNmZQszbWQcYMaHw1BjS+NQMan0pmgN1jogd1nzVDCNTNYPeb6fIwhKanpYoks/MmxAVFqQgI8zNwskTHCnKzcYgxMIozSaYwMxARHu5u/t5A7Ons6APESgyull4uDkBsYejhBMT2DNqu9kbImAGNr82AxndlQONTyQywe5wsoO5zZQiBuhnsfm93IsIDABGTaWMl7RS6AAAAAElFTkSuQmCC',
+  MACHINE_COIL_AWAKENEDDRACONIUM:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAACXBIWXMAAAsTAAALEwEAmpwYAAAHKWlUWHRYTUw6Y29tLmFkb2JlLnhtcAAAAAAAPD94cGFja2V0IGJlZ2luPSLvu78iIGlkPSJXNU0wTXBDZWhpSHpyZVN6TlRjemtjOWQiPz4gPHg6eG1wbWV0YSB4bWxuczp4PSJhZG9iZTpuczptZXRhLyIgeDp4bXB0az0iQWRvYmUgWE1QIENvcmUgOS4xLWMwMDIgNzkuYTZhNjM5NiwgMjAyNC8wMy8xMi0wNzo0ODoyMyAgICAgICAgIj4gPHJkZjpSREYgeG1sbnM6cmRmPSJodHRwOi8vd3d3LnczLm9yZy8xOTk5LzAyLzIyLXJkZi1zeW50YXgtbnMjIj4gPHJkZjpEZXNjcmlwdGlvbiByZGY6YWJvdXQ9IiIgeG1sbnM6eG1wPSJodHRwOi8vbnMuYWRvYmUuY29tL3hhcC8xLjAvIiB4bWxuczpkYz0iaHR0cDovL3B1cmwub3JnL2RjL2VsZW1lbnRzLzEuMS8iIHhtbG5zOnBob3Rvc2hvcD0iaHR0cDovL25zLmFkb2JlLmNvbS9waG90b3Nob3AvMS4wLyIgeG1sbnM6eG1wTU09Imh0dHA6Ly9ucy5hZG9iZS5jb20veGFwLzEuMC9tbS8iIHhtbG5zOnN0RXZ0PSJodHRwOi8vbnMuYWRvYmUuY29tL3hhcC8xLjAvc1R5cGUvUmVzb3VyY2VFdmVudCMiIHhtcDpDcmVhdG9yVG9vbD0iQWRvYmUgUGhvdG9zaG9wIDI1LjEyIChXaW5kb3dzKSIgeG1wOkNyZWF0ZURhdGU9IjIwMjYtMDctMDNUMTQ6MzQ6MTUtMDU6MDAiIHhtcDpNb2RpZnlEYXRlPSIyMDI2LTA3LTAzVDIxOjUxOjUyLTA1OjAwIiB4bXA6TWV0YWRhdGFEYXRlPSIyMDI2LTA3LTAzVDIxOjUxOjUyLTA1OjAwIiBkYzpmb3JtYXQ9ImltYWdlL3BuZyIgcGhvdG9zaG9wOkNvbG9yTW9kZT0iMyIgcGhvdG9zaG9wOkhpc3Rvcnk9IjIwMjYtMDctMDNUMjE6MjM6NTAtMDU6MDAmI3g5O0ZpbGUgMC5wbmcgb3BlbmVkJiN4QTsyMDI2LTA3LTAzVDIxOjM2OjExLTA1OjAwJiN4OTtGaWxlIEQ6XFVzZXJzXEF1eW5hXEdUNS1Vbm9mZmljaWFsXHNyY1xtYWluXHJlc291cmNlc1xhc3NldHNcZ3JlZ3RlY2hcbWNwYXRjaGVyXGN0bVxjb2lsc1xhd2FrZW5lZFwwLnBuZyBzYXZlZCYjeEE7MjAyNi0wNy0wM1QyMTo1MTo1Mi0wNTowMCYjeDk7RmlsZSBEOlxVc2Vyc1xBdXluYVxHVDUtVW5vZmZpY2lhbFxzcmNcbWFpblxyZXNvdXJjZXNcYXNzZXRzXGdyZWd0ZWNoXG1jcGF0Y2hlclxjdG1cY29pbHNcYXdha2VuZWRcMC5wbmcgc2F2ZWQmI3hBOyIgeG1wTU06SW5zdGFuY2VJRD0ieG1wLmlpZDpjMzcyMjIxZC1hY2M0LWM0NDEtOGRmOC03MTg5MjM0MjUyNzQiIHhtcE1NOkRvY3VtZW50SUQ9InhtcC5kaWQ6MzIzYTRkNDItMzUzMy00MDQzLWFkNDUtMTI1ODY1MTJlZDg4IiB4bXBNTTpPcmlnaW5hbERvY3VtZW50SUQ9InhtcC5kaWQ6MzIzYTRkNDItMzUzMy00MDQzLWFkNDUtMTI1ODY1MTJlZDg4Ij4gPHhtcE1NOkhpc3Rvcnk+IDxyZGY6U2VxPiA8cmRmOmxpIHN0RXZ0OmFjdGlvbj0iY3JlYXRlZCIgc3RFdnQ6aW5zdGFuY2VJRD0ieG1wLmlpZDozMjNhNGQ0Mi0zNTMzLTQwNDMtYWQ0NS0xMjU4NjUxMmVkODgiIHN0RXZ0OndoZW49IjIwMjYtMDctMDNUMTQ6MzQ6MTUtMDU6MDAiIHN0RXZ0OnNvZnR3YXJlQWdlbnQ9IkFkb2JlIFBob3Rvc2hvcCAyNS4xMiAoV2luZG93cykiLz4gPHJkZjpsaSBzdEV2dDphY3Rpb249InNhdmVkIiBzdEV2dDppbnN0YW5jZUlEPSJ4bXAuaWlkOmMzNzIyMjFkLWFjYzQtYzQ0MS04ZGY4LTcxODkyMzQyNTI3NCIgc3RFdnQ6d2hlbj0iMjAyNi0wNy0wM1QyMTo1MTo1Mi0wNTowMCIgc3RFdnQ6c29mdHdhcmVBZ2VudD0iQWRvYmUgUGhvdG9zaG9wIDI1LjEyIChXaW5kb3dzKSIgc3RFdnQ6Y2hhbmdlZD0iLyIvPiA8L3JkZjpTZXE+IDwveG1wTU06SGlzdG9yeT4gPC9yZGY6RGVzY3JpcHRpb24+IDwvcmRmOlJERj4gPC94OnhtcG1ldGE+IDw/eHBhY2tldCBlbmQ9InIiPz5ZqKDDAAABAklEQVQoz92SsU7DQAyGbSU5Z+kEaqGPVHVh6sSKkJDYmdh4AoaQLe2ULCVjK0HzBOw8Ryd6Z4LtpgNQCbr2Tmd/98dLdB9WVcWfHLwPgUOw4vXIZpaUvd4tUQ44m03n8+ckjolcQpRqlUKpcy6VTBbJcqStaRrM83z8fgV9gCaCU1Yw7g2NBwAvEfQ7vnm7xPXdz3TLNDReRnDGCjvGNgNYRDCw9PxvxvbigGlhbK/h/9PC2N4fMC18FP+wedzzOgIfJ3teUxjLshwtJ78tWC++mbLlh80tFkVR13Ws8pFLHSXWBDrpdo00Wr2uMMueOpvVbVarTWVxmdXz4Lnb9om/AKBi3Z66fkElAAAAAElFTkSuQmCC',
+  MACHINE_CASING_CLEAN_STAINLESSSTEEL:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAMAAAAoLQ9TAAAACXBIWXMAAAsSAAALEgHS3X78AAAAB3RJTUUH3gYXDiQhEXGRiwAAAJNQTFRFR2yLS2+NS3GRT3WVU3iXU3mZVHqaWH6eW4CfX4OhYYShZ4eja4mjboukdY+leJGmepKmf5WpgZirg5qthJqsiJ6wip+wjaKzj6S1kKW2kaa3lqm6l6q7may9m66/nbDBoLLCorTEpLXEprfGp7jHqrvKrr7MsMDOssPQtsbUucjVvczZvs3awc/bxNLeyNTg////lRRppwAAAAFiS0dEMK7cLeQAAABwSURBVBgZBcHRUcMwAECx4PgunDfp/qORUD7qJ6SvF0kpHU2XQLJ7Rn65lR/7ZnCx0NqtmkJkd5SRG2V3dDNZwk59M7fETpEpqRTVIJWiGHXbKeqdkfWhKJemoihitG891Lv+ONecNZWTs8/sEUTwDy0u69ID/oWjAAAAAElFTkSuQmCC',
+  EM_TELE:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAABACAMAAAAkowekAAAABGdBTUEAALGPC/xhBQAAAAFzUkdCAK7OHOkAAAD2UExURQAAvwA1YgA4ZwA1YACY/wA2ZAA3ZQAA/wBL/wAAgAA5aQA0XwAzXQAsUAArTwAyXAAqTQAtUgAxWgAwWAApTAAuVAAoSgAuVQAvVwAnSAA6agBLiAAmRwBHgABQkQA7bAA8bQA9bwBMhwBfqABAdAAkQgBFfABwxgBIgwBKhwBLiQBswAA+cABXnQBJhAA/cQBisABksgBlswBXnABuxABJhQBhrABWmABXmgBtwQBsvgA9cABcpAA8bABdpAAjQABQjwAlQwBNiAAmRQBanwBBcwBTkwBBdAA/cgBKhABYnQBksQA8bgAlRABRkAAlRQA7awBgqzupTaAAAAECSURBVDhP3dLHcoMwFIXhAwSITcdU497Se++99/d/mTDMHR+vs/AiujNaSL823whn/V63WVcNXdEs2wsb6J8e7WysLq0sr7U7l7fDDL3j2fuXFN3d+oJZTrVlrzGae6o5XWkRoF4YLOKRA3VfZxG8uTA2FRbOsw/9QOOB+x5BObH4xP9JoLVtFtF3DqvjsUgmLdjnIYv88wveoJGlceC4fpTkracPhMPBfTHaXt86vJhcPzyOMXt/dzO+wt88FlFOtYkHpks8WIgHC/FgIR48EA8+EQ8W4sFCPFjM1cOslVNt4lGbLvFgIR4sxIOFePBAPPhEPFiIBwvxYDFXj3/7P34BdhtQ8dbwnLoAAAAASUVORK5CYII=',
+  EM_TIMESPACE:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAACQCAMAAAA2nRuLAAAABGdBTUEAALGPC/xhBQAAAAFzUkdCAK7OHOkAAAHFUExURQAAAAA8bQBQkQCE6YrC8dvu/wBTkwAqTR+D122y7QAmRAAgOQApTAAoSgAnSAAhOwAmRwAsTjw8PABFfAAkQgArTwAlQwBGfwBLiAA9bAAsUABOiwAvVwBfqAAtUgAwWAAuVQAxWgAuVDQ0NABMhzs7OwAyXElJSQBepgAzXQA9bwA0XwB+4ABjsABouQA1YAA7bACF6wA1YgA6agA5aQA2ZAA3ZQA4ZwB0zgB52AB/4QAyWAA2YQBYnV9fXwAoRgAiPFJQUm1tbQBRkABQjwAjQHx8fABKhAAbMQAbMABHfktLSQAlRQBBcwAmRQBBdAAlRABCdABYnEFDRABdpABNiDM0NVhYWFJQUGZmZkJCQnR0dIKCgp6enpCQkABan0pKSABIgEA+PkNDQzg4OLSysgBDdgAyWUdHRwA3Y0xNTqSlppeXlwBZngA9cABWmLq6uqysrABsvgBksgBuw0ZGRgBXnQBcpM/Pz8DAwACL9lZYWLm5ucjHx9XV1b68vrCusM7O0MHBwdPT08TExFRUVABXmqurqwCK9KioqJ2dnWNjYABls19cXJqamnBwcABXnABvxGxsbHp6eoyMjIiIiH5+fmbqg0YAAAHsSURBVEiJ5dbFchxADATQ3l1pNTIzMzNzwGFmZmZmssPMnO/NYTyQnH3YOHPsKnVVv9PgSldiYHhkfGx0qL+7s62xHl03rt68k+qZnLjVl9y1u7YGiVfJB4M9T58/utfbsaN8bQMGPrxJzT5+9uLh/Wun09VLmjD8ZfDt6yfMzNcvHt5QUYeR1NSnd0xExJeObK+swvjUzx9MqqrEh9YsLsXY5PdfTGqMEh9csUgwOvHtswv2Ly3MwdDXj+/dyd7lWbno7+t9OWNL922czs5Dd7LjdvsFZub2nUX5xQXovHs53Xri5LljB4qas9ev3IS2lvLq42eaT7Xuycpfl9i6DY21LUcrKs+fLSxbVrxqc7oE9TUNTXVVpZKTm1ewpaxkNebPQ0Qk9hBmZgkeYreI9xAmVWLxHi7wHu4keNjS2ENEJCM9ACD2gIgIggfsFngPCBOxwHu4wHu4k+BhS2MPAPg3PAAg9rBbIg8IsyDymAuCx9xJ5AEAC8XDvsgDIvjDwwaRh33/jQfwlwewYDyMMSb2MABggoexW4z3cIH3cIH3cEHwsKWxhzHGZKSHqmrsocYYo8FD7Rb1Hi7wHi7wHi4IHrY09lBVzUgPIqLYw/4dggfZLeQ9SA1glLyHC7yHOwketjT2ICKaP4/fkHvPqIq+IFEAAAAASUVORK5CYII=',
+  EM_HOLLOW:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAMAAAAoLQ9TAAAABGdBTUEAALGPC/xhBQAAAAFzUkdCAK7OHOkAAAG5UExURQAAAAAoSgAnSAAlQwCE6QApTAAsTgBTkwA8bQBQkTQ0NAAmRAAqTTs7OwAuVQBLiAAuVAA9bAAsUAArTwAtUgAkQjw8PAAmRwBFfAAhOwAgOQAwWAAvVwBOi0lJSQBfqABGfwAxWgBMhwAyXABepgA9bwAzXQBjsAA0XwBouQCF6wB/4QA7bAA4ZwA2ZAB52AB0zgA1YgA3ZQA6agA5aQA1YAB+4HR0dEdHRzg4OG1tbYKCgkNDQ0pKSGZmZl9fXwAjQAAyWAAyWXx8fAA2YQBYnZCQkABCdABHfgA3YwBBdABRkAAoRgAiPFhYWFJQUgAbMUJCQgBDdgAlRAAmRQAlRUFDREtLSVJQUAAbMABBcwBQjzM0NQBan0A+PgBIgABKhJ6enpeXl0xNTqSlpgBYnABNiKysrLSysgBZnkZGRlZYWFRUVABcpAA9cABdpLq6up2dnQBsvqurq7CusKioqABXmgCK9MDAwABWmLm5uQCL9mNjYF9cXHBwcABls5qamsjHx8/Pz4yMjABXnL68vgBksgBvxH5+fnp6emxsbIiIiMHBwQBXnQBuw8TExM7O0NPT09XV1eOBb4cAAADySURBVBgZLcGDlgIBAAXQV03NTLZtu9bb2rZR67C2bX7xdjpzL0ouKphIhuLhWMrrdtgMcO2dPn0S6Uj0y0dvr1mMoI7oc3/65/fvzuNctS6JEbw+Js4eP75vT3Y2SFO7FIkH/+H+AcrWV5a7JEokicDNLiqyHZ0yOUKB93sw6lrbFIhHXl/AqKptFiIcfbsCozHD4yL2fHkBxsCggIWUz1PIo2Jqsk/Phpd2bplzKDNPqHVaDdzFTVK0UF/dMKzm66d7x+GwW02LI/wa0ZxAN0T1jMJmsc9LZN0tPE6/dnaGVMFgFEuVcoWQy2Jrxjiqpn+3zS/V4+AVEwAAAABJRU5ErkJggg==',
+  EM_FIELD_CASING:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAMAAAAoLQ9TAAAABGdBTUEAALGPC/xhBQAAAAFzUkdCAK7OHOkAAAGhUExURQBAdAA1YAA9bwBfqABdpAA8bQA+cQBboQA8bgA/cwAyXABBdABcpABjsABBdgBQkQBntwA8bABFfAA/cgBSkQBHgABJhABLiAA2ZAAxWgAwWAAkQgBTkwAvVwBMhwBGfwAzXQBWmAA2YwAuVQBNigBXmgBDeQBKhABAdQBVlgBhrABQjwA0XwA7bABPjAAmRwAuVAA7awBTlAA+cABksQBRkwBIgwAtUgAnSABIgAAqTQA6agApTABKhgBisAA1YgA3ZQAoSgBSlAA5aQArTwAsUAA4ZwAjQAA9cABNiABsvgBBcwAlRAAlQwBdpQBHfwBUlgBQkABmtABVmABMiABLhgBEewBEegA9bQBfqgBRkABUlQBCeAAlRQBUmAAmRQBmtgBhrQBisQBCdgBlswBirwA6awBksgBYnAA6aQBbogBHgQBEfABSkwBmtQBYnQBanwA4ZgBnuABepwBXnABfqwA5ZwAzXABpvgBXnQBuxABtwQA6aAA2YgBLhwBJhQBgqwA3ZAA0YABgrAA/cQBswABLiQA5aABwxgBJggBKh4D2aHEAAAEESURBVBgZBcEDYgMBAATAveQY27Ztu7Zt225T49WdQS+PChebnZquSoRsAr0BvH77zt3Xz1/mUy0l+/hmUG7p+pHEz9FBamrY6nUivLkqFmduG+ljD8kwJzEULxNry3CDXmBdjFebRVPrO5AoZIeL49jGK9ro3CfOd2V8Hy3aUlWeUy3UNFyD8wgloPFYflIWoHtRppXTADebPNO8sSVUH1Qyu1jE8phA5ELdrYNQszMsUhzm5I64IJ5DSDpJuvZU39cRx4hfqIjCJiIZBu9lzZV8wjQ6vwSBxbqf1/0SRP5mY4wSDkLPt5xqUUl+BOSK4IDJCIPZGcu2W4VSPRddGTL2/AP5CTCgMIvk8wAAAABJRU5ErkJggg==',
+  itemAstralArray:'data:image/png;base64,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',
+};
+// The same sparse voxel set feeds the views, material counts, layers and picking.
+// Low 6 bits select the material. The other bits identify the section to cut.
+const R=512, H=249, WIDTH=R*2+1, B=16, SIDE=Math.ceil(WIDTH/B), PLANE=SIDE*SIDE;
+const RINGS=0, SHELL=64, CORE=128, IO=192;
+const materials=[null];
+const kind=(category,name,side,top='',face='')=>materials.push({category,name,side,top:top||side,face:face||side})-1;
+const TUNG=kind('警亭与骨架','强化钨钢机械方块','MACHINE_CASING_ROBUST_TUNGSTENSTEEL');
+const BLUE=kind('警亭与骨架','分子机械方块','EM_CASING');
+const RIB=kind('警亭与骨架','进阶分子机械方块','EM_FIELD_CASING');
+const TIME=kind('警亭与骨架','强化时间结构方块','EM_INNER_SPACETIME_REINFORCED_EOH_CASING');
+const SPACE=kind('警亭与骨架','强化空间结构方块','EM_OUTER_SPACETIME_REINFORCED_EOH_CASING');
+const DARK=kind('警亭与骨架','精炼石墨块','MACHINE_CASING_REFINED_GRAPHITE');
+const TRIM=kind('警亭与骨架','洁净不锈钢机械方块','MACHINE_CASING_CLEAN_STAINLESSSTEEL');
+const WINDOW=kind('警亭与骨架','染色工业玻璃（白）','GLASS_TINTED_INDUSTRIAL_WHITE');
+const LIGHT=kind('警亭与骨架','染色工业玻璃（淡蓝）','GLASS_TINTED_INDUSTRIAL_LIGHT_BLUE');
+const ENERGY=kind('场环与转子','无尽时空能量边界方块','EM_POWER_INFINITE');
+const DILATE=kind('场环与转子','鸿蒙时间膨胀场发生器','EM_FIELD_8');
+const COMPRESS=kind('场环与转子','鸿蒙压缩时空场发生器','EM_DIM_8');
+const STABLE=kind('场环与转子','鸿蒙稳定力场发生器','STABILITY_CASING_8');
+const COIL=kind('场环与转子','分子线圈','EM_COIL','EM_COIL_NONSIDE');
+const GOLD=kind('场环与转子','通流琥珀金线圈方块','MACHINE_COIL_ELECTRUMFLUX');
+const COPPER=kind('场环与转子','觉醒龙线圈方块','MACHINE_COIL_AWAKENEDDRACONIUM');
+const WARP=kind('场环与转子','时空扭曲机械方块','EM_TIMESPACE');
+const LINK=kind('场环与转子','传输机械方块','EM_TELE');
+const HOLLOW=kind('场环与转子','中空机械方块','EM_HOLLOW');
+const CPU=kind('控制与物流','电子计算机机械方块','EM_PC','EM_PC_NONSIDE');
+const ADV=kind('控制与物流','进阶电子计算机机械方块','EM_PC_ADV','EM_PC_ADV_NONSIDE');
+const CTRL=kind('控制与物流','塔迪斯の盒控制器','EM_ULTIMATE_CASING','','EM_ULTIMATE_CASING|EM_BHG_ACTIVE');
+const BUS=kind('控制与物流','输入总线','EM_POWER_INFINITE','','EM_POWER_INFINITE|OVERLAY_PIPE_IN|OVERLAY_PIPE_COLOR_ORANGE');
+const HATCH=kind('控制与物流','输入仓','EM_POWER_INFINITE','','EM_POWER_INFINITE|OVERLAY_PIPE_IN|OVERLAY_PIPE_COLOR_CYAN');
+const OUTBUS=kind('控制与物流','输出总线（ME）','EM_POWER_INFINITE','','EM_POWER_INFINITE|OVERLAY_ME_HATCH_ACTIVE');
+const OUTHATCH=kind('控制与物流','输出仓（ME）','EM_POWER_INFINITE','','EM_POWER_INFINITE|OVERLAY_ME_FLUID_HATCH_ACTIVE');
+const PORTS=[[-9,BUS],[-6,HATCH],[-3,HATCH],[0,CTRL],[4,OUTBUS],[8,OUTHATCH]];
+const depot=new Array(PLANE*Math.ceil(H/B)), chunks=[];
+function newChunk(bx,by,bz){
+  const k=bx+bz*SIDE+by*PLANE;
+  const cell={k,x:bx*B-R,y:by*B,z:bz*B-R,data:new Uint8Array(4096)};
+  chunks.push(cell);
+  return depot[k]=cell;
+}
+let zone=RINGS;
+function box(x0,x1,y0,y1,z0,z1,t){
+  if(x0>x1||y0>y1||z0>z1||x0 < -R||x1>R||z0 < -R||z1>R||y0<0||y1>=H)
+    throw Error('建模坐标越界 '+[x0,x1,y0,y1,z0,z1]);
+  const v=t ? zone|t : 0;
+  for(let y=y0;y<=y1;){
+    const ye=Math.min(y1,y|15), by=y>>4;
+    for(let z=z0;z<=z1;){
+      const ze=Math.min(z1,z|15),bz=(z+R)>>4;
+      for(let x=x0;x<=x1;){
+        const xe=Math.min(x1,x|15),bx=(x+R)>>4;
+        const k=bx+bz*SIDE+by*PLANE;
+        if(v||depot[k]){
+          const a=(depot[k]||newChunk(bx,by,bz)).data;
+          const n=xe-x+1;
+          for(let j=y;j<=ye;j++){
+            let off=((j&15)<<8)+((z&15)<<4)+(x&15);
+            for(let u=z;u<=ze;u++,off+=16){
+              if(n===1)a[off]=v;
+              else a.fill(v,off,off+n);
+            }
+          }
+        }
+        x=xe+1;
+      }
+      z=ze+1;
+    }
+    y=ye+1;
+  }
+}
+function square(r,a,b,t){ box(-r,r,a,b,-r,r,t); }
+function frame(r,w,a,b,t){
+  box(-r,r,a,b,r-w+1,r,t); box(-r,r,a,b,-r,-r+w-1,t);
+  box(-r,-r+w-1,a,b,-r+w,r-w,t); box(r-w+1,r,a,b,-r+w,r-w,t);
+}
+// Centre-distance rasterization, including the block at radius r. No polygonal substitutions.
+function ring(inner,outer,y0,y1,t,cx=0,cz=0){
+  const a=(outer+.5)**2,b=inner?(inner-.5)**2:0;
+  for(let z=-outer;z<=outer;z++){
+    const ex=Math.floor(Math.sqrt(a-z*z)),s=b-z*z;
+    if(s<=0)box(cx-ex,cx+ex,y0,y1,cz+z,cz+z,t);
+    else {
+      const ix=Math.ceil(Math.sqrt(s));
+      if(ix<=ex){
+        box(cx-ex,cx-ix,y0,y1,cz+z,cz+z,t);
+        box(cx+ix,cx+ex,y0,y1,cz+z,cz+z,t);
+      }
+    }
+  }
+}
+// Tangent u, outward radius d. Use half-open strips so adjacent rotated parts share an edge.
+function radial(angle){
+  const s=Math.sin(angle),c=Math.cos(angle);
+  if(Math.abs(s)<1e-8||Math.abs(c)<1e-8){
+    if(c>.999)return (u,U,d,D,y,Y,t)=>box(u,U,y,Y,d,D,t);
+    if(c<-.999)return (u,U,d,D,y,Y,t)=>box(-U,-u,y,Y,-D,-d,t);
+    if(s>.999)return (u,U,d,D,y,Y,t)=>box(d,D,y,Y,-U,-u,t);
+    return (u,U,d,D,y,Y,t)=>box(-D,-d,y,Y,u,U,t);
+  }
+  return (u,U,d,D,y,Y,t)=>{
+    u-=.5;U+=.5;d-=.5;D+=.5;
+    const za=Math.ceil(Math.min(-s*u,-s*U)+Math.min(c*d,c*D));
+    const zb=Math.floor(Math.max(-s*u,-s*U)+Math.max(c*d,c*D));
+    for(let z=za;z<=zb;z++){
+      const left=(u+s*z)/c,right=(U+s*z)/c,near=(d-c*z)/s,far=(D-c*z)/s;
+      const x0=Math.ceil(Math.max(Math.min(left,right),Math.min(near,far))-1e-7);
+      const x1=Math.ceil(Math.min(Math.max(left,right),Math.max(near,far))-1e-7)-1;
+      if(x0<=x1)box(x0,x1,y,Y,z,z,t);
+    }
+  };
+}
+function around(n,build,offset=0){
+  for(let i=0;i<n;i++){
+    const angle=(i+offset)*tau/n;
+    build(radial(angle),i,angle);
+  }
+}
+function hoop(r,a,b,field){
+  // Paired stepped raceways with an open centre slot, a coil spine and removable ribs.
+  ring(r-14,r-5,a+2,b-2,SPACE);
+  ring(r+5,r+14,a+2,b-2,SPACE);
+  ring(r-11,r-8,a,b,TIME);
+  ring(r+8,r+11,a,b,TIME);
+  ring(r-6,r-5,a+4,b-1,ENERGY);
+  ring(r+5,r+6,a+4,b-1,ENERGY);
+  ring(r-2,r+2,a+3,b-3,field);
+  ring(r-1,r+1,b-2,b-1,LIGHT);
+  ring(r-15,r-14,a+5,a+6,TUNG);
+  ring(r+14,r+15,a+5,a+6,TUNG);
+  ring(r-10,r-10,b+1,b+1,COPPER);
+  ring(r+10,r+10,b+1,b+1,GOLD);
+  around(r<200?60:120,(p,i)=>{
+    const big=i%(r<200?5:10)===0;
+    const w=big?6:2;
+    p(-w,w,r-16,r+16,a+1,b+1,big?BLUE:COIL);
+    p(-w,w,r-13,r-8,b+2,b+2,TRIM);
+    p(-w,w,r+8,r+13,b+2,b+2,TRIM);
+    p(-w,w,r-4,r+4,b+2,b+2,big?GOLD:field);
+    if(big)p(-2,2,r-2,r+2,b+3,b+3,WINDOW);
+  });
+}
+function buildRings(){
+  zone=RINGS;
+  // Three independently recognizable field circuits. Twelve clock spokes tie all three to the hub.
+  hoop(139,13,26,DILATE);
+  hoop(292,24,40,COMPRESS);
+  hoop(475,8,24,STABLE);
+  ring(103,106,11,15,COIL);
+  ring(104,105,16,16,LIGHT);
+  ring(172,175,10,14,SPACE);
+  ring(173,174,15,15,GOLD);
+  ring(254,259,7,12,TIME);
+  ring(255,256,13,13,ENERGY);
+  ring(330,333,32,36,TUNG);
+  ring(331,332,37,37,LIGHT);
+  ring(432,437,12,19,SPACE);
+  ring(434,435,20,20,GOLD);
+  ring(502,504,6,9,COIL);
+  ring(503,503,10,10,LIGHT);
+  around(12,(p,i,angle)=>{
+    const major=i%3===0;
+    const w=major?14:10;
+    p(-w,w,72,487,9,13,TIME);
+    p(-w+2,w-2,72,487,14,15,BLUE);
+    p(-w+5,w-5,72,487,16,16,DARK);
+    p(-1,1,72,487,17,17,ENERGY);
+    for(const sign of [-1,1]){
+      const x=sign*w;
+      p(x-2,x+2,82,468,6,17,SPACE);
+      p(x-1,x+1,82,468,18,18,COIL);
+      p(x,x,83,468,19,19,LIGHT);
+    }
+    for(let r=92;r<460;r+=22){
+      p(-w-3,w+3,r,r+2,8,18,TUNG);
+      p(-w+2,w-2,r,r+2,19,19,COIL);
+      p(-2,2,r,r+2,20,20,GOLD);
+      if(r%44===4)p(-6,6,r-2,r+4,0,8,TIME);
+    }
+    // A circular socket sits in each spoke. The six alternating nodes carry a tall split arch.
+    const cx=Math.round(218*Math.sin(angle)),cz=Math.round(218*Math.cos(angle));
+    ring(0,29,4,9,SPACE,cx,cz);
+    ring(22,28,10,17,COIL,cx,cz);
+    ring(22,23,18,19,COPPER,cx,cz);
+    ring(13,17,10,19,COMPRESS,cx,cz);
+    ring(15,16,20,21,ENERGY,cx,cz);
+    ring(0,8,18,23,LINK,cx,cz);
+    ring(0,5,24,25,WINDOW,cx,cz);
+    // Compression pylons. Sloping shoulders, exposed twin channels and a suspended transceiver.
+    p(-22,22,266,319,0,7,SPACE);
+    p(-18,18,271,314,8,29,BLUE);
+    p(-23,23,268,317,19,22,TRIM);
+    p(-20,20,269,316,30,40,TIME);
+    p(-21,21,266,319,41,43,COIL);
+    p(-17,17,271,314,44,44,COMPRESS);
+    p(-10,10,286,298,45,46,GOLD);
+    const tall=(i%2===1),h=tall?106:66;
+    for(const sign of [-1,1]){
+      const x=14*sign;
+      p(x-6,x+6,279,305,44,h,SPACE);
+      p(x-4,x+4,277,307,47,h-3,TUNG);
+      p(x-1,x+1,276,308,48,h-6,LIGHT);
+      p(x-7,x+7,280,304,h-7,h-4,COIL);
+      for(let k=0;k<6;k++){
+        const a=x-sign*k*2;
+        p(a-5,a+5,279+k,305-k,h+k*2,h+k*2+1,BLUE);
+        p(a-2,a+2,278+k,280+k,h+k*2,h+k*2+1,ENERGY);
+      }
+      p(x-8,x+8,273,311,55,57,TIME);
+      p(x-8,x+8,275,309,58,59,COPPER);
+    }
+    p(-6,6,285,299,h+10,h+14,COMPRESS);
+    p(-4,4,287,297,h+15,h+17,LIGHT);
+    // Raised power rails between the inner bridge and outer stabilizers.
+    for(let k=0;k<11;k++){
+      const a=306+k*10,b=414-k*10;
+      p(-5,5,a,a+10,35-k*2,39-k*2,COIL);
+      p(-2,2,a,a+9,40-k*2,40-k*2,ENERGY);
+      if(k%2===0)p(-5,5,b,b+3,17,20+k*2,SPACE);
+    }
+    // End station. The cardinal faces reach exactly ±512, including the cap under the lamp.
+    p(-20,20,444,512,0,6,SPACE);
+    p(-16,16,449,510,7,27,TIME);
+    p(-22,22,456,503,15,19,TUNG);
+    p(-20,20,454,505,27,30,COIL);
+    p(-17,17,459,500,31,34,STABLE);
+    p(-13,13,462,495,35,36,TRIM);
+    p(-10,10,469,492,37,major?68:50,SPACE);
+    p(-5,5,468,493,38,major?69:51,LINK);
+    const cap=major?70:52;
+    p(-12,12,467,494,cap,cap+3,BLUE);
+    p(-8,8,472,489,cap+4,cap+5,GOLD);
+    p(-5,5,475,486,cap+6,cap+11,LIGHT);
+    p(-6,6,474,487,cap+12,cap+13,TIME);
+    for(const u of [-14,14])p(u-1,u+1,508,511,8,25,ENERGY);
+  });
+  // Satellite stacks alternate between the twelve bridges. Shorter feet leave the centre visible.
+  around(24,(p,i)=>{
+    p(-8,8,423,507,4,10,TIME);
+    p(-4,4,426,504,11,14,COIL);
+    p(-11,11,462,488,0,27,SPACE);
+    p(-9,9,464,486,28,31,TUNG);
+    p(-5,5,468,482,32,34,i%2?STABLE:GOLD);
+    p(-2,2,471,479,35,36,LIGHT);
+    p(-5,5,249,337,10,15,TIME);
+    p(-2,2,253,334,16,16,COPPER);
+    p(-4,4,270,308,16,26,COIL);
+    p(-7,7,312,334,15,36,BLUE);
+    p(-4,4,317,330,37,38,COMPRESS);
+    p(-4,4,99,178,4,12,SPACE);
+    p(-3,3,118,160,13,22,COIL);
+    p(-2,2,109,120,13,14,ENERGY);
+  },.5);
+  buildSatellites();
+}
+// Six upright armillary rings sit between the long spokes, each seated on its own radial bridge.
+function buildSatellites(){
+  around(6,(p,i,a)=>{
+    const r=383,cx=Math.round(r*Math.sin(a)),cz=Math.round(r*Math.cos(a));
+    p(-7,7,327,439,12,17,SPACE);
+    p(-4,4,331,435,18,19,COIL);
+    p(-2,2,330,435,20,20,LIGHT);
+    p(-7,7,328,335,18,35,TIME);
+    ring(34,48,5,11,TIME,cx,cz);
+    ring(46,48,12,13,TRIM,cx,cz);
+    ring(38,42,12,16,COIL,cx,cz);
+    ring(39,40,17,18,COPPER,cx,cz);
+    ring(32,34,8,12,ENERGY,cx,cz);
+    ring(0,19,0,9,SPACE,cx,cz);
+    ring(0,17,10,20,COMPRESS,cx,cz);
+    ring(0,14,21,24,BLUE,cx,cz);
+    for(let j=0;j<6;j++){
+      const arm=radial(a+j*tau/6),u=Math.round(r*Math.sin(-j*tau/6)),d=Math.round(r*Math.cos(j*tau/6));
+      arm(u-3,u+3,d+12,d+48,5,15,BLUE);
+      arm(u-2,u+2,d+15,d+44,16,17,GOLD);
+      arm(u-4,u+4,d+38,d+47,15,20,STABLE);
+      arm(u-2,u+2,d+40,d+45,21,22,LIGHT);
+    }
+    // A circular aperture in a vertical voxel plane, with a bright inner winding.
+    const arc=(ri,ro,b,t)=>{
+      for(let y=-ro;y<=ro;y++){
+        const end=Math.floor(Math.sqrt((ro+.5)**2-y*y));
+        const start=Math.ceil(Math.sqrt(Math.max(0,(ri-.5)**2-y*y)));
+        if(start>end)continue;
+        if(!start)p(-end,end,r-b,r+b,58+y,58+y,t);
+        else{
+          p(-end,-start,r-b,r+b,58+y,58+y,t);
+          p(start,end,r-b,r+b,58+y,58+y,t);
+        }
+      }
+    };
+    arc(31,38,4,TIME);
+    arc(33,34,5,GOLD);
+    arc(29,30,3,ENERGY);
+    arc(27,28,2,LIGHT);
+    for(const dir of [-1,1]){
+      const x=dir*34;
+      p(x-6,x+6,r-7,r+7,53,64,COIL);
+      p(x-4,x+4,r-8,r+8,56,61,DILATE);
+      p(x-3,x+3,r-4,r+4,18,53,SPACE);
+      p(x-1,x+1,r-5,r+5,23,49,LINK);
+    }
+    p(-8,8,r-6,r+6,91,97,SPACE);
+    p(-4,4,r-7,r+7,92,95,GOLD);
+    p(-1,1,r-1,r+1,23,91,LINK);
+    for(let h=-14;h<=14;h++){
+      const half=Math.floor((14-Math.abs(h))*.78);
+      ring(0,half,58+h,58+h,Math.abs(h)>10?GOLD:Math.abs(h)<3?ENERGY:STABLE,cx,cz);
+    }
+    ring(0,9,25,26,GOLD,cx,cz);
+    ring(0,5,27,30,LIGHT,cx,cz);
+  },.75);
+}
+function buildHub(){
+  zone=RINGS;
+  // Circular stepped plinth, not a solid cylinder. The lower storeys are hollow between braces.
+  ring(0,81,0,2,TIME);
+  ring(75,86,3,7,SPACE);
+  ring(76,84,8,9,COIL);
+  ring(75,83,10,10,LIGHT);
+  ring(76,82,11,15,BLUE);
+  ring(76,84,16,17,SPACE);
+  ring(0,82,18,19,TIME);
+  ring(80,81,19,19,TRIM);
+  ring(75,76,19,19,ENERGY);
+  ring(70,71,19,19,GOLD);
+  ring(60,61,19,19,COIL);
+  ring(0,24,3,17,WARP);
+  around(48,(p,i)=>{
+    const major=i%4===0;
+    p(major?-5:-2,major?5:2,67,86,4,19,BLUE);
+    p(-2,2,69,81,20,20,major?GOLD:TRIM);
+    if(!major)return;
+    p(-7,7,20,78,3,17,TIME);
+    for(let k=0;k<6;k++){
+      p(-8,8,79+k*3,84+k*3,7,18-k,TUNG);
+      p(-4,4,81+k*3,83+k*3,19-k,19-k,COIL);
+    }
+  });
+  // Twelve fluted induction posts. Small gaps between posts make the circular walk legible.
+  around(12,(p,i)=>{
+    const h=(i===0||i===11)?31:((i%3===1)?63:47);
+    p(-9,9,93,114,0,7,SPACE);
+    p(-7,7,95,112,8,19,TUNG);
+    p(-8,8,94,113,18,21,COIL);
+    p(-6,6,97,111,22,h,TIME);
+    p(-3,3,96,112,24,h-1,ENERGY);
+    p(-1,1,95,113,25,h-2,LIGHT);
+    p(-7,7,96,112,h-3,h,BLUE);
+    p(-6,6,97,111,h+1,h+1,GOLD);
+    p(-5,5,98,110,h+2,h+4,SPACE);
+    p(-3,3,100,108,h+5,h+6,DILATE);
+    p(-2,2,101,107,h+7,h+7,WINDOW);
+  },.5);
+
+  zone=SHELL;
+  square(60,20,21,SPACE);
+  frame(60,10,22,23,TUNG);
+  frame(59,10,24,24,COIL);
+  frame(57,9,25,26,BLUE);
+  frame(55,8,27,28,TUNG);
+  square(52,28,29,TIME);
+  // Four elevations. The double doors have three recessed panels and two banks of six panes.
+  around(4,(p,i)=>{
+    p(-45,45,44,45,30,183,SPACE);
+    for(const sign of [-1,1]){
+      const a=sign*49;
+      p(a-5,a+5,44,54,27,202,SPACE);
+      p(a-5,a+5,48,53,30,201,TUNG);
+      p(a-4,a+4,54,55,33,181,BLUE);
+      p(a-3,a+3,56,56,33,181,TUNG);
+      p(a-4,a-4,56,56,34,180,RIB);
+      p(a+4,a+4,56,56,34,180,RIB);
+      for(const y of [28,181,200]){
+        p(a-6,a+6,44,56,y,y+3,TUNG);
+        p(a-5,a+5,45,55,y+4,y+4,COIL);
+      }
+      const l=sign>0?6:-39, r=l+33;
+      for(const y of [34,70,106]){
+        p(l-1,r+1,46,46,y-1,y+31,TIME);
+        p(l,r,47,47,y,y+30,BLUE);
+        p(l+1,r-1,48,48,y+1,y+29,SPACE);
+        p(l+2,r-2,49,49,y+2,y+28,RIB);
+        p(l+3,r-3,49,49,y+3,y+27,BLUE);
+      }
+      // Full voxel mullions, with separate pale-blue corners in the lower row.
+      p(l,r,46,49,142,175,COIL);
+      for(let j=0;j<3;j++){
+        const x=l+j*12;
+        p(x,x+9,47,49,142,157,j===1?WINDOW:LIGHT);
+        p(x,x+9,47,49,160,175,WINDOW);
+      }
+      for(const x of [l+10,l+22])p(x,x+1,50,51,142,175,TUNG);
+      p(l,r,50,51,158,159,TUNG);
+      const b=sign*42;
+      p(b-2,b+2,46,51,30,182,TUNG);
+      p(b-2,b+2,52,52,30,182,BLUE);
+    }
+    for(const y of [29,65,101,137,176]){
+      p(-44,44,46,51,y,y+4,TUNG);
+      p(-44,44,52,52,y,y+4,BLUE);
+      p(-44,44,53,53,y+1,y+3,TUNG);
+    }
+    p(-5,5,46,52,30,182,BLUE);
+    p(-4,4,53,53,30,182,TUNG);
+    p(-2,2,54,54,30,182,BLUE);
+    p(0,0,55,55,30,182,TIME);
+    p(-44,44,46,53,181,186,SPACE);
+    p(-45,45,47,55,184,186,TUNG);
+    p(-45,45,46,54,187,199,DARK);
+    p(-45,45,46,56,200,202,TUNG);
+    if(i===0){
+    // White telephone hatch, a gold pull and a small circular indicator on the opposite door.
+      p(-36,-9,50,51,107,135,TIME);
+      p(-35,-10,52,52,108,134,TRIM);
+      p(-34,-11,53,53,109,133,CPU);
+      p(-10,-9,53,55,115,126,GOLD);
+      p(6,9,50,55,118,120,COPPER);
+      p(6,9,50,55,131,133,COPPER);
+      p(6,8,55,56,119,132,GOLD);
+      p(6,8,50,52,109,112,GOLD);
+      for(let z=50;z<=52;z++)for(let y=113;y<=129;y++)for(let x=14;x<=30;x++){
+        const d=Math.hypot(x-22,y-121);
+        if(d<=7.5)p(x,x,z,z,y,y,d>6.5?TUNG:d>5?CPU:SPACE);
+      }
+      p(21,23,53,53,120,122,WARP);
+    }
+  });
+  // Recessed roundels from the console room, alternating by half a pitch in adjoining rows.
+  around(4,p=>{
+    p(-43,43,42,43,30,184,TIME);
+    for(let row=0;row<8;row++){
+      const cy=44+18*row;
+      for(let cx=row%2?-21:-32;cx<=32;cx+=21){
+        for(let v=-8;v<=8;v++)for(let u=-8;u<=8;u++){
+          const d2=u*u+v*v;
+          if(d2>72)continue;
+          const material=d2>56?DARK:d2>40?COIL:d2>29?TUNG:d2>16?BLUE:d2>5?WARP:ENERGY;
+          p(cx+u,cx+u,41,41,cy+v,cy+v,material);
+        }
+      }
+    }
+    p(-40,40,40,42,180,181,GOLD);
+    p(-40,40,40,42,182,185,COIL);
+    for(const x of [-39,39]){
+      p(x-1,x+1,40,42,36,180,SPACE);
+      p(x,x,39,39,50,164,ENERGY);
+    }
+  });
+  // Tiered hip roof with a caged roof lantern.
+  frame(56,13,203,204,SPACE);
+  frame(55,13,205,207,TUNG);
+  frame(52,11,208,208,COIL);
+  square(50,209,210,BLUE);
+  square(46,211,213,TUNG);
+  square(43,214,214,SPACE);
+  for(let k=0;k<10;k++)square(42-k*3,215+k,215+k,BLUE);
+  square(14,225,225,SPACE);
+  square(12,226,227,TUNG);
+  square(9,228,229,TIME);
+  square(7,230,243,WINDOW);
+  frame(8,1,230,230,COIL);
+  frame(8,1,243,243,COIL);
+  for(const x of [-7,7])for(const z of [-7,7])box(x,x,230,243,z,z,TIME);
+  square(9,244,245,SPACE);
+  square(7,246,246,TUNG); square(5,247,247,BLUE); square(3,248,248,SPACE);
+  zone=IO;
+  box(-13,13,20,25,58,60,TIME);
+  box(-12,12,21,24,61,61,ENERGY);
+  box(-13,13,25,25,61,62,COIL);
+  box(-11,11,20,20,61,62,TUNG);
+  box(-1,1,21,23,61,61,BLUE);
+  for(const [x,t] of PORTS)box(x,x,22,22,61,61,t);
+}
+function buildCore(){
+  // Six consoles feed a pair of opposed telescoping rotors. The equatorial gap is intentional.
+  zone=CORE;
+  ring(0,39,30,33,TIME);
+  ring(36,38,34,35,GOLD);
+  ring(0,30,34,37,SPACE);
+  ring(26,28,38,39,ENERGY);
+  ring(0,19,38,43,COIL);
+  ring(0,16,44,54,COMPRESS);
+  ring(10,12,55,66,LIGHT);
+  ring(0,8,54,67,WARP);
+  around(6,(p,i)=>{
+    p(-8,8,23,37,34,38,TUNG);
+    p(-6,6,28,37,39,55,SPACE);
+    p(-4,4,30,38,40,52,LINK);
+    p(-9,9,20,36,55,57,TIME);
+    p(-8,8,15,32,58,60,COIL);
+    p(-7,7,15,28,61,62,TRIM);
+    p(-9,9,17,25,63,64,ADV);
+    for(let j=0;j<5;j++){
+      p(-10,10,20+j*3,23+j*3,65-j,66-j,j%2?COIL:BLUE);
+      for(let x=-7;x<=7;x+=4)p(x,x+1,21+j*3,22+j*3,67-j,67-j,[ADV,LINK,GOLD,CPU,DILATE][(j+i+x+12)%5]);
+    }
+    p(-5,5,18,20,66,73,TIME);
+    p(-5,5,37,38,48,49,HOLLOW);
+    p(-4,4,21,21,68,72,LINK);
+    p(-4,4,21,21,73,73,ENERGY);
+    for(const u of [-9,9])p(u-1,u+1,17,35,62,63,COPPER);
+  });
+  ring(13,17,61,68,COMPRESS);
+  ring(12,18,69,70,GOLD);
+  ring(10,16,71,72,ENERGY);
+  // Two mirrored sets of stepped field coils. The inner aperture stays open through the equator.
+  for(const sign of [-1,1]){
+    const band=(r,R,a,b,t)=>ring(r,R,110+(sign<0?-b:a),110+(sign<0?-a:b),t);
+    band(0,9,18,42,DILATE);
+    band(10,11,19,41,LIGHT);
+    band(12,16,18,21,COIL);
+    band(9,14,17,17,GOLD);
+    band(5,8,17,17,WINDOW);
+    band(12,14,31,34,ENERGY);
+    band(9,19,39,41,TIME);
+    band(21,25,22,24,STABLE);
+    band(25,27,23,23,COPPER);
+    band(26,26,24,24,GOLD);
+    band(28,30,32,33,ENERGY);
+    around(12,(p,i)=>{
+      const part=(w,r0,r1,a,b,t)=>p(-w,w,r0,r1,110+(sign<0?-b:a),110+(sign<0?-a:b),t);
+      part(1,11,13,22,39,TUNG);
+      part(1,13,13,24,37,WINDOW);
+      part(2,14,25,22,23,i%2?TIME:COIL);
+      part(2,22,25,21,25,TRIM);
+      if(i%2===0){
+        part(2,15,31,32,34,TIME);
+        part(2,28,32,31,36,STABLE);
+        part(1,28,31,30,30,WINDOW);
+      }
+    });
+  }
+  ring(0,14,152,159,SPACE);
+  ring(5,12,160,193,COMPRESS);
+  ring(0,4,160,196,WARP);
+  ring(12,13,161,190,LIGHT);
+  for(const y of [154,164,174,184,194]){
+    ring(11,17,y,y+3,COIL);
+    ring(17,18,y+1,y+2,y===174?GOLD:ENERGY);
+  }
+  ring(0,27,197,200,SPACE);
+  ring(26,29,196,198,GOLD);
+  ring(0,19,201,208,DILATE);
+  // Six arched buttresses curve in at both ends, with cut-outs facing the doors.
+  around(6,(p,i)=>{
+    for(let j=0;j<9;j++){
+      p(-3,3,22+j*2,27+j*2,189-j*3,194-j*3,SPACE);
+      p(-1,1,21+j*2,24+j*2,188-j*3,190-j*3,ENERGY);
+    }
+    const a=38;
+    p(-3,3,a-2,a+2,35,171,TIME);
+    p(-2,2,a+3,a+3,40,165,COIL);
+    p(-1,1,a+4,a+4,53,156,LIGHT);
+    for(const y of [43,79,141,163]){
+      p(-5,5,34,41,y,y+3,TUNG);
+      p(-3,3,35,41,y+4,y+4,GOLD);
+    }
+    p(-2,2,30,36,78,81,COIL);
+    p(-2,2,30,36,140,143,COIL);
+  },.5);
+}
+const counts=new Uint32Array(materials.length), byHeight=new Uint32Array(H);
+// The plan places the tower axis on (8, 8) within a 16 × 16 Minecraft chunk.
+const coverage=new Uint16Array(PLANE), planOffset=B/2, eyeWidth=33;
+let occupiedChunks=0, occupiedColumns=0;
+let total=0;
+function build(){
+  buildRings();buildHub();buildCore();
+  const columns=new Uint8Array(WIDTH*WIDTH);
+  for(const c of chunks){
+    let n=0,sections=0;
+    const types=new Set();
+    for(let i=0;i<4096;i++){
+      const v=c.data[i];
+      if(v){
+        const id=v&63;
+        counts[id]++;byHeight[c.y+(i>>8)]++;n++;
+        const x=c.x+R+(i&15),z=c.z+R+((i>>4)&15),column=x+z*WIDTH;
+        if(!columns[column]){
+          columns[column]=1;occupiedColumns++;
+          const k=((x+planOffset)>>4)+((z+planOffset)>>4)*SIDE;
+          if(coverage[k]===0)occupiedChunks++;
+          coverage[k]++;
+        }
+        types.add(id);sections|=1<<(v>>6);
+      }
+    }
+    c.types=types;c.sections=sections;c.size=n;total+=n;
+  }
+  $('dims').textContent=[WIDTH,H,WIDTH].join(' × ');
+  $('total').textContent=fmt(total);
+  $('coverageNote').textContent='整机外框占 '+fmt(WIDTH*WIDTH)+' 平方格，实际有方块的水平位置共 '+fmt(occupiedColumns)+
+    ' 个。按中轴位于区块内 (8, 8) 计算，'+SIDE+' × '+SIDE+' 个区块中有 '+fmt(occupiedChunks)+
+    ' 个包含结构方块。移动建造原点会改变区块覆盖数。';
+}
+// Windowed copies are sparse. Changing the layer, cut or material never edits a source block.
+const axes=[[0,1,2],[0,1,2],[2,1,0],[2,1,0],[0,2,1],[0,2,1]];
+const normals=[[0,0,1],[0,0,-1],[1,0,0],[-1,0,0],[0,1,0],[0,-1,0]];
+const viewCache=new Map();
+function makeVolume(name,filter){
+  const grid=[],used=[],lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity];
+  const all=name==='all',tower=name==='tower',cut=name==='cut',core=name==='core',ports=name==='ports';
+  const outer=tower?180:cut||name==='local'?87:core?45:ports?72:R;
+  const star=name==='star',node=Math.round(383*Math.SQRT1_2);
+  const r2=(outer+.5)**2;
+  let amount=0;
+  for(const c of chunks){
+    if(c.x>outer||c.x+15< -outer||c.z>outer||c.z+15< -outer)continue;
+    if(filter&&!c.types.has(filter))continue;
+    if(star&&(Math.abs(c.x+7.5-node)>64||Math.abs(c.z+7.5-node)>64))continue;
+    if(core&&!(c.sections&(1<<(CORE>>6))))continue;
+    if(ports&&(c.x>29||c.x+15< -29||c.z+15<43||c.y>43))continue;
+    if(all&&!filter){
+      grid[c.k]=c.data;used.push(c);amount+=c.size;continue;
+    }
+    const a=new Uint8Array(4096);
+    let some=false;
+    for(let i=0;i<4096;i++){
+      const v=c.data[i];
+      if(!v||(filter&&(v&63)!==filter))continue;
+      const x=c.x+(i&15),y=c.y+(i>>8),z=c.z+((i>>4)&15);
+      if(outer<R&&x*x+z*z>r2)continue;
+      if(star&&((x-node)**2+(z-node)**2>55**2))continue;
+      if(core&&(v&192)!==CORE)continue;
+      if(cut&&(y>208||(y>=30&&(v&192)===SHELL&&(z>=39||x>=39))))continue;
+      if(ports&&(z<44||y<17||y>38||Math.abs(x)>28))continue;
+      a[i]=v;some=true;amount++;
+      if(x<lo[0])lo[0]=x;if(y<lo[1])lo[1]=y;if(z<lo[2])lo[2]=z;
+      if(x>hi[0])hi[0]=x;if(y>hi[1])hi[1]=y;if(z>hi[2])hi[2]=z;
+    }
+    if(some){grid[c.k]=a;used.push(c);}
+  }
+  if(all&&!filter){lo.splice(0,3,-R,0,-R);hi.splice(0,3,R,H-1,R);}
+  function get(x,y,z){
+    if(x < -R||x>R||z < -R||z>R||y<0||y>=H)return 0;
+    const a=grid[((x+R)>>4)+((z+R)>>4)*SIDE+(y>>4)*PLANE];
+    return a ? a[(x&15)+((z&15)<<4)+((y&15)<<8)]&63 : 0;
+  }
+  return {grid,used,get,lo,hi,amount,name,filter};
+}
+// Only the six boundary planes of the neighboring chunks are needed to cull hidden faces.
+function padChunk(p,g,c){
+  p.fill(0);
+  const k=c.k,a=g[k],px=g[k+1],nx=g[k-1],pz=g[k+SIDE],nz=g[k-SIDE],py=g[k+PLANE],ny=g[k-PLANE];
+  for(let j=0;j<16;j++)for(let i=0;i<16;i++){
+    const u=j*256+i*16,b=343+j*324+i*18;
+    for(let x=0;x<16;x++)p[b+x]=a[u+x];
+    if(px)p[b+16]=px[u];if(nx)p[b-1]=nx[u+15];
+    if(pz)p[631+j*324+i]=pz[j*256+i];
+    if(nz)p[325+j*324+i]=nz[j*256+240+i];
+    if(py)p[5527+j*18+i]=py[j*16+i];
+    if(ny)p[19+j*18+i]=ny[3840+j*16+i];
+  }
+}
+// An instanced rectangle stores an integer corner, normal, width, height, material and edge shadows.
+// Adjacent identical faces merge inside a chunk, but the shader repeats the GT tile once per metre.
+function meshVolume(volume){
+  const {grid,used}=volume;
+  const p=new Uint8Array(5832),mask=new Uint8Array(6*4096),planes=new Int32Array(6);
+  const stride=[1,324,18],offset=[18,-18,1,-1,324,-324];
+  let out=new Int16Array(65536),n=0;
+  for(const c of used){
+    padChunk(p,grid,c);planes.fill(0);
+    for(let y=0;y<16;y++)for(let z=0;z<16;z++)for(let x=0,i=343+y*324+z*18;x<16;x++,i++){
+      const t=p[i]&63;
+      if(!t)continue;
+      if(!p[i+18]){mask[z*256+y*16+x]=t;planes[0]|=1<<z;}
+      if(!p[i-18]){mask[4096+z*256+y*16+x]=t;planes[1]|=1<<z;}
+      if(!p[i+1]){mask[8192+x*256+y*16+z]=t;planes[2]|=1<<x;}
+      if(!p[i-1]){mask[12288+x*256+y*16+z]=t;planes[3]|=1<<x;}
+      if(!p[i+324]){mask[16384+y*256+z*16+x]=t;planes[4]|=1<<y;}
+      if(!p[i-324]){mask[20480+y*256+z*16+x]=t;planes[5]|=1<<y;}
+    }
+    for(let f=0;f<6;f++){
+      const ax=axes[f],du=stride[ax[0]],dv=stride[ax[1]];
+      for(let d=0;d<16;d++){
+        if(!(planes[f]&(1<<d)))continue;
+        const base=4096*f+d*256;
+        for(let v=0;v<16;v++)for(let u=0;u<16;){
+          const k=base+16*v+u,t=mask[k];
+          if(!t){u++;continue;}
+          let w=1,h=1;
+          while(u+w<16&&mask[k+w]===t)w++;
+          down:while(v+h<16){
+            for(let a=0;a<w;a++)if(mask[k+h*16+a]!==t)break down;
+            h++;
+          }
+          for(let j=0;j<h;j++)for(let a=0;a<w;a++)mask[k+16*j+a]=0;
+          const x=f<2?u:f<4?d:u,y=f<4?v:d,z=f<2?d:f<4?u:v;
+          const i=343+x+y*324+z*18+offset[f];
+          const iu=i+(w>>1)*du,iv=i+(h>>1)*dv;
+          const edge=(p[iv-du]?1:0)|(p[iv+w*du]?2:0)|(p[iu-dv]?4:0)|(p[iu+h*dv]?8:0);
+          if(n+8>out.length){const next=new Int16Array(out.length*2);next.set(out);out=next;}
+          out[n++]=c.x+x;out[n++]=c.y+y;out[n++]=c.z+z;out[n++]=f;
+          out[n++]=w;out[n++]=h;out[n++]=t;out[n++]=edge;
+          u+=w;
+        }
+      }
+    }
+  }
+  volume.faces=out.slice(0,n);
+  return volume;
+}
+// A section reuses the fully merged outer faces. Only the exposed horizontal cut needs new tiles.
+function crossSection(base,level,stack){
+  const {grid,faces}=base;
+  const lo=stack?base.lo.slice():[R,level,R],hi=stack?base.hi.slice():[-R,level,-R];
+  hi[1]=level;
+  const cells=new Uint8Array(256),y0=level&~15,layerOffset=(level&15)<<8;
+  let amount=0,n=0;
+  let dst=new Int16Array(stack?faces.length+65536:131072);
+  const grow=()=>{const a=new Int16Array(dst.length*2);a.set(dst);dst=a;};
+  for(let k=0;k<faces.length;k+=8){
+    const y=faces[k+1],f=faces[k+3],h=faces[k+5];
+    if(y>level)continue;
+    if(f<4){
+      if(!stack&&y+h<=level)continue;
+    }else if(!stack||(y===level&&f===4))continue;
+    if(n+8>dst.length)grow();
+    dst[n++]=faces[k];dst[n++]=stack?y:level;dst[n++]=faces[k+2];dst[n++]=f;
+    dst[n++]=faces[k+4];dst[n++]=f>=4?h:stack?Math.min(h,level+1-y):1;
+    dst[n++]=faces[k+6];dst[n++]=stack?faces[k+7]:0;
+  }
+  for(const c of base.used){
+    if(c.y!==y0)continue;
+    const a=grid[c.k];
+    for(let j=0;j<256;j++){
+      cells[j]=a[layerOffset+j]&63;
+      if(cells[j])amount++;
+    }
+    for(let z=0;z<16;z++)for(let x=0;x<16;){
+      const k=z*16+x,t=cells[k];
+      if(!t){x++;continue;}
+      let w=1,h=1;
+      while(x+w<16&&cells[k+w]===t)w++;
+      down:while(z+h<16){
+        for(let i=0;i<w;i++)if(cells[k+16*h+i]!==t)break down;
+        h++;
+      }
+      for(let j=0;j<h;j++)for(let i=0;i<w;i++)cells[k+j*16+i]=0;
+      const X=c.x+x,Z=c.z+z;
+      if(!stack){
+        lo[0]=Math.min(lo[0],X);lo[2]=Math.min(lo[2],Z);
+        hi[0]=Math.max(hi[0],X+w-1);hi[2]=Math.max(hi[2],Z+h-1);
+      }
+      if(n+16>dst.length)grow();
+      for(let f=4;f<=(stack?4:5);f++){
+        dst[n++]=X;dst[n++]=level;dst[n++]=Z;dst[n++]=f;
+        dst[n++]=w;dst[n++]=h;dst[n++]=t;dst[n++]=0;
+      }
+      x+=w;
+    }
+  }
+  if(stack){
+    amount=0;
+    for(let y=0;y<=level;y++)amount+=base.heightCounts[y];
+  }
+  const get=(x,y,z)=>y>level||(!stack&&y!==level)?0:base.get(x,y,z);
+  return {lo,hi,get,amount,faces:dst.subarray(0,n),name:'layer',filter:0};
+}
+function geometry(name,filter){
+  if(name==='plan')return geometry('all',0);
+  if(name==='layer'){
+    const base=geometry(pressed($('local'))?'local':'all',0);
+    return crossSection(base,+$('level').value-1,pressed($('stack')));
+  }
+  const cache=!filter;
+  if(cache&&viewCache.has(name))return viewCache.get(name);
+  const vol=meshVolume(makeVolume(name,filter));
+  if(name==='all'&&!filter)vol.heightCounts=byHeight;
+  if(name==='local'){
+    const sums=new Uint32Array(H);
+    for(const c of vol.used){
+      const a=vol.grid[c.k];
+      for(let i=0;i<4096;i++)if(a[i])sums[c.y+(i>>8)]++;
+    }
+    vol.heightCounts=sums;
+  }
+  if(cache)viewCache.set(name,vol);
+  return vol;
+}
+const unitCanvas=(w,h)=>Object.assign(document.createElement('canvas'),{width:w,height:h});
+const world=$('world'), viewport=$('viewport'), ink=$('ink').getContext('2d'), floor=$('ground').getContext('2d');
+const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+const tiles=[],icons=[],decals={};
+let renderer, volume, view='tower', selected=0, angle=.48, elevation=.31, zoom=1, shift=[0,0];
+let cw=0,ch=0,pixel=1,focus=[0,120,0],right,up,front,scale,origin,fitScale;
+const zNear=1900;
+function project(p){
+  const q=[p[0]-focus[0],p[1]-focus[1],p[2]-focus[2]];
+  return [origin[0]+scale*dot(q,right),origin[1]-scale*dot(q,up),dot(q,front)];
+}
+function rng(seed){
+  return ()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
+}
+function glow(ctx,x,y,r,color,strength=1,aspect=1){
+  ctx.save();ctx.translate(x,y);ctx.scale(1,aspect);ctx.globalAlpha*=strength;
+  const g=ctx.createRadialGradient(0,0,0,0,0,r);
+  g.addColorStop(0,color);g.addColorStop(.24,color+'80');g.addColorStop(.62,color+'23');g.addColorStop(1,color+'00');
+  ctx.fillStyle=g;ctx.fillRect(-r,-r,r*2,r*2);ctx.restore();
+}
+async function loadTiles(){
+  const imgs={};
+  await Promise.all(Object.entries(textures).map(async([name,uri])=>{
+    const im=new Image();im.src=uri;await im.decode();imgs[name]=im;
+  }));
+  function compose(path){
+    const c=unitCanvas(16,16),k=c.getContext('2d',{willReadFrequently:true});
+    for(const n of path.split('|'))k.drawImage(imgs[n],0,0,16,16,0,0,16,16);
+    return c;
+  }
+  decals.star=compose('itemAstralArray');
+  $('starIcon').src=decals.star.toDataURL();
+  $('clockIcon').src=compose('EM_FIELD_8').toDataURL();
+  for(let id=0;id<materials.length;id++){
+    const m=materials[id]||materials[1];
+    icons[id]=compose(m.face).toDataURL();
+    for(const key of ['side','top','face']){
+      const c=compose(m[key]),ctx=c.getContext('2d'),image=ctx.getImageData(0,0,16,16),data=image.data;
+      // Back-lit panes are composited onto the light of the console room.
+      if(id===WINDOW||id===LIGHT){
+        const back=id===WINDOW?[164,223,255]:[105,232,255];
+        for(let i=0;i<data.length;i+=4){
+          const a=data[i+3]/255;
+          for(let j=0;j<3;j++)data[i+j]=Math.round(data[i+j]*a+back[j]*(1-a));
+          data[i+3]=255;
+        }
+      }
+      ctx.putImageData(image,0,0);
+      tiles.push({c,data});
+    }
+  }
+  const sign=unitCanvas(1408,184),s=sign.getContext('2d');
+  // Lettering is an uncounted face overlay on the graphite lintel and computer casing.
+  s.textBaseline='middle';s.textAlign='center';s.fillStyle='#f0faff';s.shadowColor='#9ce7ff';s.shadowBlur=9;
+  function label(text,x,y,w,font){
+    s.save();s.font=font;s.translate(x,y);s.scale(w/s.measureText(text).width,1);s.fillText(text,0,0);s.restore();
+  }
+  label('POLICE',351,100,604,'bold 157px Arial');
+  label('PUBLIC',801,65,215,'bold 65px Arial');
+  label('CALL',801,133,203,'bold 65px Arial');
+  label('BOX',1156,100,406,'bold 157px Arial');
+  decals.sign=sign;
+  const plaque=unitCanvas(384,400),p=plaque.getContext('2d');
+  p.fillStyle='#e7edf1';p.fillRect(0,0,384,400);p.strokeStyle='#15364b';p.lineWidth=7;p.strokeRect(8,8,368,384);
+  p.fillStyle='#0c2435';p.textAlign='center';p.textBaseline='middle';
+  for(const [text,y,size] of [['POLICE',46,49],['TELEPHONE',103,50],['FREE',171,60],['FOR USE OF',223,35],['PUBLIC',272,51],['PULL TO OPEN',352,39]]){
+    p.font='bold '+size+'px Arial';p.fillText(text,192,y,350);
+  }
+  p.fillRect(43,309,298,5);decals.plaque=plaque;
+  const emblem=unitCanvas(320,320),e=emblem.getContext('2d');e.translate(160,160);
+  e.strokeStyle='#e1ecff';e.lineWidth=9;
+  for(const r of [72,120,148]){e.beginPath();e.arc(0,0,r,0,tau);e.stroke();}
+  for(let i=0;i<12;i++){
+    e.beginPath();e.arc(96,0,9,0,tau);e.stroke();e.rotate(tau/12);
+  }
+  e.beginPath();e.moveTo(-41,0);e.lineTo(0,-45);e.lineTo(41,0);e.lineTo(0,45);e.closePath();e.stroke();
+  decals.emblem=emblem;
+  decals.eye=makeEye();
+}
+// An optical effect in the empty rotor gap. It never replaces a structural block.
+function makeEye(){
+  const c=unitCanvas(768,768),ctx=c.getContext('2d',{willReadFrequently:true}),random=rng(71425);
+  ctx.translate(384,384);
+  ctx.rotate(-.16);
+  ctx.globalCompositeOperation='lighter';
+  glow(ctx,0,0,360,'#0067ce',.65);
+  glow(ctx,0,0,275,'#ee641a',.6);
+  glow(ctx,0,0,373,'#ffb363',.88,.18);
+  for(let i=0;i<1500;i++){
+    const t=random()*tau,r=118+random()**1.5*193;
+    const x=r*Math.cos(t),y=r*Math.sin(t)*.23+(random()-.5)*8;
+    ctx.fillStyle='rgba(255,190,103,'+(random()*.72)+')';ctx.fillRect(x,y,1+random()*5,1.7);
+  }
+  const circle=(r,w,color,sy=1,start=0,end=tau)=>{
+    ctx.beginPath();ctx.ellipse(0,0,r,r*sy,0,start,end);
+    ctx.strokeStyle=color;ctx.lineWidth=w;ctx.stroke();
+  };
+  ctx.shadowColor='#ff661c';ctx.shadowBlur=26;
+  for(let j=0;j<125;j++){
+    const t=random()*tau;
+    circle(104+random()**2*68,.5+random()*3,'rgba(255,148,65,.4)',1,t,t+random()*1.7);
+    circle(134+random()*200,.5+random()*2,'rgba(255,204,126,.38)',.18+random()*.09,t,t+random()*2);
+  }
+  ctx.globalCompositeOperation='source-over';ctx.fillStyle='#010309';
+  ctx.beginPath();ctx.arc(0,0,109,0,tau);ctx.fill();
+  ctx.shadowBlur=17;circle(110,6,'#ffe9b2');circle(117,1.5,'#fffada');
+  ctx.globalCompositeOperation='lighter';glow(ctx,0,29,333,'#ff9137',.56,.09);
+  for(let i=0;i<64;i++){
+    circle(145+random()*185,.6+random()*2.2,'rgba(255,183,99,.29)',.1+random()*.08,.16,Math.PI-.16);
+  }
+  ctx.shadowBlur=0;glow(ctx,-110,22,55,'#fff9d6');glow(ctx,109,27,42,'#fffacd');
+  return c;
+}
+function overlays(draw){
+  if(selected||view==='layer'||view==='ports')return;
+  if(view==='tower'||view==='all'){
+    for(let i=0;i<4;i++){
+      const n=normals[i];
+      if(dot(n,front)<0.002)continue;
+      draw('sign',[n[0]*54.54,193,n[2]*54.54],[n[2]*89,0,-n[0]*89],[0,11.8,0]);
+    }
+    if(front[2]>.002){
+      draw('plaque',[-22.5,121,53.54],[23.8,0,0],[0,24.8,0]);
+      draw('emblem',[22,121,53.57],[13.2,0,0],[0,13.2,0]);
+    }
+  }
+  if(view==='cut'||view==='core')draw('eye',[0,110,0],right.map(n=>n*66),up.map(n=>n*66));
+  if(view==='star'||view==='all'){
+    for(let i=0;i<6;i++){
+      const a=(i+.75)*tau/6,s=Math.sin(a),c=Math.cos(a);
+      if(view==='star'&&i!==0)break;
+      const sign=front[0]*s+front[2]*c>0?1:-1;
+      draw('star',[Math.round(383*s)+sign*11.75*s,58,Math.round(383*c)+sign*11.75*c],
+        [sign*c*17,0,-sign*s*17],[0,17,0]);
+    }
+  }
+}
+function webGLRenderer(gl){
+  function program(vertex,fragment){
+    const result=gl.createProgram();
+    for(const [kind,source] of [[gl.VERTEX_SHADER,vertex],[gl.FRAGMENT_SHADER,fragment]]){
+      const shader=gl.createShader(kind);gl.shaderSource(shader,source);gl.compileShader(shader);
+      if(!gl.getShaderParameter(shader,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(shader));
+      gl.attachShader(result,shader);gl.deleteShader(shader);
+    }
+    gl.linkProgram(result);
+    if(!gl.getProgramParameter(result,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(result));
+    return result;
+  }
+  const projection=`#version 300 es
+    precision highp float;
+    uniform vec3 target,rt,up,front;
+    uniform vec4 proj;
+    vec4 projectPoint(vec3 p){
+      vec3 d=p-target;
+      return vec4(vec2(dot(rt,d),dot(up,d))*proj.xy+proj.zw,-dot(front,d)/1900.,1.);
+    }
+    vec2 localUV(){return vec2(gl_VertexID%2,gl_VertexID/2);}
+  `;
+  const main=program(projection+`
+    layout(location=0) in vec4 corner;
+    layout(location=1) in vec4 info;
+    flat out vec4 meta;
+    flat out float face;
+    out vec2 uv;
+    out vec3 pos;
+    void main(){
+      meta=info;face=corner.w;
+      vec2 st=localUV();
+      vec3 normal=face<2.?vec3(0,0,1):(face<4.?vec3(1,0,0):vec3(0,1,0));
+      normal*=mod(face,2.)<.5?1.:-1.;
+      uv=st*info.xy;
+      vec3 du=face<2.||face>=4.?vec3(1,0,0):vec3(0,0,1);
+      vec3 dv=face<4.?vec3(0,1,0):vec3(0,0,1);
+      pos=corner.xyz-.5+max(normal,vec3(0))+uv.x*du+uv.y*dv;
+      gl_Position=dot(normal,front)>.00001?projectPoint(pos):vec4(3.,3.,3.,1.);
+    }`,`#version 300 es
+    precision highp float;
+    uniform highp sampler2DArray tiles;
+    uniform float px;
+    uniform int isLayer;
+    flat in vec4 meta;
+    flat in float face;
+    in vec2 uv;
+    in vec3 pos;
+    out vec4 color;
+    float shadeEdge(float d){return 1.-smoothstep(0.,2.8,d);}
+    void main(){
+      int id=int(meta.z),side=int(face),e=int(meta.w);
+      float layer=meta.z*3.+(side==0?2.:(side>=4?1.:0.));
+      vec2 texUV=vec2((side==1||side==2)?-uv.x:uv.x,side==4?uv.y:-uv.y);
+      vec3 base=texture(tiles,vec3(texUV,layer)).rgb;
+      float lit=side==0?1.08:side==1?.92:side==2?.72:side==3?.90:side==4?1.24:.56;
+      float occ=0.;
+      if((e&1)!=0)occ+=shadeEdge(uv.x);
+      if((e&2)!=0)occ+=shadeEdge(meta.x-uv.x);
+      if((e&4)!=0)occ+=shadeEdge(uv.y);
+      if((e&8)!=0)occ+=shadeEdge(meta.y-uv.y);
+      lit*=1.-min(.47,.29*occ);
+      lit*=.92+.135*clamp(pos.y/170.,0.,1.);
+      float light=0.;
+      if(id==1)base=base*vec3(.92,1.16,1.32);
+      if(id==2||id==3)base=base*vec3(1.,1.24,1.38)+vec3(.055,.014,.025);
+      if(id==4||id==5)base=base*vec3(1.,1.03,1.14)+vec3(.026,.012,.038);
+      if(id==6)base*=vec3(.25,.36,.55);
+      if(id==7)base*=vec3(.93,1.,1.07);
+      if(id==8){base*=vec3(1.05,1.02,1.);light=.91;}
+      if(id==9){base*=vec3(.82,1.4,1.18);light=.84;}
+      if(id==10){base*=vec3(.91,1.16,1.28);light=.65;}
+      if(id>=11&&id<=13){base*=vec3(1.18,1.36,1.44);light=.45;}
+      if(id==14)base*=vec3(.92,1.07,1.12);
+      if(id==15||id==16){base*=vec3(1.17,.98,.89);light=.49;}
+      if(id==17||id==18){base*=vec3(1.4,1.7,1.5);light=.63;}
+      if(id>=22){base*=1.24;light=.63;}
+      vec3 rgb=base*mix(lit,1.,light);
+      vec2 d=min(fract(uv),1.-fract(uv));
+      if(isLayer>0&&px>5.)rgb*=.80+.20*smoothstep(0.,.65,min(d.x,d.y)*px);
+      if(isLayer>0&&side==4)rgb*=.92;
+      color=vec4(rgb,1.);
+    }`);
+  const mark=program(projection+`
+    uniform vec3 anchor,horiz,vert;
+    out vec2 uv;
+    void main(){
+      vec2 p=localUV();uv=vec2(p.x,1.-p.y);
+      gl_Position=projectPoint(anchor+(p.x-.5)*horiz+(p.y-.5)*vert);
+    }`,`#version 300 es
+    precision highp float;
+    uniform sampler2D img;
+    in vec2 uv;
+    out vec4 color;
+    void main(){color=texture(img,uv);if(color.a<.004)discard;}
+  `);
+  const locations=new Map();
+  function use(shader){
+    gl.useProgram(shader);
+    if(!locations.has(shader)){
+      const table={};
+      for(const key of ['target','rt','up','front','proj','anchor','horiz','vert','px','isLayer'])
+        table[key]=gl.getUniformLocation(shader,key);
+      locations.set(shader,table);
+    }
+    const l=locations.get(shader);
+    gl.uniform3fv(l.target,focus);gl.uniform3fv(l.rt,right);gl.uniform3fv(l.up,up);gl.uniform3fv(l.front,front);
+    gl.uniform4f(l.proj,2*scale/cw,2*scale/ch,origin[0]*2/cw-1,1-2*origin[1]/ch);
+    return l;
+  }
+  const vao=gl.createVertexArray(),buffer=gl.createBuffer();
+  gl.bindVertexArray(vao);gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
+  for(let i=0;i<2;i++){
+    gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,4,gl.SHORT,false,16,8*i);gl.vertexAttribDivisor(i,1);
+  }
+  gl.bindVertexArray(null);
+  const atlas=gl.createTexture(),arr=gl.TEXTURE_2D_ARRAY;
+  gl.bindTexture(arr,atlas);
+  const data=new Uint8Array(tiles.length*1024);
+  tiles.forEach((v,i)=>data.set(v.data,i*1024));
+  gl.texImage3D(arr,0,gl.RGBA8,16,16,tiles.length,0,gl.RGBA,gl.UNSIGNED_BYTE,data);
+  gl.texParameteri(arr,gl.TEXTURE_MAG_FILTER,gl.NEAREST);
+  gl.texParameteri(arr,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);gl.generateMipmap(arr);
+  const decalsGL={};
+  for(const [key,c] of Object.entries(decals)){
+    const tex=gl.createTexture();decalsGL[key]=tex;gl.bindTexture(gl.TEXTURE_2D,tex);
+    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,c);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
+    if(key==='star')gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);
+    gl.generateMipmap(gl.TEXTURE_2D);
+  }
+  gl.enable(gl.DEPTH_TEST);gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
+  let current=null;
+  return ()=>{
+    gl.viewport(0,0,world.width,world.height);
+    gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+    const l=use(main);
+    gl.uniform1f(l.px,scale);gl.uniform1i(l.isLayer,view==='layer'?1:0);
+    gl.bindVertexArray(vao);
+    if(current!==volume.faces){
+      current=volume.faces;gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,current,gl.STATIC_DRAW);
+    }
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,current.length/8);
+    gl.bindVertexArray(null);
+    const m=use(mark);gl.enable(gl.BLEND);gl.depthMask(false);
+    overlays((name,p,h,v)=>{
+      gl.bindTexture(gl.TEXTURE_2D,decalsGL[name]);
+      gl.uniform3fv(m.anchor,p);gl.uniform3fv(m.horiz,h);gl.uniform3fv(m.vert,v);
+      gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
+    });
+    gl.disable(gl.BLEND);gl.depthMask(true);
+  };
+}
+// Software fallback for WebGL-disabled browsers. This projects the same rectangles into a depth buffer.
+function softwareRenderer(){
+  const output=world.getContext('2d',{alpha:true});
+  const decalsCPU={};
+  for(const [name,c] of Object.entries(decals))
+    decalsCPU[name]={w:c.width,h:c.height,data:c.getContext('2d').getImageData(0,0,c.width,c.height).data};
+  for(const t of tiles){
+    t.avg=[0,0,0];
+    for(let i=0;i<1024;i+=4)for(let j=0;j<3;j++)t.avg[j]+=t.data[i+j]/256;
+  }
+  const shade=[1.08,.92,.72,.90,1.24,.56],gain=[
+    [1,1,1,0],[.92,1.16,1.32,0],[1,1.24,1.38,0],[1,1.24,1.38,0],[1,1.03,1.14,0],
+    [1,1.03,1.14,0],[.25,.36,.55,0],[.93,1,1.07,0],[1.05,1.02,1,.91],[.82,1.4,1.18,.84],
+    [.91,1.16,1.28,.65],[1.18,1.36,1.44,.45],[1.18,1.36,1.44,.45],[1.18,1.36,1.44,.45],
+    [.92,1.07,1.12,0],[1.17,.98,.89,.49],[1.17,.98,.89,.49],[1.4,1.7,1.5,.63],[1.4,1.7,1.5,.63]
+  ];
+  let img,depth;
+  return ()=>{
+    const w=world.width,h=world.height,sx=w/cw,sy=h/ch;
+    if(!img||img.width!==w||img.height!==h){img=output.createImageData(w,h);depth=new Float32Array(w*h);}
+    const pixels=img.data;pixels.fill(0);depth.fill(-Infinity);
+    function draw(x0,y0,z0,ux,uy,uz,vx,vy,vz,tile,face,id,a,b,shadeEdge){
+      const det=ux*vy-uy*vx;
+      if(Math.abs(det)<.01)return;
+      const l=Math.max(0,Math.floor(x0+Math.min(0,ux)+Math.min(0,vx)));
+      const r=Math.min(w,Math.ceil(x0+Math.max(0,ux)+Math.max(0,vx)));
+      const top=Math.max(0,Math.floor(y0+Math.min(0,uy)+Math.min(0,vy)));
+      const bottom=Math.min(h,Math.ceil(y0+Math.max(0,uy)+Math.max(0,vy)));
+      if(l>=r||top>=bottom)return;
+      const data=tile.data,style=gain[id]||[1,1,1,0];
+      const light=shade[face]*(1-style[3])+style[3],far=scale<5;
+      for(let y=top;y<bottom;y++)for(let x=l;x<r;x++){
+        const dx=x+.5-x0,dy=y+.5-y0;
+        const u=(dx*vy-dy*vx)/det,v=(dy*ux-dx*uy)/det;
+        if(u<0||u>=1||v<0||v>=1)continue;
+        const z=z0+u*uz+v*vz,k=y*w+x,o=k*4;
+        if(depth[k]>z)continue;
+        if(!id){
+          const j=4*(Math.floor(u*tile.w)+Math.floor((1-v)*tile.h)*tile.w),alpha=data[j+3]/255;
+          if(!alpha)continue;
+          const rem=pixels[o+3]*(1-alpha)/255;
+          for(let q=0;q<3;q++)pixels[o+q]=(data[j+q]*alpha+pixels[o+q]*rem)/(alpha+rem);
+          pixels[o+3]=255*(alpha+rem);
+          continue;
+        }
+        const U=u*a,V=v*b,tu=face===2||face===1?1-u:u,tv=face===4?v:1-v;
+        const j=4*((Math.floor(16*tu*a)&15)+16*(Math.floor(16*tv*b)&15));
+        const ao=(shadeEdge&1&&U<1.6)||(shadeEdge&2&&a-U<1.6)||(shadeEdge&4&&V<1.6)||(shadeEdge&8&&b-V<1.6);
+        for(let q=0;q<3;q++)pixels[o+q]=(far?tile.avg[q]:data[j+q])*style[q]*light*(ao?.8:1);
+        pixels[o+3]=255;depth[k]=z;
+      }
+    }
+    const a=volume.faces;
+    for(let k=0;k<a.length;k+=8){
+      const f=a[k+3],n=normals[f];
+      if(dot(n,front)<.00001)continue;
+      const x=a[k]-.5+Math.max(n[0],0)-focus[0],y=a[k+1]-.5+Math.max(n[1],0)-focus[1],
+        z=a[k+2]-.5+Math.max(n[2],0)-focus[2],u=axes[f][0],v=axes[f][1],A=a[k+4],B=a[k+5],id=a[k+6];
+      draw((origin[0]+scale*(x*right[0]+z*right[2]))*sx,(origin[1]-scale*(x*up[0]+y*up[1]+z*up[2]))*sy,
+        x*front[0]+y*front[1]+z*front[2],right[u]*A*scale*sx,-up[u]*A*scale*sy,front[u]*A,
+        right[v]*B*scale*sx,-up[v]*B*scale*sy,front[v]*B,tiles[id*3+(f===0?2:f>=4?1:0)],f,id,A,B,a[k+7]);
+    }
+    overlays((name,p,h,v)=>{
+      const q=p.map((t,i)=>t-h[i]/2-v[i]/2),s=project(q);
+      draw(s[0]*sx,s[1]*sy,s[2],scale*sx*dot(right,h),-scale*sy*dot(up,h),dot(front,h),
+        scale*sx*dot(right,v),-scale*sy*dot(up,v),dot(front,v),decalsCPU[name],0,0,1,1,0);
+    });
+    output.putImageData(img,0,0);
+  };
+}
+function makeRenderer(){
+  const gl=world.getContext('webgl2',{alpha:true,antialias:true,preserveDrawingBuffer:true,powerPreference:'high-performance'});
+  return gl?webGLRenderer(gl):softwareRenderer();
+}
+// Deep sky. A fixed seed keeps the star field still while the model moves.
+function sky(){
+  const canvas=$('sky'),w=canvas.clientWidth,h=canvas.clientHeight;
+  const r=Math.min(1.6,devicePixelRatio||1);
+  canvas.width=w*r;canvas.height=h*r;
+  const ctx=canvas.getContext('2d',{willReadFrequently:true}),random=rng(797);
+  ctx.setTransform(r,0,0,r,0,0);
+  const a=new Float32Array(256*256);
+  for(let i=0;i<a.length;i++)a[i]=random();
+  function noise(x,y){
+    const ix=Math.floor(x),iy=Math.floor(y),p=x-ix,q=y-iy,u=p*p*(3-2*p),v=q*q*(3-2*q);
+    const x0=ix&255,x1=(ix+1)&255,y0=(iy&255)*256,y1=((iy+1)&255)*256;
+    return (a[y0+x0]*(1-u)+a[y0+x1]*u)*(1-v)+(a[y1+x0]*(1-u)+a[y1+x1]*u)*v;
+  }
+  function fbm(x,y){
+    let n=0,f=.55;
+    for(let i=0;i<7;i++){
+      n+=f*noise(x,y);
+      const t=x*1.72-y*1.23;y=y*1.72+x*1.23;x=t;f*=.50;
+    }
+    return n;
+  }
+  const sw=Math.min(Math.ceil(w*.72),1200),sh=Math.ceil(sw*h/w);
+  const temp=unitCanvas(sw,sh),k=temp.getContext('2d'),image=k.createImageData(sw,sh),d=image.data;
+  const rect=viewport.getBoundingClientRect(),page=$('page').getBoundingClientRect();
+  const xmid=(rect.left-page.left+rect.width*.5)/w,ymid=(rect.top-page.top+rect.height*.5)/h;
+  for(let j=0;j<sh;j++)for(let i=0;i<sw;i++){
+    const x=i/sw,y=j/sh,u=(x-xmid)*w/h,v=y-ymid,idx=(i+j*sw)*4;
+    const t=fbm(u*3.1+37,v*3.1+19);
+    const n=fbm(u*6.2+t*2+21,v*5+t+12);
+    const m=fbm(u*11+n,v*11+t+41);
+    const line=v+.52*u-.12*(t-.5)-.07*Math.sin(u*7)+.035;
+    const ribbon=Math.exp(-line*line*16)*Math.pow(Math.max(0,t*.53+n*.71+m*.36-.60),2.15);
+    const core=Math.max(0,1.05-u*u*1.52-v*v*2.7),fog=core*core,nf=(n-.47)*7;
+    d[idx]=4+fog*9+ribbon*15+nf;
+    d[idx+1]=10+fog*31+ribbon*(55+v*45)+nf;
+    d[idx+2]=23+fog*54+ribbon*105+nf;
+    d[idx+3]=255;
+  }
+  k.putImageData(image,0,0);ctx.drawImage(temp,0,0,w,h);
+  ctx.globalCompositeOperation='lighter';
+  for(let i=0;i<w*h/510;i++){
+    const x=random()*w,y=random()*h,s=Math.pow(random(),6),r=.35+s*1.24;
+    ctx.globalAlpha=.14+random()*.54;
+    ctx.fillStyle=random()>.11?'#adcfff':'#ffe6b4';
+    ctx.fillRect(x,y,r,r);
+    if(s>.95){
+      glow(ctx,x,y,r*5,'#468ecb',.46);
+      if(random()>.69){
+        glow(ctx,x,y,r*2.8,'#b4e5ff',.85,.16);
+        glow(ctx,x,y,r*.44,'#a4dfff',.75,7.2);
+      }
+    }
+  }
+  ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';
+}
+function drawPlanGrid(){
+  const step=B*scale,x0=origin[0]-(R+planOffset+.5)*scale,y0=origin[1]-(R+planOffset+.5)*scale;
+  const extent=step*SIDE;
+  floor.save();
+  floor.fillStyle='#061423dc';floor.fillRect(x0,y0,extent,extent);
+  floor.fillStyle='#1da9dc';
+  for(let z=0;z<SIDE;z++)for(let x=0;x<SIDE;x++){
+    const n=coverage[x+z*SIDE];
+    if(!n)continue;
+    floor.globalAlpha=.16+.18*n/(B*B);
+    floor.fillRect(x0+x*step,y0+z*step,step,step);
+  }
+  floor.globalAlpha=1;
+  floor.lineWidth=.8;
+  for(let i=0;i<=SIDE;i++){
+    floor.strokeStyle=i%4===0?'#64c8ed59':'#86cff61e';
+    floor.beginPath();floor.moveTo(x0+i*step,y0);floor.lineTo(x0+i*step,y0+extent);
+    floor.moveTo(x0,y0+i*step);floor.lineTo(x0+extent,y0+i*step);floor.stroke();
+  }
+  floor.strokeStyle='#7ed6fa77';floor.lineWidth=1.2;floor.strokeRect(x0,y0,extent,extent);
+  floor.restore();
+}
+function planDimensions(){
+  const d=WIDTH*scale,x=origin[0]-d/2,y=origin[1]-d/2,compact=d<415;
+  const font=(compact?12:14)+'px "Microsoft YaHei UI", sans-serif';
+  ink.save();ink.font=font;ink.textBaseline='middle';ink.textAlign='center';
+  const label=(str,cx,cy,color='#c4eeff')=>{
+    const w=ink.measureText(str).width+14;
+    ink.beginPath();ink.roundRect(cx-w/2,cy-11,w,22,4);ink.fillStyle='#061426ed';ink.fill();
+    ink.fillStyle=color;ink.fillText(str,cx,cy);
+  };
+  const rule=()=>{
+    ink.beginPath();ink.moveTo(0,-6);ink.lineTo(0,6);ink.moveTo(d,-6);ink.lineTo(d,6);
+    ink.moveTo(0,0);ink.lineTo(d,0);ink.strokeStyle='#a5eaffba';ink.stroke();
+    label(fmt(WIDTH)+' 格',d/2,0);
+  };
+  if(x>=4&&y>=28&&x+d<=cw-4&&y+d<ch-18){
+    ink.save();ink.translate(x,y-20);rule();ink.restore();
+    if(x>42){ink.save();ink.translate(x-20,y+d);ink.rotate(-Math.PI/2);rule();ink.restore();}
+    // Both outlines are in block units. This comparison never contributes to the bill of materials.
+    const e=eyeWidth*scale,ax=x+(compact?6:d*.046),ay=y+(compact?6:d*.046);
+    ink.fillStyle='#ffb35066';ink.strokeStyle='#ffbf6a';ink.lineWidth=1.5;
+    ink.fillRect(ax,ay,e,e);ink.strokeRect(ax,ay,e,e);
+    ink.textAlign='left';ink.fillStyle='#ffcc8a';ink.shadowColor='#030a15';ink.shadowBlur=4;
+    ink.fillText('鸿蒙之眼',ax+e+(compact?5:7),ay+Math.max(6,e/2));
+    ink.fillText(eyeWidth+' × '+eyeWidth,compact?ax:ax+e+7,ay+Math.max(6,e/2)+(compact?15:19));
+    ink.textAlign='center';ink.shadowBlur=0;
+    label('覆盖 '+fmt(occupiedChunks)+' 个区块   ·   外框 '+SIDE+' × '+SIDE+' 区块',origin[0],Math.min(ch-13,y+d+21));
+  }else{
+    const length=[256,128,64,32,16,8,4,2,1].find(n=>n*scale<Math.min(cw*.29,155))||1;
+    const w=length*scale;
+    ink.fillStyle='#051326ea';ink.fillRect(10,ch-42,w+24,36);
+    ink.strokeStyle='#9ee9ff';ink.lineWidth=1.5;
+    ink.beginPath();ink.moveTo(22,ch-20);ink.lineTo(22,ch-13);ink.lineTo(22+w,ch-13);ink.lineTo(22+w,ch-20);ink.stroke();
+    ink.fillStyle='#c4eeff';ink.fillText(length+' 格',22+w/2,ch-30);
+  }
+  ink.restore();
+}
+function footprint(){
+  floor.clearRect(0,0,cw,ch);
+  if(view==='ports'||selected)return;
+  if(view==='plan'){drawPlanGrid();return;}
+  const slice=view==='layer';
+  const center=project([focus[0],slice?volume.lo[1]-.57:view==='core'?29:-1,focus[2]]);
+  const sy=Math.max(.012,Math.abs(front[1]));
+  const radius=view==='all'?514:view==='tower'?180:view==='core'?44:view==='star'?55:slice?(pressed($('local'))?87:512):87;
+  const r=radius*scale;
+  floor.save();floor.translate(center[0],center[1]);floor.scale(1,sy);
+  if(r<Math.max(cw,ch)*3){
+    glow(floor,0,0,r*1.55,'#1da8f5',.24);
+    const g=floor.createRadialGradient(0,0,r*.12,0,0,r*1.23);
+    g.addColorStop(0,'#000816e0');g.addColorStop(.7,'#000714bf');g.addColorStop(1,'#00081400');
+    floor.fillStyle=g;floor.fillRect(-2*r,-2*r,4*r,4*r);
+    const ellipse=(q,alpha,width=1,from=0,to=tau)=>{
+      floor.lineWidth=width;floor.strokeStyle='rgba(92,197,245,'+alpha+')';
+      floor.beginPath();floor.arc(0,0,q*r,from,to);floor.stroke();
+    };
+    ellipse(1.095,.35);ellipse(1.13,.14);ellipse(1.25,.1);
+    for(let i=0;i<12;i++){
+      const a=i/12*tau+angle;
+      ellipse(1.095,.72,2,a+.04,a+.24);
+      ellipse(1.19,.25,1.6,a+.25,a+.43);
+    }
+    for(let i=0;i<180;i++){
+      const a=i/180*tau+angle,q=i%15===0?1.196:i%5===0?1.154:1.123;
+      floor.strokeStyle=i%15===0?'#99e3fead':'#6dc8f05d';
+      floor.lineWidth=i%15===0?1.8:1;
+      floor.beginPath();floor.moveTo(Math.cos(a)*r*1.097,Math.sin(a)*r*1.097);
+      floor.lineTo(Math.cos(a)*r*q,Math.sin(a)*r*q);floor.stroke();
+    }
+  }
+  floor.restore();
+  if(slice){
+    const step=scale<1.5?64:scale<8?16:scale<19?4:1;
+    floor.save();floor.strokeStyle='#77d8ff32';floor.lineWidth=.8;
+    for(let i=-Math.floor(radius/step)*step;i<=radius;i+=step)for(const d of [0,2]){
+      const a=[-radius,volume.lo[1]-.5,-radius],b=[radius,volume.lo[1]-.5,radius];
+      a[d]=b[d]=i-.5;
+      const start=project(a),end=project(b);
+      floor.beginPath();floor.moveTo(start[0],start[1]);floor.lineTo(end[0],end[1]);floor.stroke();
+    }
+    floor.restore();
+  }
+}
+// Orthographic inspection. Coordinates are kept in block units through projection and ray picking.
+let scheduled=false,pinned=null,hovered=null,dragging=false,orbit=false,prevFrame=0;
+function fitCamera(){
+  const compact=narrow.matches,top=view==='layer'||!!selected;
+  const w=Math.max(150,cw-(phone.matches?10:compact?78:110)),h=Math.max(140,ch-(compact?22:34)-(top?52:0));
+  let spanX,spanY;
+  if(view==='plan'&&!selected){
+    focus=[0,0,0];fitScale=Math.min(w-32,h-56)/WIDTH;
+  }else if(selected||view==='layer'){
+    const lo=volume.lo,hi=volume.hi,extent=lo.map((x,i)=>hi[i]-x+1);
+    focus=lo.map((x,i)=>(x+hi[i])/2);
+    spanX=Math.max(7,extent[0]*Math.abs(Math.cos(angle))+extent[2]*Math.abs(Math.sin(angle)));
+    spanY=Math.max(7,extent[1]*Math.cos(elevation)+(extent[0]*Math.abs(Math.sin(angle))+extent[2]*Math.abs(Math.cos(angle)))*Math.abs(Math.sin(elevation)));
+    if(view==='layer'&&!pressed($('local'))&&extent[0]<180&&extent[2]<180){
+      spanX=Math.max(145,spanX);spanY=Math.max(145,spanY);
+    }
+    fitScale=Math.min(w/spanX,h/spanY)*.91;
+  } else {
+    const presets={
+      tower:[0,95,0,369,304],all:[0,34,0,1086,651],cut:[0,101,0,209,256],
+      core:[0,119,0,122,200],star:[271,43,271,124,122],ports:[0,22.4,61,31,13]
+    };
+    const f=presets[view];focus=f.slice(0,3);spanX=f[3];spanY=f[4];
+    fitScale=Math.min(w/spanX,h/spanY);
+    if(view==='tower'&&compact)fitScale=Math.min(w/362,h/297);
+    if(view==='ports'&&compact)fitScale=w/28;
+  }
+}
+function camera(){
+  const cy=Math.cos(angle),sy=Math.sin(angle),cp=Math.cos(elevation),sp=Math.sin(elevation);
+  right=[cy,0,-sy];up=[-sy*sp,cp,-cy*sp];front=[sy*cp,sp,cy*cp];
+  scale=fitScale*zoom;
+  const top=view==='layer'||selected;
+  origin=[cw*.5+shift[0]-(phone.matches?0:narrow.matches?12:9),ch*.5+shift[1]+(top?27:0)];
+}
+function reset(){
+  const preset=selected?[.55,.47]:({tower:[.49,.327],all:[.33,.61],plan:[0,Math.PI/2],cut:[1.025,.225],
+    core:[.042,.193],star:[1.19,.313],layer:[0,Math.PI/2],ports:[.055,.128]})[view];
+  angle=preset[0];elevation=preset[1];zoom=1;shift=[0,0];unpin();fitCamera();paintSoon();
+}
+function pick(mx,my){
+  const u=(mx-origin[0])/scale,v=(origin[1]-my)/scale;
+  const o=focus.map((t,i)=>t+right[i]*u+up[i]*v+front[i]*zNear);
+  const dir=front.map(t=>-t),step=dir.map(n=>Math.sign(n));
+  let near=0,far=2*zNear;
+  const lo=volume.lo,hi=volume.hi;
+  for(let i=0;i<3;i++){
+    if(Math.abs(dir[i])<1e-8){
+      if(o[i]<lo[i]-.5||o[i]>hi[i]+.5)return null;
+    }else{
+      const a=(lo[i]-.5-o[i])/dir[i],b=(hi[i]+.5-o[i])/dir[i];
+      near=Math.max(near,Math.min(a,b));far=Math.min(far,Math.max(a,b));
+    }
+  }
+  if(far<near)return null;
+  const cell=o.map((x,i)=>Math.floor(x+(near+.00001)*dir[i]+.5));
+  const inc=dir.map(t=>Math.abs(t)<1e-8?Infinity:Math.abs(1/t));
+  const next=cell.map((x,i)=>isFinite(inc[i])?(x+.5*step[i]-o[i])/dir[i]:Infinity);
+  for(let k=0;k<WIDTH*2+H+6&&near<=far+.00001;k++){
+    const [x,y,z]=cell,mat=volume.get(x,y,z);
+    if(mat)return {x,y,z,mat};
+    const i=next[0]<=next[1]?(next[0]<=next[2]?0:2):(next[1]<=next[2]?1:2);
+    near=next[i];cell[i]+=step[i];next[i]+=inc[i];
+  }
+  return null;
+}
+function unpin(){pinned=null;hovered=null;$('readout').hidden=true;}
+function showVoxel(hit){
+  const box=$('readout');
+  if(!hit){box.hidden=true;return;}
+  const {x,y,z,mat}=hit,p=project([x,y,z]);
+  if(p[0]<0||p[0]>cw||p[1]<0||p[1]>ch){box.hidden=true;return;}
+  const half=Math.max(3,scale*.6);
+  ink.save();ink.strokeStyle='#cfffff';ink.lineWidth=1.5;ink.shadowColor='#07e8ff';ink.shadowBlur=6;
+  if(scale<=3){
+    ink.beginPath();ink.arc(p[0],p[1],5.5,0,tau);ink.stroke();
+  } else {
+    const coords=[];
+    for(let i=0;i<8;i++)coords.push(project([x+((i&1)-.5),y+(((i>>1)&1)-.5),z+(((i>>2)&1)-.5)]));
+    for(let i=0;i<8;i++)for(const b of [1,2,4])if(!(i&b)){
+      ink.beginPath();ink.moveTo(coords[i][0],coords[i][1]);ink.lineTo(coords[i+b][0],coords[i+b][1]);ink.stroke();
+    }
+  }
+  ink.restore();box.hidden=false;
+  box.querySelector('img').src=icons[mat];
+  box.querySelector('b').textContent=materials[mat].name;
+  box.querySelector('p').textContent='X '+x+'   ·   Y '+y+'   ·   Z '+z+'   /   第 '+(y+1)+' 层';
+  const w=box.offsetWidth,h=box.offsetHeight,x0=p[0]+half+15;
+  box.style.left=clamp(x0+w<cw-7?x0:p[0]-half-15-w,8,cw-w-8)+'px';
+  box.style.top=clamp(p[1]-h-10,10,ch-h-10)+'px';
+}
+function leader(anchor,text,side,dy,reach=.24){
+  const [x,y]=project(anchor);
+  if(x<=5||y<=4||x>cw-5||y>ch-6)return;
+  const sz=cw>900?14:13;
+  ink.save();ink.font='500 '+sz+'px "Microsoft YaHei UI", "PingFang SC", sans-serif';
+  const w=ink.measureText(text).width,ty=clamp(y+dy,30,ch-22);
+  const guard=!phone.matches&&ty>ch*.24&&ty<ch*.74?(narrow.matches?86:114):30;
+  const limit=side===1?cw-w-guard:w+30,space=(limit-x)*side;
+  if(space<9){ink.restore();return;}
+  const mx=x+side*Math.min(.10*cw,Math.abs(ty-y)*.57+7,space-8);
+  const tx=side===1?Math.min(limit,Math.max(mx+15,cw*(.5+reach))):Math.max(limit,Math.min(mx-15,cw*(.5-reach)));
+  ink.shadowColor='#001420';ink.shadowBlur=3;
+  ink.lineWidth=1;ink.strokeStyle='#9ee1ffda';
+  ink.beginPath();ink.moveTo(x,y);ink.lineTo(mx,ty);ink.lineTo(tx,ty);ink.stroke();
+  ink.fillStyle='#baf5ff';ink.shadowBlur=8;ink.shadowColor='#24bafb';
+  ink.beginPath();ink.arc(x,y,2.4,0,tau);ink.fill();
+  ink.beginPath();ink.arc(x,y,5.25,0,tau);ink.stroke();
+  ink.fillRect(tx-1.6,ty-1.6,3.2,3.2);
+  ink.textAlign=side===1?'left':'right';ink.textBaseline='middle';
+  ink.shadowBlur=7;ink.shadowColor='#071222';
+  const bx=side===1?tx+6:tx-w-24;
+  ink.fillStyle='#071626ed';ink.beginPath();ink.roundRect(bx,ty-14,w+18,28,5);ink.fill();
+  ink.shadowBlur=0;ink.lineWidth=1;ink.strokeStyle='#8fdfff5a';ink.stroke();
+  ink.fillStyle='#dbf4ff';ink.fillText(text,tx+side*15,ty+.25);
+  ink.restore();
+}
+function annotate(){
+  if(!volume)return;
+  ink.clearRect(0,0,cw,ch);
+  if(!selected&&(view==='tower'||view==='all')){
+    const p=project([0,237,0]);
+    ink.save();ink.globalCompositeOperation='lighter';
+    glow(ink,p[0],p[1],scale*32,'#59d9ff',.43);
+    glow(ink,p[0],p[1],scale*42,'#94ecff',.35,.052);
+    ink.restore();
+  }
+  const enabled=pressed($('markers'))&&!dragging&&!orbit&&!selected&&zoom>.69&&zoom<1.6;
+  if(view==='plan'&&!selected&&pressed($('markers')))planDimensions();
+  if(enabled&&cw>=600&&!pinned){
+    const sa=Math.sin(angle),ca=Math.cos(angle);
+    const pos=(r,a,y)=>[Math.sin(a+angle)*r,y,Math.cos(a+angle)*r];
+    if(view==='tower'){
+      leader([7*sa,237,7*ca],'警亭顶灯',1,13,.175);
+      if(ca>.25)leader([0,22,61],'主控制器',-1,-Math.min(ch*.255,scale*81),.295);
+      leader(pos(139,.79,28),'时间膨胀环',1,-Math.min(ch*.271,scale*87),.294);
+    }else if(view==='all'){
+      leader(pos(139,-1.84,29),'时间膨胀环',-1,-scale*232,.298);
+      leader(pos(292,1.92,41),'时空压缩环',1,-scale*190,.339);
+      leader(pos(475,-.58,27),'稳定力场环',-1,scale*64,.331);
+      const a=(Math.round((angle-Math.PI/4)*6/tau+.52)*tau/6+Math.PI/4);
+      leader([Math.round(383*Math.sin(a)),58,Math.round(383*Math.cos(a))],'星阵节点',1,scale*161,.327);
+    }else if(view==='star'){
+      leader([280,58,280],'星阵投影',1,-46,.3);
+      leader([264,85,264],'稳定力场',-1,-48,.278);
+    }else if(view==='cut'||view==='core'){
+      leader([9*ca,112,-9*sa],'鸿蒙之眼',1,-37,.224);
+      leader(pos(14,-1,175),'时间转子',-1,-24,.223);
+      leader(pos(29,.13,65),'六面控制台',1,42,.219);
+    }
+  }
+  if(enabled&&cw<600&&!pinned&&view!=='ports'&&view!=='layer'&&view!=='plan'){
+    const caption={all:'三重场环 · 十二条径向桥',tower:'蓝色警亭 · 时间膨胀环',cut:'六面控制台 · 时间转子',core:'鸿蒙之眼',star:'星阵节点 · 六座之一'};
+    ink.save();ink.fillStyle='#b8e4f8';ink.font='12px "Microsoft YaHei UI", sans-serif';ink.textAlign='center';
+    ink.shadowColor='#080c22';ink.shadowBlur=4;ink.fillText(caption[view],cw*.5,ch-5);ink.restore();
+  }
+  if(view==='ports'&&!selected&&zoom<1.7&&Math.cos(angle)>.3&&pressed($('markers'))&&!dragging){
+    ink.save();ink.textAlign='center';ink.font='600 '+(cw<600?12:14)+'px "Microsoft YaHei UI",sans-serif';
+    for(const [x,mat,txt,dy] of [[-9,BUS,'输入总线',-1],[-4.5,HATCH,'输入仓 ×2',1],[0,CTRL,'主控',-1],[4,OUTBUS,'输出总线（ME）',1],[8,OUTHATCH,'输出仓（ME）',-1]]){
+      const p=project([x,22,61.55]),h=p[1]+dy*Math.min(93,ch*.23);
+      ink.strokeStyle='#a5eaff';ink.fillStyle='#efffff';ink.shadowColor='#001931';ink.shadowBlur=6;
+      ink.beginPath();ink.moveTo(p[0],p[1]+dy*scale*.43);ink.lineTo(p[0],h);ink.stroke();
+      const width=ink.measureText(txt).width+14,ty=h+(dy<0?-15:15);
+      ink.fillStyle='#061725ed';ink.fillRect(p[0]-width/2,ty-13,width,26);
+      ink.fillStyle='#e2f5ff';ink.textBaseline='middle';ink.fillText(txt,p[0],ty);
+    }
+    ink.restore();
+  }
+  if(view==='layer'&&!selected){
+    ink.save();ink.fillStyle='#bee1f4';ink.textAlign='center';ink.font='13px "Microsoft YaHei UI",sans-serif';
+    ink.shadowColor='#000d20';ink.shadowBlur=4;
+    ink.fillText((pressed($('stack'))?'累计':'本层')+' '+fmt(volume.amount)+' 个方块',cw/2,ch-7);
+    ink.restore();
+  }
+  showVoxel(pinned||hovered);
+}
+function paint(){
+  scheduled=false;
+  if(!renderer||!volume||cw<2||ch<2)return;
+  camera();footprint();renderer();annotate();
+}
+function paintSoon(){
+  if(scheduled)return;
+  scheduled=true;requestAnimationFrame(paint);
+}
+function size(){
+  const w=viewport.clientWidth,h=viewport.clientHeight;
+  if(!w||!h)return;
+  cw=w;ch=h;pixel=Math.min(2,Math.max(1,devicePixelRatio||1));
+  for(const canvas of [world,ink.canvas,floor.canvas]){
+    canvas.width=Math.round(cw*pixel);canvas.height=Math.round(ch*pixel);
+  }
+  ink.setTransform(pixel,0,0,pixel,0,0);floor.setTransform(pixel,0,0,pixel,0,0);
+  sky();if(volume){fitCamera();paintSoon();}
+}
+function spinFrame(now){
+  if(!orbit)return;
+  if(!document.hidden&&!document.querySelector('dialog[open]')){
+    angle+=Math.min(.075,(now-prevFrame)/1000)*.22;paintSoon();
+  }
+  prevFrame=now;requestAnimationFrame(spinFrame);
+}
+function setOrbit(on){
+  if(orbit===on)return;
+  orbit=on;press($('spin'),on);
+  if(on){unpin();prevFrame=performance.now();requestAnimationFrame(spinFrame);}
+  else paintSoon();
+}
+function showParts(on){
+  $('traits').hidden=on;$('parts').hidden=!on;
+  press($('tabTraits'),!on);press($('tabParts'),on);
+  if(!on&&selected){selected=0;choose(view);}
+}
+function initList(){
+  const list=$('materials');
+  let group='';
+  for(let t=1;t<materials.length;t++){
+    if(!counts[t])continue;
+    const m=materials[t];
+    if(m.category!==group){
+      group=m.category;
+      const title=document.createElement('h3');title.className='category';title.textContent=group;list.append(title);
+    }
+    const b=document.createElement('button');b.className='material';b.dataset.mat=t;
+    b.innerHTML='<img class="pixel" alt="" src="'+icons[t]+'"><span>'+m.name+'</span><b>'+fmt(counts[t])+'</b>';
+    b.title=m.face.split('|').join(' + ');press(b,false);
+    b.onclick=()=>choose(view,selected===t?0:t);
+    list.append(b);
+  }
+}
+const inspectLabel=world.getAttribute('aria-label');
+function choose(next,filter=0){
+  setOrbit(false);unpin();
+  selected=filter;view=next;
+  for(const b of document.querySelectorAll('[data-view]'))press(b,b.dataset.view===view&&!selected);
+  for(const b of document.querySelectorAll('[data-mat]'))press(b,+b.dataset.mat===selected);
+  press($('ports'),view==='ports'&&!selected);
+  const plan=view==='plan'&&!selected;
+  $('spin').disabled=plan||(view==='ports'&&!selected);
+  $('rotateHint').hidden=plan;
+  $('panHint').textContent=plan?'拖动平移':'右键平移';
+  world.setAttribute('aria-label',plan?'区块俯视图。拖动或按方向键平移，滚轮或双指缩放，单击查看方块，Home 复位':inspectLabel);
+  $('markers').disabled=view==='layer'||!!selected;
+  $('layerBar').hidden=view!=='layer'||!!selected;
+  $('levelLabel').value=$('level').value;
+  $('prev').disabled=+$('level').value<=1;$('next').disabled=+$('level').value>=H;
+  $('focusBar').hidden=!selected;
+  $('clearPart').disabled=!selected;
+  $('partCaption').textContent='整机用料 · 点选定位';
+  if(selected){
+    $('focusIcon').src=icons[selected];
+    $('focusLabel').textContent=materials[selected].name;
+    $('focusCount').textContent='× '+fmt(counts[selected]);
+  }
+  volume=geometry(selected?'all':view,selected);
+  reset();
+}
+function zoomAt(multiplier,x=cw*.5,y=ch*.5){
+  const nz=clamp(zoom*multiplier,.23,Math.max(5,100/fitScale)),f=nz/zoom;
+  shift[0]+=(x-origin[0])*(1-f);
+  shift[1]+=(y-origin[1])*(1-f);
+  zoom=nz;hovered=null;camera();paintSoon();
+}
+function localPoint(e){const r=world.getBoundingClientRect();return [e.clientX-r.left,e.clientY-r.top];}
+function changeLayer(){
+  const v=+$('level').value;
+  $('prev').disabled=v===1;$('next').disabled=v===H;
+  $('levelLabel').value=v;
+  unpin();
+  volume=geometry('layer',0);
+  if(zoom===1&&shift[0]===0&&shift[1]===0)fitCamera();
+  else if(!pressed($('stack')))focus[1]=v-1;
+  paintSoon();
+}
+function bind(){
+  $('tabTraits').onclick=()=>showParts(false);
+  $('tabParts').onclick=()=>showParts(true);
+  $('clearPart').onclick=$('closeFocus').onclick=()=>choose(view);
+  for(const b of document.querySelectorAll('[data-view]'))b.onclick=()=>choose(b.dataset.view);
+  $('ports').onclick=()=>choose(view==='ports'&&!selected?'tower':'ports');
+  $('markers').onclick=()=>{press($('markers'),!pressed($('markers')));paintSoon();};
+  $('in').onclick=()=>zoomAt(1.3);
+  $('out').onclick=()=>zoomAt(1/1.3);
+  $('fit').onclick=()=>{setOrbit(false);reset();};
+  $('spin').onclick=()=>setOrbit(!orbit);
+  let frame=0;
+  $('level').oninput=()=>{
+    if(!frame)frame=requestAnimationFrame(()=>{frame=0;if(!selected&&view==='layer')changeLayer();});
+  };
+  $('levelLabel').onchange=()=>{
+    const entry=$('levelLabel').valueAsNumber;
+    $('level').value=Number.isFinite(entry)?clamp(Math.round(entry),1,H):$('level').value;
+    changeLayer();
+  };
+  $('levelLabel').onkeydown=e=>{if(e.key==='Enter')$('levelLabel').blur();};
+  $('next').onclick=()=>{$('level').stepUp();changeLayer();};
+  $('prev').onclick=()=>{$('level').stepDown();changeLayer();};
+  for(const key of ['local','stack'])$(key).onclick=()=>{press($(key),!pressed($(key)));choose('layer');};
+  const points=new Map();
+  let start,pan=false,moved=false,oldDistance=0,oldMid;
+  const distance=()=>{const [a,b]=points.values();return Math.hypot(a[0]-b[0],a[1]-b[1]);};
+  const midpoint=()=>{const [a,b]=points.values();return [(a[0]+b[0])*.5,(a[1]+b[1])*.5];};
+  world.addEventListener('contextmenu',e=>e.preventDefault());
+  world.addEventListener('pointerdown',e=>{
+    if(e.button>2)return;
+    const p=localPoint(e);points.set(e.pointerId,p);world.setPointerCapture(e.pointerId);
+    setOrbit(false);
+    if(points.size===1){start=p;pan=e.button!==0||e.shiftKey;moved=false;}
+    else if(points.size===2){moved=true;oldDistance=distance();oldMid=midpoint();unpin();}
+  });
+  world.addEventListener('pointermove',e=>{
+    if(!volume)return;
+    const p=localPoint(e),last=points.get(e.pointerId);
+    if(!last){
+      if(!pinned&&!orbit&&e.pointerType==='mouse'&&scale>5){
+        hovered=pick(...p);annotate();
+      }
+      return;
+    }
+    points.set(e.pointerId,p);
+    if(points.size===1){
+      if(!moved&&Math.hypot(p[0]-start[0],p[1]-start[1])<4)return;
+      moved=true;dragging=true;unpin();
+      const dx=p[0]-last[0],dy=p[1]-last[1];
+      if(pan||(view==='plan'&&!selected)){shift[0]+=dx;shift[1]+=dy;}
+      else {angle-=dx*.008;elevation=clamp(elevation+dy*.007,-Math.PI/2,Math.PI/2);}
+      camera();paintSoon();
+    }else if(points.size===2){
+      const d=distance(),m=midpoint();dragging=true;
+      zoomAt(d/Math.max(1,oldDistance),...oldMid);
+      shift[0]+=m[0]-oldMid[0];shift[1]+=m[1]-oldMid[1];
+      oldDistance=d;oldMid=m;camera();paintSoon();
+    }
+  });
+  function release(e){
+    if(!points.has(e.pointerId))return;
+    if(!moved&&!pan&&points.size===1&&e.type==='pointerup'){
+      const hit=pick(...localPoint(e));
+      if(hit&&pinned&&pinned.x===hit.x&&pinned.y===hit.y&&pinned.z===hit.z)pinned=null;
+      else pinned=hit;
+      hovered=null;
+    }
+    points.delete(e.pointerId);if(points.size===0)dragging=false;
+    paintSoon();
+  }
+  for(const ev of ['pointerup','pointercancel','lostpointercapture'])world.addEventListener(ev,release);
+  world.addEventListener('pointerleave',()=>{hovered=null;annotate();});
+  world.addEventListener('wheel',e=>{
+    e.preventDefault();setOrbit(false);
+    zoomAt(Math.exp(-clamp(e.deltaY*(e.deltaMode===1?16:1),-260,260)*.0015),...localPoint(e));
+  },{passive:false});
+  world.addEventListener('keydown',e=>{
+    if(e.ctrlKey||e.altKey||e.metaKey)return;
+    if(view==='plan'&&!selected&&e.key.startsWith('Arrow')){
+      const step={ArrowLeft:[-32,0],ArrowRight:[32,0],ArrowUp:[0,-32],ArrowDown:[0,32]}[e.key];
+      shift[0]+=step[0];shift[1]+=step[1];
+    }else switch(e.key){
+      case 'ArrowLeft':angle-=.14;break;
+      case 'ArrowRight':angle+=.14;break;
+      case 'ArrowUp':elevation=Math.min(Math.PI/2,elevation+.1);break;
+      case 'ArrowDown':elevation=Math.max(-Math.PI/2,elevation-.1);break;
+      case '+':case '=':zoomAt(1.2);break;
+      case '-':zoomAt(1/1.2);break;
+      case 'Home':reset();break;
+      case 'Escape':if(selected)choose(view);else unpin();break;
+      default:return;
+    }
+    e.preventDefault();setOrbit(false);hovered=null;paintSoon();
+  });
+  world.addEventListener('webglcontextlost',e=>{e.preventDefault();setOrbit(false);renderer=null;});
+  world.addEventListener('webglcontextrestored',()=>{renderer=makeRenderer();paintSoon();});
+  const watch=new ResizeObserver(()=>{if(cw!==viewport.clientWidth||ch!==viewport.clientHeight)size();});
+  watch.observe(viewport);
+  window.addEventListener('resize',()=>{if(cw!==viewport.clientWidth||ch!==viewport.clientHeight)size();});
+}
+async function start(){
+  await loadTiles();
+  build();initList();
+  renderer=makeRenderer();size();bind();
+  choose('all');$('status').hidden=true;
+}
+start().catch(e=>{console.error(e);$('status').textContent='无法加载结构预览。'+e.message;});
+</script>
+</body>
+</html>

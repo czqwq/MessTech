@@ -28,6 +28,7 @@ final class PowerCosts {
         machine(settings, "exporter", EXPORTER);
         machine(settings, "interface", INTERFACE);
         machine(settings, "external_storage", EXTERNAL_STORAGE);
+        machine(settings, "exposer", EXPOSER);
         machine(settings, "detector", DETECTOR);
         machine(settings, "grid", GRID);
         machine(settings, "pattern_grid", PATTERN_GRID);

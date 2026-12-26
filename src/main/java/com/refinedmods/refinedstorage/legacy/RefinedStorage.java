@@ -11,6 +11,7 @@ import org.apache.logging.log4j.Logger;
 
 import com.refinedmods.refinedstorage.legacy.craft.RSCrafting;
 import com.refinedmods.refinedstorage.legacy.grid.RSGridConfig;
+import com.refinedmods.refinedstorage.legacy.integration.ae2.Exposer;
 import com.refinedmods.refinedstorage.legacy.integration.waila.RSWaila;
 import com.refinedmods.refinedstorage.legacy.matrix.GridMatrix;
 import com.refinedmods.refinedstorage.legacy.menu.RSMenu;
@@ -22,6 +23,7 @@ import com.refinedmods.refinedstorage.legacy.storage.RSStorage;
 import com.refinedmods.refinedstorage.legacy.wireless.RSWireless;
 
 import cpw.mods.fml.common.FMLCommonHandler;
+import cpw.mods.fml.common.Loader;
 import cpw.mods.fml.common.Mod;
 import cpw.mods.fml.common.SidedProxy;
 import cpw.mods.fml.common.event.FMLInitializationEvent;
@@ -39,11 +41,11 @@ import cpw.mods.fml.relauncher.SideOnly;
     name = "Refined Storage",
     version = RefinedStorage.VERSION,
     acceptedMinecraftVersions = "[1.7.10]",
-    dependencies = "required-after:dreamcraft;required-after:gregtech;after:IC2;after:Waila;after:NotEnoughItems")
+    dependencies = "required-after:dreamcraft;required-after:gregtech;after:appliedenergistics2;after:IC2;after:Waila;after:NotEnoughItems")
 public final class RefinedStorage {
 
     public static final String MODID = "refinedstorage";
-    public static final String VERSION = "3.2.1-dev-mc1.7.10-r2";
+    public static final String VERSION = "3.2.1-dev-mc1.7.10-r3";
     public static final Logger LOG = LogManager.getLogger(MODID);
 
     @Mod.Instance(MODID)
@@ -83,6 +85,7 @@ public final class RefinedStorage {
             .register(this);
         MinecraftForge.EVENT_BUS.register(this);
         RSAccess.register();
+        if (Loader.isModLoaded("appliedenergistics2")) Exposer.register();
         RSWaila.register();
         proxy.init();
     }

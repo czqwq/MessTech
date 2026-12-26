@@ -1,3 +1,8 @@
+import java.nio.file.FileSystems
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+import java.util.zip.ZipFile
+
 plugins {
     id("com.github.ElytraServers.elytra-conventions") version "v1.1.1"
     id("com.gtnewhorizons.gtnhconvention")
@@ -20,4 +25,51 @@ val oc2Scripts by tasks.registering(Zip::class) {
 tasks.processResources {
     exclude("assets/oc2/scripts/**")
     from(oc2Scripts) { into("assets/oc2") }
+}
+
+// Preserve the upstream Mixin refmap and the exact MCP/SRG bytecode of each release artifact.
+// MessTech supplies the early switch and the FML container in place of the standalone entry points.
+val heightLib = layout.projectDirectory.dir("libs/extendedheight")
+val heightDev = heightLib.file("extendedheight-1.1.4-dev.jar")
+val heightRelease = heightLib.file("extendedheight-1.1.4.jar")
+val heightExcludes = listOf(
+    "io/github/extendedheight/ExtendedHeightMod.class",
+    "io/github/extendedheight/core/EhLoadingPlugin.class",
+    "io/github/extendedheight/mixins/early/MixinChunkProviderServerLayout.class"
+)
+
+tasks.jar {
+    from(zipTree(heightDev)) {
+        include("io/github/extendedheight/**", "assets/extendedheight/**", "mixins.extendedheight*.json")
+        exclude(heightExcludes)
+    }
+    from(heightLib) {
+        include("COPYING*", "*-sources.jar", "NOTICE.md")
+        into("META-INF/extendedheight")
+    }
+    from("src/main/java") {
+        include("io/github/extendedheight/**/*.java", "com/MessTech/asm/HeightLoadingPlugin.java",
+            "com/MessTech/init/MTWorldHeight.java", "com/MessTech/common/mixin/early/*Height*.java")
+        into("META-INF/extendedheight/integration")
+    }
+}
+
+tasks.named("reobfJar") {
+    inputs.file(heightRelease)
+    val source = heightRelease.asFile
+    val omitted = heightExcludes
+    doLast {
+        val target = outputs.files.files.single { it.extension == "jar" }
+        FileSystems.newFileSystem(target.toPath(), emptyMap<String, String>()).use { jar ->
+            ZipFile(source).use { upstream ->
+                for (entry in upstream.entries()) {
+                    val name = entry.name
+                    if (entry.isDirectory || name in omitted || !name.startsWith("io/github/extendedheight/")) continue
+                    val dest = jar.getPath(name)
+                    check(Files.exists(dest)) { "Missing embedded class: $name" }
+                    upstream.getInputStream(entry).use { Files.copy(it, dest, StandardCopyOption.REPLACE_EXISTING) }
+                }
+            }
+        }
+    }
 }

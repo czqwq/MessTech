@@ -5,6 +5,7 @@ import static com.MessTech.init.MessTech.MT_LOG;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.World;
+import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.common.util.ForgeDirection;
 
 import com.MessTech.common.block.MTBlocks;
@@ -95,6 +96,7 @@ public class CommonProxy implements IGuiHandler {
         } catch (ConfigException e) {
             throw new RuntimeException("Failed to register the MessTech configuration", e);
         }
+        if (Loader.isModLoaded("extendedheight")) MinecraftForge.EVENT_BUS.register(new MTWorldHeight());
         MTNetwork.register();
         NetworkRegistry.INSTANCE.registerGuiHandler(MessTech.instance, this);
         MTItems.registerItems();

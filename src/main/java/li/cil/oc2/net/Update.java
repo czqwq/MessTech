@@ -107,11 +107,12 @@ public final class Update implements IMessage {
                 bytes = new byte[in.readableBytes()];
                 in.readBytes(bytes);
             } else if (kind == SNAPSHOT || kind == DELTA || kind == CHECKPOINT) {
-                if (in.readableBytes() < (window == 0 ? 13 : 4)) return;
+                // World displays carry sequence + XYZ. GUI frames carry only the sequence.
+                if (in.readableBytes() < (window == 0 ? 16 : 4)) return;
                 sequence = in.readInt();
                 if (window == 0) {
                     x = in.readInt();
-                    y = in.readUnsignedByte();
+                    y = in.readInt();
                     z = in.readInt();
                 }
                 if (kind == CHECKPOINT) {
@@ -150,7 +151,7 @@ public final class Update implements IMessage {
         } else {
             out.writeInt(sequence);
             if (window == 0) out.writeInt(x)
-                .writeByte(y)
+                .writeInt(y)
                 .writeInt(z);
             if (kind != CHECKPOINT) out.writeBytes(bytes);
         }

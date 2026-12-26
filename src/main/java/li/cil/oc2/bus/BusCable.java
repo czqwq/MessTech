@@ -128,6 +128,10 @@ public final class BusCable {
         int result = 0;
         for (ForgeDirection side : ForgeDirection.VALID_DIRECTIONS) {
             if ((plugs & side.flag) != 0) continue;
+            if (!(world instanceof World) && tile.getWorldObj() != null
+                && tile.yCoord + side.offsetY >= tile.getWorldObj()
+                    .getHeight())
+                continue;
             DeviceTile neighbor = at(
                 world,
                 tile.xCoord + side.offsetX,
@@ -155,10 +159,8 @@ public final class BusCable {
     }
 
     static DeviceTile at(IBlockAccess world, int x, int y, int z) {
-        // IBlockAccess.getHeight() is client-only in 1.7.10. World.blockExists uses these same bounds.
-        if (y < 0 || y >= 256 || (world instanceof World level && !level.blockExists(x, y, z))) {
-            return null;
-        }
+        // Only real worlds need a no-load check. A render cache returns air beyond the world bounds.
+        if (world instanceof World level ? !level.blockExists(x, y, z) : y < 0) return null;
         if (world.getBlock(x, y, z) != Content.block(CABLE)) return null;
         TileEntity te = world.getTileEntity(x, y, z);
         return te instanceof DeviceTile tile && !tile.isInvalid() ? tile : null;

@@ -44,7 +44,8 @@ record WirelessLink(int dimension, int x, int y, int z, UUID identity, UUID bind
         int x = tag.getInteger("X");
         int y = tag.getInteger("Y");
         int z = tag.getInteger("Z");
-        if (y < 0 || y >= 256 || x < -30000000 || x >= 30000000 || z < -30000000 || z >= 30000000) return null;
+        // A card can be read while its destination is unloaded. RSNode.at checks the real world before use.
+        if (y < 0 || y >= 1024 || x < -30000000 || x >= 30000000 || z < -30000000 || z >= 30000000) return null;
         if (!card && (tag.hasKey("BinderMost") || tag.hasKey("BinderLeast"))) return null;
         UUID identity = getId(tag, "Target");
         UUID binder = getId(tag, "Binder");

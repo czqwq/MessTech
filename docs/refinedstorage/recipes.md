@@ -1,38 +1,33 @@
 # Refined Storage 2 的 GTNH 配方
 
-注册入口是 [RSRecipes.register()](../../src/main/java/com/refinedmods/refinedstorage/legacy/recipe/RSRecipes.java)，由独立的 `refinedstorage` 子模组在加载 GregTech 和 New Horizons Core 后调用。只增加 RS 配方，保留原有 ME 配方。物品和方块都使用本模组的注册名。
+**LV 就能建成第一套网络。** 控制器、线缆、终端、磁盘驱动器、1k 物品盘和 64B 流体盘都可以用基础组装机、熔炉和工作台制作。更大的存储元件分布在 MV、HV 和 EV。设备、自动合成、无线、权限和升级件也使用 LV 的配方。原有 ME 配方不变。
 
-## 从第一套网络开始
+## 第一套网络
 
-1. 组装机设为 **15 号**，制作富石英铁、富石英铜、硅和处理器粘合物。电路组装机也设为 **15 号**，用铁、金、钻石的板材分别制作三档粗制处理器，再用熔炉烧成基础、进阶和高级处理器。三档分别使用 LV、MV、HV 电路和相应电压。
-2. 组装机继续使用 **15 号**。先制作机器外壳、线缆和两种核心，再制作控制器、磁盘驱动器、终端和磁盘外壳。控制器和磁盘驱动器需要钛板，整套网络的材料进度高于部分配方标出的机器电压。
-3. 电路组装机改用 **3 号**制作物品存储元件，或 **4 号**制作流体存储元件。工作台上用磁盘外壳与一个元件无序合成磁盘。也可用一个元件、一个机器外壳、六个富石英铁和一个红石合成同档存储方块。
+1. 在基础组装机上选择 **15 号**，制作富石英铁、富石英铜、硅、处理器粘合物。硅使用沙子、煤炭和赛特斯石英粉。
+2. 继续使用 **15 号**，将 2 个处理器粘合物、2 个硅、2 个红石和 1 个 LV 电路与铁板、金板或钻石组合，每批得到 2 个对应的粗制处理器。用熔炉烧成基础、进阶和高级处理器。三档都在 LV 制作。
+3. 制作机器外壳、线缆、成型核心、破坏核心和磁盘外壳。然后组装控制器、磁盘驱动器和终端。每条组装机配方最多使用 5 种材料，加上 1 个编程电路，能放进基础组装机的 6 个输入槽。
+4. 将组装机改为 **3 号**制作物品存储元件，或 **4 号**制作流体存储元件。把一个元件和一个磁盘外壳放进工作台无序合成磁盘。也可以用一个元件、一个机器外壳、六个富石英铁和一个红石合成同档存储方块。
+5. 控制器接入电源，用线缆接好设备，把盘放入驱动器。需要接入 AE2 时制作 [ME物品共享接口（Exposer）](exposer.md)。
 
 ## 四档存储元件
 
-物品元件参考 NHCore 的 `CircuitAssemblerRecipes.run()`，流体元件参考 `ScriptAE2FC.loadRecipes()` 中的前四档。流体按 RS 本身的桶数分档。每档均需对应的电路、基板及处理器。物品额外消耗 1 个 RS 硅，流体额外消耗对应的电动泵。
+每批用时 10 秒，产出 1 个元件。每档均需 2 个富石英铜和表中的电路、辅料、处理器。物品元件再加 2 个硅，流体元件再加 1 个同档电动泵。都在普通组装机加工，无需超净间或焊料。
 
-| 物品 / 流体 | 电路组装机 | 主电路 | 辅料 | 基板 | 物品处理器 | 流体处理器与泵 | 超净间 |
-|---|---|---|---|---|---|---|---|
-| 1k / 64B | LV | 2 × ULV | 2 × 充能赛特斯石英粉 | 覆膜电路基板 | 物品处理器 I × 1 | 流体处理器 I × 1，电动泵（LV）× 1 | 否 |
-| 4k / 256B | LV | 4 × LV | 16 × ULV | 电路基板 | 物品处理器 I × 1 | 流体处理器 I × 1，电动泵（LV）× 2 | 是 |
-| 16k / 1024B | MV | 4 × MV | 16 × LV | 进阶电路基板 | 物品处理器 II × 1 | 流体处理器 I × 2，电动泵（MV）× 1 | 是 |
-| 64k / 4096B | HV | 4 × HV | 16 × MV | 高级电路基板 | 物品处理器 II × 1 | 流体处理器 I × 4，电动泵（MV）× 2 | 是 |
+| 组装机 | 物品 / 流体 | 主电路 | 直接制作的辅料 | RS 处理器 | 流体用泵 |
+|---|---|---|---|---|---|
+| LV | 1k / 64B | 1 × LV | 2 × 赛特斯石英粉 | 1 × 基础处理器 | 电动泵（LV） |
+| MV | 4k / 256B | 2 × MV | 8 × LV 电路 | 1 × 进阶处理器 | 电动泵（MV） |
+| HV | 16k / 1024B | 2 × HV | 8 × MV 电路 | 1 × 高级处理器 | 电动泵（HV） |
+| EV | 64k / 4096B | 2 × EV | 8 × HV 电路 | 1 × 高级处理器 | 电动泵（EV） |
 
-后三档可将辅料替换为 **4 个同类型的前一档散装元件**。两条路线都保留对应的超净间、处理器、基板和电压要求。电路组装机每批需 10 秒，调用 GT5U 的 `SubstituteFluidStack.soldering(HALF_INGOTS)`，焊锡基准量为 72 mB，锡和铅的替代用量由 GT5U 决定。编程电路与 NHCore 的 1 号、Applied Botania 的 2 号区分。
+从 MV 开始，辅料可以换成 **4 个同类型、低一档的散装元件**。这条路线仍需目标档的电压、主电路和其他材料。例如，4 个 16k 元件只替代 64k 配方里的 8 个 HV 电路。物品与流体元件不能混用。
 
-表中的电压仅指最后一步。NHCore 的 `ScriptCoreMod` 用 HV 工序生产物品处理器 I，用 EV 工序生产物品处理器 II 和流体处理器 I。RS 配方直接使用这三种 NHCore 物品。
+## 其他设备
 
-## 与 NHCore 的对照
-
-| NHCore 参考 | RS 实现与取舍 |
-|---|---|
-| ME控制器、ME驱动器 | 沿用 HV 组装机、4 块钛板和 HV 电路。控制器使用 2 个高级处理器和 4 个福鲁伊克斯水晶。磁盘驱动器使用机器外壳、磁盘外壳、箱子和线缆。 |
-| ME接口、流体接口 | 物品传输接口用 EV机械方块、4 块钛板、两种核心和 2 个流体处理器 I。输入总线和输出总线同时使用电动活塞（LV）与电动泵（LV）。 |
-| 分子装配室 | 自动合成仓消耗一台进阶组装机 III、4 块钛板、两种核心和 2 个高级处理器。自动合成仓管理器单独消耗机械臂（EV）。 |
-| ME终端、合成与样板终端 | 终端使用电脑屏幕覆盖板和钛板。空白终端与高级处理器、工作台或空白样板合成对应的终端。 |
-| 无线终端、致密能源元件 | 无线终端和无线自动合成监视器都用 2 个 LuV 电路与巨型超高压电池箱。无线访问点使用发射器（HV）。网络接收器和网络变送器使用力场发生器（EV），以传感器（EV）或发射器（EV）区分方向。 |
-| 基础卡、高级卡与加速卡 | 空白升级用金、铝和红色合金，速度升级追加铂、钛、福鲁伊克斯水晶和两档处理器。堆叠升级消耗 4 个速度升级。 |
+- 输入总线和输出总线都用电动活塞（LV）和电动泵（LV）。物品传输接口用进阶处理器，Exposer 用高级处理器。
+- 自动合成仓消耗一台基础组装机。合成终端和样板终端由空白终端在工作台转换。便携终端、堆叠升级和自动合成升级只用到第一档存储元件。
+- 无线设备使用 LV 发射器或传感器。网络接收器和网络变送器还要用末影珍珠。附魔升级仍需要相应的附魔书。
 
 ## 工作台与数据保护
 
@@ -50,7 +45,6 @@
 
 ## 核对位置
 
-- `tmp/refinedstorage2-develop/refinedstorage-common/src/generated/resources/data/refinedstorage/recipe/` 包含上游制作配方。合并同一产物的多种做法并排除染色后，共 80 种生存产物。移植版额外提供 6 条同类型前级元件路线。
-- `tmp/nhcore299src/com/dreammaster/gthandler/recipes/CircuitAssemblerRecipes.java` 第 844–886 行与 `scripts/ScriptAE2FC.java` 第 423–469 行给出物品和流体四档电路组装机配方。`scripts/ScriptCoreMod.java` 第 825–848 行给出处理器工序。后两项相对于 `tmp/nhcore299src/com/dreammaster/`。
-- 同目录下的 `gthandler/recipes/AssemblerRecipes.java` 第 4595–4604、4659–4687、4752–4816、4837–4868、4977–4986 行和 `scripts/ScriptAppliedEnergistics2.java` 第 686–773、1140–1249、2225–2399 行分别给出设备、卡片、终端及相关材料门槛。
-- `tmp/GT5-Unofficial-5.09.54.264/src/main/java/gregtech/api/` 下的 `util/GTRecipeBuilder.java`、`objects/SubstituteFluidStack.java` 和 `recipe/RecipeMaps.java` 定义单位、可替代焊料与机器输入数量。
+- [RSRecipes](../../src/main/java/com/refinedmods/refinedstorage/legacy/recipe/RSRecipes.java) 的 `components`、`processor` 和 `StorageTier` 定义材料、档位和产量。`assemble` 为设备选择 LV 和 15 号，`recipe` 统一注册组装机配方。
+- [WorkbenchRecipes](../../src/main/java/com/refinedmods/refinedstorage/legacy/recipe/WorkbenchRecipes.java) 的 `media` 和 `register` 定义封装、终端和升级的工作台配方。
+- GT5U 的 `gregtech/loaders/preload/LoaderMetaTileEntities.java` 中，`Machine_LV_Assembler` 注册了 6 个物品输入槽。`gregtech/loaders/load/MTERecipeLoader.registerCircuitAssembler` 中基础电路组装机的配方需要 `BETTER_CIRCUIT`。

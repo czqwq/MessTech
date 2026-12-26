@@ -68,7 +68,8 @@ public class MTExplosionDETrace implements IMTProcess {
         }
 
         energy = power * 20;
-        for (int y = yCoord + 1; y < 255 && energy > 0; y++) {
+        int top = world.getHeight() - 1;
+        for (int y = yCoord + 1; y < top && energy > 0; y++) {
             Block block = world.getBlock(xCoord, y, zCoord);
 
             List<Entity> entities = world.getEntitiesWithinAABB(

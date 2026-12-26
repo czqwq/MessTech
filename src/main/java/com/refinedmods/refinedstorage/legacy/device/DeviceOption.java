@@ -61,6 +61,7 @@ enum DeviceOption {
                 .asList(REDSTONE, ISOLATE, ENERGY, SECURITY, STORAGE, CRAFTING, FILTER, FUZZY, ACCESS, PRIORITIES);
             case "autocrafter" -> Arrays.asList(LOCK, PRIORITY, HIDDEN, NAME);
             case "disk_interface" -> Arrays.asList(REDSTONE, TRANSFER, FILTER, FUZZY);
+            case "exposer" -> Arrays.asList(REDSTONE, ACCESS);
             case "exporter" -> Arrays.asList(REDSTONE, FUZZY, SCHEDULE);
             case "importer" -> Arrays.asList(REDSTONE, FILTER, FUZZY);
             case "interface", "storage_monitor" -> Arrays.asList(REDSTONE, FUZZY);

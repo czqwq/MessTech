@@ -7,6 +7,7 @@ import com.gtnewhorizon.gtnhlib.config.Config.DefaultBoolean;
 import com.gtnewhorizon.gtnhlib.config.Config.DefaultDouble;
 import com.gtnewhorizon.gtnhlib.config.Config.DefaultFloat;
 import com.gtnewhorizon.gtnhlib.config.Config.DefaultInt;
+import com.gtnewhorizon.gtnhlib.config.Config.DefaultIntList;
 import com.gtnewhorizon.gtnhlib.config.Config.DefaultString;
 import com.gtnewhorizon.gtnhlib.config.Config.LangKeyPattern;
 import com.gtnewhorizon.gtnhlib.config.Config.Name;
@@ -73,6 +74,16 @@ public class Config {
     }
 
     public static class General {
+
+        @Comment("Enable embedded Extended Height before lighting loads. Converts ordinary dimensions on load and disables ArchaicFix Phosphor.")
+        @RequiresMcRestart
+        @DefaultBoolean(false)
+        public boolean ENABLE_EXTENDED_HEIGHT = false;
+
+        @Comment("Dimension IDs excluded from the 1024-block height request. Never shrinks an already extended dimension.")
+        @RequiresMcRestart
+        @DefaultIntList({})
+        public int[] HEIGHT_EXCLUDED_DIMENSIONS = new int[0];
 
         @Comment("Default Batch mode state of machine when placed. True is auto enable Batch mode.")
         @DefaultBoolean(true)

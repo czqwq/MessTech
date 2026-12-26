@@ -172,7 +172,7 @@ final class RSMesh {
         }
 
         boolean available(int x, int y, int z) {
-            return y >= 0 && y < 256 && (!(world instanceof World level) || level.blockExists(x, y, z));
+            return world instanceof World level ? level.blockExists(x, y, z) : y >= 0 && y < world.getHeight();
         }
 
         boolean hidden(ForgeDirection side) {

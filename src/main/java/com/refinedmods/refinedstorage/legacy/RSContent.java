@@ -33,7 +33,7 @@ public final class RSContent {
             "external_storage", "constructor", "destructor", "wireless_transmitter", "disk_drive", "grid",
             "crafting_grid", "pattern_grid", "portable_grid", "creative_portable_grid", "detector", "interface",
             "machine_casing", "storage_monitor", "network_transmitter", "network_receiver", "security_manager", "relay",
-            "disk_interface", "autocrafter", "autocrafter_manager", "autocrafting_monitor" }) {
+            "disk_interface", "autocrafter", "autocrafter_manager", "autocrafting_monitor", "exposer" }) {
             registerBlock(id);
         }
         for (String id : new String[] { "quartz_enriched_iron", "quartz_enriched_copper", "silicon",

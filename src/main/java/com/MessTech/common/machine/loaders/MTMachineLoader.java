@@ -1,5 +1,9 @@
 package com.MessTech.common.machine.loaders;
 
+import static com.MessTech.common.items.MTItemList.MTChaosEvolutionChamber;
+import static com.MessTech.common.items.MTItemList.MTFTLCultivationCenter;
+import static com.MessTech.common.items.MTItemList.MTLargeCircuitAssemblyChamber;
+import static com.MessTech.common.items.MTItemList.MTTardisBox;
 import static net.minecraft.util.StatCollector.translateToLocal;
 
 import net.minecraft.item.ItemStack;
@@ -59,18 +63,24 @@ import com.MessTech.common.machine.hatch.MTWirelessBeamlineInput;
 import com.MessTech.common.machine.hatch.MTWirelessBeamlineOutput;
 import com.MessTech.common.machine.hatch.MTWirelessVacuumConveyorInput;
 import com.MessTech.common.machine.hatch.MTWirelessVacuumConveyorOutput;
+import com.MessTech.common.machine.mega.MTChaosEvolutionChamber;
+import com.MessTech.common.machine.mega.MTFTLCultivationCenter;
+import com.MessTech.common.machine.mega.MTLargeCircuitAssemblyChamber;
 import com.MessTech.common.machine.module.SpaceModuleApiary;
 import com.MessTech.common.machine.module.SpaceModuleAssemblerInfinity;
 import com.MessTech.common.machine.module.SpaceModuleMinerInfinity;
 import com.MessTech.common.machine.module.SpaceModulePumpInfinity;
 import com.MessTech.common.machine.steam.MTSteamRegistration;
+import com.MessTech.common.machine.tardis.MTTardisBox;
 import com.MessTech.common.recipe.MTArcaneAssemblyRecipes;
 import com.MessTech.common.recipe.MTRecipeMaps;
 import com.MessTech.common.util.AuthorDynamic;
 import com.MessTech.common.util.MTAnimatedTooltipHandler;
+import com.MessTech.init.Config;
 
 import appeng.api.AEApi;
 import gregtech.api.enums.GTValues;
+import gregtech.api.enums.Mods;
 import tectech.thing.metaTileEntity.hatch.MTEHatchRack;
 
 public class MTMachineLoader {
@@ -512,6 +522,33 @@ public class MTMachineLoader {
         }
 
         MTSteamRegistration.loadMachines();
+
+        MTFTLCultivationCenter.set(
+            new MTFTLCultivationCenter(
+                32530,
+                "MTFTLCultivationCenter",
+                translateToLocal("machine.ftlcultivation.name")));
+        AuthorDynamic.registerOn(AuthorDynamic.author_czqwq(), MTFTLCultivationCenter.get(1));
+        // Same availability as KubaTech's EEC. Its GUI and powered spawner are not safe to load without these mods.
+        if (Mods.MobsInfo.isModLoaded() && Mods.EnderIO.isModLoaded()) {
+            MTChaosEvolutionChamber.set(
+                new MTChaosEvolutionChamber(
+                    32531,
+                    "MTChaosEvolutionChamber",
+                    translateToLocal("machine.chaosevolution.name")));
+            AuthorDynamic.registerOn(AuthorDynamic.author_czqwq(), MTChaosEvolutionChamber.get(1));
+        }
+        MTLargeCircuitAssemblyChamber.set(
+            new MTLargeCircuitAssemblyChamber(
+                32532,
+                "MTLargeCircuitAssemblyChamber",
+                translateToLocal("machine.megacircuit.name")));
+        AuthorDynamic.registerOn(AuthorDynamic.author_czqwq(), MTLargeCircuitAssemblyChamber.get(1));
+        // OverHeight Machine should be disable while Extended Height Disabled
+        if (!Config.general.ENABLE_EXTENDED_HEIGHT) {
+            MTTardisBox.set(new MTTardisBox(32533, "MTTardisBox", translateToLocal("machine.tardis.name")));
+            AuthorDynamic.registerOn(AuthorDynamic.author_czqwq(), MTTardisBox.get(1));
+        }
 
         // Populate after the machines are set so the NEI handler can reference the catalyst.
         MTRecipeMaps.populateNanoScaleFoundryRecipes();

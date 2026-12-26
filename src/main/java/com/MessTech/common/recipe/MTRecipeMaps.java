@@ -207,6 +207,12 @@ public final class MTRecipeMaps {
         .dontUseProgressBar()
         .build();
 
+    /** NEI examples only. Actual seed stats, NBT and fluid costs are resolved from the live input. */
+    public static final RecipeMap<RecipeMapBackend> seedBreedingRecipes = RecipeMapBuilder.of("mt.recipe.seed_breeding")
+        .maxIO(2, 1, 2, 0)
+        .minInputs(1, 1)
+        .build();
+
     /** Independent Assembly Line recipe pool for {@code MTAssFactory} (Mode 2, requires LevelTier 2). */
     public static final RecipeMap<RecipeMapBackend> assFactoryAssemblyLineRecipes = RecipeMapBuilder
         .of("mt.recipe.assfactory.assemblyline")

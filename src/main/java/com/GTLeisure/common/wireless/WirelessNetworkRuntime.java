@@ -96,7 +96,6 @@ public final class WirelessNetworkRuntime {
 
     private static final int MAINTENANCE_INTERVAL_TICKS = 20;
     private static final int RETRY_BACKOFF_TICKS = 100;
-    private static final int MAX_Y = 255;
 
     /** Member -> the wireless grid connection created for it. Authoritative only while the connection is alive. */
     private static final Map<WirelessMemberKey, TrackedConnection> CONNECTIONS = new HashMap<>();
@@ -170,7 +169,7 @@ public final class WirelessNetworkRuntime {
 
     /** @return whether the block at that position is an ME hatch that can be bound to a wireless network. */
     public static boolean isBindableTarget(World world, int x, int y, int z) {
-        if (world == null || y < 0 || y > MAX_Y) return false;
+        if (!isChunkLoaded(world, x, y, z)) return false;
         return isBindableTile(world.getTileEntity(x, y, z));
     }
 
@@ -1024,9 +1023,7 @@ public final class WirelessNetworkRuntime {
     }
 
     private static boolean isChunkLoaded(World world, int x, int y, int z) {
-        if (world == null || y < 0 || y > MAX_Y) return false;
-        return world.getChunkProvider()
-            .chunkExists(x >> 4, z >> 4);
+        return world != null && world.blockExists(x, y, z);
     }
 
     /** @return whether the core block position stored in the record is this very core block. */

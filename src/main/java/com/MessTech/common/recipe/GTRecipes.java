@@ -126,6 +126,8 @@ public class GTRecipes {
         MTAssemblyModuleRecipes.load();
         OmegaColliderRecipes.register();
         MTSteamRecipes.load();
+        MTMegaMachineRecipes.load();
+        MTTardisRecipes.load();
         GTValues.RA.stdBuilder()
             .itemInputs(
                 ItemList.Machine_LV_Assembler.get(1),

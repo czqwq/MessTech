@@ -1,5 +1,7 @@
 package com.MessTech.init;
 
+import java.util.Map;
+
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
@@ -8,7 +10,9 @@ import com.MessTech.common.items.MTItemOreDictGroups;
 import com.MessTech.common.potion.MTSustenanceEffects;
 import com.MessTech.common.recipe.ExtraRecipes;
 import com.MessTech.common.recipe.GTRecipes;
+import com.MessTech.common.recipe.MTBloodMagicRecipes;
 
+import cpw.mods.fml.common.Loader;
 import cpw.mods.fml.common.Mod;
 import cpw.mods.fml.common.SidedProxy;
 import cpw.mods.fml.common.event.FMLInitializationEvent;
@@ -18,7 +22,10 @@ import cpw.mods.fml.common.event.FMLPreInitializationEvent;
 import cpw.mods.fml.common.event.FMLServerStartedEvent;
 import cpw.mods.fml.common.event.FMLServerStartingEvent;
 import cpw.mods.fml.common.event.FMLServerStoppedEvent;
+import cpw.mods.fml.common.network.NetworkCheckHandler;
+import cpw.mods.fml.relauncher.Side;
 import gregtech.api.enums.Mods;
+import io.github.extendedheight.ExtendedHeightMod;
 
 @Mod(
     modid = MessTech.MODID,
@@ -38,6 +45,14 @@ public class MessTech {
 
     /** The mod object itself; {@code EntityRegistry#registerModEntity} wants it. Set by FML's constructor call. */
     public static MessTech instance;
+
+    @NetworkCheckHandler
+    public boolean matchingHeightProtocol(Map<String, String> remote, Side side) {
+        if (!remote.containsKey(MODID)) return false;
+        return Loader.isModLoaded(ExtendedHeightMod.MODID)
+            ? ExtendedHeightMod.VERSION.equals(remote.get(ExtendedHeightMod.MODID))
+            : !remote.containsKey(ExtendedHeightMod.MODID);
+    }
 
     public MessTech() {
         instance = this;
@@ -77,6 +92,9 @@ public class MessTech {
             MTItemOreDictGroups.register();
         }
         GTRecipes.loadRecipes();
+        if (Mods.BloodMagic.isModLoaded()) {
+            MTBloodMagicRecipes.register();
+        }
         // No NEI-only pools here: other mods are still adding their source recipes in this same event. The client
         // builds them on its first tick (MTClientRecipePools), the server at FMLServerStartedEvent.
         if (Mods.Computronics.isModLoaded() && Mods.Thaumcraft.isModLoaded() && Mods.Avaritia.isModLoaded()) {

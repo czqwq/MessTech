@@ -156,7 +156,7 @@ public final class WirelessToolEvents {
                     }
                 }
             }
-        if (y < 0 || y > 255) return null;
+        if (!world.blockExists(x, y, z)) return null;
         return new int[] { x, y, z };
     }
 

@@ -47,6 +47,16 @@ public class WirelessLinkTest {
     }
 
     @Test
+    public void highLinksKeepTheirFullCoordinateWhileTargetIsUnloaded() {
+        for (int y : new int[] { 255, 256, 512, 1000, 1023 }) {
+            WirelessLink link = WirelessLink.create(new NBTTagCompound(), -1, -5, y, 23, UUID.randomUUID());
+            assertEquals(link, WirelessLink.read(link.write(), true));
+            WirelessLink terminal = WirelessLink.create(new NBTTagCompound(), 88, 0, y, 11, null);
+            assertEquals(terminal, WirelessLink.read(terminal.write(), false));
+        }
+    }
+
+    @Test
     public void malformedTagsNeverFallBackToOverworldOrigin() {
         WirelessLink terminal = WirelessLink.create(new NBTTagCompound(), 0, 0, 0, 0, null);
         for (String part : new String[] { "Dimension", "X", "Y", "Z", "TargetMost", "TargetLeast" }) {
@@ -57,7 +67,9 @@ public class WirelessLinkTest {
             assertNull(WirelessLink.read(tag, false));
         }
         NBTTagCompound tag = terminal.write();
-        tag.setInteger("Y", 256);
+        tag.setInteger("Y", -1);
+        assertNull(WirelessLink.read(tag, false));
+        tag.setInteger("Y", 1024);
         assertNull(WirelessLink.read(tag, false));
         tag.setInteger("Y", 12);
         tag.setInteger("X", 30000000);

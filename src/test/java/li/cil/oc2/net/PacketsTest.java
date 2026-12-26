@@ -187,6 +187,27 @@ public class PacketsTest {
     }
 
     @Test
+    public void worldDisplayFramesKeepAllThreeCoordinatesAndPayload() {
+        for (int kind : new int[] { Update.SNAPSHOT, Update.DELTA, Update.CHECKPOINT }) {
+            for (int y : new int[] { 0, 255, 256, 512, 1000, 1023 }) {
+                Update frame = new Update(kind, -1, 0, 42);
+                frame.x = -2001;
+                frame.y = y;
+                frame.z = 9999;
+                frame.sequence = 73;
+                if (kind != Update.CHECKPOINT) frame.bytes = new byte[] { 0, 10, -1 };
+                Update copy = transmit(frame, new Update());
+                assertTrue(copy.valid);
+                assertEquals(frame.x, copy.x);
+                assertEquals(y, copy.y);
+                assertEquals(frame.z, copy.z);
+                assertEquals(frame.sequence, copy.sequence);
+                assertArrayEquals(frame.bytes, copy.bytes);
+            }
+        }
+    }
+
+    @Test
     public void slowScreenAcceptsFirstSnapshotAfterRetriesThenDiscardsAGappedStream() {
         ClientDisplays.Screen screen = new ClientDisplays.Screen();
         long token = screen.requestToken();

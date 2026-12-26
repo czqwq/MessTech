@@ -8,6 +8,10 @@ dependencies {
         attachManifestVersionToJar = false
     }
     implementation(gtnhDev("GT5-Unofficial"))
+    // Both jars embed the matching classes in build.gradle.kts. No second runtime coremod.
+    compileOnly(files("libs/extendedheight/extendedheight-1.1.4-dev.jar"))
+    testImplementation(files("libs/extendedheight/extendedheight-1.1.4-dev.jar"))
+    implementation(gtnhDev("CropsNH"))
     // Older repository metadata may be unavailable offline even when the TST dev artifact is cached.
     def tstVersion = '0.8.0'
     def tstArtifact = 'Twist-Space-Technology-Mod'
@@ -81,6 +85,10 @@ dependencies {
     testImplementation("com.github.GTNewHorizons:TinkersConstruct:1.14.119-GTNH:dev") { transitive = false }
 
     //runtime
+    // CropsNH 2.0.140 resolves ICustomMapping while loading its postInit compatibility handler.
+    runtimeOnlyNonPublishable(gtnhDev("BetterBuildersWands"))
+    // Same dev API as GT5U's KubaTech module. The pack manifest uses the display name "Mobs Info".
+    runtimeOnlyNonPublishable("com.github.GTNewHorizons:Mobs-Info:0.6.0-GTNH:dev") { transitive = false }
     runtimeOnlyNonPublishable(gtnhDev("Angelica"))
     runtimeOnlyNonPublishable(gtnhDev("NotEnoughItems"))
     runtimeOnlyNonPublishable(gtnhDev("OpenComputers"))

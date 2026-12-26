@@ -171,7 +171,12 @@ public enum MTItemList {
 
     MTOmegaHadronCollider,
     MTOmegaCollisionCell,
-    MTOmegaAutoReturnUpgrade;
+    MTOmegaAutoReturnUpgrade,
+
+    MTFTLCultivationCenter,
+    MTChaosEvolutionChamber,
+    MTLargeCircuitAssemblyChamber,
+    MTTardisBox;
 
     /** Reactor access hatches ordered EV..UIV (index {@code tier - MTReactorAccessHatch.MIN_TIER}). */
     public static final MTItemList[] REACTOR_ACCESS_HATCHES = { MTReactorAccessHatch_EV, MTReactorAccessHatch_IV,

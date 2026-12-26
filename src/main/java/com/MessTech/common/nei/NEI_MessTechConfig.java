@@ -45,6 +45,12 @@ public class NEI_MessTechConfig implements IConfigureNEI {
         API.registerRecipeHandler(new AssemblyStructureNEIHandler());
         API.registerUsageHandler(new AssemblyStructureNEIHandler());
         API.addRecipeCatalyst(MTItemList.MTAICAssemblyModule.get(1), AssemblyStructureNEIHandler.ID);
+        if (MTItemList.MTChaosEvolutionChamber.hasBeenSet()) {
+            API.addRecipeCatalyst(MTItemList.MTChaosEvolutionChamber.get(1), "mobsinfo.mobhandler");
+        }
+        if (Loader.isModLoaded("cropsnh")) {
+            API.addRecipeCatalyst(MTItemList.MTFTLCultivationCenter.get(1), "cropsnhCrops");
+        }
         API.addRecipeCatalyst(
             new net.minecraft.item.ItemStack(com.MessTech.common.items.MTItems.debugProcessingModule),
             AssemblyStructureNEIHandler.ID);

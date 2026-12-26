@@ -117,7 +117,7 @@ final class RSMaterials {
                     yield cube(face);
                 }
                 case "network_receiver" -> cube(colored("network_receiver/all"));
-                case "interface" -> cube(toggle("interface/active", "interface/inactive"));
+                case "interface", "exposer" -> cube(toggle(id + "/active", id + "/inactive"));
                 case "machine_casing" -> {
                     Face end = plain("machine_casing/end");
                     yield column(end, end, plain("machine_casing/side"));

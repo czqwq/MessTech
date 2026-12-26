@@ -26,6 +26,19 @@ import com.refinedmods.refinedstorage.legacy.RSNode;
 
 public class NetworkGraphTest {
 
+    /** A powered component for tests of network clients outside the graph package. */
+    public static RSNetwork poweredNetwork(RSNode... devices) {
+        List<RSNode> nodes = new ArrayList<>();
+        nodes.add(new RSNode("creative_controller"));
+        for (RSNode node : devices) nodes.add(node);
+        RSNetwork network = new RSNetwork();
+        network.assign(nodes, 1);
+        network.power();
+        for (RSNode node : nodes) node.active = network.online();
+        assertTrue(network.online());
+        return network;
+    }
+
     private final NetworkGraph graph = new NetworkGraph();
 
     private NetworkEntry add(String id, int x, int z) {
