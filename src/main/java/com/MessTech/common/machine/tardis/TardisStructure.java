@@ -160,13 +160,8 @@ abstract class TardisStructure extends MTMultiMachineBase<MTTardisBox> implement
 
     private TardisLayout layout(IGregTechTileEntity tile) {
         ForgeDirection facing = getExtendedFacing().getDirection();
-        return TardisLayout.at(
-            plan,
-            tile.getXCoord(),
-            tile.getYCoord(),
-            tile.getZCoord(),
-            facing.offsetX,
-            facing.offsetZ);
+        return TardisLayout
+            .at(plan, tile.getXCoord(), tile.getYCoord(), tile.getZCoord(), facing.offsetX, facing.offsetZ);
     }
 
     private boolean prepare(IGregTechTileEntity tile) {
@@ -188,7 +183,10 @@ abstract class TardisStructure extends MTMultiMachineBase<MTTardisBox> implement
                 StructureErrors.of(
                     "machine.tardis.structure.height",
                     TranslatableText.literal(plan.controllerY),
-                    TranslatableText.literal(tile.getWorld().getHeight() - plan.height + plan.controllerY)));
+                    TranslatableText.literal(
+                        tile.getWorld()
+                            .getHeight() - plan.height
+                            + plan.controllerY)));
             return;
         }
         if (!checkPiece(PORTS, OFFSET, 0, 0, errors)) return;
@@ -285,8 +283,14 @@ abstract class TardisStructure extends MTMultiMachineBase<MTTardisBox> implement
             // ObserverWorld indexes uses on a worker thread. Give it one sample of each fixed material.
             for (int id = 1; id < CONTROLLER; id++) {
                 TardisMaterial material = TardisMaterial.get(id);
-                tile.getWorld().setBlock(tile.getXCoord() + id, tile.getYCoord(), tile.getZCoord(),
-                    material.block(), material.meta(), 2);
+                tile.getWorld()
+                    .setBlock(
+                        tile.getXCoord() + id,
+                        tile.getYCoord(),
+                        tile.getZCoord(),
+                        material.block(),
+                        material.meta(),
+                        2);
             }
             return;
         }

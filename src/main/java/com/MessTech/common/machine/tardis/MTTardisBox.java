@@ -447,11 +447,9 @@ public final class MTTardisBox extends TardisStructure {
             int[] p = tag.getIntArray("missing");
             if (p.length == 3) tip.add(translateToLocalFormatted("machine.tardis.gui.missing", p[0], p[1], p[2]));
         } else if (tag.getInteger("built") > 0) {
-            tip.add(
-                translateToLocalFormatted("machine.tardis.gui.build", tag.getInteger("built"), plan.blocks));
+            tip.add(translateToLocalFormatted("machine.tardis.gui.build", tag.getInteger("built"), plan.blocks));
         } else if (tag.getBoolean("incompleteStructure")) {
-            tip.add(
-                translateToLocalFormatted("machine.tardis.gui.scan", tag.getInteger("checked"), plan.chunkCount));
+            tip.add(translateToLocalFormatted("machine.tardis.gui.scan", tag.getInteger("checked"), plan.chunkCount));
         } else {
             tip.add(translateToLocalFormatted("machine.tardis.gui.arrays", tag.getInteger("arrays")));
             if (tag.hasKey("cost")) {

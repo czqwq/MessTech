@@ -61,8 +61,10 @@ public final class TardisPreview extends ImmediateWorldSceneRenderer {
         TardisLayout layout = preview.layout;
         int x = layout.centerX() - plan.radius;
         int z = layout.centerZ() - plan.radius;
-        world.getMinPos().set(x, layout.floor(), z);
-        world.getMaxPos().set(x + plan.width - 1, layout.floor() + plan.height - 1, z + plan.width - 1);
+        world.getMinPos()
+            .set(x, layout.floor(), z);
+        world.getMaxPos()
+            .set(x + plan.width - 1, layout.floor() + plan.height - 1, z + plan.width - 1);
         if (mesh == null || mesh.layer != layer) {
             mesh = new TardisPreviewMesh(plan, layer);
             surface = null;
@@ -81,7 +83,8 @@ public final class TardisPreview extends ImmediateWorldSceneRenderer {
         if (mesh == null) return;
         for (int id = 1; id < CONTROLLER; id++) {
             if (mesh.counts[id] == 0 || !renderedBlocks.contains(samples[id])) continue;
-            ItemStack casing = TardisMaterial.get(id).stack();
+            ItemStack casing = TardisMaterial.get(id)
+                .stack();
             ingredients.removeIf(casing::isItemEqual);
             casing.stackSize = mesh.counts[id];
             ingredients.add(casing);
@@ -104,8 +107,12 @@ public final class TardisPreview extends ImmediateWorldSceneRenderer {
         super.renderBlocks(tessellator, blocks, transparent);
         if (!transparent && mesh != null && mesh.layer == -1 && renderTranslucentBlocks.isEmpty()) {
             TardisLayout layout = preview.layout;
-            MTTardisRenderer.drawSigns(layout.centerX(), layout.floor() + plan.eyeY, layout.centerZ(),
-                ForgeDirection.SOUTH, plan.controllerZ == 41);
+            MTTardisRenderer.drawSigns(
+                layout.centerX(),
+                layout.floor() + plan.eyeY,
+                layout.centerZ(),
+                ForgeDirection.SOUTH,
+                plan.controllerZ == 41);
         }
     }
 
@@ -123,8 +130,10 @@ public final class TardisPreview extends ImmediateWorldSceneRenderer {
         for (double t = 0; t < length;) {
             if (mesh.layer < 0 || y == preview.layout.floor() + mesh.layer) {
                 int id = preview.material(x, y, z);
-                if (id != 0 && renderedBlocks.contains(id < CONTROLLER ? samples[id] : CoordinatePacker.pack(x, y, z))) {
-                    return world.getBlock(x, y, z).collisionRayTrace(world, x, y, z, start, end);
+                if (id != 0
+                    && renderedBlocks.contains(id < CONTROLLER ? samples[id] : CoordinatePacker.pack(x, y, z))) {
+                    return world.getBlock(x, y, z)
+                        .collisionRayTrace(world, x, y, z, start, end);
                 }
             }
             if (tx <= ty && tx <= tz) {
@@ -158,19 +167,22 @@ public final class TardisPreview extends ImmediateWorldSceneRenderer {
 
         private int material(int x, int y, int z) {
             if (layout == null) return 0;
-            return layout.plan().material(x - layout.centerX(), y - layout.floor(), z - layout.centerZ());
+            return layout.plan()
+                .material(x - layout.centerX(), y - layout.floor(), z - layout.centerZ());
         }
 
         @Override
         public Block getBlock(int x, int y, int z) {
             int id = material(x, y, z);
-            return id > 0 && id < CONTROLLER ? TardisMaterial.get(id).block() : super.getBlock(x, y, z);
+            return id > 0 && id < CONTROLLER ? TardisMaterial.get(id)
+                .block() : super.getBlock(x, y, z);
         }
 
         @Override
         public int getBlockMetadata(int x, int y, int z) {
             int id = material(x, y, z);
-            return id > 0 && id < CONTROLLER ? TardisMaterial.get(id).meta() : super.getBlockMetadata(x, y, z);
+            return id > 0 && id < CONTROLLER ? TardisMaterial.get(id)
+                .meta() : super.getBlockMetadata(x, y, z);
         }
     }
 }

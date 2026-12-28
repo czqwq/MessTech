@@ -33,8 +33,13 @@ final class TardisPreviewMesh {
                 Arrays.fill(covered, (byte) 0);
                 for (int v = 0; v < ROW; v++) {
                     for (int u = 0; u < ROW; u++) {
-                        plan.previewColumn(x + u - 1 - plan.radius, z + v - 1 - plan.radius,
-                            cells, PLANE + v * ROW + u, PLANE, layer);
+                        plan.previewColumn(
+                            x + u - 1 - plan.radius,
+                            z + v - 1 - plan.radius,
+                            cells,
+                            PLANE + v * ROW + u,
+                            PLANE,
+                            layer);
                     }
                 }
                 for (int y = 0; y < height; y++) {
@@ -48,7 +53,14 @@ final class TardisPreviewMesh {
                             if (counts[id]++ == 0) samples[id] = pos;
                             for (int side = 0; side < 6; side++) {
                                 if ((covered[p] & (1 << side)) != 0 || cells[p + NORMAL[side]] != 0) continue;
-                                merge(cells, covered, p, id, side, pos, 17 - (side < 4 ? u : v),
+                                merge(
+                                    cells,
+                                    covered,
+                                    p,
+                                    id,
+                                    side,
+                                    pos,
+                                    17 - (side < 4 ? u : v),
                                     side < 2 ? 17 - v : height - y);
                             }
                         }

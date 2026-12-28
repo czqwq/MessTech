@@ -18,7 +18,8 @@ import blockrenderer6343.client.utils.BRUtil;
 public abstract class MixinBRUtil_Tardis {
 
     @Inject(method = "getIngredients", at = @At("RETURN"))
-    private static void messTech$countCasings(WorldSceneRenderer renderer, CallbackInfoReturnable<List<ItemStack>> cir) {
+    private static void messTech$countCasings(WorldSceneRenderer renderer,
+        CallbackInfoReturnable<List<ItemStack>> cir) {
         if (renderer instanceof TardisPreview preview) preview.countCasings(cir.getReturnValue());
     }
 }

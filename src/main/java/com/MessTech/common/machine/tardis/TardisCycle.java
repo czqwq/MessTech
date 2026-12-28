@@ -17,7 +17,9 @@ record TardisCycle(int parallel, int overclock, int ticks, long plasma, BigInteg
     String displayEnergy() {
         BigDecimal rounded = new BigDecimal(energy, DISPLAY).stripTrailingZeros();
         int exponent = rounded.precision() - rounded.scale() - 1;
-        return rounded.movePointLeft(exponent).toPlainString() + "e" + exponent;
+        return rounded.movePointLeft(exponent)
+            .toPlainString() + "e"
+            + exponent;
     }
 
     TardisCycle {

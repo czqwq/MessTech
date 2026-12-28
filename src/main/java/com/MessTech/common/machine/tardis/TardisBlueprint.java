@@ -42,7 +42,15 @@ final class TardisBlueprint {
     }
 
     static TardisBlueprint legacy() {
-        return new TardisBlueprint("tardis.bin.gz", 512, 249, 9_836_041, 22, 61, 110, "machine.tardis.legacy.controller");
+        return new TardisBlueprint(
+            "tardis.bin.gz",
+            512,
+            249,
+            9_836_041,
+            22,
+            61,
+            110,
+            "machine.tardis.legacy.controller");
     }
 
     private TardisBlueprint(String file, int radius, int height, int blocks, int controllerY, int controllerZ, int eyeY,
@@ -115,12 +123,18 @@ final class TardisBlueprint {
                 indexed += end - start + 1;
             }
         }
-        if (offset != length || indexed != blocks || counts[CONTROLLER] != 1
+        if (offset != length || indexed != blocks
+            || counts[CONTROLLER] != 1
             || material(0, controllerY, controllerZ) != CONTROLLER
-            || counts[23] != 1 || material(-9, controllerY, controllerZ) != 23
-            || counts[24] != 2 || material(-6, controllerY, controllerZ) != 24 || material(-3, controllerY, controllerZ) != 24
-            || counts[25] != 1 || material(4, controllerY, controllerZ) != 25
-            || counts[26] != 1 || material(8, controllerY, controllerZ) != 26
+            || counts[23] != 1
+            || material(-9, controllerY, controllerZ) != 23
+            || counts[24] != 2
+            || material(-6, controllerY, controllerZ) != 24
+            || material(-3, controllerY, controllerZ) != 24
+            || counts[25] != 1
+            || material(4, controllerY, controllerZ) != 25
+            || counts[26] != 1
+            || material(8, controllerY, controllerZ) != 26
             || material(0, eyeY, 0) != 0) {
             throw new IOException("TARDIS dimensions or controller mismatch");
         }

@@ -30,9 +30,11 @@ final class TardisPreviewSurface {
             if (faces.isEmpty()) continue;
             var material = TardisMaterial.get(id);
             for (int side = 0; side < 6; side++) {
-                icons[side] = material.block().getIcon(side, material.meta());
+                icons[side] = material.block()
+                    .getIcon(side, material.meta());
             }
-            int color = material.block().getRenderColor(material.meta());
+            int color = material.block()
+                .getRenderColor(material.meta());
             ByteBuffer buffer = BufferUtils.createByteBuffer(faces.size() * 4 * STRIDE);
             for (int i = 0; i < faces.size(); i++) {
                 long face = faces.getLong(i);

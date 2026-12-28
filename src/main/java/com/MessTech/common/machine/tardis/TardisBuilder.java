@@ -89,7 +89,8 @@ final class TardisBuilder implements AutoCloseable {
         RunnableMachineUpdate.setCurrentThreadEnabled(false);
         try {
             while (index < layout.plan().chunkCount) {
-                int chunk = layout.plan().orderedChunk(index);
+                int chunk = layout.plan()
+                    .orderedChunk(index);
                 if (repairing && !survey.needsCheck(chunk)) {
                     index++;
                     continue;
@@ -174,7 +175,8 @@ final class TardisBuilder implements AutoCloseable {
         int checked = 0;
         problem = null;
         while (index < layout.plan().chunkCount && placed < budget) {
-            int chunk = layout.plan().orderedChunk(index);
+            int chunk = layout.plan()
+                .orderedChunk(index);
             if (point == null) point = layout.cursor(chunk);
             if (point.id != 0) {
                 Chunk target = openForBuild(chunk);
@@ -211,7 +213,8 @@ final class TardisBuilder implements AutoCloseable {
                     if ((dx == 0 && dz == 0) || world.theChunkProviderServer.chunkExists(cx + dx, cz + dz)) continue;
                     int neighbour = chunk + dx + dz * layout.plan().side;
                     if (neighbour < 0 || neighbour >= layout.plan().chunkCount
-                        || layout.chunkX(neighbour) != cx + dx || layout.cursor(neighbour).id == 0) continue;
+                        || layout.chunkX(neighbour) != cx + dx
+                        || layout.cursor(neighbour).id == 0) continue;
                     if (terrain.open(cx + dx, cz + dz, true) == null) return null;
                 }
             }
@@ -231,7 +234,8 @@ final class TardisBuilder implements AutoCloseable {
 
     boolean contains(int a, int b, int c) {
         if (a != 0 || c != 0 || b < 0) return false;
-        int id = layout.plan().material(columnX, columnTop - b, columnZ);
+        int id = layout.plan()
+            .material(columnX, columnTop - b, columnZ);
         return id > 0 && id < CONTROLLER;
     }
 
@@ -263,13 +267,8 @@ final class TardisBuilder implements AutoCloseable {
         column = elements.toArray(new IStructureElement[0]);
         int before = processed;
         try {
-            int placed = owner.buildColumn(
-                trigger,
-                -columnX,
-                columnTop - plan.controllerY,
-                columnZ - plan.controllerZ,
-                budget,
-                env);
+            int placed = owner
+                .buildColumn(trigger, -columnX, columnTop - plan.controllerY, columnZ - plan.controllerZ, budget, env);
             if (processed == before && problem == null) problem = new TardisSurvey.Problem(point, true);
             return Math.max(0, placed);
         } finally {
@@ -332,7 +331,9 @@ final class TardisBuilder implements AutoCloseable {
             EntityPlayer player = env.getActor();
             PlaceResult result = PlaceResult.REJECT;
             if (player != null && world.canMineBlock(player, x, y, z) && w.getTileEntity(x, y, z) == null) {
-                if (y == world.getHeight() - 1 && material.block().getMaterial().isSolid()) {
+                if (y == world.getHeight() - 1 && material.block()
+                    .getMaterial()
+                    .isSolid()) {
                     if (placeRoof(material, player, env.getSource(), x, y, z)) result = PlaceResult.ACCEPT;
                 } else {
                     result = element.survivalPlaceBlock(machine, w, x, y, z, trigger, env);
@@ -362,8 +363,9 @@ final class TardisBuilder implements AutoCloseable {
         }
         boolean paid = false;
         try {
-            paid = !ForgeEventFactory.onPlayerBlockPlace(player, snapshot, ForgeDirection.UP).isCanceled()
-                && world.getBlock(x, y, z) == material.block() && world.getBlockMetadata(x, y, z) == material.meta()
+            paid = !ForgeEventFactory.onPlayerBlockPlace(player, snapshot, ForgeDirection.UP)
+                .isCanceled() && world.getBlock(x, y, z) == material.block()
+                && world.getBlockMetadata(x, y, z) == material.meta()
                 && source.takeOne(stack, false);
             return paid;
         } finally {
