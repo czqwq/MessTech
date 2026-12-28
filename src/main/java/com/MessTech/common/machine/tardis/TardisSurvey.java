@@ -1,7 +1,6 @@
 package com.MessTech.common.machine.tardis;
 
 import static com.MessTech.common.machine.tardis.TardisBlueprint.CONTROLLER;
-import static com.MessTech.common.machine.tardis.TardisLayout.CHUNKS;
 
 import java.lang.ref.WeakReference;
 import java.util.BitSet;
@@ -51,7 +50,8 @@ final class TardisSurvey implements AutoCloseable {
 
     final TardisLayout layout;
     final WorldServer world;
-    private final BitSet pending = new BitSet(CHUNKS);
+    private final TardisBlueprint plan;
+    private final BitSet pending;
     private int position;
     private int audit;
     private boolean portsChanged;
@@ -60,7 +60,9 @@ final class TardisSurvey implements AutoCloseable {
     TardisSurvey(TardisLayout layout, WorldServer world) {
         this.layout = layout;
         this.world = world;
-        pending.set(0, CHUNKS);
+        plan = layout.plan();
+        pending = new BitSet(plan.chunkCount);
+        pending.set(0, plan.chunkCount);
         WATCHERS.removeIf(ref -> ref.get() == null);
         WATCHERS.add(new WeakReference<>(this));
     }
@@ -71,8 +73,7 @@ final class TardisSurvey implements AutoCloseable {
     }
 
     private void changed(int x, int y, int z) {
-        int id = TardisBlueprint.get()
-            .material(layout.modelX(x, z), y - layout.floor(), layout.modelZ(x, z));
+        int id = plan.material(layout.modelX(x, z), y - layout.floor(), layout.modelZ(x, z));
         if (id == 0) return;
         if (id >= CONTROLLER) {
             portsChanged = true;
@@ -92,8 +93,12 @@ final class TardisSurvey implements AutoCloseable {
         return pending.isEmpty();
     }
 
+    boolean needsCheck(int chunk) {
+        return pending.get(chunk);
+    }
+
     int checked() {
-        return CHUNKS - pending.cardinality();
+        return plan.chunkCount - pending.cardinality();
     }
 
     Problem problem() {
@@ -103,6 +108,16 @@ final class TardisSurvey implements AutoCloseable {
     /** Recheck a failed location after repairs, even if an editor bypassed World.setBlock. */
     void retry() {
         problem = null;
+    }
+
+    boolean verifyBuiltChunk(int index, Chunk chunk) {
+        if (!inspect(layout.cursor(index), chunk)) {
+            pending.set(index);
+            return false;
+        }
+        pending.clear(index);
+        if (position < plan.chunkCount && plan.orderedChunk(position) == index) position++;
+        return true;
     }
 
     void tick(long tick) {
@@ -117,16 +132,16 @@ final class TardisSurvey implements AutoCloseable {
         long deadline = System.nanoTime() + NANOS_PER_TICK;
         try (TardisChunks access = new TardisChunks(world)) {
             for (int n = 0; n < CHUNKS_PER_TICK && !ready(); n++) {
-                int index = position < CHUNKS ? TardisLayout.orderedChunk(position) : pending.nextSetBit(0);
+                int index = position < plan.chunkCount ? plan.orderedChunk(position) : pending.nextSetBit(0);
                 if (pending.get(index)) {
-                    TardisBlueprint.Cursor point = TardisBlueprint.get().new Cursor(layout, index);
+                    TardisBlueprint.Cursor point = layout.cursor(index);
                     if (point.id != 0) {
                         Chunk chunk = access.open(layout.chunkX(index), layout.chunkZ(index), false);
                         if (!inspect(point, chunk)) return;
                     }
                     pending.clear(index);
                 }
-                if (position < CHUNKS) position++;
+                if (position < plan.chunkCount) position++;
                 if (System.nanoTime() >= deadline) break;
             }
         }
@@ -148,12 +163,12 @@ final class TardisSurvey implements AutoCloseable {
     private void auditLoadedChunk() {
         for (int i = 0; i < CHUNKS_PER_TICK; i++) {
             int index = audit;
-            audit = (audit + 1) % CHUNKS;
+            audit = (audit + 1) % plan.chunkCount;
             int cx = layout.chunkX(index);
             int cz = layout.chunkZ(index);
             if (!world.theChunkProviderServer.chunkExists(cx, cz)) continue;
             Chunk chunk = world.theChunkProviderServer.provideChunk(cx, cz);
-            if (!inspect(TardisBlueprint.get().new Cursor(layout, index), chunk)) pending.set(index);
+            if (!inspect(layout.cursor(index), chunk)) pending.set(index);
             return;
         }
     }

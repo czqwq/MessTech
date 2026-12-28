@@ -7,6 +7,7 @@ package com.MessTech.common.mixin;
 public enum TargetMod {
 
     GREGTECH("GregTech", "gregtech"),
+    BLOCK_RENDERER("BlockRenderer6343", "blockrenderer6343"),
     PROGRAMMABLE_HATCHES("Programmable Hatches", "programmablehatches"),
     NOT_ENOUGH_ENERGISTICS("Not Enough Energistics", "neenergistics"),
     ANGELICA("Angelica", "angelica"),

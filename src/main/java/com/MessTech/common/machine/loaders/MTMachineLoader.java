@@ -3,7 +3,6 @@ package com.MessTech.common.machine.loaders;
 import static com.MessTech.common.items.MTItemList.MTChaosEvolutionChamber;
 import static com.MessTech.common.items.MTItemList.MTFTLCultivationCenter;
 import static com.MessTech.common.items.MTItemList.MTLargeCircuitAssemblyChamber;
-import static com.MessTech.common.items.MTItemList.MTTardisBox;
 import static net.minecraft.util.StatCollector.translateToLocal;
 
 import net.minecraft.item.ItemStack;
@@ -544,11 +543,13 @@ public class MTMachineLoader {
                 "MTLargeCircuitAssemblyChamber",
                 translateToLocal("machine.megacircuit.name")));
         AuthorDynamic.registerOn(AuthorDynamic.author_czqwq(), MTLargeCircuitAssemblyChamber.get(1));
-        // OverHeight Machine should be disable while Extended Height Disabled
-        if (!Config.general.ENABLE_EXTENDED_HEIGHT) {
-            MTTardisBox.set(new MTTardisBox(32533, "MTTardisBox", translateToLocal("machine.tardis.name")));
-            AuthorDynamic.registerOn(AuthorDynamic.author_czqwq(), MTTardisBox.get(1));
+        // Preserve the original ID and registry name for existing extended-height saves.
+        if (Config.general.ENABLE_EXTENDED_HEIGHT) {
+            MTItemList.MTTardisBox.set(MTTardisBox.legacy(32533));
+            AuthorDynamic.registerOn(AuthorDynamic.author_czqwq(), MTItemList.MTTardisBox.get(1));
         }
+        MTItemList.MTTardisBoxStandard.set(MTTardisBox.standard(32534));
+        AuthorDynamic.registerOn(AuthorDynamic.author_czqwq(), MTItemList.MTTardisBoxStandard.get(1));
 
         // Populate after the machines are set so the NEI handler can reference the catalyst.
         MTRecipeMaps.populateNanoScaleFoundryRecipes();

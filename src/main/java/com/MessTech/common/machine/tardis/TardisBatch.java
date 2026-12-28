@@ -120,6 +120,7 @@ final class TardisBatch {
         tag.setInteger("parallel", cycle.parallel());
         tag.setInteger("oc", cycle.overclock());
         tag.setInteger("ticks", cycle.ticks());
+        tag.setInteger("savedDuration", cycle.ticks());
         tag.setLong("plasma", cycle.plasma());
         tag.setByteArray(
             "eu",
@@ -132,11 +133,22 @@ final class TardisBatch {
         return tag;
     }
 
-    static TardisBatch read(NBTTagCompound tag) {
+    static TardisBatch read(NBTTagCompound tag, int gtProgress, int gtDuration) {
+        // GT stores the timers at the root, while a stopped or picked-up controller has only the batch clock.
+        // Accept edits to either duration. Never restart a completed batch waiting for ME space.
+        int ticks = tag.getInteger("ticks");
+        int elapsed = tag.getInteger("elapsed");
+        int original = tag.hasKey("savedDuration") ? tag.getInteger("savedDuration") : ticks;
+        if (gtDuration > 0 && elapsed < original) {
+            if (gtDuration != original) ticks = gtDuration;
+            elapsed = gtProgress;
+        } else if (elapsed == original) {
+            ticks = original;
+        }
         TardisCycle cycle = new TardisCycle(
             tag.getInteger("parallel"),
             tag.getInteger("oc"),
-            tag.getInteger("ticks"),
+            ticks,
             tag.getLong("plasma"),
             new BigInteger(tag.getByteArray("eu")));
         return new TardisBatch(
@@ -144,6 +156,6 @@ final class TardisBatch {
             tag.getInteger("tier"),
             tag.getInteger("success"),
             AssemblyResources.read(tag.getTagList("outputs", 10)),
-            tag.getInteger("elapsed"));
+            Math.min(elapsed, ticks));
     }
 }

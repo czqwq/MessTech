@@ -18,15 +18,19 @@ public class HeightLoadingPluginTest {
     public TemporaryFolder folder = new TemporaryFolder();
 
     @Test
-    public void earlySwitchDefaultsOnAndIgnoresComments() throws Exception {
+    public void earlySwitchRequiresExplicitTrue() throws Exception {
         Path file = folder.getRoot()
             .toPath()
             .resolve("MessTech.cfg");
-        assertTrue(HeightLoadingPlugin.enabled(file));
-        Files.write(file, "# B:ENABLE_EXTENDED_HEIGHT=false\r\n".getBytes(StandardCharsets.UTF_8));
-        assertTrue(HeightLoadingPlugin.enabled(file));
+        assertFalse(HeightLoadingPlugin.enabled(file));
+        Files.write(file, "general {\r\n    B:unrelated=true\r\n}\r\n".getBytes(StandardCharsets.UTF_8));
+        assertFalse(HeightLoadingPlugin.enabled(file));
+        Files.write(file, "# B:ENABLE_EXTENDED_HEIGHT=true\r\n".getBytes(StandardCharsets.UTF_8));
+        assertFalse(HeightLoadingPlugin.enabled(file));
         Files.write(file, "general {\r\n    B:ENABLE_EXTENDED_HEIGHT=false\r\n}\r\n".getBytes(StandardCharsets.UTF_8));
         assertFalse(HeightLoadingPlugin.enabled(file));
+        Files.write(file, "general {\r\n    B:ENABLE_EXTENDED_HEIGHT=true\r\n}\r\n".getBytes(StandardCharsets.UTF_8));
+        assertTrue(HeightLoadingPlugin.enabled(file));
     }
 
     @Test

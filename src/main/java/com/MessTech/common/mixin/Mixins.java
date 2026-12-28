@@ -18,6 +18,16 @@ import cpw.mods.fml.relauncher.Side;
 @SuppressWarnings("unused")
 public enum Mixins {
 
+    TARDIS_PREVIEW(
+        new MixinClass("MixinGuiMultiblockHandler_Tardis").setClass("MixinGuiMultiblockHandler_Tardis")
+            .setPhase(Phase.LATE)
+            .addTargetMod(TargetMod.BLOCK_RENDERER)
+            .addCondition(Side.CLIENT.equals(FMLLaunchHandler.side())),
+        new MixinClass("MixinBRUtil_Tardis").setClass("MixinBRUtil_Tardis")
+            .setPhase(Phase.LATE)
+            .addTargetMod(TargetMod.BLOCK_RENDERER)
+            .addCondition(Side.CLIENT.equals(FMLLaunchHandler.side()))),
+
     STEAM_DOWNLINK(new MixinClass("MixinSteamMultiBlock_Downlink").setClass("MixinSteamMultiBlock_Downlink")
         .setPhase(Phase.LATE)
         .addTargetMod(TargetMod.GREGTECH)),

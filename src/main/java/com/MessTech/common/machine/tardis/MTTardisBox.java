@@ -41,6 +41,8 @@ import gregtech.api.recipe.check.CheckRecipeResultRegistry;
 import gregtech.api.recipe.check.SimpleCheckRecipeResult;
 import gregtech.api.util.GTUtility;
 import gregtech.api.util.MultiblockTooltipBuilder;
+import gregtech.api.util.shutdown.ShutDownReason;
+import gregtech.api.util.shutdown.ShutDownReasonRegistry;
 import gregtech.common.gui.modularui.multiblock.base.MTEMultiBlockBaseGui;
 import gregtech.common.tileentities.machines.RecipeCheckReason;
 import gregtech.common.tileentities.machines.outputme.MTEHatchOutputBusME;
@@ -66,17 +68,25 @@ public final class MTTardisBox extends TardisStructure {
     TardisCycle quote;
     TardisBatch batch;
 
-    public MTTardisBox(int id, String name, String regional) {
-        super(id, name, regional);
+    public static MTTardisBox standard(int id) {
+        return new MTTardisBox(id, "MTTardisBoxStandard", "machine.tardis.name", TardisBlueprint.standard());
     }
 
-    private MTTardisBox(String name) {
-        super(name);
+    public static MTTardisBox legacy(int id) {
+        return new MTTardisBox(id, "MTTardisBox", "machine.tardis.legacy.name", TardisBlueprint.legacy());
+    }
+
+    private MTTardisBox(int id, String name, String key, TardisBlueprint plan) {
+        super(id, name, translateToLocal(key), plan);
+    }
+
+    private MTTardisBox(String name, TardisBlueprint plan) {
+        super(name, plan);
     }
 
     @Override
     public IMetaTileEntity newMetaEntity(IGregTechTileEntity tile) {
-        return new MTTardisBox(mName);
+        return new MTTardisBox(mName, plan);
     }
 
     @Override
@@ -222,20 +232,40 @@ public final class MTTardisBox extends TardisStructure {
     }
 
     private CheckRecipeResult resumeBatch() {
+        restoreProgress();
+        markDirty();
+        return CheckRecipeResultRegistry.SUCCESSFUL;
+    }
+
+    private void restoreProgress() {
         quote = batch.cycle;
         mMaxProgresstime = quote.ticks();
         mProgresstime = batch.elapsed();
         lastParallel = quote.parallel();
         mEfficiency = mEfficiencyIncrease = 10_000;
         lEUt = mEUt = 0;
-        markDirty();
-        return CheckRecipeResultRegistry.SUCCESSFUL;
+    }
+
+    @Override
+    public void stopMachine(@Nonnull ShutDownReason reason) {
+        if (reason == ShutDownReasonRegistry.STRUCTURE_INCOMPLETE && batch != null) {
+            // A missing hatch or an unloaded chunk must pause a prepaid job without disabling automatic resume.
+            // The batch owns elapsed time and the rolled balances. No work or delivery occurs until operational().
+            mMaxProgresstime = mProgresstime = 0;
+            return;
+        }
+        super.stopMachine(reason);
     }
 
     @Override
     protected void runMachine(IGregTechTileEntity tile, long tick) {
         if (!operational()) return;
-        if (batch != null && batch.complete()) flush();
+        if (batch != null && batch.complete()) {
+            flush();
+        } else if (batch != null && mMaxProgresstime == 0 && tile.isAllowedToWork()) {
+            // GT can reset its counters on a transient structure stop. This batch is already paid and rolled.
+            restoreProgress();
+        }
         // Wireless deposits and receipts larger than the combined hatch capacities need independent retries.
         if (mMaxProgresstime == 0 && tick % 20 == 0) scheduleRecipeCheck(RecipeCheckReason.THROTTLED);
         super.runMachine(tile, tick);
@@ -319,29 +349,29 @@ public final class MTTardisBox extends TardisStructure {
 
     @Override
     public byte getUpdateData() {
-        return renderEye && mMachine && batch != null && !batch.complete() && mMaxProgresstime > 0
-            ? (byte) (batch.tier + 1)
-            : 0;
+        if (!mMachine) return 0;
+        int eye = renderEye && batch != null && !batch.complete() && mMaxProgresstime > 0 ? batch.tier + 1 : 0;
+        return (byte) (0x10 | eye);
     }
 
     @Override
     public void onValueUpdate(byte value) {
         IGregTechTileEntity tile = getBaseMetaTileEntity();
         if (tile != null && tile.isClientSide()) {
-            MTTardisRenderer.update(
-                tile,
-                value,
-                TardisBlueprint.CONTROLLER_Z,
-                TardisBlueprint.EYE_Y - TardisBlueprint.CONTROLLER_Y);
+            MTTardisRenderer.update(tile, value, plan.controllerZ, plan.eyeY - plan.controllerY);
         }
     }
 
     private void writeState(NBTTagCompound tag) {
         if (arrays != 0) tag.setInteger("tardisArrays", arrays);
+        else tag.removeTag("tardisArrays");
         if (plasma != 0) tag.setLong("tardisPlasma", plasma);
+        else tag.removeTag("tardisPlasma");
         if (!renderEye) tag.setBoolean("tardisHideEye", true);
+        else tag.removeTag("tardisHideEye");
         if (batch != null) tag.setTag("tardisBatch", batch.write());
         else if (unreadableJob != null) tag.setTag("tardisBatch", unreadableJob);
+        else tag.removeTag("tardisBatch");
     }
 
     @Override
@@ -362,7 +392,10 @@ public final class MTTardisBox extends TardisStructure {
         arrays = Math.max(0, Math.min(TardisCycle.ARRAY_LIMIT, tag.getInteger("tardisArrays")));
         plasma = Math.max(0, tag.getLong("tardisPlasma"));
         renderEye = !tag.getBoolean("tardisHideEye");
+        int savedDuration = mMaxProgresstime;
+        int savedProgress = mProgresstime;
         mMaxProgresstime = mProgresstime = 0;
+        mRunningOnLoad = false;
         lEUt = mEUt = 0;
         batch = null;
         quote = null;
@@ -370,8 +403,12 @@ public final class MTTardisBox extends TardisStructure {
         if (tag.hasKey("tardisBatch")) {
             NBTTagCompound saved = tag.getCompoundTag("tardisBatch");
             try {
-                batch = TardisBatch.read(saved);
+                batch = TardisBatch.read(saved, savedProgress, savedDuration);
                 quote = batch.cycle;
+                if (!batch.complete() && savedDuration > 0) {
+                    restoreProgress();
+                    mRunningOnLoad = true;
+                }
             } catch (RuntimeException e) {
                 // Missing registry entries must not discard a paid batch or permit a second debit.
                 unreadableJob = saved;
@@ -393,10 +430,7 @@ public final class MTTardisBox extends TardisStructure {
         tag.setInteger("built", built());
         if (quote != null) {
             tag.setInteger("circuit", quote.overclock());
-            tag.setString(
-                "cost",
-                quote.energy()
-                    .toString());
+            tag.setString("cost", quote.displayEnergy());
         }
         if (problem() != null) {
             tag.setIntArray("missing", new int[] { problem().x(), problem().y(), problem().z() });
@@ -414,10 +448,10 @@ public final class MTTardisBox extends TardisStructure {
             if (p.length == 3) tip.add(translateToLocalFormatted("machine.tardis.gui.missing", p[0], p[1], p[2]));
         } else if (tag.getInteger("built") > 0) {
             tip.add(
-                translateToLocalFormatted("machine.tardis.gui.build", tag.getInteger("built"), TardisBlueprint.BLOCKS));
+                translateToLocalFormatted("machine.tardis.gui.build", tag.getInteger("built"), plan.blocks));
         } else if (tag.getBoolean("incompleteStructure")) {
             tip.add(
-                translateToLocalFormatted("machine.tardis.gui.scan", tag.getInteger("checked"), TardisLayout.CHUNKS));
+                translateToLocalFormatted("machine.tardis.gui.scan", tag.getInteger("checked"), plan.chunkCount));
         } else {
             tip.add(translateToLocalFormatted("machine.tardis.gui.arrays", tag.getInteger("arrays")));
             if (tag.hasKey("cost")) {
@@ -468,17 +502,15 @@ public final class MTTardisBox extends TardisStructure {
             .addSeparator()
             .addInfo(translateToLocal("machine.tardis.tooltip.details"))
             .addInfo(translateToLocal("machine.tardis.tooltip.details.hint"))
-            .beginStructureBlock(TardisBlueprint.WIDTH, TardisBlueprint.HEIGHT, TardisBlueprint.WIDTH, false)
-            .addController(translateToLocal("machine.tardis.structure.controller"))
+            .beginStructureBlock(plan.width, plan.height, plan.width, false)
+            .addController(translateToLocal(plan.controllerKey))
             .addInputBus("1", translateToLocal("machine.tardis.port.bus"), 1)
             .addInputHatch("2", translateToLocal("machine.tardis.port.hatch"), 2)
             .addOutputBus("1", translateToLocal("machine.tardis.port.items"), 3)
             .addOutputHatch("1", translateToLocal("machine.tardis.port.fluids"), 4);
         for (int id = 1; id < TardisBlueprint.CONTROLLER; id++) {
             tt.addCasing(
-                Integer.toString(
-                    TardisBlueprint.get()
-                        .count(id)),
+                Integer.toString(plan.count(id)),
                 TardisMaterial.get(id)
                     .stack()
                     .getDisplayName(),

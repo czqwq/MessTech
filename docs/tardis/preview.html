@@ -344,6 +344,29 @@ dialog details p { margin-top: 9px }
   .stage .tools { bottom: 69px }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important } }
+.editions { display:flex; gap:3px; border:1px solid #80c3eb40; padding:3px; border-radius:8px; background:#061422 }
+.editions a { text-decoration:none; color:#a4bcd4; font-size:14px; padding:7px 15px; border-radius:5px }
+.editions a[aria-current] { color:#adf5ff; background:#184361; box-shadow:inset 0 0 0 1px #7befff40 }
+.editions a:hover { color:white }
+.placement { display:flex; gap:7px; align-items:center; margin-top:10px; font-size:13px; color:#9cc1d8 }
+.placement b { color:#9befff; font-family:var(--num); font-weight:500 }
+.placement svg { width:15px; height:15px }
+#heightTool { border-left:2px solid #66e4ff; background:#061524; margin:15px 0 18px; padding:14px 18px }
+#heightTool label { display:flex; align-items:center; justify-content:space-between; gap:12px }
+#baseY { width:100%; margin:7px 0 }
+#levels { display:block; color:var(--ice); font-size:14px; font-variant-numeric:tabular-nums }
+.editionTable { width:100%; border-collapse:collapse; margin:10px 0; font-size:14px; text-align:left }
+.editionTable td,.editionTable th { padding:8px 5px; border-bottom:1px solid #80c3eb33 }
+.editionTable th { color:var(--ice); font-weight:500 }
+@media (max-width:810px){.mast-title {display:none}}
+@media (max-width:580px){
+  .editions a { padding:6px 9px; font-size:13px }
+  .mast { gap:5px }
+  #about span { display:none }
+  .placement { margin-top:6px; font-size:12px }
+  .editionTable { font-size:12px }
+}
+@media (max-width:374px){.brand {font-size:0;gap:0}}
 </style>
 </head>
 <body>
@@ -385,19 +408,26 @@ dialog details p { margin-top: 9px }
     </div>
     <div class="mast-title">多方块结构预览</div>
     <div class="spacer"></div>
-    <button id="about" class="quiet" aria-haspopup="dialog"><svg><use href="#i-info"/></svg>设计说明</button>
+    <nav class="editions" aria-label="选择结构版本">
+      <a id="standardLink" href="?model=standard">常驻版</a>
+      <a id="legacyLink" href="?model=legacy">旧版</a>
+    </nav>
+    <button id="about" class="quiet" aria-label="设计说明" aria-haspopup="dialog"><svg><use href="#i-info"/></svg><span>设计说明</span></button>
     <button id="fullScreen" class="square" aria-label="进入全屏" title="进入全屏"><svg><use href="#i-max"/></svg></button>
   </header>
   <main class="body">
     <aside class="side" aria-label="机器信息">
       <div class="identity">
         <h1>塔迪斯の盒</h1>
-        <div class="family">Mega 级鸿蒙之眼上位机</div>
+        <div class="family" id="family">Mega 级鸿蒙之眼上位机</div>
         <div class="size" title="宽 × 高 × 深，数量按整机实际方块统计">
           <svg class="icon"><use href="#i-cube"/></svg>
-          <span id="dims">1025 × 249 × 1025</span><i class="sep"></i>
+          <span id="dims">257 × 161 × 257</span><i class="sep"></i>
           <span id="total">…</span>方块
         </div>
+        <button class="placement" id="placement" aria-haspopup="dialog">
+          <span id="availability"></span><b id="heightHint"></b><svg><use href="#i-right"/></svg>
+        </button>
       </div>
       <div class="side-tabs" role="group" aria-label="机器资料">
         <button id="tabTraits" aria-pressed="true" aria-controls="traits">运行特性</button>
@@ -442,9 +472,9 @@ dialog details p { margin-top: 9px }
       </div>
       <div id="layerBar" class="layer" hidden>
         <button id="prev" class="square" aria-label="降低一层"><svg><use href="#i-left"/></svg></button>
-        <label><input id="levelLabel" type="number" min="1" max="249" value="19" step="1" inputmode="numeric" aria-label="跳到指定层"><span>/ 249 层</span></label>
+        <label><input id="levelLabel" type="number" min="1" step="1" inputmode="numeric" aria-label="跳到指定层"><span id="layerCount"></span></label>
         <button id="next" class="square" aria-label="升高一层"><svg><use href="#i-right"/></svg></button>
-        <input id="level" type="range" min="1" max="249" value="19" aria-label="从底部数的层号">
+        <input id="level" type="range" min="1" aria-label="从底部数的层号">
         <button id="local" class="toggle" aria-pressed="false" title="仅查看中枢区域">中枢</button>
         <button id="stack" class="toggle" aria-pressed="false" title="保留所选层及下方方块">累积</button>
       </div>
@@ -482,16 +512,31 @@ dialog details p { margin-top: 9px }
 <dialog id="notes" aria-labelledby="notesHeading">
   <header><svg class="icon"><use href="#i-info"/></svg><h2 id="notesHeading">设计说明</h2><span class="spacer"></span><button class="square close" aria-label="关闭说明"><svg><use href="#i-cross"/></svg></button></header>
   <article>
+    <h3>新旧控制器方案</h3>
+    <table class="editionTable">
+      <thead><tr><th>控制器</th><th>注册条件</th><th>合成配方</th><th>对应结构</th></tr></thead>
+      <tbody>
+        <tr><td>常驻版</td><td>始终注册</td><td>新主控可合成</td><td>257 × 161 × 257</td></tr>
+        <tr><td>旧版</td><td>仅开启扩高补丁</td><td>移除旧配方</td><td>1025 × 249 × 1025</td></tr>
+      </tbody>
+    </table>
+    <p id="difference"></p>
+    <div id="heightTool">
+      <label for="baseY"><span id="worldTitle"></span><strong id="baseLabel"></strong></label>
+      <input id="baseY" type="range" min="0" step="1" value="64" aria-label="结构底层世界高度">
+      <output id="levels" for="baseY"></output>
+    </div>
+    <p id="sizeNote"></p>
     <h3>把鸿蒙之眼放进时间转子</h3>
     <p>从远处看，三重场环像一面巨大的钟。十二条桥对应十二个时位，桥心立着一座蓝色警亭。切到「剖面」，能看到六面控制台环抱中轴，鸿蒙之眼悬在上下两段转子之间。</p>
     <p>《神秘博士》的塔迪斯看起来像英国旧式警用电话亭，内部却比外面大得多。这里把一整个配方维度折叠在两段转子之间。控制室的六面控制台、圆形壁饰和时间转子取自原型，黑洞的灵感来自官方资料列出的动力来源之一 Eye of Harmony。机器开工时仍从无线电网扣除 EU。</p>
     <h3>从里向外看三道场环</h3>
     <p><strong>时间膨胀环</strong>围绕警亭，对应集成电路指定的超频档位。<strong>时空压缩环</strong>外缘分布着六座直立的星阵节点，分别与一面控制台呼应。最外侧的<strong>稳定力场环</strong>由环形基座和支撑塔托起，封闭整个结构。</p>
     <h3>整机占地</h3>
-    <p>外廓宽、深均为 1,025 格，高 249 格。底层放在世界 Y=0 至 7 时，顶灯能落在 1.7.10 的建造高度内。用料按实际占用格统计，空气、发光效果和悬浮投影不计入。</p>
+    <p>建造时需避开地形和已有设施。用料按实际占用格统计，空气、发光效果和悬浮投影不计入。</p>
     <p>「占地」按区块画出俯视图，橙色方框用同一比例标出原版鸿蒙之眼的 33 × 33 占地。<span id="coverageNote"></span>拖动可平移，放大后能看清单个区块。</p>
     <h3>主控与物流</h3>
-    <p>主控位于警亭正面基座，自下往上第 23 层。左侧是 1 个输入总线和 2 个输入仓，右侧是输出总线（ME）和输出仓（ME）。星阵从输入总线装入，六座星阵节点共用全机的星阵数量。无需能源仓。工具栏的「主控与仓位」可直接定位接口。</p>
+    <p>主控位于警亭正面基座，自下往上第 <span id="ctrlLayer"></span> 层。左侧是 1 个输入总线和 2 个输入仓，右侧是输出总线（ME）和输出仓（ME）。星阵从输入总线装入，六座星阵节点共用全机的星阵数量。无需能源仓。工具栏的「主控与仓位」可直接定位接口。</p>
     <p>「中枢」聚焦警亭与内环，「全景」展示整机。「分层」从底部第 1 层起算，可切到中枢或保留下方各层。点击方块显示坐标，原点在底层中心，面向正门时 X 向右、Z 向前门外侧、Y 向上。</p>
     <details>
       <summary>设计边界与数值依据</summary>
@@ -638,7 +683,12 @@ const textures={
 };
 // The same sparse voxel set feeds the views, material counts, layers and picking.
 // Low 6 bits select the material. The other bits identify the section to cut.
-const R=512, H=249, WIDTH=R*2+1, B=16, SIDE=Math.ceil(WIDTH/B), PLANE=SIDE*SIDE;
+const standard=new URLSearchParams(location.search).get('model')!=='legacy';
+const R=standard?128:512, H=standard?161:249, WIDTH=R*2+1, B=16, SIDE=Math.ceil(WIDTH/B), PLANE=SIDE*SIDE;
+const hubX=x=>standard?Math.round(2*x/3):x;
+const hubY=y=>standard?Math.round(y*160/248):y;
+const portY=hubY(22), portZ=hubX(61), starR=standard?110:383, starY=standard?29:58;
+const innerR=standard?81:139, middleR=standard?98:292, outerR=standard?121:475;
 const RINGS=0, SHELL=64, CORE=128, IO=192;
 const materials=[null];
 const kind=(category,name,side,top='',face='')=>materials.push({category,name,side,top:top||side,face:face||side})-1;
@@ -663,7 +713,7 @@ const LINK=kind('场环与转子','传输机械方块','EM_TELE');
 const HOLLOW=kind('场环与转子','中空机械方块','EM_HOLLOW');
 const CPU=kind('控制与物流','电子计算机机械方块','EM_PC','EM_PC_NONSIDE');
 const ADV=kind('控制与物流','进阶电子计算机机械方块','EM_PC_ADV','EM_PC_ADV_NONSIDE');
-const CTRL=kind('控制与物流','塔迪斯の盒控制器','EM_ULTIMATE_CASING','','EM_ULTIMATE_CASING|EM_BHG_ACTIVE');
+const CTRL=kind('控制与物流',standard?'塔迪斯の盒控制器':'塔迪斯の盒控制器（旧版）','EM_ULTIMATE_CASING','','EM_ULTIMATE_CASING|EM_BHG_ACTIVE');
 const BUS=kind('控制与物流','输入总线','EM_POWER_INFINITE','','EM_POWER_INFINITE|OVERLAY_PIPE_IN|OVERLAY_PIPE_COLOR_ORANGE');
 const HATCH=kind('控制与物流','输入仓','EM_POWER_INFINITE','','EM_POWER_INFINITE|OVERLAY_PIPE_IN|OVERLAY_PIPE_COLOR_CYAN');
 const OUTBUS=kind('控制与物流','输出总线（ME）','EM_POWER_INFINITE','','EM_POWER_INFINITE|OVERLAY_ME_HATCH_ACTIVE');
@@ -677,7 +727,13 @@ function newChunk(bx,by,bz){
   return depot[k]=cell;
 }
 let zone=RINGS;
+let compactHub=false;
 function box(x0,x1,y0,y1,z0,z1,t){
+  // Quantise only the shared police box and rotor. The ring system and ports use native block units.
+  if(compactHub){
+    x0=hubX(x0);x1=hubX(x1);z0=hubX(z0);z1=hubX(z1);
+    y0=hubY(y0);y1=hubY(y1);
+  }
   if(x0>x1||y0>y1||z0>z1||x0 < -R||x1>R||z0 < -R||z1>R||y0<0||y1>=H)
     throw Error('建模坐标越界 '+[x0,x1,y0,y1,z0,z1]);
   const v=t ? zone|t : 0;
@@ -777,7 +833,109 @@ function hoop(r,a,b,field){
     if(big)p(-2,2,r-2,r+2,b+3,b+3,WINDOW);
   });
 }
+// Narrow paired tracks tied by twelve bridges. Each compression arch has an open throat.
+function buildStandardRings(){
+  zone=RINGS;
+  // Keep the entire hub and its first raceway in place. Only the two outboard rails narrow.
+  for(const [r,y,field,gap] of [[innerR,8,DILATE,6],[middleR,14,COMPRESS,4],[outerR,5,STABLE,4]]){
+    ring(r-1,r+1,y+1,y+5,field);
+    ring(r,r,y+6,y+6,LIGHT);
+    for(const s of [-1,1]){
+      const rail=r+gap*s;
+      if(gap===6)ring(rail-2,rail+2,y+1,y+4,SPACE);
+      ring(rail-1,rail+1,y,y+6,TIME);
+      ring(rail,rail,y+7,y+7,s<0?COPPER:GOLD);
+      ring(rail-2*s,rail-2*s,y+5,y+5,ENERGY);
+    }
+    around(60,(p,i)=>{
+      const w=i%5===0?4:1;
+      p(-w,w,r-gap-3,r+gap+3,y+1,y+6,COIL);
+      p(-w,w,r-3,r+3,y+7,y+7,field);
+      for(const s of [-1,1])p(-w,w,r+s*(gap+1)-1,r+s*(gap+1)+1,y+7,y+7,TRIM);
+    });
+  }
+  around(12,(p,i)=>{
+    const w=i%3===0?6:4;
+    p(-w,w,48,122,6,8,TIME);
+    p(-1,1,51,122,9,9,ENERGY);
+    for(const s of [-1,1]){
+      const t=w*s;
+      p(t-1,t+1,52,121,4,9,SPACE);
+      p(t,t,52,121,10,10,LIGHT);
+    }
+    for(const d of [60,76,92,110]){
+      p(-w-2,w+2,d,d+1,5,10,TUNG);
+      p(-w,w,d,d+1,11,11,COIL);
+      p(-1,1,d,d+1,12,12,GOLD);
+    }
+    const r=middleR,h=i%2?39:29;
+    p(-8,8,r-6,r+6,0,4,SPACE);
+    p(-6,6,r-5,r+5,5,17,BLUE);
+    p(-8,8,r-6,r+6,18,20,COIL);
+    p(-6,6,r-4,r+4,21,21,COMPRESS);
+    for(const s of [-1,1]){
+      const x=s*5;
+      p(x-2,x+2,r-3,r+3,21,h,SPACE);
+      p(x-1,x+1,r-4,r+4,22,h-1,TUNG);
+      p(x,x,r-5,r+5,23,h-2,LIGHT);
+      p(x-3,x+3,r-4,r+4,h-3,h-2,COPPER);
+      for(let j=0;j<5;j++){
+        const t=x-j*s;
+        p(t-2,t+2,r-3,r+3,h+j,h+j+1,BLUE);
+        p(t-1,t+1,r+4,r+4,h+j,h+j+1,ENERGY);
+      }
+    }
+    p(-3,3,r-3,r+3,h+5,h+6,COMPRESS);
+    p(-2,2,r-2,r+2,h+7,h+8,LIGHT);
+    const cap=i%3?18:24;
+    p(-7,7,114,128,0,3,SPACE);
+    p(-6,6,115,127,4,11,TIME);
+    p(-7,7,115,127,12,13,COIL);
+    p(-6,6,116,126,14,14,STABLE);
+    p(-3,3,118,124,15,cap,SPACE);
+    p(-1,1,117,125,15,cap,LINK);
+    p(-4,4,117,125,cap+1,cap+2,BLUE);
+    p(-3,3,118,124,cap+3,cap+3,GOLD);
+    p(-2,2,119,123,cap+4,cap+6,LIGHT);
+    p(-3,3,118,124,cap+7,cap+7,TIME);
+  });
+  // Six vertical star gates, each on its own link between the outer two rails.
+  around(6,(p,i,a)=>{
+    const r=starR,cx=Math.round(r*Math.sin(a)),cz=Math.round(r*Math.cos(a));
+    p(-3,3,middleR,outerR,7,9,SPACE);
+    p(-1,1,middleR,outerR,10,10,LIGHT);
+    p(-3,3,middleR-2,middleR+2,10,16,COIL);
+    p(-15,15,r-3,r+3,4,7,TIME);
+    p(-15,15,r-4,r+4,8,9,COIL);
+    p(-14,14,r-4,r+4,10,10,GOLD);
+    ring(0,6,0,11,SPACE,cx,cz);
+    ring(0,5,12,14,COMPRESS,cx,cz);
+    const arc=(ri,ro,b,t)=>{
+      for(let v=-ro;v<=ro;v++){
+        const end=Math.floor(Math.sqrt((ro+.5)**2-v*v));
+        const start=Math.ceil(Math.sqrt(Math.max(0,(ri-.5)**2-v*v)));
+        if(start>end)continue;
+        for(const s of [-1,1])p(s<0?-end:start,s<0?-start:end,r-b,r+b,starY+v,starY+v,t);
+      }
+    };
+    arc(11,15,2,TIME);arc(12,13,3,GOLD);arc(10,11,2,ENERGY);arc(9,9,1,LIGHT);
+    for(const x of [-13,13]){
+      p(x-2,x+2,r-2,r+2,6,starY,SPACE);
+      p(x,x,r-3,r+3,10,starY,LINK);
+      p(x-3,x+3,r-4,r+4,starY-3,starY+3,COIL);
+      p(x-2,x+2,r-5,r+5,starY-1,starY+1,DILATE);
+    }
+    p(-3,3,r-3,r+3,42,44,SPACE);
+    p(-2,2,r-4,r+4,43,43,GOLD);
+    p(-1,1,r-1,r+1,14,43,LINK);
+    for(let h=-6;h<=6;h++){
+      const half=Math.floor((6-Math.abs(h))*.8);
+      ring(0,half,starY+h,starY+h,Math.abs(h)>4?GOLD:Math.abs(h)<2?ENERGY:STABLE,cx,cz);
+    }
+  },.75);
+}
 function buildRings(){
+  if(standard)return buildStandardRings();
   zone=RINGS;
   // Three independently recognizable field circuits. Twelve clock spokes tie all three to the hub.
   hoop(139,13,26,DILATE);
@@ -949,6 +1107,7 @@ function buildSatellites(){
   },.75);
 }
 function buildHub(){
+  compactHub=standard;
   zone=RINGS;
   // Circular stepped plinth, not a solid cylinder. The lower storeys are hollow between braces.
   ring(0,81,0,2,TIME);
@@ -1102,6 +1261,16 @@ function buildHub(){
   square(9,244,245,SPACE);
   square(7,246,246,TUNG); square(5,247,247,BLUE); square(3,248,248,SPACE);
   zone=IO;
+  compactHub=false;
+  if(standard){
+    box(-12,12,13,16,39,40,TIME);
+    box(-11,11,13,15,41,41,ENERGY);
+    box(-12,12,16,16,41,42,COIL);
+    box(-11,11,12,12,41,42,TUNG);
+    box(-1,1,13,15,41,41,BLUE);
+    for(const [x,t] of PORTS)box(x,x,portY,portY,portZ,portZ,t);
+    return;
+  }
   box(-13,13,20,25,58,60,TIME);
   box(-12,12,21,24,61,61,ENERGY);
   box(-13,13,25,25,61,62,COIL);
@@ -1110,6 +1279,7 @@ function buildHub(){
   for(const [x,t] of PORTS)box(x,x,22,22,61,61,t);
 }
 function buildCore(){
+  compactHub=standard;
   // Six consoles feed a pair of opposed telescoping rotors. The equatorial gap is intentional.
   zone=CORE;
   ring(0,39,30,33,TIME);
@@ -1196,12 +1366,42 @@ function buildCore(){
     p(-2,2,30,36,78,81,COIL);
     p(-2,2,30,36,140,143,COIL);
   },.5);
+  compactHub=false;
 }
 const counts=new Uint32Array(materials.length), byHeight=new Uint32Array(H);
 // The plan places the tower axis on (8, 8) within a 16 × 16 Minecraft chunk.
 const coverage=new Uint16Array(PLANE), planOffset=B/2, eyeWidth=33;
 let occupiedChunks=0, occupiedColumns=0;
 let total=0;
+const towerRadius=standard?91:180, localRadius=hubX(87), starRadius=standard?18:55;
+const node=Math.round(starR*Math.SQRT1_2);
+function describeModel(){
+  const worldHeight=standard?256:1024;
+  const edition=standard?'常驻版':'旧版';
+  document.title='塔迪斯の盒 · '+edition+'结构预览';
+  $(standard?'standardLink':'legacyLink').setAttribute('aria-current','page');
+  $('family').textContent=edition+' · Mega 级鸿蒙之眼上位机';
+  $('availability').textContent=standard?'普通世界可建':'需开启扩高补丁';
+  $('ctrlLayer').textContent=portY+1;
+  $('layerCount').textContent='/ '+H+' 层';
+  for(const id of ['level','levelLabel']){
+    $(id).max=H;$(id).value=standard?portY+1:19;
+  }
+  $('difference').textContent=standard?
+    '常驻版将整机半径从 256 格收至 128 格，保留上一版的警亭、转子与仓位。三道场环之间仍有十二条径向桥与六座星阵节点。相比 513 格方案，整机少用 '+fmt(1346103-total)+' 个方块，减少 '+((1-total/1346103)*100).toFixed(1)+'%。':
+    '旧主控沿用原有的千万格结构，只在开启扩高补丁后注册。新主控单独识别常驻版结构。';
+  $('heightHint').textContent='主控 Y='+portY+'–'+(worldHeight-H+portY);
+  $('placement').onclick=()=>openDialog('notes');
+  $('worldTitle').textContent=worldHeight+' 格世界';
+  $('baseY').max=worldHeight-H;
+  $('baseY').oninput=()=>{
+    const y=+$('baseY').value;
+    $('baseLabel').textContent='底层 Y='+y;
+    $('levels').textContent='主控 Y='+(y+portY)+'　顶灯 Y='+(y+H-1)+'　上方余量 '+(worldHeight-y-H)+' 格';
+  };
+  $('baseY').oninput();
+  $('sizeNote').textContent='从主控向后 '+portZ+' 格是中轴。左右各留 '+R+' 格，前方留 '+(R-portZ)+' 格，后方留 '+(R+portZ)+' 格。底层比主控低 '+portY+' 格，顶灯最高处比主控高 '+(H-1-portY)+' 格。';
+}
 function build(){
   buildRings();buildHub();buildCore();
   const columns=new Uint8Array(WIDTH*WIDTH);
@@ -1227,6 +1427,7 @@ function build(){
   }
   $('dims').textContent=[WIDTH,H,WIDTH].join(' × ');
   $('total').textContent=fmt(total);
+  describeModel();
   $('coverageNote').textContent='整机外框占 '+fmt(WIDTH*WIDTH)+' 平方格，实际有方块的水平位置共 '+fmt(occupiedColumns)+
     ' 个。按中轴位于区块内 (8, 8) 计算，'+SIDE+' × '+SIDE+' 个区块中有 '+fmt(occupiedChunks)+
     ' 个包含结构方块。移动建造原点会改变区块覆盖数。';
@@ -1238,8 +1439,8 @@ const viewCache=new Map();
 function makeVolume(name,filter){
   const grid=[],used=[],lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity];
   const all=name==='all',tower=name==='tower',cut=name==='cut',core=name==='core',ports=name==='ports';
-  const outer=tower?180:cut||name==='local'?87:core?45:ports?72:R;
-  const star=name==='star',node=Math.round(383*Math.SQRT1_2);
+  const outer=tower?towerRadius:cut||name==='local'?localRadius:core?hubX(45):ports?portZ+11:R;
+  const star=name==='star';
   const r2=(outer+.5)**2;
   let amount=0;
   for(const c of chunks){
@@ -1247,7 +1448,7 @@ function makeVolume(name,filter){
     if(filter&&!c.types.has(filter))continue;
     if(star&&(Math.abs(c.x+7.5-node)>64||Math.abs(c.z+7.5-node)>64))continue;
     if(core&&!(c.sections&(1<<(CORE>>6))))continue;
-    if(ports&&(c.x>29||c.x+15< -29||c.z+15<43||c.y>43))continue;
+    if(ports&&(c.x>29||c.x+15< -29||c.z+15<portZ-17||c.y>portY+16))continue;
     if(all&&!filter){
       grid[c.k]=c.data;used.push(c);amount+=c.size;continue;
     }
@@ -1258,10 +1459,11 @@ function makeVolume(name,filter){
       if(!v||(filter&&(v&63)!==filter))continue;
       const x=c.x+(i&15),y=c.y+(i>>8),z=c.z+((i>>4)&15);
       if(outer<R&&x*x+z*z>r2)continue;
-      if(star&&((x-node)**2+(z-node)**2>55**2))continue;
+      if(star&&((x-node)**2+(z-node)**2>starRadius**2))continue;
+      if(star&&standard&&Math.abs((x+z)*Math.SQRT1_2-starR)>6.5)continue;
       if(core&&(v&192)!==CORE)continue;
-      if(cut&&(y>208||(y>=30&&(v&192)===SHELL&&(z>=39||x>=39))))continue;
-      if(ports&&(z<44||y<17||y>38||Math.abs(x)>28))continue;
+      if(cut&&(y>hubY(208)||(y>=hubY(30)&&(v&192)===SHELL&&(z>=hubX(39)||x>=hubX(39)))))continue;
+      if(ports&&(z<portZ-17||y<portY-5||y>portY+16||Math.abs(x)>28))continue;
       a[i]=v;some=true;amount++;
       if(x<lo[0])lo[0]=x;if(y<lo[1])lo[1]=y;if(z<lo[2])lo[2]=z;
       if(x>hi[0])hi[0]=x;if(y>hi[1])hi[1]=y;if(z>hi[2])hi[2]=z;
@@ -1536,21 +1738,24 @@ function overlays(draw){
     for(let i=0;i<4;i++){
       const n=normals[i];
       if(dot(n,front)<0.002)continue;
-      draw('sign',[n[0]*54.54,193,n[2]*54.54],[n[2]*89,0,-n[0]*89],[0,11.8,0]);
+      const depth=hubX(54)+.54,width=hubX(89);
+      draw('sign',[n[0]*depth,hubY(193),n[2]*depth],[n[2]*width,0,-n[0]*width],[0,standard?7.8:11.8,0]);
     }
     if(front[2]>.002){
-      draw('plaque',[-22.5,121,53.54],[23.8,0,0],[0,24.8,0]);
-      draw('emblem',[22,121,53.57],[13.2,0,0],[0,13.2,0]);
+      const k=standard?2/3:1;
+      draw('plaque',[-22.5*k,hubY(121),hubX(53)+.54],[23.8*k,0,0],[0,24.8*k,0]);
+      draw('emblem',[hubX(22),hubY(121),hubX(53)+.57],[13.2*k,0,0],[0,13.2*k,0]);
     }
   }
-  if(view==='cut'||view==='core')draw('eye',[0,110,0],right.map(n=>n*66),up.map(n=>n*66));
+  if(view==='cut'||view==='core')draw('eye',[0,hubY(110),0],right.map(n=>n*hubX(66)),up.map(n=>n*hubX(66)));
   if(view==='star'||view==='all'){
     for(let i=0;i<6;i++){
       const a=(i+.75)*tau/6,s=Math.sin(a),c=Math.cos(a);
       if(view==='star'&&i!==0)break;
       const sign=front[0]*s+front[2]*c>0?1:-1;
-      draw('star',[Math.round(383*s)+sign*11.75*s,58,Math.round(383*c)+sign*11.75*c],
-        [sign*c*17,0,-sign*s*17],[0,17,0]);
+      const d=standard?5.75:11.75,w=standard?7:17;
+      draw('star',[Math.round(starR*s)+sign*d*s,starY,Math.round(starR*c)+sign*d*c],
+        [sign*c*w,0,-sign*s*w],[0,w,0]);
     }
   }
 }
@@ -1879,12 +2084,20 @@ function planDimensions(){
     ink.save();ink.translate(x,y-20);rule();ink.restore();
     if(x>42){ink.save();ink.translate(x-20,y+d);ink.rotate(-Math.PI/2);rule();ink.restore();}
     // Both outlines are in block units. This comparison never contributes to the bill of materials.
-    const e=eyeWidth*scale,ax=x+(compact?6:d*.046),ay=y+(compact?6:d*.046);
+    const e=eyeWidth*scale,margin=standard?d*.014:compact?6:d*.046,ax=x+margin,ay=y+margin;
     ink.fillStyle='#ffb35066';ink.strokeStyle='#ffbf6a';ink.lineWidth=1.5;
     ink.fillRect(ax,ay,e,e);ink.strokeRect(ax,ay,e,e);
     ink.textAlign='left';ink.fillStyle='#ffcc8a';ink.shadowColor='#030a15';ink.shadowBlur=4;
-    ink.fillText('鸿蒙之眼',ax+e+(compact?5:7),ay+Math.max(6,e/2));
-    ink.fillText(eyeWidth+' × '+eyeWidth,compact?ax:ax+e+7,ay+Math.max(6,e/2)+(compact?15:19));
+    if(standard&&e>=63){
+      ink.textAlign='center';
+      ink.fillText('鸿蒙之眼',ax+e/2,ay+e/2-10);
+      ink.fillText(eyeWidth+' × '+eyeWidth,ax+e/2,ay+e/2+10);
+    }else if(standard){
+      label('鸿蒙之眼 '+eyeWidth+' × '+eyeWidth,ax+60,ay+e+14,'#ffcc8a');
+    }else{
+      ink.fillText('鸿蒙之眼',ax+e+(compact?5:7),ay+Math.max(6,e/2));
+      ink.fillText(eyeWidth+' × '+eyeWidth,compact?ax:ax+e+7,ay+Math.max(6,e/2)+(compact?15:19));
+    }
     ink.textAlign='center';ink.shadowBlur=0;
     label('覆盖 '+fmt(occupiedChunks)+' 个区块   ·   外框 '+SIDE+' × '+SIDE+' 区块',origin[0],Math.min(ch-13,y+d+21));
   }else{
@@ -1902,9 +2115,9 @@ function footprint(){
   if(view==='ports'||selected)return;
   if(view==='plan'){drawPlanGrid();return;}
   const slice=view==='layer';
-  const center=project([focus[0],slice?volume.lo[1]-.57:view==='core'?29:-1,focus[2]]);
+  const center=project([focus[0],slice?volume.lo[1]-.57:view==='core'?hubY(29):-1,focus[2]]);
   const sy=Math.max(.012,Math.abs(front[1]));
-  const radius=view==='all'?514:view==='tower'?180:view==='core'?44:view==='star'?55:slice?(pressed($('local'))?87:512):87;
+  const radius=view==='all'?R+2:view==='tower'?towerRadius:view==='core'?hubX(44):view==='star'?starRadius:slice&&!pressed($('local'))?R:localRadius;
   const r=radius*scale;
   floor.save();floor.translate(center[0],center[1]);floor.scale(1,sy);
   if(r<Math.max(cw,ch)*3){
@@ -1961,13 +2174,16 @@ function fitCamera(){
     }
     fitScale=Math.min(w/spanX,h/spanY)*.91;
   } else {
-    const presets={
+    const presets=standard?{
+      tower:[0,63,0,210,194],all:[0,52,0,276,250],cut:[0,65,0,139,169],
+      core:[0,77,0,81,131],star:[node,21,node,44,56],ports:[0,14.4,41,31,13]
+    }:{
       tower:[0,95,0,369,304],all:[0,34,0,1086,651],cut:[0,101,0,209,256],
       core:[0,119,0,122,200],star:[271,43,271,124,122],ports:[0,22.4,61,31,13]
     };
     const f=presets[view];focus=f.slice(0,3);spanX=f[3];spanY=f[4];
     fitScale=Math.min(w/spanX,h/spanY);
-    if(view==='tower'&&compact)fitScale=Math.min(w/362,h/297);
+    if(view==='tower'&&compact)fitScale=Math.min(w/(spanX-7),h/(spanY-7));
     if(view==='ports'&&compact)fitScale=w/28;
   }
 }
@@ -1979,7 +2195,7 @@ function camera(){
   origin=[cw*.5+shift[0]-(phone.matches?0:narrow.matches?12:9),ch*.5+shift[1]+(top?27:0)];
 }
 function reset(){
-  const preset=selected?[.55,.47]:({tower:[.49,.327],all:[.33,.61],plan:[0,Math.PI/2],cut:[1.025,.225],
+  const preset=selected?[.55,.47]:({tower:[.49,.327],all:standard?[.36,.53]:[.33,.61],plan:[0,Math.PI/2],cut:[1.025,.225],
     core:[.042,.193],star:[1.19,.313],layer:[0,Math.PI/2],ports:[.055,.128]})[view];
   angle=preset[0];elevation=preset[1];zoom=1;shift=[0,0];unpin();fitCamera();paintSoon();
 }
@@ -2064,10 +2280,10 @@ function annotate(){
   if(!volume)return;
   ink.clearRect(0,0,cw,ch);
   if(!selected&&(view==='tower'||view==='all')){
-    const p=project([0,237,0]);
+    const p=project([0,hubY(237),0]);
     ink.save();ink.globalCompositeOperation='lighter';
-    glow(ink,p[0],p[1],scale*32,'#59d9ff',.43);
-    glow(ink,p[0],p[1],scale*42,'#94ecff',.35,.052);
+    glow(ink,p[0],p[1],scale*hubX(32),'#59d9ff',.43);
+    glow(ink,p[0],p[1],scale*hubX(42),'#94ecff',.35,.052);
     ink.restore();
   }
   const enabled=pressed($('markers'))&&!dragging&&!orbit&&!selected&&zoom>.69&&zoom<1.6;
@@ -2076,22 +2292,24 @@ function annotate(){
     const sa=Math.sin(angle),ca=Math.cos(angle);
     const pos=(r,a,y)=>[Math.sin(a+angle)*r,y,Math.cos(a+angle)*r];
     if(view==='tower'){
-      leader([7*sa,237,7*ca],'警亭顶灯',1,13,.175);
-      if(ca>.25)leader([0,22,61],'主控制器',-1,-Math.min(ch*.255,scale*81),.295);
-      leader(pos(139,.79,28),'时间膨胀环',1,-Math.min(ch*.271,scale*87),.294);
+      leader([hubX(7)*sa,hubY(237),hubX(7)*ca],'警亭顶灯',1,13,.175);
+      if(ca>.25)leader([0,portY,portZ],'主控制器',-1,-Math.min(ch*.255,scale*hubY(81)),.295);
+      leader(pos(innerR,.79,standard?14:28),'时间膨胀环',1,-Math.min(ch*.271,scale*hubY(87)),.294);
     }else if(view==='all'){
-      leader(pos(139,-1.84,29),'时间膨胀环',-1,-scale*232,.298);
-      leader(pos(292,1.92,41),'时空压缩环',1,-scale*190,.339);
-      leader(pos(475,-.58,27),'稳定力场环',-1,scale*64,.331);
+      const span=scale*R/512;
+      leader(pos(innerR,-1.84,standard?14:29),'时间膨胀环',-1,-span*232,.298);
+      leader(pos(middleR,1.92,standard?20:41),'时空压缩环',1,-span*190,.339);
+      leader(pos(outerR,-.58,standard?11:27),'稳定力场环',-1,span*64,.331);
       const a=(Math.round((angle-Math.PI/4)*6/tau+.52)*tau/6+Math.PI/4);
-      leader([Math.round(383*Math.sin(a)),58,Math.round(383*Math.cos(a))],'星阵节点',1,scale*161,.327);
+      leader([Math.round(starR*Math.sin(a)),starY,Math.round(starR*Math.cos(a))],'星阵节点',1,span*161,.327);
     }else if(view==='star'){
-      leader([280,58,280],'星阵投影',1,-46,.3);
-      leader([264,85,264],'稳定力场',-1,-48,.278);
+      const d=standard?4:9;
+      leader([node+d,starY,node+d],'星阵投影',1,-46,.3);
+      leader([node-d+2,starY+(standard?11:27),node-d+2],'稳定力场',-1,-48,.278);
     }else if(view==='cut'||view==='core'){
-      leader([9*ca,112,-9*sa],'鸿蒙之眼',1,-37,.224);
-      leader(pos(14,-1,175),'时间转子',-1,-24,.223);
-      leader(pos(29,.13,65),'六面控制台',1,42,.219);
+      leader([hubX(9)*ca,hubY(112),-hubX(9)*sa],'鸿蒙之眼',1,-37,.224);
+      leader(pos(hubX(14),-1,hubY(175)),'时间转子',-1,-24,.223);
+      leader(pos(hubX(29),.13,hubY(65)),'六面控制台',1,42,.219);
     }
   }
   if(enabled&&cw<600&&!pinned&&view!=='ports'&&view!=='layer'&&view!=='plan'){
@@ -2102,7 +2320,7 @@ function annotate(){
   if(view==='ports'&&!selected&&zoom<1.7&&Math.cos(angle)>.3&&pressed($('markers'))&&!dragging){
     ink.save();ink.textAlign='center';ink.font='600 '+(cw<600?12:14)+'px "Microsoft YaHei UI",sans-serif';
     for(const [x,mat,txt,dy] of [[-9,BUS,'输入总线',-1],[-4.5,HATCH,'输入仓 ×2',1],[0,CTRL,'主控',-1],[4,OUTBUS,'输出总线（ME）',1],[8,OUTHATCH,'输出仓（ME）',-1]]){
-      const p=project([x,22,61.55]),h=p[1]+dy*Math.min(93,ch*.23);
+      const p=project([x,portY,portZ+.55]),h=p[1]+dy*Math.min(93,ch*.23);
       ink.strokeStyle='#a5eaff';ink.fillStyle='#efffff';ink.shadowColor='#001931';ink.shadowBlur=6;
       ink.beginPath();ink.moveTo(p[0],p[1]+dy*scale*.43);ink.lineTo(p[0],h);ink.stroke();
       const width=ink.measureText(txt).width+14,ty=h+(dy<0?-15:15);

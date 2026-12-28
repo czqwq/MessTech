@@ -1,8 +1,6 @@
 package com.MessTech.common.machine.tardis;
 
 import static com.MessTech.common.machine.tardis.TardisBlueprint.CONTROLLER;
-import static com.MessTech.common.machine.tardis.TardisBlueprint.CONTROLLER_Y;
-import static com.MessTech.common.machine.tardis.TardisBlueprint.CONTROLLER_Z;
 
 import java.util.List;
 
@@ -23,13 +21,17 @@ import com.gtnewhorizon.structurelib.structure.StructureDefinition;
 
 import gregtech.api.GregTechAPI;
 import gregtech.api.casing.Casings;
+import gregtech.api.interfaces.INEIPreviewModifier;
 import gregtech.api.interfaces.metatileentity.IMetaTileEntity;
 import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
 import gregtech.api.metatileentity.implementations.MTEHatchInput;
 import gregtech.api.metatileentity.implementations.MTEHatchInputBus;
 import gregtech.api.structure.error.StructureError;
 import gregtech.api.structure.error.StructureErrors;
+import gregtech.api.structure.error.TranslatableText;
 import gregtech.api.threads.RunnableMachineUpdate;
+import gregtech.api.util.GTCreativeHatchSource;
+import gregtech.api.util.GTUtility;
 import gregtech.api.util.HatchElementBuilder;
 import gregtech.common.blocks.ItemMachines;
 import gregtech.common.tileentities.machines.IDualInputHatch;
@@ -40,22 +42,27 @@ import gregtech.common.tileentities.machines.outputme.MTEHatchOutputBusME;
 import gregtech.common.tileentities.machines.outputme.MTEHatchOutputME;
 import gtPlusPlus.xmod.gregtech.api.metatileentity.implementations.MTEHatchSteamBusInput;
 
-/** StructureLib owns the five live ports. The casing volume is visited one world chunk at a time. */
-abstract class TardisStructure extends MTMultiMachineBase<MTTardisBox> {
+/** StructureLib builds the port row and sparse casing columns. Only the current column is materialised. */
+abstract class TardisStructure extends MTMultiMachineBase<MTTardisBox> implements INEIPreviewModifier {
 
     private static final String PORTS = "ports";
+    private static final String COLUMN = "column";
     private static final int OFFSET = 9;
     private static final String SCANNING = "machine.tardis.structure.scanning";
+    final TardisBlueprint plan;
     private TardisSurvey survey;
     private TardisBuilder builder;
     private boolean portsReady;
+    private boolean preview;
 
-    TardisStructure(int id, String name, String regional) {
+    TardisStructure(int id, String name, String regional, TardisBlueprint plan) {
         super(id, name, regional);
+        this.plan = plan;
     }
 
-    TardisStructure(String name) {
+    TardisStructure(String name, TardisBlueprint plan) {
         super(name);
+        this.plan = plan;
     }
 
     private enum Port {
@@ -118,9 +125,30 @@ abstract class TardisStructure extends MTMultiMachineBase<MTTardisBox> {
             .build();
     }
 
+    private final IStructureDefinition<MTTardisBox> definition = new IStructureDefinition<>() {
+
+        @Override
+        public IStructureElement<MTTardisBox>[] getStructureFor(String name) {
+            if (COLUMN.equals(name) && builder != null) return builder.column();
+            return Ports.DEFINITION.getStructureFor(name);
+        }
+
+        @Override
+        public boolean isContainedInStructure(String name, int a, int b, int c) {
+            if (COLUMN.equals(name)) return builder != null && builder.contains(a, b, c);
+            return Ports.DEFINITION.isContainedInStructure(name, a, b, c);
+        }
+    };
+
     @Override
     public IStructureDefinition<MTTardisBox> getStructureDefinition() {
-        return Ports.DEFINITION;
+        return definition;
+    }
+
+    final int buildColumn(ItemStack trigger, int a, int b, int c, int budget, ISurvivalBuildEnvironment env) {
+        if (env != null) return survivalBuildPiece(COLUMN, trigger, a, b, c, budget, env, false);
+        buildPiece(COLUMN, trigger, false, a, b, c);
+        return 0;
     }
 
     @Override
@@ -132,7 +160,13 @@ abstract class TardisStructure extends MTMultiMachineBase<MTTardisBox> {
 
     private TardisLayout layout(IGregTechTileEntity tile) {
         ForgeDirection facing = getExtendedFacing().getDirection();
-        return TardisLayout.at(tile.getXCoord(), tile.getYCoord(), tile.getZCoord(), facing.offsetX, facing.offsetZ);
+        return TardisLayout.at(
+            plan,
+            tile.getXCoord(),
+            tile.getYCoord(),
+            tile.getZCoord(),
+            facing.offsetX,
+            facing.offsetZ);
     }
 
     private boolean prepare(IGregTechTileEntity tile) {
@@ -150,7 +184,11 @@ abstract class TardisStructure extends MTMultiMachineBase<MTTardisBox> {
         mSoftMallet = true;
         portsReady = false;
         if (!prepare(tile)) {
-            errors.add(StructureErrors.of("machine.tardis.structure.height"));
+            errors.add(
+                StructureErrors.of(
+                    "machine.tardis.structure.height",
+                    TranslatableText.literal(plan.controllerY),
+                    TranslatableText.literal(tile.getWorld().getHeight() - plan.height + plan.controllerY)));
             return;
         }
         if (!checkPiece(PORTS, OFFSET, 0, 0, errors)) return;
@@ -210,10 +248,7 @@ abstract class TardisStructure extends MTMultiMachineBase<MTTardisBox> {
                 release();
                 checkStructure(true, tile);
             }
-            if (building()) {
-                builder.build(Integer.MAX_VALUE, null);
-                if (!building()) finishBuild(tile);
-            }
+            if (building()) continueCreative(tile, false);
             if (survey != null) {
                 if (survey.consumePortChange() || (portsReady && !livePorts()) || (!portsReady && tick % 100 == 0)) {
                     checkStructure(true, tile);
@@ -230,7 +265,6 @@ abstract class TardisStructure extends MTMultiMachineBase<MTTardisBox> {
                 // During a bounded scan GT must neither run a recipe nor disable the controller on startup.
                 if (!mMachine && (building() || (portsReady && problem() == null))) {
                     mStartUpCheck = Math.max(2, mStartUpCheck);
-                    mProgresstime = mMaxProgresstime = 0;
                 }
             }
         }
@@ -238,38 +272,66 @@ abstract class TardisStructure extends MTMultiMachineBase<MTTardisBox> {
     }
 
     @Override
+    public void onPreviewConstruct(ItemStack trigger) {
+        // BlockRenderer's client-side dummy worlds emulate a logical server, but never tick the controller.
+        World world = getBaseMetaTileEntity().getWorld();
+        preview = !(world instanceof WorldServer) && !world.isRemote;
+    }
+
+    @Override
     public void construct(ItemStack trigger, boolean hintsOnly) {
         IGregTechTileEntity tile = getBaseMetaTileEntity();
+        if (preview && !hintsOnly) {
+            // ObserverWorld indexes uses on a worker thread. Give it one sample of each fixed material.
+            for (int id = 1; id < CONTROLLER; id++) {
+                TardisMaterial material = TardisMaterial.get(id);
+                tile.getWorld().setBlock(tile.getXCoord() + id, tile.getYCoord(), tile.getZCoord(),
+                    material.block(), material.meta(), 2);
+            }
+            return;
+        }
         if (hintsOnly) {
             buildPiece(PORTS, trigger, true, OFFSET, 0, 0);
             localHints(tile.getWorld(), layout(tile));
             return;
         }
-        if (!tile.isServerSide() || mMachine || !prepare(tile)) return;
-        if (building()) {
-            builder.close();
-            checkStructure(true, tile);
-            return;
-        }
+        if (!tile.isServerSide() || mMachine || !prepare(tile) || building()) return;
         boolean updates = RunnableMachineUpdate.isCurrentThreadEnabled();
         RunnableMachineUpdate.setCurrentThreadEnabled(false);
         try {
-            buildPiece(PORTS, trigger, false, OFFSET, 0, 0);
+            // The legacy creative walker loses the facing. Use the same orientation-aware walker as survival.
+            var player = GTUtility.getFakePlayer(tile);
+            if (player == null) return;
+            survivalBuildPiece(
+                PORTS,
+                trigger,
+                OFFSET,
+                0,
+                0,
+                5,
+                ISurvivalBuildEnvironment.create(GTCreativeHatchSource.instance, player),
+                false);
         } finally {
             RunnableMachineUpdate.setCurrentThreadEnabled(updates);
         }
-        if (builder == null) builder = new TardisBuilder(survey.layout, survey.world);
-        builder.startCreative();
+        if (builder == null) builder = new TardisBuilder(this, survey.layout, survey.world);
+        builder.startCreative(trigger);
         checkStructure(true, tile);
+        continueCreative(tile, true);
+    }
+
+    private void continueCreative(IGregTechTileEntity tile, boolean first) {
+        builder.buildCreative(survey, first);
+        if (!building()) finishBuild(tile);
     }
 
     private static void localHints(World world, TardisLayout layout) {
         if (!layout.fits(world.getHeight())) return;
-        TardisBlueprint plan = TardisBlueprint.get();
+        TardisBlueprint plan = layout.plan();
         // Keep a useful doorway-sized hologram. Spawning 9.8 million particles would freeze the client.
         for (int x = -12; x <= 12; x++) {
-            for (int z = CONTROLLER_Z - 3; z <= CONTROLLER_Z + 1; z++) {
-                for (int y = CONTROLLER_Y - 3; y <= CONTROLLER_Y + 4; y++) {
+            for (int z = plan.controllerZ - 3; z <= plan.controllerZ + 1; z++) {
+                for (int y = plan.controllerY - 3; y <= plan.controllerY + 4; y++) {
                     int id = plan.material(x, y, z);
                     if (id == 0 || id >= CONTROLLER) continue;
                     TardisMaterial material = TardisMaterial.get(id);
@@ -287,13 +349,17 @@ abstract class TardisStructure extends MTMultiMachineBase<MTTardisBox> {
 
     @Override
     public int survivalConstruct(ItemStack trigger, int budget, ISurvivalBuildEnvironment env) {
+        if (preview) {
+            // The NEI scene reads the casings from the blueprint. Keep real hatch tiles and StructureLib hints.
+            return survivalBuildPiece(PORTS, trigger, OFFSET, 0, 0, budget, env, false);
+        }
         if (mMachine) return -1;
         IGregTechTileEntity tile = getBaseMetaTileEntity();
-        if (budget <= 0 || env == null || !prepare(tile) || building()) return 0;
+        if (budget <= 0 || env == null || env.getActor() == null || !prepare(tile) || building()) return 0;
         int ports = survivalBuildPiece(PORTS, trigger, OFFSET, 0, 0, budget, env, false);
         if (ports >= 0) return ports;
-        if (builder == null) builder = new TardisBuilder(survey.layout, survey.world);
-        int placed = builder.build(budget, env);
+        if (builder == null) builder = new TardisBuilder(this, survey.layout, survey.world);
+        int placed = builder.build(trigger, budget, env);
         if (placed < 0 || builder.problem() != null) finishBuild(tile);
         return placed;
     }

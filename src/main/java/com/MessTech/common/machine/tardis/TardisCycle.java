@@ -1,6 +1,9 @@
 package com.MessTech.common.machine.tardis;
 
+import java.math.BigDecimal;
 import java.math.BigInteger;
+import java.math.MathContext;
+import java.math.RoundingMode;
 
 /** EOH circuit selection. Each step costs four times the entire batch energy and quarters the duration. */
 record TardisCycle(int parallel, int overclock, int ticks, long plasma, BigInteger energy) {
@@ -9,6 +12,13 @@ record TardisCycle(int parallel, int overclock, int ticks, long plasma, BigInteg
     static final int ARRAY_LIMIT = 8637;
     static final int MAX_OVERCLOCK = 24;
     private static final BigInteger PLASMA_DIVISOR = BigInteger.valueOf(10_000_000L);
+    private static final MathContext DISPLAY = new MathContext(3, RoundingMode.HALF_UP);
+
+    String displayEnergy() {
+        BigDecimal rounded = new BigDecimal(energy, DISPLAY).stripTrailingZeros();
+        int exponent = rounded.precision() - rounded.scale() - 1;
+        return rounded.movePointLeft(exponent).toPlainString() + "e" + exponent;
+    }
 
     TardisCycle {
         if (parallel < BASE || parallel > parallelFor(ARRAY_LIMIT)

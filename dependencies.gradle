@@ -103,6 +103,7 @@ dependencies {
     runtimeOnlyNonPublishable("thaumcraft:Thaumcraft:1.7.10-4.2.3.5:dev")
     runtimeOnlyNonPublishable("com.github.GTNewHorizons:Chisel:2.17.33-GTNH:dev")
     runtimeOnlyNonPublishable(gtnhDev("StructureLib"))
+    compileOnly(gtnhDev("BlockRenderer6343")) { transitive = false }
     runtimeOnlyNonPublishable(gtnhDev("BlockRenderer6343")) { transitive = false }
     //extra mods
     runtimeOnlyNonPublishable("com.github.GTNewHorizons:worldedit-gtnh:v0.0.8:dev")

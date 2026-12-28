@@ -1954,6 +1954,7 @@ machine.megacircuit.count=§bRecorded imprints §f%s
 machine.megacircuit.learned=§aNew imprint recorded. Total %s
 machine.megacircuit.duplicate=§eAlready recorded. Nothing consumed. Total %s
 machine.tardis.name=TARDIS Box
+machine.tardis.legacy.name=TARDIS Box (Legacy)
 machine.tardis.machinetype=Mega Eye of Harmony
 machine.tardis.tooltip.desc=§7Controller for the TARDIS Box
 machine.tardis.tooltip.flavour=§bA universe behind the doors. Three rings outside.
@@ -1967,9 +1968,10 @@ machine.tardis.tooltip.power.circuit=§7· The first §eIntegrated Circuit§7 in
 machine.tardis.tooltip.power.debit=§7· Each step costs §b4× total EU§7 and takes §a¼ the time§7. Wireless prepayment, no EU refund
 machine.tardis.tooltip.power.limit=§7· Time rounds up to at least §b1 tick§7. §cHigher settings still increase the cost
 machine.tardis.tooltip.details=§dUse wire cutters while idle to retrieve arrays. A screwdriver toggles the Eye
-machine.tardis.tooltip.details.hint=§dHints cover the entrance. Trigger creative construction again to pause or resume
-machine.tardis.structure.controller=Front entrance, layer 23. Controller Y=22–29, 61 blocks from the axis
-machine.tardis.structure.height=Structure outside world bounds. Place the controller at Y=22–29
+machine.tardis.tooltip.details.hint=§dHints cover the entrance. Trigger once in creative to build. Clear obstructions and trigger again to resume
+machine.tardis.structure.controller=Entrance, layer 15, 41 blocks from axis. Y=14–109 at height 256 or Y=14–877 at 1024
+machine.tardis.legacy.controller=Legacy entrance, layer 23, 61 blocks from axis. Y=22–29 at height 256 or Y=22–797 at 1024
+machine.tardis.structure.height=Outside world bounds. Place the controller at Y=%s–%s and allow room for the footprint
 machine.tardis.structure.ports=Check all five ports. Inputs require physical hatches and a physical bus
 machine.tardis.structure.building=Building the TARDIS Box in sections
 machine.tardis.structure.scanning=Checking TARDIS Box sections

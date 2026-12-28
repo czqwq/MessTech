@@ -49,9 +49,9 @@ public final class HeightLoadingPlugin implements IFMLLoadingPlugin {
     }
 
     static boolean enabled(Path file) throws IOException {
-        if (!Files.exists(file)) return true;
+        if (!Files.exists(file)) return false;
         Matcher setting = SWITCH.matcher(new String(Files.readAllBytes(file), StandardCharsets.UTF_8));
-        return !setting.find() || Boolean.parseBoolean(setting.group(2));
+        return setting.find() && Boolean.parseBoolean(setting.group(2));
     }
 
     private static void disablePhosphor(Path file) throws IOException, ReflectiveOperationException {

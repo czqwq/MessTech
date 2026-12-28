@@ -30,12 +30,11 @@ final class TardisGui extends MTMultiMachineBaseGui<MTTardisBox> {
         IntSyncValue scan = new IntSyncValue(multiblock::checked);
         IntSyncValue built = new IntSyncValue(multiblock::built);
         LongSyncValue plasma = new LongSyncValue(() -> multiblock.plasma);
-        LongSyncValue required = new LongSyncValue(() -> multiblock.quote == null ? 0 : multiblock.quote.plasma());
+        LongSyncValue required = new LongSyncValue(
+            () -> multiblock.batch == null && multiblock.quote != null ? multiblock.quote.plasma() : 0);
         IntSyncValue circuit = new IntSyncValue(() -> multiblock.quote == null ? 0 : multiblock.quote.overclock());
         StringSyncValue cost = new StringSyncValue(
-            () -> multiblock.quote == null ? ""
-                : multiblock.quote.energy()
-                    .toString());
+            () -> multiblock.quote == null ? "" : multiblock.quote.displayEnergy());
         StringSyncValue pending = new StringSyncValue(
             () -> multiblock.batch != null && multiblock.batch.complete() ? multiblock.batch.describe() : "");
         sync.syncValue("tardisArrays", arrays);
@@ -51,16 +50,19 @@ final class TardisGui extends MTMultiMachineBaseGui<MTTardisBox> {
                 () -> translateToLocalFormatted(
                     "machine.tardis.gui.build",
                     built.getIntValue(),
-                    TardisBlueprint.BLOCKS))
+                    multiblock.plan.blocks))
                 .asWidget()
                 .fullWidth()
                 .setEnabledIf(w -> built.getIntValue() > 0));
         list.child(
             IKey.dynamic(
-                () -> translateToLocalFormatted("machine.tardis.gui.scan", scan.getIntValue(), TardisLayout.CHUNKS))
+                () -> translateToLocalFormatted(
+                    "machine.tardis.gui.scan",
+                    scan.getIntValue(),
+                    multiblock.plan.chunkCount))
                 .asWidget()
                 .fullWidth()
-                .setEnabledIf(w -> scan.getIntValue() < TardisLayout.CHUNKS));
+                .setEnabledIf(w -> scan.getIntValue() < multiblock.plan.chunkCount));
         list.child(
             IKey.dynamic(() -> translateToLocalFormatted("machine.tardis.gui.arrays", arrays.getIntValue()))
                 .asWidget()
@@ -80,7 +82,8 @@ final class TardisGui extends MTMultiMachineBaseGui<MTTardisBox> {
                     plasma.getLongValue(),
                     required.getLongValue()))
                 .asWidget()
-                .fullWidth());
+                .fullWidth()
+                .setEnabledIf(w -> required.getLongValue() > plasma.getLongValue()));
         list.child(
             IKey.dynamic(
                 () -> translateToLocalFormatted(

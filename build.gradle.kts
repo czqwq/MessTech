@@ -13,7 +13,7 @@ minecraft {
 }
 
 // Keep the read-only guest filesystem independent of the host filesystem and of jar directory entries.
-val oc2Scripts by tasks.registering(Zip::class) {
+val oc2Scripts = tasks.register<Zip>("oc2Scripts") {
     from("src/main/resources/assets/oc2/scripts")
     exclude("**/__pycache__/**", "**/*.pyc", "**/*.pyo")
     archiveFileName.set("scripts.zip")
@@ -35,7 +35,8 @@ val heightRelease = heightLib.file("extendedheight-1.1.4.jar")
 val heightExcludes = listOf(
     "io/github/extendedheight/ExtendedHeightMod.class",
     "io/github/extendedheight/core/EhLoadingPlugin.class",
-    "io/github/extendedheight/mixins/early/MixinChunkProviderServerLayout.class"
+    "io/github/extendedheight/mixins/early/MixinChunkProviderServerLayout.class",
+    "io/github/extendedheight/mixins/early/MixinWorld.class"
 )
 
 tasks.jar {

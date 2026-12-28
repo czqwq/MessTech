@@ -4,54 +4,99 @@ import java.io.DataInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
+import java.util.Comparator;
+import java.util.stream.IntStream;
 import java.util.zip.GZIPInputStream;
 
 /** Shared column index over the vertical runs exported by docs/tardis/export-blueprint.cjs. */
 final class TardisBlueprint {
 
-    static final int RADIUS = 512;
-    static final int WIDTH = RADIUS * 2 + 1;
-    static final int HEIGHT = 249;
-    static final int BLOCKS = 9_836_041;
     static final int CONTROLLER = 22;
-    static final int CONTROLLER_Y = 22;
-    static final int CONTROLLER_Z = 61;
-    static final int EYE_Y = 110;
 
-    private final int[] columns = new int[WIDTH * WIDTH];
+    final int radius;
+    final int width;
+    final int height;
+    final int blocks;
+    final int controllerY;
+    final int controllerZ;
+    final int eyeY;
+    final int side;
+    final int chunkCount;
+    final String controllerKey;
+    private final int[] order;
+    private final int[] columns;
     private final byte[] runs;
     private final int[] counts = new int[27];
 
-    private static class Holder {
-
-        private static final TardisBlueprint INSTANCE = load();
+    // Only the registered prototypes load a blueprint. Placed controllers share their prototype's index.
+    static TardisBlueprint standard() {
+        return new TardisBlueprint(
+            "tardis-standard.bin.gz",
+            128,
+            161,
+            852_191,
+            14,
+            41,
+            71,
+            "machine.tardis.structure.controller");
     }
 
-    static TardisBlueprint get() {
-        return Holder.INSTANCE;
+    static TardisBlueprint legacy() {
+        return new TardisBlueprint("tardis.bin.gz", 512, 249, 9_836_041, 22, 61, 110, "machine.tardis.legacy.controller");
     }
 
-    private static TardisBlueprint load() {
-        try (InputStream resource = TardisBlueprint.class
-            .getResourceAsStream("/assets/messtech/structures/tardis.bin.gz")) {
-            if (resource == null) throw new IOException("Missing TARDIS blueprint");
+    private TardisBlueprint(String file, int radius, int height, int blocks, int controllerY, int controllerZ, int eyeY,
+        String controllerKey) {
+        this.radius = radius;
+        this.width = radius * 2 + 1;
+        this.height = height;
+        this.blocks = blocks;
+        this.controllerY = controllerY;
+        this.controllerZ = controllerZ;
+        this.eyeY = eyeY;
+        this.controllerKey = controllerKey;
+        side = 2 * radius / 16 + 1;
+        chunkCount = side * side;
+        order = IntStream.range(0, chunkCount)
+            .boxed()
+            .sorted(Comparator.comparingInt(this::radiusSquared))
+            .mapToInt(Integer::intValue)
+            .toArray();
+        columns = new int[width * width];
+        try (InputStream resource = TardisBlueprint.class.getResourceAsStream("/assets/messtech/structures/" + file)) {
+            if (resource == null) throw new IOException("Missing TARDIS blueprint " + file);
             try (DataInputStream input = new DataInputStream(new GZIPInputStream(resource))) {
-                return new TardisBlueprint(input);
+                if (input.readInt() != 0x54444231 || input.readInt() != blocks) {
+                    throw new IOException("Invalid TDB1 header");
+                }
+                int length = input.readInt();
+                if (length < columns.length || length > columns.length + 3 * blocks) {
+                    throw new IOException("Bad TDB1 size");
+                }
+                runs = new byte[length];
+                input.readFully(runs);
+                if (input.read() != -1) throw new IOException("Trailing blueprint data");
+                indexColumns();
             }
         } catch (IOException e) {
-            throw new UncheckedIOException(e);
+            throw new UncheckedIOException("Cannot load " + file, e);
         }
     }
 
-    TardisBlueprint(DataInputStream input) throws IOException {
-        if (input.readInt() != 0x54444231 || input.readInt() != BLOCKS) throw new IOException("Invalid TDB1 header");
-        int length = input.readInt();
-        if (length < columns.length || length > columns.length + 3 * BLOCKS) throw new IOException("Bad TDB1 size");
-        runs = new byte[length];
-        input.readFully(runs);
-        if (input.read() != -1) throw new IOException("Trailing blueprint data");
+    private int radiusSquared(int index) {
+        int x = index % side - side / 2;
+        int z = index / side - side / 2;
+        return x * x + z * z;
+    }
+
+    int orderedChunk(int position) {
+        return order[position];
+    }
+
+    private void indexColumns() throws IOException {
+        int length = runs.length;
         int offset = 0;
-        int blocks = 0;
+        int indexed = 0;
         for (int c = 0; c < columns.length; c++) {
             if (offset >= length) throw new IOException("Truncated column");
             columns[c] = offset;
@@ -62,15 +107,21 @@ final class TardisBlueprint {
                 int start = unsigned(offset++);
                 int end = unsigned(offset++);
                 int id = unsigned(offset++);
-                if (start <= previous || end < start || end >= HEIGHT || id == 0 || id >= counts.length) {
+                if (start <= previous || end < start || end >= height || id == 0 || id >= counts.length) {
                     throw new IOException("Invalid run at column " + c);
                 }
                 previous = end;
                 counts[id] += end - start + 1;
-                blocks += end - start + 1;
+                indexed += end - start + 1;
             }
         }
-        if (offset != length || blocks != BLOCKS || material(0, CONTROLLER_Y, CONTROLLER_Z) != CONTROLLER) {
+        if (offset != length || indexed != blocks || counts[CONTROLLER] != 1
+            || material(0, controllerY, controllerZ) != CONTROLLER
+            || counts[23] != 1 || material(-9, controllerY, controllerZ) != 23
+            || counts[24] != 2 || material(-6, controllerY, controllerZ) != 24 || material(-3, controllerY, controllerZ) != 24
+            || counts[25] != 1 || material(4, controllerY, controllerZ) != 25
+            || counts[26] != 1 || material(8, controllerY, controllerZ) != 26
+            || material(0, eyeY, 0) != 0) {
             throw new IOException("TARDIS dimensions or controller mismatch");
         }
     }
@@ -84,18 +135,32 @@ final class TardisBlueprint {
     }
 
     private int column(int x, int z) {
-        if (x < -RADIUS || x > RADIUS || z < -RADIUS || z > RADIUS) return -1;
-        return columns[(z + RADIUS) * WIDTH + x + RADIUS];
+        if (x < -radius || x > radius || z < -radius || z > radius) return -1;
+        return columns[(z + radius) * width + x + radius];
     }
 
     int material(int x, int y, int z) {
         int i = column(x, z);
-        if (i < 0 || y < 0 || y >= HEIGHT) return 0;
+        if (i < 0 || y < 0 || y >= height) return 0;
         for (int n = unsigned(i++); n > 0; n--, i += 3) {
             if (y < unsigned(i)) return 0;
             if (y <= unsigned(i + 1)) return unsigned(i + 2);
         }
         return 0;
+    }
+
+    // Expand only a preview tile and its one-block border. Empty runs are implicit in the cleared buffer.
+    void previewColumn(int x, int z, byte[] cells, int offset, int stride, int layer) {
+        if (layer >= 0) {
+            cells[offset] = (byte) material(x, layer, z);
+            return;
+        }
+        int i = column(x, z);
+        if (i < 0) return;
+        for (int n = unsigned(i++); n > 0; n--, i += 3) {
+            int end = unsigned(i + 1);
+            for (int y = unsigned(i); y <= end; y++) cells[offset + stride * y] = runs[i + 2];
+        }
     }
 
     /**
@@ -110,7 +175,7 @@ final class TardisBlueprint {
         private int column;
         private int remainingRuns;
         private int next;
-        private int end;
+        private int bottom;
         int x;
         int y;
         int z;
@@ -123,8 +188,23 @@ final class TardisBlueprint {
             nextRun();
         }
 
+        // Look ahead without committing the construction cursor until the StructureLib walk succeeds.
+        Cursor(Cursor source) {
+            layout = source.layout;
+            originX = source.originX;
+            originZ = source.originZ;
+            column = source.column;
+            remainingRuns = source.remainingRuns;
+            next = source.next;
+            bottom = source.bottom;
+            x = source.x;
+            y = source.y;
+            z = source.z;
+            id = source.id;
+        }
+
         void advance() {
-            if (++y > end) nextRun();
+            if (--y < bottom) nextRun();
         }
 
         private void nextRun() {
@@ -137,12 +217,18 @@ final class TardisBlueprint {
                 z = originZ + (column >> 4);
                 column++;
                 next = column(layout.modelX(x, z), layout.modelZ(x, z));
-                if (next >= 0) remainingRuns = unsigned(next++);
+                // Place each column from the top, so each solid block below it does not raise the
+                // skylight height map again. This matters especially for columns reaching Y=1023.
+                if (next >= 0) {
+                    remainingRuns = unsigned(next);
+                    next += 1 + remainingRuns * 3;
+                }
             }
             remainingRuns--;
-            y = layout.floor() + unsigned(next++);
-            end = layout.floor() + unsigned(next++);
-            id = unsigned(next++);
+            next -= 3;
+            bottom = layout.floor() + unsigned(next);
+            y = layout.floor() + unsigned(next + 1);
+            id = unsigned(next + 2);
         }
     }
 }

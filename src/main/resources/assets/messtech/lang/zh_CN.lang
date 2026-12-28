@@ -1951,6 +1951,7 @@ machine.megacircuit.count=§b已录入压印 §f%s §b种
 machine.megacircuit.learned=§a已录入新压印，共 %s 种
 machine.megacircuit.duplicate=§e已有此压印，未消耗。共 %s 种
 machine.tardis.name=塔迪斯の盒
+machine.tardis.legacy.name=塔迪斯の盒（旧版）
 machine.tardis.machinetype=鸿蒙之眼 · Mega
 machine.tardis.tooltip.desc=§7塔迪斯の盒的控制方块
 machine.tardis.tooltip.flavour=§b门后有一整个宇宙。门外还有三道环。
@@ -1964,9 +1965,10 @@ machine.tardis.tooltip.power.circuit=§7· §e输入总线§7中首个§e集成�
 machine.tardis.tooltip.power.debit=§7· 每档整批总耗电 §b×4§7，工时 §a÷4§7，开工时从无线电网预扣，完工不返电
 machine.tardis.tooltip.power.limit=§7· 工时向上取整，至少 §b1 tick§7，§c达到下限后升档仍增加耗电
 machine.tardis.tooltip.details=§d空闲时用剪线钳取回星阵，螺丝刀切换鸿蒙之眼投影
-machine.tardis.tooltip.details.hint=§d投影仅显示正门附近。创造建造再次触发可暂停或续建
-machine.tardis.structure.controller=正门第 23 层，主控 Y=22–29，距中轴 61 格
-machine.tardis.structure.height=结构超出世界边界，请在 Y=22–29 放置主控
+machine.tardis.tooltip.details.hint=§d投影仅显示正门附近。创造模式触发一次即可自动搭建，遇阻后清障再触发
+machine.tardis.structure.controller=正门第 15 层，距中轴 41 格。256 格世界 Y=14–109，1024 格世界 Y=14–877
+machine.tardis.legacy.controller=旧版正门第 23 层，距中轴 61 格。256 格世界 Y=22–29，1024 格世界 Y=22–797
+machine.tardis.structure.height=结构超出世界边界，主控高度须在 Y=%s–%s，四周需留出完整占地
 machine.tardis.structure.ports=请检查正门五个仓位，输入侧仅接受实体仓和总线
 machine.tardis.structure.building=正在分区建造塔迪斯の盒
 machine.tardis.structure.scanning=正在分区校验塔迪斯の盒
