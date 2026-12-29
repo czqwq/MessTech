@@ -6,6 +6,7 @@ import net.minecraft.client.resources.IReloadableResourceManager;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.item.ItemStack;
+import net.minecraft.util.StatCollector;
 import net.minecraft.world.World;
 import net.minecraftforge.client.ClientCommandHandler;
 import net.minecraftforge.client.MinecraftForgeClient;
@@ -29,6 +30,7 @@ import com.MessTech.common.gui.GuiUltimatePatternTerminal;
 import com.MessTech.common.items.MTFuelRodItemRenderer;
 import com.MessTech.common.items.MTItems;
 import com.MessTech.common.items.MTNACComponentItemRenderer;
+import com.MessTech.common.items.MTTranscendentComponent;
 import com.MessTech.common.machine.AIC.RenderAICCore;
 import com.MessTech.common.machine.AIC.TileEntityAICCore;
 import com.MessTech.common.machine.steam.MTSteamGogglesHud;
@@ -45,7 +47,9 @@ import appeng.util.Platform;
 import cpw.mods.fml.client.FMLClientHandler;
 import cpw.mods.fml.client.registry.ClientRegistry;
 import cpw.mods.fml.client.registry.RenderingRegistry;
+import cpw.mods.fml.common.event.FMLPostInitializationEvent;
 import cpw.mods.fml.common.event.FMLPreInitializationEvent;
+import gregtech.common.tileentities.machines.multi.nanochip.util.CircuitComponent;
 
 public class ClientProxy extends CommonProxy {
 
@@ -118,6 +122,21 @@ public class ClientProxy extends CommonProxy {
         // NEI-only recipe pools a remote client cannot get from the server: built once on the first client tick.
         MTClientRecipePools.init();
 
+    }
+
+    @Override
+    public void postInit(FMLPostInitializationEvent event) {
+        super.postInit(event);
+        for (MTTranscendentComponent entry : MTTranscendentComponent.values()) {
+            CircuitComponent component = entry.component();
+            String key = component.nameKey + ".tooltip";
+            MTAnimatedTooltipHandler
+                .addItemTooltip(component.getFakeStack(1), () -> StatCollector.translateToLocal(key));
+            if (component.realComponent != null) {
+                MTAnimatedTooltipHandler
+                    .addItemTooltip(component.realComponent.get(), () -> StatCollector.translateToLocal(key));
+            }
+        }
     }
 
     @Override

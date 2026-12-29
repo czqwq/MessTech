@@ -96,6 +96,7 @@ import thaumicenergistics.api.ThEApi;
 public class GTRecipes {
 
     public static void loadRecipes() {
+        MTTranscendentCircuitRecipes.register();
         MEOreStorageDiskRecipes.register();
         GameRegistry.addShapelessRecipe(
             MTItemList.MTResearchHolder.get(1),

@@ -81,6 +81,7 @@ public class MTNACComponentItem extends Item {
     @SideOnly(Side.CLIENT)
     public void getSubItems(Item item, CreativeTabs tab, List list) {
         for (CircuitComponent component : CircuitComponent.VALUES) {
+            if (MTTranscendentComponent.isNacOnly(component)) continue;
             list.add(getStack(component, 1));
         }
     }
@@ -96,7 +97,7 @@ public class MTNACComponentItem extends Item {
     @SideOnly(Side.CLIENT)
     public void registerIcons(IIconRegister register) {
         for (CircuitComponent component : CircuitComponent.VALUES) {
-            if (component.iconString != null) {
+            if (component.iconString != null && !MTTranscendentComponent.isNacOnly(component)) {
                 iconMap.put(
                     component.metaId,
                     register.registerIcon(Mods.GregTech.ID + TEXTURE_LOCATION + component.iconString));

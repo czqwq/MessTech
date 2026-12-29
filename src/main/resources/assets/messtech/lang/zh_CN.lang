@@ -1227,7 +1227,10 @@ gt.metatool.messtech.100.tooltip=按住左键以拆卸机器
 # 字段的 tooltip 键是在后面加 ".tooltip"。
 messtech.config.general=通用
 messtech.config.general.enable_extended_height=启用扩展建筑高度
-messtech.config.general.enable_extended_height.tooltip=将新旧维度扩展至 1024 格并关闭 ArchaicFix 的 Phosphor。重启后生效。已扩高的存档需要保持启用。
+messtech.config.general.enable_extended_height.tooltip=将新旧维度扩展至 1024 格并关闭 ArchaicFix 的 Phosphor。重启后生效。关闭时，已扩高的存档可在确认备份后以 256 格兼容模式打开。
+messtech.height.confirm=此存档已扩高，但当前未启用扩展高度。\n\n是否先备份整个存档，再以 Y=0～255 继续？\n范围外的方块和实体将保留并暂停运行。\n越界玩家将尝试回到安全地面。\n\n要使用完整高度，请取消并启用扩展高度后重启。
+messtech.height.unsupported=此存档使用立方区块或高度信息异常。\n无法安全转换，已停止加载。\n请检查存档并启用对应的高度补丁。
+messtech.height.backup_failed=无法完整备份扩高存档，已停止加载。\n请检查磁盘空间、目录权限和日志。
 messtech.config.general.height_excluded_dimensions=不扩展建筑高度的维度
 messtech.config.general.height_excluded_dimensions.tooltip=填入不参与扩高的维度 ID，留空时覆盖所有维度。已扩高的维度不会降低高度。
 messtech.config.general.default_batch_mode=默认批处理模式
@@ -1989,4 +1992,24 @@ GT5U.gui.text.recipe_result.mt_tardis_pending=§e正在等待 ME 接收剩余产
 GT5U.gui.text.recipe_result.mt_tardis_saved=§c无法读取已付费批次，已保留原始数据并暂停
 GT5U.gui.text.recipe_result.mt_tardis_owner=§c无线电网缺少机器所有者
 GT5U.gui.text.recipe_result.mt_tardis_range=§c配方数量超出可结算范围，未扣电
+
+# NAC 超时空电路
+messtech.nac.MTPhaseWafer=超时空相位晶圆
+messtech.nac.MTUnsyncedCore=未同步超时空核心
+messtech.nac.MTTranscendentCore=超时空核心
+messtech.nac.MTTranscendentBoard=超时空基板
+messtech.nac.MTTranscendentFrame=超时空封装框
+messtech.nac.MTTranscendentProcessor=超时空处理器
+messtech.nac.MTTranscendentAssembly=超时空集群
+messtech.nac.MTTranscendentComputer=超时空超级计算机
+messtech.nac.MTTranscendentMainframe=超时空主机
+messtech.nac.MTPhaseWafer.tooltip=§7每一个切面，都保存着同一段计算的不同未来。
+messtech.nac.MTUnsyncedCore.tooltip=§7它已经完成了运算，只是结果还没有抵达现在。
+messtech.nac.MTTranscendentCore.tooltip=§7将无数个瞬间压缩在同一个时钟周期之中。
+messtech.nac.MTTranscendentBoard.tooltip=§7最短的布线路径，或许存在于另一个维度。
+messtech.nac.MTTranscendentFrame.tooltip=§7请确保其中的每一个元件都处于同一个现在。
+messtech.nac.MTTranscendentProcessor.tooltip=§7在时钟信号抵达之前完成运算。
+messtech.nac.MTTranscendentAssembly.tooltip=§7数以亿计的处理器，共享着同一个瞬间。
+messtech.nac.MTTranscendentComputer.tooltip=§7它能够同时计算所有可能发生的未来。
+messtech.nac.MTTranscendentMainframe.tooltip=§7当时间成为计算资源，因果律也不过是一条指令。
 

@@ -22,6 +22,7 @@ import net.minecraftforge.oredict.OreDictionary;
 import com.MessTech.common.items.MTItemList;
 import com.MessTech.common.items.MTNACComponentItem;
 import com.MessTech.common.items.MTNACComponentItems;
+import com.MessTech.common.items.MTTranscendentComponent;
 import com.MessTech.init.MessTech;
 import com.gtnewhorizons.modularui.api.drawable.UITexture;
 
@@ -639,7 +640,8 @@ public final class MTRecipeMaps {
 
         RecipeCategory defaultCategory = nanoScaleFoundryConversionRecipes.getDefaultRecipeCategory();
         for (CircuitComponent component : CircuitComponent.VALUES) {
-            if (component.isProcessed || component.realComponent == null) continue;
+            if (component.isProcessed || component.realComponent == null
+                || MTTranscendentComponent.isNacOnly(component)) continue;
             ItemStack real = component.realComponent.get();
             if (real == null) continue;
             GTRecipeBuilder.builder()
@@ -698,7 +700,7 @@ public final class MTRecipeMaps {
 
         List<GTRecipe> generated = new ArrayList<>(assemblyRecipes.size());
         for (GTRecipe assembly : assemblyRecipes) {
-            if (!assembly.mEnabled) continue;
+            if (!assembly.mEnabled || isNacOnlyRecipe(assembly)) continue;
             GTRecipe flat;
             try {
                 flat = flattenAssemblyToOneStepPool(assembly);
@@ -1269,7 +1271,8 @@ public final class MTRecipeMaps {
                     if (recipe.getOutputChance(slot) < 10000) continue;
                     ItemStack output = recipe.mOutputs[slot];
                     if (output == null || output.stackSize <= 0
-                        || MTNACComponentItems.getPacketComponent(output) != component) continue;
+                        || MTNACComponentItems.getPacketComponent(output) != component
+                        || isNacOnlyRecipe(recipe)) continue;
                     Producer producer = new Producer(recipe, map, output.stackSize);
                     ctx.producerCache.put(component, producer);
                     return producer;
@@ -1374,13 +1377,26 @@ public final class MTRecipeMaps {
 
     private static final Map<RecipeMap<?>, Set<GTRecipe>> copiedNanoScaleRecipes = new IdentityHashMap<>();
 
+    // Includes both directions of control-room conversion and GT's hidden executable matrix recipes.
+    private static boolean isNacOnlyRecipe(GTRecipe recipe) {
+        return containsNacOnlyPacket(recipe.mInputs) || containsNacOnlyPacket(recipe.mOutputs);
+    }
+
+    private static boolean containsNacOnlyPacket(ItemStack[] stacks) {
+        if (stacks == null) return false;
+        for (ItemStack stack : stacks) {
+            if (MTTranscendentComponent.isNacOnly(MTNACComponentItems.getPacketComponent(stack))) return true;
+        }
+        return false;
+    }
+
     /** Appends source recipes once, including additions made after the first pool population call. */
     private static void copyNanoScalePool(RecipeMap<?> source, RecipeMap<RecipeMapBackend> target) {
         Set<GTRecipe> copied = copiedNanoScaleRecipes
             .computeIfAbsent(source, ignored -> java.util.Collections.newSetFromMap(new IdentityHashMap<>()));
         RecipeCategory defaultCategory = target.getDefaultRecipeCategory();
         for (GTRecipe recipe : source.getAllRecipes()) {
-            if (copied.contains(recipe)) continue;
+            if (copied.contains(recipe) || isNacOnlyRecipe(recipe)) continue;
             Object[] inputs = Arrays.copyOf(replaceFakeItems(recipe.mInputs), recipe.mInputs.length, Object[].class);
             if (recipe instanceof GTRecipe.GTRecipe_WithAlt alt && alt.mOreDictAlt != null) {
                 for (int i = 0; i < Math.min(inputs.length, alt.mOreDictAlt.length); i++) {

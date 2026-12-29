@@ -50,7 +50,8 @@ tasks.jar {
     }
     from("src/main/java") {
         include("io/github/extendedheight/**/*.java", "com/MessTech/asm/HeightLoadingPlugin.java",
-            "com/MessTech/init/MTWorldHeight.java", "com/MessTech/common/mixin/early/*Height*.java")
+            "com/MessTech/init/MTWorldHeight.java", "com/MessTech/init/MTHeight*.java",
+            "com/MessTech/common/mixin/early/*Height*.java")
         into("META-INF/extendedheight/integration")
     }
 }

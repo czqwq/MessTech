@@ -18,6 +18,13 @@ import cpw.mods.fml.relauncher.Side;
 @SuppressWarnings("unused")
 public enum Mixins {
 
+    TRANSCENDENT_CIRCUITS(new MixinClass("CircuitComponentInvoker").setClass("CircuitComponentInvoker")
+        .setPhase(Phase.LATE)
+        .addTargetMod(TargetMod.GREGTECH),
+        new MixinClass("MixinCircuitComponent_Transcendent").setClass("MixinCircuitComponent_Transcendent")
+            .setPhase(Phase.LATE)
+            .addTargetMod(TargetMod.GREGTECH)),
+
     TARDIS_PREVIEW(new MixinClass("MixinGuiMultiblockHandler_Tardis").setClass("MixinGuiMultiblockHandler_Tardis")
         .setPhase(Phase.LATE)
         .addTargetMod(TargetMod.BLOCK_RENDERER)

@@ -1,5 +1,7 @@
 # NAC Module 数值与加成整理
 
+新增产线见 [NAC 超时空电路线](transcendent-circuits.md)，含母版消耗、模块配比、外壳等级及存档注意事项。
+
 > 用途：Nano-Scale Foundry / 后续 AIO 机器定数值参考。
 > 来源：GT5U `MTENanochipAssemblyModuleBase`、各模块源码、`en_US.lang` 的 `GT5U.tooltip.nac.module.*`。
 >

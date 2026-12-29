@@ -1230,7 +1230,10 @@ gt.metatool.messtech.100.tooltip=Hold left-click to dismantle machines
 # ("%mod.config.%cat.%field", lowercase); the field that the tooltip belongs to gets ".tooltip" appended.
 messtech.config.general=General
 messtech.config.general.enable_extended_height=Enable Extended Height
-messtech.config.general.enable_extended_height.tooltip=Extend new and existing dimensions to 1024 blocks and disable ArchaicFix Phosphor. Restart required. Extended saves require this option.
+messtech.config.general.enable_extended_height.tooltip=Extend new and existing dimensions to 1024 blocks and disable ArchaicFix Phosphor. Restart required. When disabled, extended saves can open in 256-block mode after confirmation and backup.
+messtech.height.confirm=This save uses Extended Height, which is disabled.\n\nBack up the entire save and continue at Y=0-255?\nBlocks and entities outside this range stay frozen.\nPlayers outside it may move to safe ground.\n\nFor full height, cancel, enable Extended Height\nand restart the game or server.
+messtech.height.unsupported=This save uses cubic storage or invalid height data.\nLoading stopped to protect the save.\nCheck the save and enable the correct height mod.
+messtech.height.backup_failed=Could not back up the entire extended save.\nLoading stopped. Check disk space, permissions\nand the log for details.
 messtech.config.general.height_excluded_dimensions=Dimensions Excluded from Extended Height
 messtech.config.general.height_excluded_dimensions.tooltip=Skip these dimension IDs during height extension. An empty list includes all dimensions. Previously extended dimensions keep their height.
 messtech.config.general.default_batch_mode=Default Batch Mode
@@ -1992,4 +1995,24 @@ GT5U.gui.text.recipe_result.mt_tardis_pending=§eWaiting for ME to accept remain
 GT5U.gui.text.recipe_result.mt_tardis_saved=§cCannot read prepaid batch. Original data retained, processing paused
 GT5U.gui.text.recipe_result.mt_tardis_owner=§cMissing machine owner for wireless power
 GT5U.gui.text.recipe_result.mt_tardis_range=§cRecipe quantity outside supported range. No EU charged
+
+# NAC Transcendent circuits
+messtech.nac.MTPhaseWafer=Transcendent Phase Wafer
+messtech.nac.MTUnsyncedCore=Unsynchronized Transcendent Core
+messtech.nac.MTTranscendentCore=Transcendent Core
+messtech.nac.MTTranscendentBoard=Transcendent Circuit Board
+messtech.nac.MTTranscendentFrame=Transcendent Encasement
+messtech.nac.MTTranscendentProcessor=Transcendent Processor
+messtech.nac.MTTranscendentAssembly=Transcendent Assembly
+messtech.nac.MTTranscendentComputer=Transcendent Supercomputer
+messtech.nac.MTTranscendentMainframe=Transcendent Mainframe
+messtech.nac.MTPhaseWafer.tooltip=§7Each slice holds a different future for the same calculation.
+messtech.nac.MTUnsyncedCore.tooltip=§7The calculation is complete. The result has yet to reach the present.
+messtech.nac.MTTranscendentCore.tooltip=§7Countless instants compressed into a single clock cycle.
+messtech.nac.MTTranscendentBoard.tooltip=§7The shortest path between two pins might lie in another dimension.
+messtech.nac.MTTranscendentFrame.tooltip=§7Make sure all components share the same present.
+messtech.nac.MTTranscendentProcessor.tooltip=§7Finishes the calculation before the clock signal arrives.
+messtech.nac.MTTranscendentAssembly.tooltip=§7Hundreds of millions of processors share a single instant.
+messtech.nac.MTTranscendentComputer.tooltip=§7Computes every possible future at once.
+messtech.nac.MTTranscendentMainframe.tooltip=§7With time as a computing resource, causality is just another instruction.
 

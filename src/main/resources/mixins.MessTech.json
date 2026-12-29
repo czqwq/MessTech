@@ -10,7 +10,9 @@
     "MixinEntityPlayer_Sustenance",
     "MixinFoodStats_Nourishment",
     "MixinWorldProvider_ExtendedHeight",
-    "MixinSaveHandler_HeightGuard"
+    "MixinSaveHandler_HeightGuard",
+    "MixinAnvilChunkLoader_HeightCompatibility",
+    "MixinChunk_HeightCompatibility"
   ],
   "client": [
     "MixinBatchingFontRenderer_TextEffect",

@@ -97,6 +97,7 @@ public class CommonProxy implements IGuiHandler {
             throw new RuntimeException("Failed to register the MessTech configuration", e);
         }
         if (Loader.isModLoaded("extendedheight")) MinecraftForge.EVENT_BUS.register(new MTWorldHeight());
+        else MTHeightCompatibility.register();
         MTNetwork.register();
         NetworkRegistry.INSTANCE.registerGuiHandler(MessTech.instance, this);
         MTItems.registerItems();
