@@ -1071,6 +1071,19 @@ waiting. Saving again during this window keeps the tiers absent so the next load
   tier, so the wireless upgrade is priced as a UIV build.
 
 ### MTNanoScaleFoundry and the one-step circuit pool
+- **NanoCore Talk / 与纳米核心交谈** opens from the machine button row. `MTNanoScaleFoundryGui` attaches
+  `IPanelHandler.simple` only on the client. `client/nanocoretalk/NanoCoreTalkPanel` mirrors GT5U's private
+  NAC scrolling terminal and Enter/exit input. Keep all chat and settings fields out of machine sync and NBT.
+  `TalkStore` saves plain-text settings in `%USERPROFILE%/.messtech/nanocore-talk.json` (fallback `user.home`)
+  and one `chat/<UUID>/messages.json` per conversation under that directory. History reopens a session,
+  including its context. New sessions start empty. Changing the service URL or key also starts a new session.
+- `TalkApi` posts directly to the configured HTTPS service or HTTP loopback on a worker thread. A bare host
+  defaults to `/v1`. Chat uses `/chat/completions` and `reasoning_effort`, Responses uses `/responses` and
+  `reasoning.effort`. Auto omits effort. Select levels supported by the configured provider. Context includes
+  recent completed turns up to 48,000 characters with the current question. Caching enables a session
+  `prompt_cache_key` plus up to 32 identical-request replies for 10 minutes in memory per saved configuration.
+  Disable caching for providers that reject the extra parameter. Requests specify `store: false`, but the
+  configured provider still receives the context and controls its own data retention.
 - Registered as `32411`, extends `MTMultiThreadMachineBase`; `structure_string` passed through `transpose` defines
   the 32x64x32 structure (width x height x depth).
 - 11 threads/circuits 1-11 = the 11 normal NAC pools (`getMaxThreadCount()` = 11); the old 12th thread is gone - the

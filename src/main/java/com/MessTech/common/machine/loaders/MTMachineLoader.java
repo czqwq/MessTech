@@ -286,7 +286,8 @@ public class MTMachineLoader {
         AuthorDynamic.registerOn(AuthorDynamic.author_czqwq(), MTItemList.MTReactorLegacy.get(1));
 
         MTItemList.MTReactor.set(
-            new MTReactor(MT_ID + 99, "MTVerticalReactor", translateToLocal("machine.mtreactor.name")).getStackForm(1L));
+            new MTReactor(MT_ID + 99, "MTVerticalReactor", translateToLocal("machine.mtreactor.name"))
+                .getStackForm(1L));
         AuthorDynamic.registerOn(AuthorDynamic.author_czqwq(), MTItemList.MTReactor.get(1));
 
         // GT++/GoodGenerator ports: the Large Processing Factory and the Large Essentia Generator.

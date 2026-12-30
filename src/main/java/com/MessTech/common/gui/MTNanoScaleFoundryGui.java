@@ -6,6 +6,7 @@ import java.util.Map;
 import net.minecraft.util.EnumChatFormatting;
 import net.minecraft.util.StatCollector;
 
+import com.MessTech.client.nanocoretalk.NanoCoreTalkPanel;
 import com.MessTech.common.gui.base.MTMultiThreadMachineGui;
 import com.MessTech.common.machine.MTNanoScaleFoundry;
 import com.cleanroommc.modularui.api.IPanelHandler;
@@ -45,6 +46,25 @@ public class MTNanoScaleFoundryGui extends MTMultiThreadMachineGui<MTNanoScaleFo
 
     public MTNanoScaleFoundryGui(MTNanoScaleFoundry multiblock) {
         super(multiblock);
+    }
+
+    @Override
+    protected Flow createLeftPanelGapRow(ModularPanel parent, PanelSyncManager syncManager) {
+        Flow row = super.createLeftPanelGapRow(parent, syncManager);
+        ButtonWidget<?> talk = new ButtonWidget<>().size(70, 18)
+            .marginLeft(2)
+            .overlay(
+                IKey.lang("machine.nanocore.talk.title")
+                    .scale(0.85f));
+        // Keep the same button on both sides. Only the client constructs the unsynced panel.
+        if (syncManager.isClient()) {
+            IPanelHandler local = IPanelHandler.simple(parent, (main, player) -> NanoCoreTalkPanel.create(main), true);
+            talk.onMousePressed(button -> {
+                local.openPanel();
+                return true;
+            });
+        }
+        return row.child(talk);
     }
 
     @Override
