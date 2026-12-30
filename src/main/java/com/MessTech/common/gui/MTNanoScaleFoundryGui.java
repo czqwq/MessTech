@@ -413,10 +413,12 @@ public class MTNanoScaleFoundryGui extends MTMultiThreadMachineGui<MTNanoScaleFo
                     .scale(0.7f));
             row.child(
                 Flow.row()
-                    .size(170, 18)
+                    .fullWidth()
+                    .height(18)
                     .childPadding(4)
                     .child(
-                        new TextWidget<>(IKey.dynamic(() -> boardStatusText(tankType))).size(116, 18)
+                        new TextWidget<>(IKey.dynamic(() -> boardStatusText(tankType))).expanded()
+                            .height(18)
                             .scale(0.7f))
                     .child(
                         new ButtonWidget<>().size(50, 18)
