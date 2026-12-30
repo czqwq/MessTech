@@ -72,13 +72,11 @@ import mcp.mobius.waila.api.IWailaDataAccessor;
  * they are real Space Elevator project modules rather than machines standing next to one. Each subclass builds the
  * elevator's module slot via {@link #buildModuleStructure} - only a controller standing on such a slot is registered.
  * <p>
- * Two elevators can mount these modules: GT5U's own Space Elevator calls {@code connect(TileEntitySpaceElevator)},
- * while MessTech's copied {@link MTSpaceElevator} calls {@link #connectToElevator(MTSpaceElevator)}. Whichever one
- * takes the module in is remembered and read back by {@link #isMountedOnFormedElevator()}; the module is disconnected
- * when its elevator stops working.
+ * The elevator checks {@link #getNeededMotorTier()} before connecting a module. GT5U and MessTech also pass the
+ * controller for shared computation and plasma. Other elevators such as GTNL's Super Space Elevator use
+ * {@link #connect()} and leave those resources to the module.
  * <p>
- * The module is 2 wide, 5 long and 2 deep, so only the rotations the elevator's own modules use fit the slot. Power
- * comes from the GT wireless network, not from the elevator's internal EU buffer.
+ * The module uses the native 1 x 5 x 2 slot and draws power from the GT wireless network.
  */
 @Getter
 public abstract class SpaceModuleInfinityBase<T extends SpaceModuleInfinityBase<T>> extends TileEntityModuleBase
@@ -90,6 +88,10 @@ public abstract class SpaceModuleInfinityBase<T extends SpaceModuleInfinityBase<
     protected TileEntitySpaceElevator parentElevator;
     /** @return the MessTech Space Elevator that mounted this module, or null. */
     protected MTSpaceElevator messTechElevator;
+
+    // GTNL renews connect() every 20 ticks but can silently skip a module after a motor downgrade.
+    private static final int PARENTLESS_CONNECTION_TIMEOUT = 40;
+    private int parentlessTicksRemaining;
 
     private int crossRecipeParallel = 1;
     protected boolean shutdownRequestedDuringBatch = false;
@@ -191,9 +193,9 @@ public abstract class SpaceModuleInfinityBase<T extends SpaceModuleInfinityBase<
         return tModuleTier;
     }
 
-    /** @return true while linked to either a GT5U or a MessTech Space Elevator. */
+    /** @return the native connection state, including elevators that supply no controller reference. */
     public boolean hasLinkedElevator() {
-        return parentElevator != null || messTechElevator != null;
+        return isConnected();
     }
 
     /** @return true when the linked elevator has computation (data input) hatches of its own. */
@@ -220,12 +222,13 @@ public abstract class SpaceModuleInfinityBase<T extends SpaceModuleInfinityBase<
         return parentElevator == null ? List.of() : parentElevator.getElevatorInputHatches();
     }
 
-    /** @return true while mounted on a formed elevator whose motor tier is at least {@code getNeededMotorTier()}. */
+    /** A no-argument connection confirms the elevator's tier check. Recheck live tiers when available. */
     public boolean isMountedOnFormedElevator() {
+        if (!isConnected()) return false;
         if (messTechElevator != null) {
             return messTechElevator.getMotorTier() >= getNeededMotorTier();
         }
-        return parentElevator != null && parentElevator.getMotorTier() >= getNeededMotorTier();
+        return parentElevator == null || parentElevator.getMotorTier() >= getNeededMotorTier();
     }
 
     /**
@@ -399,21 +402,36 @@ public abstract class SpaceModuleInfinityBase<T extends SpaceModuleInfinityBase<
     // region Native module lifecycle
 
     @Override
+    public void connect() {
+        linkElevator(null, null);
+    }
+
+    @Override
     public void connect(TileEntitySpaceElevator parent) {
-        this.parentElevator = parent;
-        this.messTechElevator = null;
-        super.connect(parent);
+        linkElevator(parent, null);
     }
 
     @Override
     public void connectToElevator(MTSpaceElevator elevator) {
-        this.messTechElevator = elevator;
-        this.parentElevator = null;
-        connect();
+        linkElevator(null, elevator);
+    }
+
+    private void linkElevator(TileEntitySpaceElevator parent, MTSpaceElevator elevator) {
+        if (!isConnected() || parentElevator != parent || messTechElevator != elevator) {
+            // Clear the native parent on a controller change and recheck hatches on the next module tick.
+            super.disconnect();
+            parentElevator = parent;
+            messTechElevator = elevator;
+            if (parent != null) super.connect(parent);
+            else super.connect();
+            mUpdate = 1;
+        }
+        parentlessTicksRemaining = parent == null && elevator == null ? PARENTLESS_CONNECTION_TIMEOUT : 0;
     }
 
     @Override
     public void disconnect() {
+        parentlessTicksRemaining = 0;
         this.parentElevator = null;
         this.messTechElevator = null;
         super.disconnect();
@@ -461,6 +479,9 @@ public abstract class SpaceModuleInfinityBase<T extends SpaceModuleInfinityBase<
 
     @Override
     public void onPostTick(IGregTechTileEntity aBaseMetaTileEntity, long aTick) {
+        if (aBaseMetaTileEntity.isServerSide() && parentlessTicksRemaining > 0 && --parentlessTicksRemaining == 0) {
+            disconnect();
+        }
         if (aBaseMetaTileEntity.isServerSide() && hasPendingBatchWork() && !aBaseMetaTileEntity.isAllowedToWork()) {
             // Stop requested (player or redstone) mid-batch: remember it and force the machine to continue.
             shutdownRequestedDuringBatch = true;

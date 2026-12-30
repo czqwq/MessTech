@@ -697,11 +697,9 @@ public class MTSpaceElevator extends TTMultiblockBase implements ISurvivalConstr
     }
 
     /**
-     * Connects one project module to this elevator. MessTech modules go through {@link IMTSpaceElevatorModule} so they
-     * can read the motor tier and the shared computation back from this machine; GT5U modules only have
-     * {@code connect(TileEntitySpaceElevator)}, which this copied elevator is not, so they get the no-parent
-     * {@code connect()} (the pump / assembler / research / manager modules run fine that way; the native miner keeps
-     * only its own computation and plasma hatches).
+     * MessTech modules use {@link IMTSpaceElevatorModule} for the live motor tier, shared computation and plasma.
+     * Native modules receive {@code connect()}. GT5U 5.09.54.264's native miner also requires a GT5U parent
+     * to start a recipe.
      */
     private void linkProjectModule(TileEntityModuleBase projectModule) {
         if (projectModule instanceof IMTSpaceElevatorModule messTechModule) {

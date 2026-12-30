@@ -38,6 +38,7 @@ import com.MessTech.common.machine.MTNanoScaleFoundry;
 import com.MessTech.common.machine.MTOmegaHadronCollider;
 import com.MessTech.common.machine.MTProtocolCore;
 import com.MessTech.common.machine.MTReactor;
+import com.MessTech.common.machine.MTReactorLegacy;
 import com.MessTech.common.machine.MTSmallEssentiaSmeltery;
 import com.MessTech.common.machine.MTSmallMolecularArcaneAssembler;
 import com.MessTech.common.machine.MTSpaceElevator;
@@ -278,8 +279,14 @@ public class MTMachineLoader {
                 translateToLocal("machine.bosescraftingarray.name")).getStackForm(1L));
         AuthorDynamic.registerOn(AuthorDynamic.author_czqwq(), MTItemList.BosesCraftingArray.get(1));
 
-        MTItemList.MTReactor
-            .set(new MTReactor(MT_ID + 15, "MTReactor", translateToLocal("machine.mtreactor.name")).getStackForm(1L));
+        // Preserve the old ID and internal name for both placed machines and inventory stacks.
+        MTItemList.MTReactorLegacy.set(
+            new MTReactorLegacy(MT_ID + 15, "MTReactor", translateToLocal("gt.blockmachines.mtreactor.name"))
+                .getStackForm(1L));
+        AuthorDynamic.registerOn(AuthorDynamic.author_czqwq(), MTItemList.MTReactorLegacy.get(1));
+
+        MTItemList.MTReactor.set(
+            new MTReactor(MT_ID + 99, "MTVerticalReactor", translateToLocal("machine.mtreactor.name")).getStackForm(1L));
         AuthorDynamic.registerOn(AuthorDynamic.author_czqwq(), MTItemList.MTReactor.get(1));
 
         // GT++/GoodGenerator ports: the Large Processing Factory and the Large Essentia Generator.

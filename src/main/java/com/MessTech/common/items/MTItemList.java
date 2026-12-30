@@ -56,6 +56,7 @@ public enum MTItemList {
     MTDBBFurnace,
     BosesCraftingArray,
     MTReactor,
+    MTReactorLegacy,
     MTReactorAccessHatch_EV,
     MTReactorAccessHatch_IV,
     MTReactorAccessHatch_LuV,

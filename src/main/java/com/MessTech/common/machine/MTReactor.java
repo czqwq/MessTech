@@ -3,7 +3,6 @@ package com.MessTech.common.machine;
 import static com.MessTech.common.util.Utils.filterValidMTEs;
 import static com.gtnewhorizon.structurelib.structure.StructureUtility.ofBlock;
 import static com.gtnewhorizon.structurelib.structure.StructureUtility.transpose;
-import static gregtech.api.util.GTStructureUtility.ofFrame;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -54,7 +53,6 @@ import cpw.mods.fml.relauncher.SideOnly;
 import gregtech.api.casing.Casings;
 import gregtech.api.enums.GTValues;
 import gregtech.api.enums.HatchElement;
-import gregtech.api.enums.Materials;
 import gregtech.api.enums.Mods;
 import gregtech.api.enums.SoundResource;
 import gregtech.api.enums.Textures;
@@ -201,7 +199,7 @@ public class MTReactor extends MTGeneratorMultiBase<MTReactor> implements ISurvi
 
     /**
      * Custom structure element for the coolant input hatch of the fluid mode. Declared above the
-     * {@link #STRUCTURE_DEFINITION} static initializer, which reads all four {@code REACTOR_*} elements: a static field
+     * {@link #LAYOUT} static initializer, which reads all four {@code REACTOR_*} elements: a static field
      * may not be referenced before its own declaration.
      */
     public static final IHatchElement<MTReactor> REACTOR_COOLANT_INPUT = new IHatchElement<MTReactor>() {
@@ -309,67 +307,142 @@ public class MTReactor extends MTGeneratorMultiBase<MTReactor> implements ISurvi
     // region Structure
     protected static final String STRUCTURE_PIECE_MAIN = "main";
 
-    private static final int HORIZONTAL_OFFSET = 3;
-    private static final int VERTICAL_OFFSET = 4;
-    private static final int DEPTH_OFFSET = 1;
-
+    // Layers from top to bottom, rows from the controller face to the rear (docs/reactor/preview.html).
     // spotless:off
     @SuppressWarnings("SpellCheckingInspection")
-    private static final String[][] structure_string = new String[][]{
-        {"                                 ","            HH     HH            ","          HHHHH   HHHHH          ","         HHHHHH   HHHHHH         ","         HIIIIHH HHIIIIH         ","         HHHHHH   HHHHHH         ","          HHHHH   HHHHH          ","            HH     HH            ","                                 "},
-        {"            HH     HH            ","GGGGGGG   HH  H   H  HH          ","GCCCCCG  H E   H H E E HH        ","GCCCCCG H      HHH      HH       ","GCCCCCG H       H       HH       ","GCCCCCG H  E   HHH      HH       ","GCCCCCG  H E   H H E E HH        ","GGGGGGG   HH  H   H  HH          ","            HH     HH            "},
-        {"          HHHHH   HHHHH          ","GKKKKKG  H E   H H E E HH        ","C     C H  E    H  E E   H       ","C I I CG     E   E E      HAAAHHI","C  D  CG                  HAAAHHI","C I I CG   E   E     E    HAAAHHI","C     C H  E    H  E E   H       ","GCCCCCG  H E   H H E E HH        ","          HHHHH   HHHHH          "},
-        {"         HHHHHH   HHHHHH         ","GKKKKKG H      HHH      HH       ","C     CG   E   E     E    HAAAHHI","C DDD GF   E       E E          J","C DDD GF     E E E     E  BB BBBJ","C DDD GF   E       E E          J","C     CG     E   E E      HAAAHHI","GCCCCCG H      HHH      HH       ","         HHHHHH   HHHHHH         "},
-        {"         HIIIIHH HHIIIIH         ","GKK~KKG H       H       HH       ","C     CG                  HAAAHHI","C DDD GF     E E E     E  BB BBBJ","D D D EEEEEEEEEEEEEEEEEEEEEEEEEEJ","C DDD GF     E E E     E  BB BBBJ","C     CG                  HAAAHHI","GCCCCCG H       H       HH       ","         HIIIIHH HHIIIIH         "},
-        {"         HHHHHH   HHHHHH         ","GKKKKKG H      HHH      HH       ","C     CG     E   E E      HAAAHHI","C DDD GF   E       E E          J","D DDD GF     E E E     E  BB BBBJ","C DDD GF   E       E E          J","C     CG   E   E     E    HAAAHHI","GCCCCCG H      HHH      HH       ","         HHHHHH   HHHHHH         "},
-        {"          HHHHH   HHHHH          ","GKKKKKG  H E   H H E E HH        ","C     C H  E    H  E E   H       ","C I I CG   E   E     E    HAAAHHI","C  D  CG                  HAAAHHI","C I I CG     E   E E      HAAAHHI","C     C H  E    H  E E   H       ","GCCCCCG  H E   H H E E HH        ","          HHHHH   HHHHH          "},
-        {"            HH     HH            ","GGGGGGG   HH  H   H  HH          ","GCCCCCG  H E   H H E E HH        ","GCCCCCG H      HHH      HH       ","GCCCCCG H       H       HH       ","GCCCCCG H      HHH      HH       ","GCCCCCG  H E   H H E E HH        ","GGGGGGG   HH  H   H  HH          ","            HH     HH            "},
-        {"                                 ","            HH     HH            ","          HHHHH   HHHHH          ","         HHHHHH   HHHHHH         ","         HIIIIHH HHIIIIH         ","         HHHHHH   HHHHHH         ","          HHHHH   HHHHH          ","            HH     HH            ","                                 "},
-
+    private static final String[][] STRUCTURE = {
+        { "                         ", "                         ", "                         ",
+          "                         ", "                         ", "          N N N          ",
+          "                         ", "          N N N          ", "                         ",
+          "          N N N          ", "                         ", "                         ",
+          "                         ", "                         ", "                         " },
+        { "                         ", "                         ", "                         ",
+          "                         ", "           DDD           ", "          ELELE          ",
+          "         DLLLLLD         ", "         DELLLED         ", "         DLLLLLD         ",
+          "          ELELE          ", "           DDD           ", "                         ",
+          "                         ", "                         ", "                         " },
+        { "                         ", "                         ", "                         ",
+          "          LLGLL          ", "         HHHHHHH         ", "        LHEHEHEHL        ",
+          "        LHHHHHHHL        ", "        GHEHLHEHG        ", "        LHHHHHHHL        ",
+          "        LHEHEHEHL        ", "         HHHHHHH         ", "          LLGLL          ",
+          "                         ", "                         ", "                         " },
+        { "                         ", "                         ", "          HDDDH          ",
+          "         HDDDDDH         ", "        HDDDDDDDH        ", "       HDDEDEDEDDH       ",
+          "       DDDDDDDDDDD       ", "  PPPH DDDEDLDEDDD HPPP  ", "       DDDDDDDDDDD       ",
+          "  PPPH HDDEDEDEDDH HPPP  ", "        HDDDDDDDH        ", "         HDDDDDH         ",
+          "          HDDDH          ", "                         ", "                         " },
+        { "                         ", "          HNNNH          ", "          DDDDD          ",
+          "        FL     LF        ", "        L  MMM  L        ", "       D  BHBHB  D       ",
+          "       D MHHPHHM D       ", " HPH PPPPPBPLPBPPPPP HPH ", " NNN   D MHHPHHM D   NNN ",
+          " HPH PPPPPBHBHBPPPPP HPH ", "        L  MMM  L        ", "        FL     LF        ",
+          "          DDDDD          ", "                         ", "                         " },
+        { "                         ", "          FAAAF          ", "         HH   HH         ",
+          "        HH     HH        ", "       HH  MMM  HH       ", "      FH  B B B  HF      ",
+          "HDLDH HL M  P  M LH HDLDH", "LEEEL HL MBPLPBM LH LEEEL", "LEEEL HL M  P  M LH LEEEL",
+          "LEEEL FH  B B B  HF LEEEL", "HDLDH  HH  MMM  HH  HDLDH", "        HH     HH        ",
+          "         HHLLLHH         ", "          FHHHF          ", "                         " },
+        { "                         ", "          LAAAL          ", "          L   L          ",
+          "        HD     DH        ", "        D  MMM  D        ", "       L  B B B  L       ",
+          "HNNNH  A M  P  M A  HNNNH", "N E N  A MBPLPBM A  N E N", "NEEEN  A M  P  M A  NEEEN",
+          "N E N  L  B B B  L  N E N", "HNNNH   D  MMM  D   HNNNH", "        HD     DH        ",
+          "          LAAAL          ", "                         ", "                         " },
+        { "                         ", "          LAAAL          ", "          L   L          ",
+          "        HD     DH        ", "        D  MMM  D        ", "       L  B B B  L       ",
+          "FNNNH  A M  P  M A  HNNNF", "N E N  A MBPLPBM A  N E N", "NEEEN  A M  P  M A  NEEEN",
+          "N E N  L  B B B  L  N E N", "FNNNH   D  MMM  D   HNNNF", "        HD     DH        ",
+          "          LAAAL          ", "                         ", "                         " },
+        { "         HLFGFLH         ", "         HLLLLLH         ", "         HLAAALH         ",
+          "        GD     DG        ", "        D  MMM  D        ", "      HEEEB B BEEEH      ",
+          "CNNNH  A M  P  M A  HNNNC", "C EEEH A MBPLPBM A HEEE C", "CEEEN  A M  P  M A  NEEEC",
+          "C EEEH L EB B BE L HEEE C", "CNNNH   DE MMM ED   HNNNC", "      HEEE     EEEH      ",
+          "          LAAAL          ", "                         ", "                         " },
+        { "         HKKKKKH         ", "         DDDDDDD         ", "         DDDDDDD         ",
+          "        HD     DH        ", "        D  MMM  D        ", "      EL  B B B  LE      ",
+          "CLGLH  A M  P  M A  HLGLC", "C E LE A MBPLPBM A EL E C", "CEEEL  A M  P  M A  LEEEC",
+          "C E LE L  B B B  L EL E C", "CLGLH   D  MMM  D   HLGLC", "      E HD     DH E      ",
+          "          LAAAL          ", "                         ", "                         " },
+        { "        FGKKKKKGF        ", "         DDDDDDD         ", "         DDDDDDD         ",
+          "        HD     DH        ", "        D  MMM  D        ", "     EEL  B B B  LEE     ",
+          "CCCCHE H M  P  M H EHCCCC", "C E DE H MBPLPBM H ED E C", "CEEED  H M  P  M H  DEEEC",
+          "C E DE L  B B B  L ED E C", "CCCCHE  D  MMM  D  EHCCCC", "     EE HD     DH EE     ",
+          "          LHHHL          ", "          HHHHH          ", "          HHHHH          " },
+        { "        CLKKKKKLC        ", "        HDDDDDDDH        ", "        HDDDDDDDH        ",
+          "        HH     HH        ", "       HH  MMM  HH       ", "      FH  B B B  HF      ",
+          "CCCCH HL M  P  M LH HCCCC", "C E DHHL MBPLPBM LHHD E C", "CEEED HL M  P  M LH DEEEC",
+          "C E DHFH  B B B  HFHD E C", "CCCCH  HH  MMM  HH  HCCCC", "        HH     HH        ",
+          "         HHLLLHH         ", "          HHHHH          ", "          HJJJH          " },
+        { "        CLKK~KKLC        ", "        HDDDDDDDH        ", "        HDDDDDDDH        ",
+          "        FL     LF        ", "        L  MMM  L        ", "       D  BHBHB  D       ",
+          "CCCCH  D MHHPHHM D  HCCCC", "C EEEEEEEEBPLPBEEEEEEEE C", "CEEED  D MHHPHHM D  DEEEC",
+          "C EEEEEEEEBHBHBEEEEEEEE C", "CCCCH   L  MMM  L   HCCCC", "        FL     LF        ",
+          "          DDDDD          ", "          HHHHH          ", "          FJJJF          " },
+        { "        CLKKKKKLC        ", "        HDDDDDDDH        ", "        HDDDDDDDH        ",
+          "        HHHHHHHHH        ", "        HHHHHHHHH        ", "       HHHHHHHHHHH       ",
+          "CCCCH  HHHHHHHHHHH  HCCCC", "CEEED  HHHHHHHHHHH  DEEEC", "CEEED  HHHHHHHHHHH  DEEEC",
+          "CEEED  HHHHHHHHHHH  DEEEC", "CCCCH   HHHHHHHHH   HCCCC", "        HHHHHHHHH        ",
+          "          HHHHH          ", "          HHHHH          ", "          HJJJH          " },
+        { "        LLLLLLLLL        ", "        LLLLLLLLL        ", "        LLLLLLLLL        ",
+          "       LLLLLLLLLLL       ", "      LLLLLLLLLLLLL      ", "LFFFLLLLLLLLLLLLLLLLLFFFL",
+          "LHHHHHHLLLLLLLLLLLHHHHHHL", "LHHHHHHLLLLLLLLLLLHHHHHHL", "LHHHHHHLLLLLLLLLLLHHHHHHL",
+          "LHHHHHHLLLLLLLLLLLHHHHHHL", "LHHHHHHLLLLLLLLLLLHHHHHHL", "LFFFLLLLLLLLLLLLLLLLLFFFL",
+          "        LLLLLLLLL        ", "         LLLLLLL         ", "          LLLLL          " }
     };
     // spotless:on
 
-    private static final IStructureDefinition<MTReactor> STRUCTURE_DEFINITION = StructureDefinition.<MTReactor>builder()
-        .addShape(STRUCTURE_PIECE_MAIN, transpose(structure_string))
-        .addElement('A', Casings.BorosilicateGlassAny.asElement())
-        .addElement('B', Casings.MVSolenoidSuperconductorCoil.asElement())
-        .addElement(
-            'C',
-            HatchElementBuilder.<MTReactor>builder()
-                .atLeast(HatchElement.InputHatch, REACTOR_ACCESS_HATCH, REACTOR_COOLANT_INPUT)
-                .casingIndex(Casings.SolidSteelMachineCasing.textureId)
-                .hint(1)
-                .buildAndChain(
-                    ofBlock(
-                        Casings.SolidSteelMachineCasing.getBlock(),
-                        Casings.SolidSteelMachineCasing.getBlockMeta())))
-        .addElement('D', Casings.SolidSteelMachineCasing.asElement())
-        .addElement('E', Casings.SteelPipeCasing.asElement())
-        .addElement('F', Casings.YellowStripesBlockA.asElement())
-        .addElement('G', Casings.RadioactiveHazardSignBlock.asElement())
-        .addElement('H', Casings.TurbineCasing.asElement())
-        .addElement('I', ofFrame(Materials.Steel))
-        .addElement(
-            'J',
-            HatchElementBuilder.<MTReactor>builder()
-                .atLeast(HatchElement.Dynamo.or(HatchElement.ExoticDynamo))
-                .casingIndex(Casings.SolidSteelMachineCasing.textureId)
-                .hint(2)
-                .buildAndChain(
-                    ofBlock(
-                        Casings.SolidSteelMachineCasing.getBlock(),
-                        Casings.SolidSteelMachineCasing.getBlockMeta())))
-        .addElement(
-            'K',
-            HatchElementBuilder.<MTReactor>builder()
-                .atLeast(REACTOR_HEAT_HATCH, HatchElement.OutputBus, HatchElement.InputBus, REACTOR_COOLANT_OUTPUT)
-                .casingIndex(Casings.SolidSteelMachineCasing.textureId)
-                .hint(3)
-                .buildAndChain(
-                    ofBlock(
-                        Casings.SolidSteelMachineCasing.getBlock(),
-                        Casings.SolidSteelMachineCasing.getBlockMeta())))
-        .build();
+    /** Keep each definition and its controller origin together for checks, hints and survival construction. */
+    record Layout(int horizontal, int vertical, int depth, IStructureDefinition<MTReactor> definition) {}
+
+    private static final Layout LAYOUT = new Layout(
+        12,
+        12,
+        0,
+        baseStructure(STRUCTURE).addElement('L', Casings.GraphiteModeratorCasing.asElement())
+            .addElement('M', Casings.FrostProofMachineCasing.asElement())
+            .addElement('N', Casings.GrateMachineCasing.asElement())
+            .addElement('P', Casings.BronzePipeCasing.asElement())
+            .build());
+
+    static StructureDefinition.Builder<MTReactor> baseStructure(String[][] shape) {
+        return StructureDefinition.<MTReactor>builder()
+            .addShape(STRUCTURE_PIECE_MAIN, transpose(shape))
+            .addElement('A', Casings.BorosilicateGlassAny.asElement())
+            .addElement('B', Casings.MVSolenoidSuperconductorCoil.asElement())
+            .addElement(
+                'C',
+                HatchElementBuilder.<MTReactor>builder()
+                    .atLeast(HatchElement.InputHatch, REACTOR_ACCESS_HATCH, REACTOR_COOLANT_INPUT)
+                    .casingIndex(Casings.SolidSteelMachineCasing.textureId)
+                    .hint(1)
+                    .buildAndChain(
+                        ofBlock(
+                            Casings.SolidSteelMachineCasing.getBlock(),
+                            Casings.SolidSteelMachineCasing.getBlockMeta())))
+            .addElement('D', Casings.SolidSteelMachineCasing.asElement())
+            .addElement('E', Casings.SteelPipeCasing.asElement())
+            .addElement('F', Casings.YellowStripesBlockA.asElement())
+            .addElement('G', Casings.RadioactiveHazardSignBlock.asElement())
+            .addElement('H', Casings.TurbineCasing.asElement())
+            .addElement(
+                'J',
+                HatchElementBuilder.<MTReactor>builder()
+                    .atLeast(HatchElement.Dynamo.or(HatchElement.ExoticDynamo))
+                    .casingIndex(Casings.SolidSteelMachineCasing.textureId)
+                    .hint(2)
+                    .buildAndChain(
+                        ofBlock(
+                            Casings.SolidSteelMachineCasing.getBlock(),
+                            Casings.SolidSteelMachineCasing.getBlockMeta())))
+            .addElement(
+                'K',
+                HatchElementBuilder.<MTReactor>builder()
+                    .atLeast(REACTOR_HEAT_HATCH, HatchElement.OutputBus, HatchElement.InputBus, REACTOR_COOLANT_OUTPUT)
+                    .casingIndex(Casings.SolidSteelMachineCasing.textureId)
+                    .hint(3)
+                    .buildAndChain(
+                        ofBlock(
+                            Casings.SolidSteelMachineCasing.getBlock(),
+                            Casings.SolidSteelMachineCasing.getBlockMeta())));
+    }
     // endregion
 
     // region Reactor state
@@ -623,25 +696,31 @@ public class MTReactor extends MTGeneratorMultiBase<MTReactor> implements ISurvi
         return SoundResource.GT_MACHINES_LARGE_TURBINES_LOOP;
     }
 
+    Layout layout() {
+        return LAYOUT;
+    }
+
     @Override
     public IStructureDefinition<MTReactor> getStructureDefinition() {
-        return STRUCTURE_DEFINITION;
+        return layout().definition();
     }
 
     @Override
     public void construct(ItemStack stackSize, boolean hintsOnly) {
-        buildPiece(STRUCTURE_PIECE_MAIN, stackSize, hintsOnly, HORIZONTAL_OFFSET, VERTICAL_OFFSET, DEPTH_OFFSET);
+        Layout layout = layout();
+        buildPiece(STRUCTURE_PIECE_MAIN, stackSize, hintsOnly, layout.horizontal(), layout.vertical(), layout.depth());
     }
 
     @Override
     public int survivalConstruct(ItemStack stackSize, int elementBudget, ISurvivalBuildEnvironment env) {
         if (mMachine) return -1;
+        Layout layout = layout();
         return survivalBuildPiece(
             STRUCTURE_PIECE_MAIN,
             stackSize,
-            HORIZONTAL_OFFSET,
-            VERTICAL_OFFSET,
-            DEPTH_OFFSET,
+            layout.horizontal(),
+            layout.vertical(),
+            layout.depth(),
             elementBudget,
             env,
             false,
@@ -652,7 +731,8 @@ public class MTReactor extends MTGeneratorMultiBase<MTReactor> implements ISurvi
     public void checkMachine(IGregTechTileEntity aBaseMetaTileEntity, ItemStack aStack, List<StructureError> errors) {
         // Energy always leaves through dynamo hatches; the wireless output mode of the generator base is not used.
         setEnableWirelessFunc(false);
-        if (!checkPiece(STRUCTURE_PIECE_MAIN, HORIZONTAL_OFFSET, VERTICAL_OFFSET, DEPTH_OFFSET, errors)) return;
+        Layout layout = layout();
+        if (!checkPiece(STRUCTURE_PIECE_MAIN, layout.horizontal(), layout.vertical(), layout.depth(), errors)) return;
         checkHasAnyDynamo(errors);
         if (mReactorAccessHatches.isEmpty()) {
             errors.add(StructureErrors.of("machine.mtreactor.structure.error.missing_access_hatch"));
@@ -1868,23 +1948,27 @@ public class MTReactor extends MTGeneratorMultiBase<MTReactor> implements ISurvi
             .addSeparator()
             .addInfo(StatCollector.translateToLocal("machine.mtreactor.tooltip.details"))
             .addInfo(StatCollector.translateToLocal("machine.mtreactor.tooltip.details.fluidmode"))
-            .addInfo(StatCollector.translateToLocal("machine.mtreactor.tooltip.details.hint"))
-            .beginStructureBlock(33, 8, 9, true)
-            .addController(StatCollector.translateToLocal("gt.mbtt.structure.front_center_2nd_layer"))
-            .addCasing("0-25", StatCollector.translateToLocal("gt.blockcasings2.9.name"), false)
-            .addDynamoHatch(StatCollector.translateToLocal("gt.mbtt.structure.any_casing"), 1)
-            .addOtherStructurePart(
-                StatCollector.translateToLocal("machine.mtreactor.accesshatch.name"),
-                StatCollector.translateToLocal("gt.mbtt.structure.any_casing"))
-            .addOtherStructurePart(
-                StatCollector.translateToLocal("machine.mtreactor.heathatch.name"),
-                StatCollector.translateToLocal("gt.mbtt.structure.any_casing"))
-            .addMaintenanceHatch(StatCollector.translateToLocal("gt.mbtt.structure.any_casing"), 1)
-            // No muffler hatch line: this machine produces no pollution and the structure never accepted one.
-            .addStructureInfo(StatCollector.translateToLocal("machine.mtreactor.tooltip.structure.access"))
+            .addInfo(StatCollector.translateToLocal("machine.mtreactor.tooltip.details.hint"));
+        addReactorStructureInfo(tt);
+        tt.addStructureInfo(StatCollector.translateToLocal("machine.mtreactor.tooltip.structure.access"))
             .addStructureInfo(StatCollector.translateToLocal("machine.mtreactor.tooltip.structure.heat"))
             .toolTipFinisher();
         return tt;
+    }
+
+    void addReactorStructureInfo(MultiblockTooltipBuilder tt) {
+        String tower = StatCollector.translateToLocal("machine.mtreactor.structure.tower");
+        String front = StatCollector.translateToLocal("machine.mtreactor.structure.front");
+        tt.beginStructureBlock(25, 15, 15, true)
+            .addController(StatCollector.translateToLocal("machine.mtreactor.structure.controller"))
+            .addOtherStructurePart(StatCollector.translateToLocal("machine.mtreactor.accesshatch.name"), tower, 1)
+            .addInputHatch("0+", tower, 1)
+            .addOtherStructurePart(StatCollector.translateToLocal("machine.mtreactor.coolantinput.name"), tower, 1)
+            .addDynamoHatch("1+", StatCollector.translateToLocal("machine.mtreactor.structure.rear"), 2)
+            .addOtherStructurePart(StatCollector.translateToLocal("machine.mtreactor.heathatch.name"), front, 3)
+            .addInputBus("0+", front, 3)
+            .addOutputBus("0+", front, 3)
+            .addOtherStructurePart(StatCollector.translateToLocal("machine.mtreactor.coolantoutput.name"), front, 3);
     }
 
     @Override

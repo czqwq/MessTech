@@ -607,6 +607,12 @@ GT5U.gui.text.recipe_result.nanite_stalled=§cNanite tier too low or no nanites
 
 # --- Nuclear Reactor ---
 machine.mtreactor.name=Nuclear Reactor
+gt.blockmachines.mtreactor.name=Nuclear Reactor (Deprecated)
+machine.mtreactor.structureinfo.legacy=§cDeprecated structure. §7Existing reactors still work. Craft the old controller on its own to convert it, then rebuild using the new layout.
+machine.mtreactor.structure.controller=Front center, third layer from the bottom
+machine.mtreactor.structure.tower=Lower section of either heat exchanger tower or either side of the control panel
+machine.mtreactor.structure.front=Around the controller on the front panel
+machine.mtreactor.structure.rear=Central 3×3 panel at the back
 machine.mtreactor.machinetype=Nuclear Reactor
 machine.mtreactor.tooltip.desc=§7A nuclear reactor: components, heat and explosions, all included
 machine.mtreactor.tooltip.flavour=§7You stack the core, you pay the bill

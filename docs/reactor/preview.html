@@ -1,0 +1,856 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>核反应堆 · 双回路立式结构 | MessTech</title>
+<style>
+:root{color-scheme:dark;--bg:#101820;--line:#2c3a47;--muted:#9db1c4;--ink:#e7f0f9;--gold:#ffca58;--panel:#151f29;--cyan:#7ad9ef}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 "Segoe UI","Microsoft YaHei UI",sans-serif}
+button,input{font:inherit;color:inherit;cursor:pointer;accent-color:var(--gold)}
+button{background:none;border:0;display:inline-flex;align-items:center;justify-content:center;gap:7px;white-space:nowrap;padding:0 12px;height:36px;border-radius:6px;touch-action:manipulation}
+button:hover{background:#ffffff10;color:white}
+:focus-visible{outline:2px solid var(--gold);outline-offset:-2px}
+[hidden]{display:none!important}
+svg{width:18px;height:18px;flex-shrink:0;stroke:currentColor;fill:none;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+header,.row,.tools,.modes,.views,.step,.tips{display:flex;align-items:center}
+header{height:68px;padding:0 24px;gap:14px;border-bottom:1px solid var(--line);background:#101820}
+.brand{font-size:19px;font-weight:700;letter-spacing:-.4px}
+#logo{width:35px;height:35px;color:var(--gold);stroke:none;fill:currentColor}
+h1{font-size:18px;line-height:1.3;margin:0;padding-left:18px;border-left:1px solid #405060}
+.badge{color:var(--gold);background:#ffca5810;border:1px solid #ffca5833;padding:2px 8px;border-radius:4px;font-size:12px}
+#save{margin-left:auto;border:1px solid #415364}
+main{display:grid;grid-template-columns:1fr clamp(310px,24vw,380px);height:calc(100dvh - 68px)}
+#stage{min-width:0;position:relative;overflow:hidden;background:radial-gradient(ellipse at 50% 43%,#344859 0%,#1d303f 47%,#101b27 93%);isolation:isolate}
+#scene,#floor,#labels{position:absolute;inset:0;width:100%;height:100%}
+#floor,#labels{pointer-events:none}
+#scene{cursor:grab;touch-action:none}
+#scene:active{cursor:grabbing}
+.modes,.tools,.views,.step{position:absolute;padding:4px;gap:3px;background:#101b26ed;border:1px solid #374857;box-shadow:0 5px 16px #07111a33;border-radius:9px;color:#c0cfdd}
+.modes,.step{left:50%;transform:translateX(-50%);top:22px}
+.modes button[aria-pressed=true]{color:#1a2228;background:var(--gold);font-weight:600}
+.tools{flex-direction:column;right:18px;top:50%;transform:translateY(-50%)}
+.tools button{width:35px;padding:0}
+.tools hr{border:0;border-top:1px solid var(--line);width:80%;margin:1px 0}
+.tools button[aria-pressed=true],.views button[aria-pressed=true]{background:#314354;color:var(--gold)}
+.views{bottom:20px;left:22px}
+.views button{font-size:13px;height:30px}
+.tips{position:absolute;bottom:30px;right:22px;gap:8px;color:var(--muted);font-size:12px;pointer-events:none}
+.tips svg{width:15px;margin-left:10px}
+.step{top:76px;padding:6px 12px;gap:9px;font-size:13px;white-space:nowrap}
+.step button{height:26px;padding:0 6px}
+.step input[type=range]{width:clamp(85px,15vw,260px)}
+.step output{color:var(--gold);font-variant-numeric:tabular-nums;min-width:58px}
+.step label{display:flex;align-items:center;gap:4px}
+#tip{position:absolute;pointer-events:none;border:1px solid #526478;border-radius:6px;background:#0b141fee;padding:7px 11px;font-size:13px}
+#tip small{display:block;color:var(--cyan);font-size:12px}
+#filter{position:absolute;bottom:76px;left:50%;transform:translateX(-50%);background:#101923f5;color:var(--gold);border:1px solid #786839}
+aside{background:var(--panel);border-left:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+.intro{padding:24px 23px 18px}
+h2,h3,p{margin:0}
+h2{font-size:22px;letter-spacing:.03em}
+p{font-size:13px;line-height:1.75;color:var(--muted);margin-top:7px}
+.row{justify-content:space-between}
+.metrics{margin-top:19px;display:grid;grid-template-columns:1fr auto;gap:8px}
+.metrics span{color:var(--muted);font-size:12px;display:block}
+.metrics strong{font:600 19px/1.6 "Segoe UI",sans-serif;letter-spacing:.03em;font-variant-numeric:tabular-nums}
+.tabs{display:flex;border-block:1px solid var(--line);gap:22px;padding:0 22px}
+.tabs button{height:45px;padding:0;border-radius:0;color:var(--muted);border-bottom:2px solid transparent}
+.tabs button[aria-pressed=true]{color:var(--gold);border-bottom-color:currentColor;font-weight:600}
+#details{padding:12px 12px 18px;overflow:auto;scrollbar-color:#405161 transparent;scrollbar-width:thin;flex:1}
+#details .row{padding:0 10px 8px;color:var(--muted);font-size:12px}
+.item{width:100%;padding:0 10px;height:clamp(36px,4.7vh,46px);gap:11px;font-size:13px}
+.item canvas{width:28px;height:30px}
+.item b{margin-left:auto;font:500 14px "Segoe UI";font-variant-numeric:tabular-nums;color:#ccdae7}
+.item[aria-pressed=true],.item[aria-pressed=true] b{color:var(--gold);background:#ffca5813}
+.note{padding:10px 10px 0;font-size:12px}
+.entry{border-bottom:1px solid var(--line);padding:11px 9px}
+.entry button{width:100%;justify-content:start;padding:0 4px;gap:10px;font-weight:600}
+.entry b{color:var(--muted);margin-left:auto;font-size:12px}
+.entry i{color:var(--color);background:color-mix(in srgb,var(--color) 13%,transparent);font:600 15px/26px Consolas;width:26px;border-radius:5px}
+.entry p{margin:3px 4px 5px}
+.entry button[aria-pressed=true]{color:var(--gold)}
+footer{border-top:1px solid var(--line);font-size:12px;color:var(--muted);padding:13px 22px}
+footer span{font-variant-numeric:tabular-nums}
+@media(max-height:780px) and (min-width:801px){
+  header{height:54px}.intro{padding:14px 20px}.metrics{margin-top:10px}main{height:calc(100dvh - 54px)}.item{height:33px}.item canvas{width:24px;height:25px}footer{padding:9px 20px}
+}
+@media(max-width:1090px){.tips{display:none}.modes button{padding:0 9px}.tools{right:10px}}
+@media(max-width:800px){
+  header{height:56px;padding:0 13px;gap:9px}h1{font-size:16px;padding-left:11px}.brand{font-size:16px}#logo{width:28px;height:28px}
+  main{display:block;height:auto}#stage{height:62dvh;min-height:390px}aside{border-left:0;border-top:1px solid var(--line)}
+  .intro{padding:16px 21px}.metrics{margin-top:8px}.item{height:41px}.views{left:12px;bottom:12px}.modes{top:12px}.step{top:62px}
+  .tools{right:10px;top:auto;bottom:12px;transform:none;flex-direction:row}.tools button{width:30px;height:30px}.tools hr{display:none}
+  #filter{bottom:62px}#details{overflow:visible}
+}
+@media(max-width:540px){
+  #save span,.views svg,.modes svg{display:none}#save{padding:0 9px;height:31px}
+  .modes button{padding:0 13px;height:32px}.views button{padding:0 7px;font-size:12px}.tools button{width:26px}
+  .step{gap:4px}.badge{font-size:11px}.views,.tools{gap:0}h2{font-size:20px}
+}
+@media(max-width:365px){.badge,#spin{display:none}.modes button{padding:0 9px}}
+</style>
+</head>
+<body>
+<header>
+  <svg id="logo" viewBox="0 0 40 40" aria-hidden="true">
+    <circle cx="20" cy="20" r="4"/>
+    <path id="blade" d="M13 20H1a19 19 0 0 1 9.5-16.45l6 10.4A7 7 0 0 0 13 20Z"/>
+    <use href="#blade" transform="rotate(120 20 20)"/><use href="#blade" transform="rotate(240 20 20)"/>
+  </svg>
+  <span class="brand">MessTech</span><h1>核反应堆</h1><span class="badge">新版结构</span>
+  <button id="save" data-icon="save" title="保存当前视图为 PNG"><span>保存图片</span></button>
+</header>
+<main>
+<section id="stage" aria-label="交互式结构预览">
+  <canvas id="floor"></canvas><canvas id="scene" tabindex="0" aria-label="三维核反应堆，方向键旋转，加减键缩放，Home 复位"></canvas>
+  <canvas id="labels"></canvas>
+  <nav class="modes" aria-label="显示模式">
+    <button data-mode="full" data-icon="cube">整机</button>
+    <button data-mode="cut" data-icon="cut">纵剖</button>
+    <button data-mode="slice" data-icon="layers">分层</button>
+    <button data-mode="hatch" data-icon="ports">仓位</button>
+  </nav>
+  <div class="step" hidden>
+    <button id="prev" title="下一层（PageDown）" data-icon="minus"></button>
+    <input id="layer" type="range" min="1" value="7" aria-label="层高">
+    <button id="next" title="上一层（PageUp）" data-icon="plus"></button>
+    <output id="level" for="layer"></output>
+    <label><input id="single" type="checkbox" checked>仅此层</label>
+  </div>
+  <div class="tools">
+    <button id="plus" data-icon="plus" title="放大"></button><button id="minus" data-icon="minus" title="缩小"></button>
+    <button id="home" data-icon="fit" title="复位视角"></button><hr>
+    <button id="spin" data-icon="spin" title="自动旋转"></button><button id="grid" data-icon="grid" title="地面网格"></button>
+  </div>
+  <nav class="views" aria-label="预设视角">
+    <button data-view="iso" data-icon="cube">立体</button><button data-view="front">正面</button>
+    <button data-view="back">背面</button><button data-view="top">俯视</button>
+  </nav>
+  <div class="tips"><span data-icon="orbit"></span>拖动旋转<span data-icon="move"></span>右键平移<span data-icon="mouse"></span>滚轮缩放</div>
+  <button id="filter" hidden></button><div id="tip" hidden></div>
+</section>
+<aside>
+  <div class="intro">
+    <h2>双回路立式堆</h2>
+    <p id="desc"></p>
+    <div class="metrics"><div><span>宽 × 高 × 深</span><strong id="size"></strong></div><div><span id="countLabel">方块总数</span><strong id="count"></strong></div></div>
+  </div>
+  <nav class="tabs" aria-label="结构信息">
+    <button data-tab="materials">材料清单</button><button data-tab="parts">部件拆解</button><button data-tab="hatches">仓位规划</button>
+  </nav>
+  <div id="details"></div>
+  <footer class="row">贴图来源 <span>GT5U 5.09.54.264</span></footer>
+</aside>
+</main>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const all=s=>document.querySelectorAll(s);
+const paths={
+  cube:'M12 2 3 7v10l9 5 9-5V7L12 2ZM3 7l9 5 9-5M12 12v10',
+  cut:'M9 4 3 7v10l6 3M15 4l6 3v10l-6 3M3 7l6 3M15 10l6-3M12 2v20',
+  layers:'M12 3 2 8l10 5 10-5-10-5ZM2 12l10 5 10-5M2 16l10 5 10-5',
+  ports:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
+  save:'M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5',
+  plus:'M4 12h16M12 4v16',minus:'M4 12h16',fit:'M9 4H4v5m11-5h5v5M4 15v5h5m6 0h5v-5',
+  spin:'M6 17c-2-1-4-3-4-5 0-3 5-6 10-6s10 3 10 6-5 6-10 6H9m4-4-4 4 4 4',
+  grid:'M3 3h18v18H3zM3 9h18M3 15h18M9 3v18M15 3v18',
+  orbit:'M6 12a6 10 30 1 0 12 0 6 10 30 1 0-12 0M3 9c-3 7 18 12 18 4 0-2-2-4-5-5',
+  move:'M2 12h20m-3-3 3 3-3 3M5 9l-3 3 3 3m7-13v20M9 5l3-3 3 3M9 19l3 3 3-3',
+  mouse:'M5 10a7 7 0 1 1 14 0v4a7 7 0 1 1-14 0zM12 7v4'
+};
+for(const el of all('[data-icon]')){
+  el.insertAdjacentHTML('afterbegin','<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+paths[el.dataset.icon]+'"/></svg>');
+  if(el.title)el.setAttribute('aria-label',el.title);
+}
+function canvas(w,h){return Object.assign(document.createElement('canvas'),{width:w,height:h})}
+const {sin,cos,hypot,round,abs,PI}=Math, rad=PI/180;
+const press=(el,on)=>el.setAttribute('aria-pressed',String(!!on));
+const clamp=(a,b,c)=>Math.max(b,Math.min(a,c));
+const fmt=n=>n.toLocaleString('en-US');
+
+
+// 贴图来自 GT5-Unofficial-5.09.54.264/src/main/resources/assets。取动画首帧。
+// 默认路径 gregtech/textures/blocks/iconsets，带 / 的相对 assets，竖线表示原图叠加。
+const sources=[
+  "MACHINE_CASING_SOLID_STEEL",
+  "MACHINE_CASING_GRAPHITE_MODERATOR",
+  "MACHINE_CASING_TURBINE_STEEL",
+  "MACHINE_CASING_PIPE_STEEL",
+  "MACHINE_CASING_PIPE_BRONZE",
+  "MACHINE_CASING_FROST_PROOF",
+  "MACHINE_CASING_GRATE",
+  "MACHINE_CASING_STRIPES_A",
+  "MACHINE_CASING_RADIOACTIVEHAZARD",
+  "MACHINE_CASING_ASSEMBLER",
+  "MV_SIDE_CYCLOTRON_SOLENOID",
+  "MV_TOP_CYCLOTRON_SOLENOID",
+  "bartworks/textures/blocks/BoronSilicateGlassBlock",
+  "MACHINE_CASING_GEARBOX_TUNGSTENSTEEL|gregtech/textures/blocks/icons/NeutronActivator_On|gregtech/textures/blocks/icons/NeutronActivator_On_GLOW"
+];
+const atlasURL='data:image/png;base64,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';
+const materials={
+  steel:['脱氧钢机械方块','SOLID_STEEL'],
+  graphite:['石墨减速剂机械方块','GRAPHITE_MODERATOR'],
+  turbine:['涡轮机械方块','TURBINE_STEEL'],
+  pipe:['钢管道方块','PIPE_STEEL'],
+  bronze:['青铜管道方块','PIPE_BRONZE'],
+  coil:['MV螺线管超导线圈','MV_SIDE_CYCLOTRON_SOLENOID','MV_TOP_CYCLOTRON_SOLENOID'],
+  frost:['防冻机械方块','FROST_PROOF',null,.32],
+  grate:['格栅机械方块','GRATE'],
+  glass:['硼玻璃方块','glass',null,'glass'],
+  stripe:['黄色路障方块','STRIPES_A'],
+  sign:['辐射危害警示方块','RADIOACTIVEHAZARD'],
+  control:['核反应堆控制器','ASSEMBLER',null,.35,'controller']
+};
+const groups={
+  base:['承重底座','切角底盘承托主堆，两侧支座沿管道方向伸出。'],
+  shell:['防护外壳','上下两道钢箍收紧八边形外壳，四面留出纵向观察窗。'],
+  core:['堆芯组件','中央石墨柱四周布置线圈和冷却通道，顶部露出九个管端。'],
+  tower:['左右换热塔','塔身下部预留接入面，顶部用格栅围住管束。'],
+  loop:['外部管路','上层青铜管跨接塔顶，钢管从下方折回堆体。'],
+  dock:['前后接口','主控位于正面第三层，背面独立布置动力仓。']
+};
+const ports={
+  C:['访问与冷却输入','#56d9ff','两座换热塔的外侧、前后面及主控两翼。可放核反应堆访问仓、输入仓或核反应堆冷却液输入仓。至少安装一个访问仓。'],
+  K:['热量控制与物品进出','#ffbf51','主控周围安装且仅安装一个核反应堆热量控制仓。其余位置可放输入总线、输出总线或核反应堆热冷却液输出仓。'],
+  J:['电力输出','#be9bff','背面中央的 3 × 3 区域，至少安装一个动力仓，兼容多安动力仓。']
+};
+const tiles=[],blocks={};
+function loadTiles(image){
+  sources.forEach((source,i)=>{
+    const c=canvas(16,16);
+    c.getContext('2d').drawImage(image,16*i,0,16,16,0,0,16,16);
+    tiles.push(c);
+  });
+  const tile=name=>sources.findIndex(s=>s===name||s==='MACHINE_CASING_'+name||
+    (name==='glass'&&s.endsWith('/BoronSilicateGlassBlock'))||(name==='controller'&&s.includes('/NeutronActivator_On|')));
+  for(const [id,[name,side,top=side,effect=0,front=side]] of Object.entries(materials)){
+    blocks[id]={name,side:tile(side),front:tile(front),top:tile(top||side),
+      glass:effect==='glass',light:typeof effect==='number'?effect:0};
+  }
+  // 仅仓位示意模式给钢壳叠加标识色，正常视图保留原始贴图。
+  for(const [key,[,color]] of Object.entries(ports)){
+    const c=canvas(16,16),g=c.getContext('2d');
+    g.drawImage(tiles[blocks.steel.side],0,0);
+    g.fillStyle=color+'cc';g.fillRect(1,1,14,14);
+    g.strokeStyle='#132738';g.lineWidth=2;g.strokeRect(4,4,8,8);
+    const t=tiles.push(c)-1;
+    blocks[key]={side:t,front:t,top:t,light:.8};
+  }
+}
+
+// 正面朝 +Z，底层 y=0。每个坐标只保留最终方块，材料和仓位统计均从此表读取。
+function buildReactor(){
+  const cells=new Map();
+  let group;
+  function put(x,y,z,id,port=''){cells.set(index(x,y,z),{x,y,z,id,group,port})}
+  function box(x0,y0,z0,x1,y1,z1,id,port){
+    for(let x=Math.min(x0,x1);x<=Math.max(x0,x1);x++)
+      for(let y=y0;y<=y1;y++)for(let z=z0;z<=z1;z++)put(x,y,z,id,port);
+  }
+  function octagon(y,r,cut,id,solid=false){
+    for(let x=-r;x<=r;x++)for(let z=-r;z<=r;z++){
+      const a=Math.max(abs(x),abs(z)),b=abs(x)+abs(z);
+      if(b<=2*r-cut&&(solid||a===r||b===2*r-cut))
+        put(x,y,z,typeof id==='function'?id(x,z):id);
+    }
+  }
+  const both=[-1,1];
+  group='base';
+  octagon(0,6,3,'graphite',true);
+  octagon(1,5,3,'turbine',true);
+  for(const s of both){
+    box(5*s,0,-4,12*s,0,2,'graphite');
+    box(6*s,0,-3,11*s,0,1,'turbine');
+    for(const z of [-4,2])box(9*s,0,z,11*s,0,z,'stripe');
+  }
+  group='shell';
+  for(let y=2;y<=10;y++){
+    const belt=y===3||y===9;
+    octagon(y,5,3,(x,z)=>{
+      const d=Math.min(abs(x),abs(z));
+      if(belt)return d<2?'graphite':'turbine';
+      if(y===2||y===10)return d>=3?'graphite':'steel';
+      if(d<2)return y===4?'turbine':'glass';
+      return d===2?'graphite':'steel';
+    });
+    if(belt)octagon(y,6,4,(x,z)=>Math.min(abs(x),abs(z))===2?'stripe':'turbine');
+  }
+  for(const s of both)for(const t of both){
+    box(4*s,1,4*t,4*s,10,4*t,'turbine');
+    for(const y of [2,10])put(4*s,y,4*t,'stripe');
+    put(4*s,6,4*t,'sign');
+  }
+  octagon(11,5,3,(x,z)=>abs(x)+abs(z)>=7?'turbine':'steel',true);
+  octagon(12,4,2,(x,z)=>Math.max(abs(x),abs(z))===4?'graphite':'turbine',true);
+  octagon(13,3,2,(x,z)=>Math.max(abs(x),abs(z))===3?'steel':'graphite',true);
+  for(const s of both){
+    put(0,12,4*s,'sign');put(4*s,12,0,'sign');
+    for(const t of both)put(2*s,13,2*t,'turbine');
+  }
+  // 正面观察窗上移至控制台上方。窗格后留空，正视可见堆芯冷却通道。
+  for(let y=7;y<=9;y++)for(let x=-1;x<=1;x++){
+    cells.delete(index(x,y,5));put(x,y,6,'glass');
+  }
+  for(const s of both)box(2*s,7,6,2*s,8,6,'graphite');
+  box(-2,10,6,2,10,6,'turbine');
+  box(-1,10,6,1,10,6,'grate');
+  group='core';
+  for(let y=2;y<=13;y++){
+    if(y<11)octagon(y,3,2,(x,z)=>Math.min(abs(x),abs(z))<=1?'frost':'pipe');
+    for(let x=-2;x<=2;x++)for(let z=-2;z<=2;z++){
+      if(x%2===0&&z%2===0)put(x,y,z,x===0&&z===0?'graphite':y<11?'coil':'pipe');
+      else if(y<11&&abs(x)+abs(z)===1)put(x,y,z,'bronze');
+      else if(y===2||y===10)put(x,y,z,'turbine');
+    }
+  }
+  for(let x=-2;x<=2;x+=2)for(let z=-2;z<=2;z+=2)put(x,14,z,'grate');
+  for(const s of both){
+    group='tower';
+    const center=10*s;
+    // 每侧 30 + 24 个 C 位，全部面向机外。
+    for(let y=1;y<=9;y++)for(let i=-2;i<=2;i++)for(let j=-2;j<=2;j++){
+      const x=center+i*s,z=j-1,edge=Math.max(abs(i),abs(j))===2,corner=abs(i)+abs(j)===4;
+      if((y<=6&&i===2)||(y<=4&&abs(j)===2&&abs(i)<2))put(x,y,z,'steel','C');
+      else if(!edge){
+        if(y===1||y===9||i===0||j===0)put(x,y,z,'pipe');
+      }else if(y===5||y===9)put(x,y,z,corner?'turbine':'graphite');
+      else if(corner)put(x,y,z,'turbine');
+      else put(x,y,z,y<5?'steel':'grate');
+    }
+    for(const z of [-3,1])put(12*s,7,z,'stripe');
+    for(const z of [-3,1])for(const x of [9,11])put(x*s,9,z,'steel');
+    for(const z of [-3,1])put(center,5,z,'sign');
+    box(9*s,10,-2,11*s,10,0,'turbine');
+    for(let x=9;x<=11;x++)put(x*s,10,-1,'grate');
+    group='loop';
+    for(const z of [-2,0]){
+      box(3*s,10,z,7*s,10,z,'bronze');
+      box(7*s,11,z,10*s,11,z,'bronze');
+      put(7*s,11,z,'turbine');put(10*s,10,z,'bronze');
+      box(3*s,2,z,10*s,2,z,'pipe');
+      box(7*s,3,z,7*s,6,z,'pipe');
+      put(7*s,3,z,'turbine');put(7*s,6,z,'turbine');
+    }
+    for(const z of [-4,2]){
+      box(3*s,6,z,5*s,6,z,'pipe');
+      put(6*s,5,z,'pipe');
+      box(6*s,4,z,7*s,4,z,'pipe');
+      put(6*s,6,z,'turbine');
+    }
+    // 前后弯头衔接主堆斜面，塔侧立管穿过内壁接入竖向管束。
+    box(3*s,6,-3,3*s,6,-2,'pipe');
+    for(const z of [-2,0])box(8*s,6,z,10*s,6,z,'pipe');
+    box(7*s,4,-4,7*s,4,-2,'pipe');box(7*s,4,0,7*s,4,2,'pipe');
+  }
+  group='dock';
+  box(-4,0,5,4,0,7,'graphite');
+  box(-3,1,5,3,5,6,'steel');
+  box(-3,1,7,3,5,7,'turbine');
+  for(let x=-2;x<=2;x++)for(let y=1;y<=5;y++){
+    if(!x&&y===2)put(x,y,7,'control');
+    else put(x,y,7,'steel','K');
+  }
+  for(const s of both){
+    box(4*s,1,5,4*s,3,6,'turbine');
+    box(4*s,1,7,4*s,3,7,'steel','C');
+    put(4*s,4,7,'stripe');put(3*s,4,7,'sign');
+    box(3*s,1,7,3*s,3,7,'graphite');
+    box(3*s,6,5,3*s,6,7,'turbine');
+  }
+  box(-2,6,6,2,6,7,'graphite');
+  box(-1,6,7,1,6,7,'stripe');put(0,6,7,'sign');
+  box(-2,0,-7,2,0,-5,'graphite');
+  box(-2,1,-7,2,4,-6,'turbine');
+  box(-1,1,-7,1,3,-7,'steel','J');
+  for(const s of both)put(2*s,2,-7,'stripe');
+  const voxels=[...cells.values()];
+  const span=k=>Math.max(...voxels.map(v=>v[k]))-Math.min(...voxels.map(v=>v[k]))+1;
+  return {voxels,w:span('x'),h:span('y'),d:span('z')};
+}
+
+const stage=$('stage'),floor=$('floor'),labels=$('labels');
+let scene=$('scene'),render,model,mesh,C,frame=0,lastTime=0;
+const state={mode:'full',view:'iso',grid:true,spin:false,zoom:1,dx:0,dy:0,tab:'materials',filter:null};
+const descriptions={
+  full:'中央堆体采用切角钢壳。青铜管从两侧塔顶接入上环，钢管沿塔身下折，接回底座。',
+  cut:'沿堆芯中轴切去前半部，观察石墨柱、线圈、冷却通道与两塔内部管束。',
+  slice:'从底座向上逐层查看。取消「仅此层」可保留下方所有方块。',
+  hatch:'颜色标示可替换的钢壳位置。点击分组定位，切换正背面或拖动查看外侧。'
+};
+function section(){
+  const y=Number($('layer').value)-1,single=$('single').checked;
+  if(state.mode==='cut')return model.voxels.filter(v=>v.z<=0);
+  if(state.mode==='slice')return model.voxels.filter(v=>single?v.y===y:v.y<=y);
+  return model.voxels;
+}
+// 每个面由法向、贴图横轴、贴图纵轴描述。第 0 面朝向控制器正面。
+const faces=[
+  [[0,0,1],[1,0,0],[0,-1,0]],[[0,0,-1],[-1,0,0],[0,-1,0]],
+  [[1,0,0],[0,0,-1],[0,-1,0]],[[-1,0,0],[0,0,1],[0,-1,0]],
+  [[0,1,0],[1,0,0],[0,0,1]],[[0,-1,0],[1,0,0],[0,0,-1]]
+];
+const stride=10, row=80, plane=row*row;
+const index=(x,y,z)=>x+40+(z+40)*row+(y+2)*plane;
+const shift=([x,y,z])=>x+z*row+y*plane;
+const dot=([x,y,z],a)=>x*a[0]+y*a[1]+z*a[2];
+const offsets=faces.map(f=>f.map(shift));
+const faceLight=[.94,.76,.76,.87,1.08,.61];
+function newMesh(){
+  const density=new Uint8Array(plane*(model.h+4)),lookup=new Map(),opaque=[],glass=[],seen=[];
+  const f=state.filter;
+  for(const v of section()){
+    if(f&&f.key!=='port'&&v[f.key]!==f.value)continue;
+    const i=index(v.x,v.y,v.z);
+    density[i]=blocks[v.id].glass?1:2;lookup.set(i,v);seen.push(v);
+  }
+  // 空气、玻璃和实心方块分开处理。调节剖面时重新暴露相邻面。
+  for(const {x,y,z,id,port} of seen){
+    const showPort=state.mode==='hatch'&&port&&(!state.filter||state.filter.value===port);
+    const block=blocks[showPort?port:id],i=index(x,y,z),list=block.glass?glass:opaque;
+    const front=0;
+    for(let d=0;d<6;d++){
+      const [n,u,v]=offsets[d],a=i+n;
+      if(density[a]===2 || (block.glass&&density[a]))continue;
+      const [nx,ny,nz]=faces[d][0];
+      const tex=d===front?block.front:d>3?block.top:block.side;
+      list.push(x+nx*.5,y+.5+ny*.5,z+nz*.5,d,tex,block.glass?-1:block.light);
+      // 邻接遮蔽按四个顶点计算，检查少量上方方块，让拱顶、檐下与轨道产生纵深。
+      let shade=faceLight[d]*(state.mode==='hatch'&&!showPort&&id!=='control' ? .43 : 1);
+      if(!block.glass){
+        let ceiling=0;
+        for(let k=1;k<=6;k++){
+          if(density[a+k*plane]===2){ceiling=(7-k)*.034;break}
+        }
+        shade*=1-ceiling;
+      }
+      for(let j=0;j<4;j++){
+        const du=j&1?u:-u,dv=j&2?v:-v;
+        const p=+(density[a+du]===2),q=+(density[a+dv]===2);
+        const ao=p&&q?3:p+q+(density[a+du+dv]===2);
+        const s=shade*(1-ao*.101);
+        list.push(block.glass?shade:s+(1.15-s)*block.light);
+      }
+    }
+  }
+  const mesh={opaque:new Float32Array(opaque),glass:new Float32Array(glass),lookup,seen};
+  mesh.shadow=castShadow(seen);
+  return mesh;
+}
+function castShadow(seen){
+  // 将方块投影到地面后在地面坐标内柔化，平移、旋转与缩放时保持接触位置不变。
+  const shadow=canvas(320,320),ctx=shadow.getContext('2d'),mask=canvas(320,320),pen=mask.getContext('2d');
+  for(const [low,blur,alpha] of [[false,10,.45],[true,3,.54]]){
+    pen.clearRect(0,0,320,320);pen.fillStyle='#02080e';
+    for(const {x,y,z} of seen){
+      if(low&&y>2)continue;
+      const drift=low?0:y;
+      pen.fillRect(158+4*x+round(.6*drift),158+4*z-round(.4*drift),5,5);
+    }
+    ctx.filter='blur('+blur+'px)';ctx.globalAlpha=alpha;ctx.drawImage(mask,0,0);
+  }
+  return shadow;
+}
+
+function camera(){
+  const W=stage.clientWidth,H=stage.clientHeight,a=state.yaw,p=state.pitch;
+  const right=[cos(a),0,-sin(a)],up=[-sin(a)*sin(p),cos(p),-cos(a)*sin(p)],eye=[sin(a)*cos(p),sin(p),cos(a)*cos(p)];
+  const padTop=state.mode==='slice'?126:78,padBottom=W<600?72:76;
+  // 取整机的投影包围盒，切层时维持相同位置与比例。
+  let l=Infinity,r=-Infinity,t=Infinity,b=-Infinity;
+  for(const {x,y,z} of model.voxels){
+    const u=x*right[0]+z*right[2],v=x*up[0]+(y+.5)*up[1]+z*up[2];
+    l=Math.min(l,u);r=Math.max(r,u);t=Math.min(t,v);b=Math.max(b,v);
+  }
+  const scale=Math.min((W-(W<600?24:122))/(r-l+1.6),Math.max(80,H-padTop-padBottom)/(b-t+1.65))*state.zoom;
+  const cx=W*.5-(W<600?0:12)-(l+r)*.5*scale+state.dx,cy=(H+padTop-padBottom)*.5+(b+t)*.5*scale+state.dy;
+  return {W,H,right,up,eye,cx,cy,scale};
+}
+function project(x,y,z){
+  return [C.cx+C.scale*dot([x,y,z],C.right),C.cy-C.scale*dot([x,y,z],C.up)];
+}
+function drawFloor(){
+  const {W,H,cx,cy,right,up,scale}=C,g=floor.getContext('2d');
+  g.setTransform(floor.width/W,0,0,floor.height/H,0,0);
+  g.clearRect(0,0,W,H);
+  if(C.eye[1]<.002)return;
+  g.save();
+  if(state.grid){
+    const size=38;
+    for(const major of [false,true]){
+      g.beginPath();
+      for(let i=-size;i<=size;i++){
+        if((i%5===0)!==major)continue;
+        g.moveTo(...project(i-.5,0,-size));g.lineTo(...project(i-.5,0,size));
+        g.moveTo(...project(-size,0,i-.5));g.lineTo(...project(size,0,i-.5));
+      }
+      g.strokeStyle=major?'#9bbfd04a':'#9bbfd027';g.lineWidth=major?1:.7;g.stroke();
+    }
+    const mask=g.createRadialGradient(cx,cy,0,cx,cy,Math.min(W,H*1.35)*.66);
+    mask.addColorStop(0,'#000');mask.addColorStop(.58,'#000b');mask.addColorStop(1,'#0000');
+    g.globalCompositeOperation='destination-in';g.fillStyle=mask;g.fillRect(0,0,W,H);
+    g.globalCompositeOperation='source-over';
+  }
+  g.transform(right[0]*scale,-up[0]*scale,right[2]*scale,-up[2]*scale,cx,cy);
+  g.drawImage(mesh.shadow,-40,-40,80,80);g.restore();
+}
+function drawLabels(){
+  const {W,H}=C,g=labels.getContext('2d');
+  g.setTransform(labels.width/W,0,0,labels.height/H,0,0);g.clearRect(0,0,W,H);
+  if(state.mode!=='hatch')return;
+  const points=[['C',-10,3,1.51],['C',10,3,1.51],['K',0,4,7.51],['J',0,2,-7.51]];
+  for(const [key,x,y,z] of points){
+    if(abs(C.eye[2])<.62||state.filter&&state.filter.value!==key)continue;
+    if(key!=='C'&&(C.eye[2]<0)!==(z<0))continue;
+    const [u,v]=project(x,y,key==='C'&&C.eye[2]<0?-3.51:z),color=ports[key][1];
+    g.fillStyle='#0a141c';g.strokeStyle=color;g.lineWidth=1.5;
+    g.beginPath();g.arc(u,v,12,0,PI*2);g.fill();g.stroke();
+    g.fillStyle=color;g.font='bold 14px Segoe UI';g.textAlign='center';g.textBaseline='middle';g.fillText(key,u,v);
+  }
+}
+function glRenderer(gl){
+  const program=gl.createProgram();
+  function shader(type,src){
+    const sh=gl.createShader(type);
+    gl.shaderSource(sh,src);gl.compileShader(sh);
+    if(!gl.getShaderParameter(sh,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(sh));
+    gl.attachShader(program,sh);gl.deleteShader(sh);
+  }
+  shader(gl.VERTEX_SHADER,`#version 300 es
+    precision highp float;
+    layout(location=0) in vec4 face;
+    layout(location=1) in vec2 tile;
+    layout(location=2) in vec4 occlusion;
+    uniform vec3 horizontal[6],vertical[6],normal[6];
+    uniform vec3 camX,camY,camZ;
+    uniform vec2 origin;
+    out vec3 uv;
+    out float light;
+    out float angle;
+    flat out float glass;
+    void main(){
+      int i=int(face.w);
+      vec2 st=vec2(gl_VertexID&1,gl_VertexID>>1);
+      vec3 pos=face.xyz+horizontal[i]*(st.x-.5)+vertical[i]*(st.y-.5);
+      gl_Position=vec4(origin+vec2(dot(pos,camX),dot(pos,camY)),-dot(pos,camZ)/128.,1.);
+      uv=vec3(st,tile.x);
+      light=occlusion[gl_VertexID];
+      glass=tile.y;
+      angle=dot(camZ,normal[i]);
+    }`);
+  shader(gl.FRAGMENT_SHADER,`#version 300 es
+    precision highp float;
+    precision highp sampler2DArray;
+    uniform sampler2DArray atlas;
+    in vec3 uv;
+    in float light;
+    in float angle;
+    flat in float glass;
+    out vec4 color;
+    void main(){
+      vec4 tex=texture(atlas,uv);
+      vec3 rgb=tex.rgb*light;
+      if(glass<0.){
+        float edge=max(abs(uv.x-.5),abs(uv.y-.5));
+        float ridge=smoothstep(.425,.496,edge);
+        float fresnel=pow(1.-clamp(angle,0.,1.),2.);
+        vec3 reflection=mix(rgb,vec3(.88,.98,1.),.08+.22*fresnel+.13*ridge);
+        color=vec4(reflection,tex.a*(.46+.41*fresnel+.22*ridge));
+      }else{
+        float luma=dot(rgb,vec3(.2126,.7152,.0722));
+        rgb=mix(vec3(luma),rgb,1.09);
+        rgb+=vec3(.022,.035,.048)*(1.-luma);
+        color=vec4(rgb,1.);
+      }
+    }`);
+  gl.linkProgram(program);
+  if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));
+  gl.useProgram(program);
+  const loc=name=>gl.getUniformLocation(program,name);
+  for(const [name,i] of [['normal',0],['horizontal',1],['vertical',2]])gl.uniform3fv(loc(name+'[0]'),faces.flatMap(f=>f[i]));
+  const texture=gl.createTexture(),target=gl.TEXTURE_2D_ARRAY;
+  gl.bindTexture(target,texture);
+  gl.texStorage3D(target,5,gl.RGBA8,16,16,tiles.length);
+  tiles.forEach((c,i)=>gl.texSubImage3D(target,0,0,0,i,16,16,1,gl.RGBA,gl.UNSIGNED_BYTE,c));
+  gl.generateMipmap(target);
+  gl.texParameteri(target,gl.TEXTURE_MIN_FILTER,gl.NEAREST_MIPMAP_LINEAR);
+  gl.texParameteri(target,gl.TEXTURE_MAG_FILTER,gl.NEAREST);
+  gl.texParameteri(target,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+  gl.texParameteri(target,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+  gl.enable(gl.DEPTH_TEST);gl.enable(gl.CULL_FACE);gl.frontFace(gl.CW);
+  gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
+  const batches=['opaque','glass'].map(key=>{
+    const vao=gl.createVertexArray(),buffer=gl.createBuffer();
+    gl.bindVertexArray(vao);gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
+    [[4,0],[2,4],[4,6]].forEach(([size,offset],i)=>{
+      gl.enableVertexAttribArray(i);
+      gl.vertexAttribPointer(i,size,gl.FLOAT,false,stride*4,offset*4);gl.vertexAttribDivisor(i,1);
+    });
+    let last;
+    return ()=>{
+      gl.bindVertexArray(vao);
+      if(last!==mesh[key]){
+        last=mesh[key];gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,last,gl.DYNAMIC_DRAW);
+      }
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,last.length/stride);
+    };
+  });
+  const [camX,camY,camZ,origin]=['camX','camY','camZ','origin'].map(loc);
+  return ({W,H,cx,cy,scale,right,up,eye})=>{
+    gl.viewport(0,0,gl.drawingBufferWidth,gl.drawingBufferHeight);
+    gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+    gl.uniform3fv(camX,right.map(t=>2*t*scale/W));gl.uniform3fv(camY,up.map(t=>2*t*scale/H));
+    gl.uniform3fv(camZ,eye);gl.uniform2f(origin,2*cx/W-1,1-2*cy/H);
+    batches[0]();
+    if(mesh.glass.length){
+      // 只混合最近一面，阶梯形玻璃不会叠成不透明的色带。
+      gl.colorMask(false,false,false,false);batches[1]();
+      gl.colorMask(true,true,true,true);gl.depthFunc(gl.EQUAL);
+      gl.enable(gl.BLEND);batches[1]();gl.disable(gl.BLEND);gl.depthFunc(gl.LESS);
+    }
+  };
+}
+// 未启用 WebGL 时，同一份面数据仍可由 Canvas 2D 查看。
+function canvasRenderer(el){
+  const ctx=el.getContext('2d'),cache=new Map();
+  function sprite(id,shade){
+    const level=clamp(round(shade*12),0,12),idKey=id*16+level;
+    if(!cache.has(idKey)){
+      const c=canvas(16,16),g=c.getContext('2d');g.drawImage(tiles[id],0,0);
+      g.globalCompositeOperation='source-atop';g.fillStyle='rgba(10,21,30,'+(1-level/12)+')';g.fillRect(0,0,16,16);
+      cache.set(idKey,c);
+    }
+    return cache.get(idKey);
+  }
+  return ({W,H,cx,cy,scale,right,up,eye})=>{
+    ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,el.width,el.height);ctx.imageSmoothingEnabled=false;
+    const rx=el.width/W,ry=el.height/H,sorted=[];
+    const basis=faces.map(([n,u,v])=>[dot(n,eye),dot(u,right),-dot(u,up),dot(v,right),-dot(v,up)]);
+    for(const a of [mesh.opaque,mesh.glass])for(let i=0;i<a.length;i+=stride){
+      if(basis[a[i+3]][0]>.0001)sorted.push({a,i,depth:a[i]*eye[0]+a[i+1]*eye[1]+a[i+2]*eye[2]});
+    }
+    sorted.sort((a,b)=>a.depth-b.depth);
+    for(const {a,i} of sorted){
+      const x=a[i],y=a[i+1],z=a[i+2],[angle,ux,uy,vx,vy]=basis[a[i+3]];
+      const px=cx+scale*(x*right[0]+z*right[2]),py=cy-scale*(x*up[0]+y*up[1]+z*up[2]);
+      const s=scale+.65;
+      ctx.setTransform(ux*s*rx/16,uy*s*ry/16,vx*s*rx/16,vy*s*ry/16,rx*(px-s*(ux+vx)/2),ry*(py-s*(uy+vy)/2));
+      ctx.globalAlpha=a[i+5]<0 ? .48+.3*(1-angle) : 1;
+      ctx.drawImage(sprite(a[i+4],(a[i+6]+a[i+7]+a[i+8]+a[i+9])/4),0,0);
+    }
+    ctx.globalAlpha=1;
+  };
+}
+function renderer(){
+  const gl=scene.getContext('webgl2',{alpha:true,antialias:true,preserveDrawingBuffer:true});
+  if(!gl)return canvasRenderer(scene);
+  try{return glRenderer(gl)}catch(err){
+    console.warn('WebGL 初始化失败，切换到 Canvas 2D',err);
+    const replacement=scene.cloneNode();scene.replaceWith(replacement);scene=replacement;
+    return canvasRenderer(scene);
+  }
+}
+
+
+function invalidate(rebuild=false){
+  if(rebuild)mesh=newMesh();
+  if(!frame)frame=requestAnimationFrame(draw);
+}
+function draw(time){
+  frame=0;
+  if(state.spin)state.yaw+=Math.min(60,time-lastTime)*.00031;
+  lastTime=time;
+  C=camera();
+  const ratio=Math.min(2,Math.max(1.25,devicePixelRatio));
+  for(const c of [floor,scene,labels]){
+    const w=round(C.W*ratio),h=round(C.H*ratio);
+    if(c.width!==w||c.height!==h){c.width=w;c.height=h}
+  }
+  drawFloor();render(C);drawLabels();
+  if(state.spin)invalidate();
+}
+function cubeIcon(key){
+  const c=canvas(72,76),g=c.getContext('2d'),b=blocks[key];
+  const draw=(tex,u,v,w,h,x,y,shade)=>{
+    g.setTransform(u/16,v/16,w/16,h/16,x,y);
+    g.drawImage(tiles[tex],0,0);
+    g.fillStyle='rgba(15,35,53,'+shade+')';g.fillRect(0,0,16,16);
+  };
+  g.imageSmoothingEnabled=false;
+  draw(b.top,32,16,-32,16,36,3,0);
+  draw(b.front,32,16,0,37,4,19,.1);
+  draw(b.side,32,-16,0,37,36,35,.29);
+  return c;
+}
+
+function pick(px,py){
+  const u=(px-C.cx)/C.scale,v=(C.cy-py)/C.scale,D=C.eye.map(t=>-t);
+  const O=C.right.map((x,i)=>x*u+C.up[i]*v-90*D[i]+(i===1?0:.5));
+  const cell=O.map(Math.floor),step=D.map(Math.sign);
+  const delta=D.map(q=>abs(q)<1e-8?Infinity:abs(1/q));
+  const t=O.map((o,i)=>isFinite(delta[i])?(cell[i]+(step[i]>0?1:0)-o)/D[i]:Infinity);
+  for(let n=0;n<360;n++){
+    const [x,y,z]=cell;
+    if(abs(x)<40&&abs(z)<40&&y>=0&&y<model.h){
+      const hit=mesh.lookup.get(index(x,y,z));if(hit)return hit;
+    }
+    const i=t[0]<t[1]?(t[0]<t[2]?0:2):(t[1]<t[2]?1:2);
+    if(t[i]>170)break;
+    cell[i]+=step[i];t[i]+=delta[i];
+  }
+}
+
+
+function updatePanel(){
+  const {tab,mode,filter}=state,detail=$('details');
+  const current=section();
+  $('desc').textContent=descriptions[mode];
+  $('countLabel').textContent=mode==='slice'?'所选层方块':mode==='cut'?'剖面方块':'方块总数';
+  $('count').textContent=fmt(current.length);
+  $('filter').hidden=!filter;
+  if(filter)$('filter').textContent=filter.name+'　×';
+  for(const el of all('[data-tab]'))press(el,el.dataset.tab===tab);
+  for(const el of all('[data-mode]'))press(el,el.dataset.mode===mode);
+  document.querySelector('.step').hidden=mode!=='slice';
+  $('level').textContent=String($('layer').value).padStart(2,'0')+' / '+model.h+' 层';
+  const scroll=detail.scrollTop;
+  const isMat=tab==='materials',isPort=tab==='hatches';
+  const key=isMat?'id':isPort?'port':'group';
+  const entries=Object.entries(isMat?materials:isPort?ports:groups).map(([id,info])=>
+    [id,info,current.filter(v=>v[key]===id).length]).filter(row=>row[2]);
+  if(isMat)entries.sort((a,b)=>b[2]-a[2]);
+  detail.innerHTML='<div class="row"><span>'+(isPort?'点击分组定位':'点击单独查看，再次点击还原')+'</span><span>'+(isPort?'预留位置':'数量')+'</span></div>';
+  for(const [i,[id,[name,info,explain],n]] of entries.entries()){
+    const button=document.createElement('button');
+    if(isMat){
+      button.className='item';
+      button.append(cubeIcon(id),name);
+      button.insertAdjacentHTML('beforeend','<b>'+fmt(n)+'</b>');
+      detail.append(button);
+    }else{
+      const entry=document.createElement('div');entry.className='entry';
+      button.innerHTML=(isPort?'<i style="--color:'+info+'">'+id+'</i>':'')+name+'<b>'+n+' '+(isPort?'位':'块')+'</b>';
+      entry.append(button);
+      entry.insertAdjacentHTML('beforeend','<p>'+(isPort?explain:info)+'</p>');
+      detail.append(entry);
+    }
+    press(button,filter?.key===key&&filter.value===id);
+    button.onclick=()=>{
+      state.filter=filter?.key===key&&filter.value===id?null:{key,value:id,name};
+      if(isPort&&state.filter)setView(id==='J'?'back':id==='C'?'iso':'front');
+      updatePanel();invalidate(true);
+      detail.querySelectorAll('button')[i]?.focus({preventScroll:true});
+    };
+  }
+  if(isMat||isPort){
+    const note=document.createElement('p');note.className='note';
+    note.textContent=isMat?'清单按预留位全部填入脱氧钢机械方块统计。每装一个仓室或总线，扣除一块对应钢壳。':'访问仓等级不得高于热量控制仓。流体模式需配齐两种冷却液仓，自动进出料需同时安装输入和输出总线。';
+    detail.append(note);
+  }
+  detail.scrollTop=scroll;
+}
+function clearFilter(){state.filter=null;updatePanel();invalidate(true)}
+function markView(name){
+  state.view=name;
+  for(const el of all('[data-view]'))press(el,name===el.dataset.view);
+}
+function spin(on){state.spin=on;press($('spin'),on);if(on)markView('');invalidate()}
+function setView(name){
+  spin(false);markView(name);
+  const [a,p]={iso:[29,24],front:[0,0],back:[180,0],top:[0,90]}[name];
+  state.yaw=a*rad;state.pitch=p*rad;state.dx=state.dy=0;state.zoom=1;
+}
+function mode(name){
+  state.mode=name;state.filter=null;
+  state.tab=name==='hatch'?'hatches':'materials';
+  setView(name==='slice'?'top':name==='hatch'?'front':'iso');
+  if(name==='cut'){state.yaw=16*rad;state.pitch=13*rad;markView('')}
+  $('details').scrollTop=0;updatePanel();invalidate(true);
+}
+function zoomBy(amount){
+  spin(false);
+  state.zoom=clamp(state.zoom*amount,.45,5);invalidate();
+}
+function orbit(dx,dy){
+  spin(false);markView('');
+  state.yaw-=dx*.009;state.pitch=clamp(state.pitch+dy*.009,-PI/2,PI/2);invalidate();
+}
+function shiftLayer(step){
+  if(state.mode!=='slice')mode('slice');
+  $('layer').value=+$('layer').value+step;clearFilter();
+}
+function hover(x,y){
+  const v=pick(x,y),tip=$('tip');
+  tip.hidden=!v;
+  if(!v)return;
+  tip.innerHTML=blocks[v.id].name+(v.port?' · '+v.port+' 位':'')+'<small>'+groups[v.group][0]+'　'+(v.y+1)+' 层　X '+v.x+'　Z '+v.z+'</small>';
+  tip.style.left=Math.max(2,Math.min(x+15,C.W-tip.offsetWidth-6))+'px';
+  tip.style.top=Math.max(2,Math.min(y+15,C.H-tip.offsetHeight-6))+'px';
+}
+function bindInput(){
+  const drag=new Map();
+  const gap=()=>{const [a,b]=drag.values();return hypot(a.x-b.x,a.y-b.y)};
+  scene.oncontextmenu=e=>e.preventDefault();
+  scene.onpointerdown=e=>{
+    scene.setPointerCapture(e.pointerId);spin(false);$('tip').hidden=true;
+    drag.set(e.pointerId,{x:e.clientX,y:e.clientY,pan:e.button!==0||e.shiftKey});
+  };
+  scene.onpointermove=e=>{
+    const d=drag.get(e.pointerId);
+    if(!d){if(e.pointerType==='mouse'&&C&&!state.spin)hover(e.offsetX,e.offsetY);return}
+    const dx=e.clientX-d.x,dy=e.clientY-d.y,old=drag.size>1?gap():0;
+    d.x=e.clientX;d.y=e.clientY;
+    if(old>0)zoomBy(gap()/old);
+    else if(d.pan){state.dx+=dx;state.dy+=dy;invalidate()}
+    else orbit(dx,dy);
+  };
+  scene.onpointerleave=()=>{$('tip').hidden=true};
+  scene.onlostpointercapture=scene.onpointerup=scene.onpointercancel=e=>drag.delete(e.pointerId);
+  scene.onwheel=e=>{e.preventDefault();$('tip').hidden=true;zoomBy(Math.exp(clamp(-e.deltaY*.0015,-.4,.4)))};
+  scene.onkeydown=e=>{
+    const fn={ArrowLeft:()=>orbit(-10,0),ArrowRight:()=>orbit(10,0),ArrowUp:()=>orbit(0,10),ArrowDown:()=>orbit(0,-10),
+      '+':()=>zoomBy(1.2),'=':()=>zoomBy(1.2),'-':()=>zoomBy(1/1.2),Home:()=>setView('iso'),
+      PageUp:()=>shiftLayer(1),PageDown:()=>shiftLayer(-1),Escape:clearFilter}[e.key];
+    if(fn){e.preventDefault();fn()}
+  };
+  for(const el of all('[data-mode]'))el.onclick=()=>mode(el.dataset.mode);
+  for(const el of all('[data-view]'))el.onclick=()=>setView(el.dataset.view);
+  for(const el of all('[data-tab]'))el.onclick=()=>{
+    if(el.dataset.tab==='hatches')return mode('hatch');
+    if(state.mode==='hatch')mode('full');
+    state.tab=el.dataset.tab;$('details').scrollTop=0;clearFilter();
+  };
+  $('plus').onclick=()=>zoomBy(1.2);$('minus').onclick=()=>zoomBy(1/1.2);
+  $('home').onclick=()=>setView(state.mode==='slice'?'top':state.mode==='hatch'?'front':'iso');
+  $('spin').onclick=()=>spin(!state.spin);
+  $('grid').onclick=()=>{state.grid=!state.grid;press($('grid'),state.grid);invalidate()};
+  press($('grid'),state.grid);
+  $('prev').onclick=()=>shiftLayer(-1);$('next').onclick=()=>shiftLayer(1);
+  $('layer').oninput=$('single').onchange=clearFilter;
+  $('filter').onclick=clearFilter;
+  $('save').onclick=()=>{
+    const c=canvas(scene.width,scene.height),g=c.getContext('2d');
+    const bg=g.createRadialGradient(c.width/2,c.height*.43,0,c.width/2,c.height*.43,c.width*.68);
+    bg.addColorStop(0,'#344859');bg.addColorStop(1,'#101b27');g.fillStyle=bg;g.fillRect(0,0,c.width,c.height);
+    for(const layer of [floor,scene,labels])g.drawImage(layer,0,0);
+    const link=document.createElement('a');link.download='MessTech-核反应堆-'+state.mode+(state.mode==='slice'?'-'+$('layer').value:'')+'.png';
+    link.href=c.toDataURL();link.click();
+  };
+}
+async function start(){
+  const image=new Image();image.src=atlasURL;await image.decode();loadTiles(image);
+  model=buildReactor();$('size').textContent=[model.w,model.h,model.d].join(' × ');$('layer').max=model.h;
+  render=renderer();
+  scene.addEventListener('webglcontextlost',e=>{e.preventDefault();spin(false)});
+  scene.addEventListener('webglcontextrestored',()=>{render=renderer();invalidate(true)});
+  bindInput();mode('full');
+  new ResizeObserver(()=>invalidate()).observe(stage);
+}
+start().catch(e=>{console.error(e);$('desc').textContent='预览初始化失败，'+e.message});
+</script>
+</body>
+</html>
+

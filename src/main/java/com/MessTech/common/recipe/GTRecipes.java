@@ -1107,6 +1107,11 @@ public class GTRecipes {
             .duration(MINUTES * 2)
             .addTo(assemblerRecipes);
 
+        // Existing reactors keep working. Only a deliberate, one-way craft changes the controller.
+        GTModHandler.addShapelessCraftingRecipe(
+            MTItemList.MTReactor.get(1),
+            new Object[] { MTItemList.MTReactorLegacy.get(1) });
+
         // Single rod: The Core + Avaritia Star Fuel ("Resource" meta 8) in the canning machine.
         if (Mods.Avaritia.isModLoaded()) {
             GTValues.RA.stdBuilder()

@@ -236,6 +236,16 @@ MTMultiMachineBase<T>
 - No dynamo hatch in `checkMachine` -> auto enables wireless output (`MTGeneratorMultiBase`).
 
 ### MTReactor (nuclear reactor)
+- `MTMachineLoader` registers the [vertical twin-loop reactor](reactor/preview.html) as `MTItemList.MTReactor`
+  (32499, `MTVerticalReactor`). Its 25×15×15 shape has 1,813 occupied positions including the controller.
+  The preview maps to `MTReactor.STRUCTURE` at layer `14 - y`, row `7 - z`, column `12 + x` before `transpose`.
+  The controller offset is (12, 12, 0). Both layouts accept 114 C positions (input, access, coolant input),
+  24 K positions (heat control, buses, hot coolant output) and 9 J positions (dynamos).
+- `MTReactorLegacy` keeps the original 32415 ID, `MTReactor` internal name, 33×9×9 shape and (3, 4, 1) offset.
+  Existing builds still work. Both classes use the same reactor logic and NBT. Each selects its own cached
+  definition and offsets for construction and validation. Only the legacy tooltip calls `addStructureDeprecatedLine()`.
+  `GTRecipes.addReactorRecipes()` makes the new controller in the EV assembler. Crafting the old controller alone
+  converts it into one new controller. Conversion is one-way and requires rebuilding the structure.
 - Generation (`MTReactor#getEuPerOutput()`): `EU/t = core output × 5 × IC2's balance/energy/generator/nuclear × 2`;
   `× 2` = `MESSTECH_OUTPUT_MULTIPLIER`, a maintainer balance decision, not config - named on purpose, not a defect
   (`docs/GT5U-NOTES.md` §15). GTNH `config/IC2.ini` `nuclear = 5.0` -> 1 output point = 25 EU/t as in IC2
@@ -1652,8 +1662,8 @@ them, and that logger (`Gregtech.general.loggingOreDict`) is off by default.
 
 ## SpaceModule Infinity machines (latest)
 
-- `SpaceModulePumpInfinity` / `SpaceModuleMinerInfinity` extend `SpaceModuleInfinityBase<T>`, itself extending
-  `ParallelismAcrossMultiMachineBase<T>`.
+- The Infinity pump, miner, assembler and four apiary tiers inherit GT5U's `TileEntityModuleBase` through
+  `SpaceModuleInfinityBase<T>`.
 - Always wireless (`EnableWirelessFunc=true`, `EnableWireless=true`), drawing directly from the wireless network.
 - GUI parallel selector (`SpaceModuleInfinityGui`): default 1, max Integer.MAX_VALUE, synced via `wirelessParallel`.
 - Power: base 1A MAX (`GTValues.V[14]`), each extra parallel +1A UXV (`GTValues.V[13]`).
@@ -1673,29 +1683,24 @@ them, and that logger (`Gregtech.general.loggingOreDict`) is off by default.
   Failure restores local inputs and wireless EU. Unaccepted ME refunds retain source coordinates across saves
   and block new work until returned. Earlier paid outputs survive a later failed withdrawal.
 
-### Mixin / elevator mounting (latest)
-- Late Mixin infra:
-  - `com.MessTech.common.mixin.LateMixinPlugin` (implements `ILateMixinLoader`, `@LateMixin`)
-  - `com.MessTech.common.mixin.Mixins` (registry with target-mod filter)
-  - `com.MessTech.common.mixin.TargetMod` (`gtnhintergalactic`)
-  - `src/main/resources/mixins.MessTech.late.json`
-- `MixinTileEntitySpaceElevator` adds a separate `mMessTechModuleHatches` list of `ISpaceElevatorModule`:
-  - accepts `ISpaceElevatorModule` in `addProjectModuleToMachineList` (without changing the original list)
-  - clears/disconnects/charges/connects them like the original modules
-  - includes them in `getNumberOfModules` and the module-slot limit check
-  - includes active MessTech miners in the `getAvailableDataForModules()` computation split
+### Elevator mounting
+- The elevator registers each controller as a `TileEntityModuleBase` and checks `getNeededMotorTier()` before
+  connecting it. GT5U calls `connect(this)`, MessTech calls `connectToElevator(this)`, and GTNL's
+  `SuperSpaceElevator` on `dev-290` calls `connect()` every 20 ticks for eligible modules.
+- `SpaceModuleInfinityBase#isMountedOnFormedElevator()` requires the native `isConnected()` flag. When the elevator
+  passes a controller, the module also checks its live motor tier and can use shared resources. With no controller,
+  the module relies on the elevator's tier check and the miner needs local computation and plasma.
+- `linkElevator` requests a structure check on the first connection or a controller change. A no-argument connection
+  expires after 40 module ticks without renewal (`PARENTLESS_CONNECTION_TIMEOUT`) so a motor downgrade that silently
+  stops callbacks cannot keep wireless recipes running indefinitely. An explicit `disconnect()` takes effect immediately.
 
 ### Pump port status (latest)
 - `SpaceModulePumpInfinity` uses the real `SpacePumpingRecipes.RECIPES`; `getRecipeMap()` returns `null` - the pump has no GT
   RecipeMap (custom map only).
 - NBT saves/loads all 4 recipe sub-panels (planet/gas/parallel arrays) and the batch size.
 - GUI: `SpaceModulePumpInfinityGui` with separate Parallel / Planet Type / Gas Type buttons/panels.
-- Structure: the Space Elevator module slot (2 wide x 2 deep x 5 tall, controller on the second layer of the first row),
-  built from `SpaceModuleInfinityBase#buildModuleStructure` so the elevator registers the module through its own structure
-  check. Module is 2 wide and 5 long - only the orientation running its long axis along the slot fits.
-- Linkage `SpaceModuleInfinityBase#isMountedOnFormedElevator()` = `parent != null && parent.getMotorTier() >=
-  getNeededMotorTier()`, where `parent` is set by the elevator's `connect(this)` every 20 ticks; no neighbourhood search any
-  more.
+- `SpaceModuleInfinityBase#buildModuleStructure` uses the 1 × 5 × 2 Space Elevator slot with the controller in
+  the front row, second layer from the top.
 - `checkMachine` reports the linkage through `checkElevatorLinkage(errors, "V")`, telling two reasons apart:
   `machine.spacemodule.elevator_not_linked` (no elevator took the module in) and
   `machine.spacemodule.elevator_level_too_low` (with the required `MK-<level>`) when mounted but the motor tier is short.
@@ -1718,8 +1723,8 @@ them, and that logger (`Gregtech.general.loggingOreDict`) is off by default.
 - Recipe lookup applies the native miner's two gates: `MODULE_TIER` metadata not above `getModuleTier()`, and the asteroid's
   `minDistance..maxDistance` range covering the effective distance. Constructed with `tModuleTier = 5`, so the tier gate
   passes every asteroid (the pool's `minModuleTier` values only go up to 3).
-- Needs a local Data Input hatch for computation input; without a packet it falls back to the parent elevator's shared
-  computation (`getAvailableDataForModule()`).
+- `getAvailableDataForModule()` uses local computation when a Data Input hatch is installed. Without that hatch,
+  the module needs a connected GT5U or MessTech elevator with shared computation.
 - GUI: full port of the original GT5U Miner GUI - Filter (64-slot whitelist/blacklist + asteroid buttons), Calculator,
   Utility asteroid list, drone selectors, asteroid info panels, plus the wireless Parallel button and
   Distance/Overdrive/Cycle/Range/Step controls.
@@ -1823,11 +1828,9 @@ them, and that logger (`Gregtech.general.loggingOreDict`) is off by default.
 - Shape size: 122 layers split into four `shapeChunkN()` methods (~17 KB bytecode each) because one method cannot hold
   the whole literal (JVM 64 KB method limit); `<clinit>` only concatenates the chunks (~87 bytes). The compiled
   structure has 41,798 structure-map entries and 192 navigation chars - far inside StructureLib's limits.
-- Module link: MessTech modules implement `IMTSpaceElevatorModule#connectToElevator(MTSpaceElevator)` and the elevator
-  calls it while charging; GT5U modules get the no-parent `connect()` (their `connect(TileEntitySpaceElevator)` cannot
-  take a non-GT elevator - pump/assembler/research/manager run fine, the native miner keeps only its own computation
-  and plasma hatches). `SpaceModuleInfinityBase` keeps both parents (`parentElevator`, `messTechElevator`) and the
-  helpers `hasLinkedElevator` / `linkedElevatorHasDataHatches` / `linkedElevatorStoredFluids` feed the miner.
+- `MTSpaceElevator#linkProjectModule` passes the controller to MessTech modules via `connectToElevator(this)`.
+  GT5U modules receive `connect()`. GT5U 5.09.54.264's native `TileEntityModuleMiner#checkProcessing_EM` returns
+  `no_plasma` when its GT5U parent is absent. The MessTech miner supports local inputs as described above.
 - Registration: `MTItemList.MTSpaceElevator`, `MT_ID + 38`, lang `machine.mtspaceelevator.*`. No crafting recipe yet
   (GT5U's own elevator recipe still makes the GT machine).
 

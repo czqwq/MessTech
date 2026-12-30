@@ -608,6 +608,12 @@ GT5U.gui.text.recipe_result.nanite_stalled=§c纳米蜂群等级不足或没有�
 
 # --- 核反应堆 ---
 machine.mtreactor.name=核反应堆
+gt.blockmachines.mtreactor.name=核反应堆（已弃用）
+machine.mtreactor.structureinfo.legacy=§c旧版结构已弃用。§7原机仍可运行。将旧控制器单独放入合成栏可换成新控制器，需按新图纸重建。
+machine.mtreactor.structure.controller=第三层，正面中央
+machine.mtreactor.structure.tower=两侧换热塔下部或主控两翼
+machine.mtreactor.structure.front=正面主控周围
+machine.mtreactor.structure.rear=背面中央的 3×3 区域
 machine.mtreactor.machinetype=核反应堆
 machine.mtreactor.tooltip.desc=§7一座核反应堆：组件、热量、爆炸，一个不少
 machine.mtreactor.tooltip.flavour=§7堆芯是你自己摆的，账单也是你自己付的
