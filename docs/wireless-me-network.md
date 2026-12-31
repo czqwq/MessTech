@@ -478,11 +478,10 @@ key.messtech.wirelessNetworkPicker=打开无线ME网络选择界面
 7. **GUI 无自定义网络包**：三套 GUI 全部走 MUI2 同步值/同步动作（`buildUI` 两侧执行）；`MTWirelessCoreGui`
    的改名输入用本地 `StringValue` + 保存 synced action（避免聚焦丢失时的 C2S 警告）；picker/页签的行点击只
    发 `int index`，服务端重读列表、越界忽略；写操作经 gtnhlib `ServerThreadUtil` 切回服务端线程。
-8. **仓室页签结构**：常显 24x24 tab 面板挂在机器主面板左侧外（`.relative(mainPanel).left(-26).top(20)`），
+8. **仓室页签结构**：常显 24x24 按钮挂在机器主面板左侧外（`.left(-26).top(20)`，现行实现见 §10.3），
    点击 toggle 176x172 的网络列表面板（**默认挂在主面板左侧**：`.relative(mainPanel).left(-204).top(0)`，即右边缘
    离 tab 左边缘 2px、顶边与主面板对齐，不覆盖原 GUI；放不下时钳到屏幕左边距，见 §9.4；tab 仍可点，面板也仍可
-   拖动）；`MixinModularScreen_WirelessTab`
-   在 `onOpen` 后从屏幕主 PSM 按 `TAB_PANEL_KEY` 查 handler 并打开，另有 client tick 兜底。
+   拖动）。
 
 ### 8.3 已知限制 / 未实测点
 
@@ -1113,3 +1112,12 @@ TE 连接面取正面，不受影响；正面 16 帧动画在物品栏/NEI 图�
 
 物品 NBT（`WirelessNetworkId` / `WirelessNetworkName` / `WirelessNetworkColor` / `WirelessNetworkAccess`）、
 核心与工具交互、网络数据的 NBT 结构、Baubles 槽位 id `wireless_connector` 均保持不变，因此无需改写存档 NBT。
+
+### 10.3 仓室无线按钮与背包键
+
+MUI2 的背包键在没有拖拽时调用 `PanelManager.closeTopPanel()`。旧版在仓室打开时自动打开独立的按钮面板，
+导致第一次按键只关掉按钮。`WirelessHatchTab.attach` 现在通过 `panel.child` 将按钮直接挂在主面板上，
+并用 `excludeAreaInRecipeViewer()` 为主面板外的按钮预留 NEI 空间。仅网络列表使用 `syncedPanel`，点击按钮时开关。
+
+回归检查应覆盖 GT ME 仓室和 ME 源质输入仓。直接打开仓室后按一次背包键应退出。展开网络列表后按一次应收起列表，
+按钮仍可再次点击，列表收起时再按一次应退出仓室。

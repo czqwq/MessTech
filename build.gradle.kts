@@ -4,7 +4,8 @@ import java.nio.file.StandardCopyOption
 import java.util.zip.ZipFile
 
 plugins {
-    id("com.github.ElytraServers.elytra-conventions") version "v1.1.1"
+    // The GTNH convention applies dependencies.gradle during plugin application.
+    id("com.messthings.messcollection") version "1.0.1"
     id("com.gtnewhorizons.gtnhconvention")
 }
 

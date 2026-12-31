@@ -8,7 +8,7 @@
 
 | Path | Contents / use |
 |---|---|
-| `tmp/GT5U-264-src/` | **GT5U 5.09.54.264 源码快照 = 当前编译依赖**（`dependencies.gradle` 的 `gtnhVersion` 2.9.0）；查 `gregtech.*` / `bartworks.*` / `tectech.*` / `goodgenerator.*` 等 API 首选；205→264 的移除/变化见 §18 |
+| `tmp/GT5U-264-src/` 或 `tmp/GT5-Unofficial-5.09.54.264/` | GT5U 5.09.54.264 源码快照，当前 2.9.0 版本表锁定 5.09.54.265，差异以编译依赖为准。查 `gregtech.*` / `bartworks.*` / `tectech.*` / `goodgenerator.*` 等 API 首选；205→264 的移除/变化见 §18 |
 | `tmp/GT5U-205-src/` | GT5U 5.09.54.205 源码快照（2.9.0-RC-2 的上一版编译依赖），只用于和 264 对照 |
 | `tmp/GT5-Unofficial-beta3/` | **GT5U 5.09.54.133 源码快照**（更早的历史基线）；`tmp/GT5-Unofficial-master/` 更旧 |
 | `tmp/ic2-decompiled/`, `tmp/ic2-src/` | IC2 source, incl. `ic2.core.*` internals (`ItemReactorUranium`, `ItemReactorHeatStorage`, `TileEntityNuclearReactorElectric`, ...) |
@@ -557,13 +557,30 @@ Reference for MessTech's wireless beamline hatches (`docs/knowledge.md`).
 
 ## 18. 2.9.0 迁移：GT5U 5.09.54.205 → 5.09.54.264
 
-`dependencies.gradle` 的 `gtnhVersion = "2.9.0"` 解析到的关键版本：GT5U **5.09.54.264**、GTNHLib **0.11.54**
+Gradle 从 [MessCollection v1.0.1](https://github.com/MessThings/MessCollection/releases/tag/v1.0.1)
+读取插件元数据和 JAR。首次构建需联网，缓存插件和依赖后可用 `--offline`。
+GTNH 插件应用时就会加载 `dependencies.gradle`，因此先应用 MessCollection，在 `gradle.properties`
+中用 `messCollection.gtnhVersion` 指定整合包版本。首次查询自动下载清单到
+`build/messcollection/2.9.0.json`。`messCollection.gtnhDev` 用小写 ID 查版本，保留 Maven 构件名的大小写。
+导出的 `build/messcollection/2.9.0.properties` 存在时优先使用。两种文件都由 Git 忽略，
+`clean` 会清除它们，下次构建需联网重新获取清单。
+
+需要刷新或导出版本表时，在仓库根目录联网运行以下命令，将参数换成目标版本。插件会校验
+[DreamAssemblerXXL 清单](https://github.com/GTNewHorizons/DreamAssemblerXXL/blob/master/releases/manifests/2.9.0.json)
+并从 schema 2 的 `mods` 中提取 `version_tag`。升级整合包时检查显式锁定的依赖并修改
+`messCollection.gtnhVersion`，无需提交清单或版本表。
+
+```powershell
+.\gradlew.bat updateGtnhLock "-PmessCollection.updateVersion=2.9.0"
+```
+
+2.9.0 的关键版本包括 GT5U **5.09.54.265**、GTNHLib **0.11.54**
 （`configurations.all { force ... }` 必须跟着升 - RC 期钉的 0.11.51 已不是 2.9.0 的版本）、
-NewHorizonsCoreMod 2.9.99、AE2 rv3-beta-1095、NEI 2.8.171、ThaumicEnergistics 1.7.68、Angelica 2.2.42、
+NewHorizonsCoreMod 2.9.99、AE2 rv3-beta-1095、NEI 2.8.171、ThaumicEnergistics 1.7.68、Angelica 2.2.43、
 StructureLib 1.4.47。Et-Futurum-Requiem 2.6.65-GTNH 目前用 `libs/etfuturum-2.6.65-GTNH-dev.jar` 本地 jar
 （maven 上也有 `ganymedes01.etfuturum:Et-Futurum-Requiem:2.6.65-GTNH:dev`）。
 
-源码对照：`tmp/GT5U-264-src/`（当前依赖）vs `tmp/GT5U-205-src/`（上一版 2.9.0-RC-2 的依赖）。我们引用的
+迁移时的源码对照：`tmp/GT5U-264-src/` vs `tmp/GT5U-205-src/`（上一版 2.9.0-RC-2 的依赖）。我们引用的
 297 个 GT5U 家族类型**没有一个被删除**，编译期唯一的破坏点就是下面的 `GTAuthors`；其余 75 个变更文件都是
 新增/内部逻辑，行为由继承自动跟上。
 

@@ -25,14 +25,13 @@ import gregtech.common.gui.modularui.singleblock.base.MTETieredMachineBlockBaseG
  * <p>
  * {@code MTETieredMachineBlockBaseGui#build} is the shared {@code build} implementation of the whole GT5U single block
  * hatch GUI hierarchy ({@code MTEHatchInputBusMEGui}, {@code MTEHatchInputMEGui}, {@code MTEHatchOutputBusMEGui},
- * +
+ * {@code MTEHatchOutputMEGui}) and this mod's
  * {@code MTInventoryInputBusMEGui}/{@code MTInventoryInputHatchMEGui}, so one RETURN injection covers all of them. GUIs
  * of machines that are not an {@link IGridProxyable} {@link MTEHatch} are returned untouched.
  *
  * <p>
  * {@code build} runs on both the client and the server (ModularUI2 builds the server side GUI first), and
- * {@link WirelessHatchTab#attach} only registers synced panels/sync values, so both sides stay in sync without
- * touching the server/client split.
+ * {@link WirelessHatchTab#attach} adds the button and registers the synced network list on both sides.
  */
 @Mixin(value = MTETieredMachineBlockBaseGui.class, remap = false)
 public class MixinMTETieredMachineBlockBaseGui_WirelessTab {

@@ -82,8 +82,6 @@ public final class WirelessHatchTab {
     /** Maximum amount of networks listed in the popup, see docs/wireless-me-network.md §9.4. */
     public static final int MAX_ROWS = 8;
 
-    /** Panel key of the always visible tab. Also used by {@code MixinModularScreen_WirelessTab}. */
-    public static final String TAB_PANEL_KEY = "gtleisure:wireless_tab";
     /** Panel key of the network list popup. */
     public static final String NETWORK_PANEL_KEY = "gtleisure:wireless_networks";
 
@@ -108,7 +106,7 @@ public final class WirelessHatchTab {
     private static final int TAB_SIZE = 24;
     private static final int TAB_OFFSET_X = -26;
     private static final int TAB_OFFSET_Y = 20;
-    /** The 16x16 icon is centered inside the 24x24 tab panel. */
+    /** The 16x16 icon is centered inside the 24x24 button. */
     private static final int TAB_ICON_OFFSET = (TAB_SIZE - WirelessGuiStyle.TAB_SIZE) / 2;
 
     // Network list popup: 176x172 Flux panel whose 172x172 content area is centered horizontally (2 px on each side).
@@ -179,44 +177,17 @@ public final class WirelessHatchTab {
             NETWORK_PANEL_KEY,
             true,
             (subSyncManager, panelHandler) -> createNetworkPanel(subSyncManager, panelHandler, member, panel));
-        IPanelHandler tabPanel = syncManager
-            .syncedPanel(TAB_PANEL_KEY, true, (subSyncManager, panelHandler) -> createTabPanel(panel, networkPanel));
-
-        // Client side safety net for the always visible tab: MixinModularScreen_WirelessTab opens it from
-        // ModularScreen#onOpen, this second attempt makes the tab show up even if that mixin is unavailable. Opening an
-        // already open panel is a no-op, so the two paths cannot fight each other.
-        syncManager.onClientTick(new Runnable() {
-
-            private boolean attempted;
-
-            @Override
-            public void run() {
-                if (this.attempted) return;
-                this.attempted = true;
-                if (!tabPanel.isPanelOpen()) tabPanel.openPanel();
-            }
-        });
+        // The inventory key closes the top panel. Keep the permanent button on the hatch itself so only the
+        // network list adds a close step. Reserve the button's area outside the panel for NEI.
+        panel.child(
+            new WirelessTabButton(networkPanel).size(TAB_SIZE, TAB_SIZE)
+                .left(TAB_OFFSET_X)
+                .top(TAB_OFFSET_Y)
+                .excludeAreaInRecipeViewer()
+                .tooltip(tooltip -> tooltip.addLine(IKey.lang(KEY_TITLE))));
     }
 
     // ------------------------------------------------------------------ panels
-
-    private static ModularPanel createTabPanel(ModularPanel mainPanel, IPanelHandler networkPanel) {
-        return new ModularPanel(TAB_PANEL_KEY) {
-
-            @Override
-            public boolean isDraggable() {
-                return false;
-            }
-        }.size(TAB_SIZE, TAB_SIZE)
-            .disableThemeBackground(true)
-            .disableHoverThemeBackground(true)
-            .relative(mainPanel)
-            .left(TAB_OFFSET_X)
-            .top(TAB_OFFSET_Y)
-            .child(
-                new WirelessTabButton(networkPanel).size(TAB_SIZE, TAB_SIZE)
-                    .tooltip(tooltip -> tooltip.addLine(IKey.lang(KEY_TITLE))));
-    }
 
     private static ModularPanel createNetworkPanel(PanelSyncManager syncManager, IPanelHandler panelHandler,
         WirelessMemberKey member, ModularPanel mainPanel) {
