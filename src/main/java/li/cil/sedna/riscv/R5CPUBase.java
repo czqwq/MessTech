@@ -418,6 +418,7 @@ public abstract class R5CPUBase implements R5CPU {
         return SSTATUS_MASK | R5.getStatusStateDirtyMask(xlen);
     }
 
+    @SuppressWarnings("removal")
     private void interpret(final boolean singleStep, final boolean ignoreBreakpoints) {
         // The idea here is to run many sequential instructions with very little overhead.
         // We only need to exit the inner loop when we either leave the page we started in,
@@ -1276,6 +1277,7 @@ public abstract class R5CPUBase implements R5CPU {
         storex(address, value, Sizes.SIZE_64, Sizes.SIZE_64_LOG2);
     }
 
+    @SuppressWarnings("removal")
     private long loadx(final long address, final int size, final int sizeLog2) throws R5MemoryAccessException {
         final long lastAddress = address + size / 8 - 1;
         if ((address & ~R5.PAGE_ADDRESS_MASK) != (lastAddress & ~R5.PAGE_ADDRESS_MASK)) {
@@ -1304,6 +1306,7 @@ public abstract class R5CPUBase implements R5CPU {
         }
     }
 
+    @SuppressWarnings("removal")
     private void storex(final long address, final long value, final int size, final int sizeLog2)
         throws R5MemoryAccessException {
         final long lastAddress = address + size / 8 - 1;
@@ -1600,6 +1603,7 @@ public abstract class R5CPUBase implements R5CPU {
     // ------------------------------------------------------------- //
     // PTE
 
+    @SuppressWarnings("removal")
     private long loadPTE(final long pteAddress, final int pteSizeLog2) {
         final MappedMemoryRange range = pteRange;
         if (range != null && range.contains(pteAddress)
@@ -1634,6 +1638,7 @@ public abstract class R5CPUBase implements R5CPU {
         }
     }
 
+    @SuppressWarnings("removal")
     private boolean storePTE(final long pteAddress, final long value, final int pteSizeLog2) {
         final MappedMemoryRange range = pteRange;
         if (range != null && range.contains(pteAddress)

@@ -2,29 +2,61 @@ package com.MessTech.common.machine.Base;
 
 import javax.annotation.Nonnull;
 
-import org.jetbrains.annotations.NotNull;
-
+import gregtech.api.enums.GTValues;
 import gregtech.api.logic.ProcessingLogic;
 import gregtech.api.recipe.check.CheckRecipeResult;
 import gregtech.api.recipe.check.CheckRecipeResultRegistry;
+import gregtech.api.recipe.check.SingleRecipeCheck;
 import gregtech.api.util.GTRecipe;
+import gregtech.api.util.GTUtility;
 import gregtech.api.util.OverclockCalculator;
 import gregtech.api.util.ParallelHelper;
 
 public class MTProcessingLogic extends ProcessingLogic {
 
     public MTProcessingLogic() {
-        super();
         setMaxTierSkips(999);
     }
 
-    @NotNull
+    @Nonnull
+    @Override
+    public CheckRecipeResult process() {
+        SingleRecipeCheck lock = isRecipeLocked && recipeLockableMachine != null
+            ? recipeLockableMachine.getSingleRecipeCheck()
+            : null;
+        if (lock == null) return super.process();
+
+        // GT checks the dual-input cache before the lock, then sums locked stock as int even for a one-run probe.
+        // Keep its per-run setup, but only try the locked recipe and use the same matcher as the final debit.
+        getCurrentRecipeMap();
+        if (maxParallelSupplier != null) maxParallel = maxParallelSupplier.get();
+        if (euModSupplier != null) euModifier = euModSupplier.get();
+        if (speedBoostSupplier != null) speedBoost = speedBoostSupplier.get();
+        inputItems = prepareCatalyst(inputItems == null ? GTValues.emptyItemStackArray : inputItems);
+        if (inputFluids == null) inputFluids = GTValues.emptyFluidStackArray;
+
+        GTRecipe recipe = lock.getRecipe();
+        if (MTRecipeInputs.maxParallel(recipe, lock, 1, inputFluids, inputItems) == 0) {
+            return CheckRecipeResultRegistry.NO_RECIPE;
+        }
+        CheckRecipeResult result = validateRecipe(recipe);
+        if (!result.wasSuccessful()) return result;
+        ParallelHelper helper = createParallelHelper(recipe);
+        OverclockCalculator calculator = createOverclockCalculator(recipe);
+        helper.setCalculator(calculator)
+            .build();
+        return helper.getResult()
+            .wasSuccessful() ? applyRecipe(recipe, helper, calculator, result) : helper.getResult();
+    }
+
+    @Nonnull
     @Override
     protected ParallelHelper createParallelHelper(@Nonnull GTRecipe recipe) {
-        return new MTParallelHelper().setRecipe(recipe)
+        return new MTParallelHelper().deferConsumption()
+            .setRecipe(recipe)
             .setItemInputs(inputItems)
             .setFluidInputs(inputFluids)
-            .setAvailableEUt(availableVoltage * availableAmperage)
+            .setAvailableEUt(GTUtility.mulSafe(availableVoltage, availableAmperage))
             .setMachine(machine, protectItems, protectFluids)
             .setRecipeLocked(recipeLockableMachine, isRecipeLocked)
             .setMaxParallel(maxParallel)
@@ -34,57 +66,77 @@ public class MTProcessingLogic extends ProcessingLogic {
             .setOutputCalculation(true);
     }
 
-    /**
-     * One batch mode (see {@code Config.machines.ENABLE_ONE_BATCH_CALCULATOR}) keeps the total EU of a normal run: the
-     * {@link MTParallelHelper} computed the whole batch at its real parallel count and scaled the duration up by that
-     * count, so the EU/t has to be scaled down by the same count here.
-     * <p>
-     * This is a copy of GT5U's {@code ProcessingLogic#applyRecipe} (5.09.54.205) with that one division added. It
-     * cannot be done after {@code super.applyRecipe}: the division has to happen before {@link #onRecipeStart}, because
-     * machines in wireless mode bill the whole run from {@code calculatedEut * duration} there.
-     */
+    @Nonnull
+    @Override
+    protected OverclockCalculator createOverclockCalculator(@Nonnull GTRecipe recipe) {
+        return new MTParallelPower().setRecipeEUt(recipe.mEUt)
+            .setAmperage(availableAmperage)
+            .setEUt(availableVoltage)
+            .setMaxTierSkips(maxTierSkips)
+            .setDuration(recipe.mDuration)
+            .setDurationModifier(speedBoost)
+            .setEUtDiscount(euModifier)
+            .setAmperageOC(amperageOC)
+            .setDurationDecreasePerOC(overClockTimeReduction)
+            .setEUtIncreasePerOC(overClockPowerIncrease);
+    }
+
+    /** Perfect OC charges only the work that filled the tick. Ordinary and disabled OC keep GT's price. */
+    long recipePower(int recipeEUt, int recipeTicks, OverclockCalculator calculator) {
+        long power = calculator.getConsumption();
+        if (overClockTimeReduction != overClockPowerIncrease || calculator.getDuration() != 1
+            || (calculator.getPerformedOverclocks() == 0 && !MTParallelPower.isSpeedSubTick(calculator))
+            || power == Long.MAX_VALUE) return power;
+
+        double basePower = (double) recipeEUt * calculator.getCurrentParallel()
+            * euModifier
+            * calculator.calculateHeatDiscountMultiplier();
+        return Math.min(power, (long) Math.ceil(basePower * (recipeTicks * speedBoost)));
+    }
+
     @Nonnull
     @Override
     protected CheckRecipeResult applyRecipe(@Nonnull GTRecipe recipe, @Nonnull ParallelHelper helper,
         @Nonnull OverclockCalculator calculator, @Nonnull CheckRecipeResult result) {
-        if (!(helper instanceof MTParallelHelper mtHelper) || !mtHelper.isOneBatchMode()) {
+        if (!(helper instanceof MTParallelHelper mtHelper)) {
             return super.applyRecipe(recipe, helper, calculator, result);
         }
 
-        if (recipe.mCanBeBuffered) {
-            lastRecipe = recipe;
-        } else {
-            lastRecipe = null;
-        }
-        calculatedParallels = helper.getCurrentParallel();
+        int first = calculator.getCurrentParallel();
+        int total = helper.getCurrentParallel();
+        MTParallelPower.Bill bill = MTParallelPower.bill(
+            recipePower(recipe.mEUt, recipe.mDuration, calculator),
+            calculator.getDuration(),
+            first,
+            total,
+            mtHelper.isOneBatchMode());
+        if (bill.eut() == Long.MAX_VALUE) return CheckRecipeResultRegistry.POWER_OVERFLOW;
+        // Fixed-cycle machines override calculateDuration and disable both forms of batching.
+        double ticks = mtHelper.isOneBatchMode() || total != first ? bill.ticks()
+            : calculateDuration(recipe, helper, calculator);
+        if (!(ticks > 0 && Math.ceil(ticks) < Integer.MAX_VALUE)) return CheckRecipeResultRegistry.DURATION_OVERFLOW;
+        if (!mtHelper.inputsValid()) return CheckRecipeResultRegistry.NO_RECIPE;
 
-        if (calculator.getConsumption() == Long.MAX_VALUE) {
-            return CheckRecipeResultRegistry.POWER_OVERFLOW;
-        }
-        if (calculator.getDuration() == Integer.MAX_VALUE) {
-            return CheckRecipeResultRegistry.DURATION_OVERFLOW;
-        }
-
-        final int parallel = Math.max(1, calculatedParallels);
-        final long totalConsumption = calculator.getConsumption();
-        // Ceil division: the parallel share of the whole batch's EU/t. GT's consumption already includes the parallel
-        // count, so this is exactly what one parallel of the batch costs per tick.
-        calculatedEut = totalConsumption / parallel + (totalConsumption % parallel == 0 ? 0 : 1);
-
-        double finalDuration = calculateDuration(recipe, helper, calculator);
-        if (finalDuration >= Integer.MAX_VALUE) {
-            return CheckRecipeResultRegistry.DURATION_OVERFLOW;
-        }
-        duration = (int) finalDuration;
-
+        calculatedParallels = total;
+        calculatedEut = bill.eut();
+        duration = (int) Math.ceil(ticks);
         CheckRecipeResult hookResult = onRecipeStart(recipe);
-        if (!hookResult.wasSuccessful()) {
-            return hookResult;
+        CheckRecipeResult committed = hookResult.wasSuccessful() ? commitInputs(mtHelper) : hookResult;
+        if (!committed.wasSuccessful()) {
+            calculatedParallels = 0;
+            calculatedEut = 0;
+            duration = 0;
+            return committed;
         }
 
+        lastRecipe = recipe.mCanBeBuffered ? recipe : null;
         outputItems = helper.getItemOutputs();
         outputFluids = helper.getFluidOutputs();
-
         return result;
+    }
+
+    /** Wireless machines may prepay immediately before committing this same plan. */
+    protected CheckRecipeResult commitInputs(MTParallelHelper helper) {
+        return helper.commitInputs() ? CheckRecipeResultRegistry.SUCCESSFUL : CheckRecipeResultRegistry.NO_RECIPE;
     }
 }

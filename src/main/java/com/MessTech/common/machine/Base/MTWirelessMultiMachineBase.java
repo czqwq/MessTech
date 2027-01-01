@@ -15,7 +15,6 @@ import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.EnumChatFormatting;
 import net.minecraft.util.StatCollector;
 import net.minecraft.world.World;
-import net.minecraftforge.fluids.FluidStack;
 
 import org.apache.commons.lang3.ArrayUtils;
 
@@ -23,7 +22,6 @@ import gregtech.api.interfaces.tileentity.IGregTechTileEntity;
 import gregtech.api.logic.ProcessingLogic;
 import gregtech.api.recipe.check.CheckRecipeResult;
 import gregtech.api.recipe.check.CheckRecipeResultRegistry;
-import gregtech.api.util.GTRecipe;
 import mcp.mobius.waila.api.IWailaConfigHandler;
 import mcp.mobius.waila.api.IWailaDataAccessor;
 
@@ -308,20 +306,22 @@ public abstract class MTWirelessMultiMachineBase<T extends MTWirelessMultiMachin
         return CheckRecipeResultRegistry.SUCCESSFUL;
     }
 
-    /** Deducts the EU cost from the wireless network first and only consumes inputs after the deduction succeeded. */
-    protected CheckRecipeResult startWirelessRecipe(GTRecipe recipe, int parallel, long eut, int duration,
-        FluidStack[] fluidInputs, ItemStack[] itemInputs) {
-        if (!isWirelessModeActive()) return CheckRecipeResultRegistry.SUCCESSFUL;
-        if (ownerUUID == null) return CheckRecipeResultRegistry.insufficientStartupPower(BigInteger.ZERO);
+    /** Settle the already checked plan exactly once. A changed input cancels the payment. */
+    protected CheckRecipeResult startWirelessRecipe(long eut, int duration, MTParallelHelper helper) {
+        if (!isWirelessModeActive() || ownerUUID == null)
+            return CheckRecipeResultRegistry.insufficientStartupPower(BigInteger.ZERO);
         BigInteger required = BigInteger.valueOf(eut)
             .multiply(BigInteger.valueOf(duration));
         if (!addEUToGlobalEnergyMap(ownerUUID, required.negate())) {
             return CheckRecipeResultRegistry.insufficientStartupPower(required);
         }
+        if (!helper.commitInputs()) {
+            addEUToGlobalEnergyMap(ownerUUID, required);
+            return CheckRecipeResultRegistry.NO_RECIPE;
+        }
         // Keep the Waila/GUI cost display in sync with the lump-sum deduction.
         costingEU = required;
         costingEUText = String.valueOf(required);
-        recipe.consumeInput(parallel, fluidInputs, itemInputs);
         return CheckRecipeResultRegistry.SUCCESSFUL;
     }
 

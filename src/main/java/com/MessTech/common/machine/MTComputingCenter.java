@@ -391,6 +391,8 @@ public class MTComputingCenter extends CalculateMultiMachineBase<MTComputingCent
             holderStackToConsume = ItemStack.loadItemStackFromNBT(aNBT.getCompoundTag("holderStackToConsume"));
         }
         super.loadNBTData(aNBT);
+        // A research or scanner job saved by an older version can resume without another recipe check.
+        if (mMaxProgresstime > 0) mEfficiency = 10000;
     }
 
     @Override
@@ -460,26 +462,29 @@ public class MTComputingCenter extends CalculateMultiMachineBase<MTComputingCent
     @Override
     public @NotNull CheckRecipeResult checkProcessing() {
         if (!mMachine) return CheckRecipeResultRegistry.NO_RECIPE;
-        if (machineMode == 0) {
-            return checkQuantumProcessing();
+        CheckRecipeResult result = switch (machineMode) {
+            case 0 -> checkQuantumProcessing();
+            case 2 -> checkScannerProcessing();
+            default -> checkResearchProcessing();
+        };
+        if (result.wasSuccessful()) {
+            // GT applies mEfficiencyIncrease only after completion. The very first tick must use the rated EU/t.
+            mEfficiency = 10000;
+            mEfficiencyIncrease = 10000;
         }
-        if (machineMode == 2) {
-            return checkScannerProcessing();
-        }
-        return checkResearchProcessing();
+        return result;
     }
 
     private CheckRecipeResult checkQuantumProcessing() {
         long computation = getRackComputation();
         eAvailableData = computation;
-        // 1A UEV + 1A UEV per 1,000,000 computation (round up if >0)
+        // 1A UEV + 1A UEV per 100,000 computation (round up if >0)
         int amps = 1;
         if (computation > 0) {
             amps += (int) Math.ceil(computation / 100_000.0);
         }
         lEUt = -(GTValues.V[10] * amps);
         mMaxProgresstime = 1;
-        mEfficiencyIncrease = 10000;
         setRacksActive(true);
         return CheckRecipeResultRegistry.SUCCESSFUL;
     }
@@ -511,7 +516,6 @@ public class MTComputingCenter extends CalculateMultiMachineBase<MTComputingCent
         long produced = getRackComputation() + getExternalInputData();
         lEUt = -(Math.abs((long) recipe.mEUt) + produced / 2);
         mMaxProgresstime = 20;
-        mEfficiencyIncrease = 10000;
         setRacksActive(true);
         setHoldersActive(true);
         return SimpleCheckRecipeResult.ofSuccess("researching");
@@ -559,7 +563,6 @@ public class MTComputingCenter extends CalculateMultiMachineBase<MTComputingCent
         ticksUntilPacketLossFail = PACKET_LOSS_FULL_WINDOW;
         packetLossDecayFrom = 0;
         mMaxProgresstime = 20;
-        mEfficiencyIncrease = 10000;
         setRacksActive(true);
         setHoldersActive(true);
         return SimpleCheckRecipeResult.ofSuccess("scanning");

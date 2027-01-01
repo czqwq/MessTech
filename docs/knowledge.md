@@ -170,30 +170,38 @@ MTMultiMachineBase<T>
 - `setWirelessCycleNum(int)` sets `cycleNum`; validation inherited (`getUserEU` + `addEUToGlobalEnergyMap`).
 
 ### MTParallelHelper / one batch calculation (`Config.machines.ENABLE_ONE_BATCH_CALCULATOR`)
-- `MTProcessingLogic#createParallelHelper` builds the mod's fork of GT's `ParallelHelper` (`MTParallelHelper`, the
-  GT++ fork with private redeclared fields - see `docs/GT5U-NOTES.md` §11). Every machine that runs recipes through
-  `MTProcessingLogic` goes through it: DTPF, Assembly Factory, LPF, DBB Furnace, BosesCraftingArray, Chemical Twister,
-  Nano-Scale Foundry mode 1, MachineTemplate and the other `MTMultiMachineBase` subclasses. Generators
-  (`MTGeneratorMultiBase`: MTReactor / MTNQDAFReactor / MTLargeEssentiaGenerator) override `checkProcessing` and start
-  runs through `startGenerating`, and the space modules use GT's own `ParallelHelper`/`ProcessingLogic` - neither
-  reaches this helper.
-- Alternative-fluid recipes (`GTRecipe.mAltFluidInputs`, including GT++ rotors using `SubstituteFluidStack.soldering`)
-  delegate input parallel calculation and consumption to `GTRecipe` in the shared `MTParallelHelper` methods.
-  Each substitute uses its own required amount. Previously recipe lookup accepted tin/lead, but this helper checked
-  only the primary fluid and returned zero parallel, producing `INTERNAL_ERROR` before consuming inputs.
-- `Config.machines.ENABLE_ONE_BATCH_CALCULATOR` (default **false**, config screen → Machines, title "Enable One Batch
-  Calculator" / 启用单批计算器) turns the whole batch into one long run. The machine's parallel cap and the
-  power-based parallel limit (`availableEUt / recipeEUt`) are ignored; the parallel count becomes everything the
-  input buses hold, still capped by void protection (when the machine has it on) and by the `int` tick limit
-  (`(Integer.MAX_VALUE - 1) / recipe.mDuration`). The old 128-tick batch mode extra-parallel logic is skipped.
-- The calculation runs at that real parallel count (same overclock level a normal batch would get), then
-  `MTProcessingLogic#applyRecipe` divides the EU/t by the count (ceil) and `getDurationMultiplierDouble()` multiplies
-  the duration by it. Total EU is therefore the same as a normal run - only the draw per tick drops and the run gets
-  longer. Recipes without consumed inputs skip one batch mode (nothing to batch).
-- `MTProcessingLogic#applyRecipe` is a copy of GT5U 5.09.54.205's method with only that division added. It must run
-  before `onRecipeStart`, because wireless machines bill `calculatedEut * duration` in one lump
-  (`MTDTPF#startWirelessRecipe`, `MTWirelessMultiMachineBase#wirelessModeProcessOnce`); a wireless machine therefore
-  needs the whole run's EU in the network before it starts.
+- `MTProcessingLogic` uses `MTParallelHelper` for the Chemical Twister, DTPF, AIC base modules, Assembly Factory,
+  LPF, DBB Furnace, BosesCraftingArray and Nano-Scale Foundry mode 1. Generators and space modules have separate
+  processing paths. The helper uses GT's protected state, including the double EU modifier and custom callbacks.
+- `MTRecipeInputs` uses GT's merged item matcher (ore dictionary, catalysts, special NBT-sensitive items) and
+  Forge fluid equality including tags. Alternative fluids use the selected substitute's own amount. Overlapping
+  inputs reserve disjoint amounts with narrower matches first. Complex alternatives can yield a conservative count.
+  Chance inputs require full stock and roll once for the combined run. The server checks every reserved stack
+  before applying the planned deductions. Failed startup leaves the inputs and any new recipe lock uncommitted.
+- Existing GT locks retain ingredient choices. The locked path skips GT's int stock precheck and never calls
+  `SingleRecipeCheck.checkRecipeInputs(true, ...)`. Stock sums and per-ingredient costs use long arithmetic.
+  A new lock records a full single run, independent of chance rolls. If a single ingredient in one recipe
+  exceeds the GT lock format's int range, creation fails before consumption.
+- `MTParallelPower` measures fractional duration before rounding the total throughput down. With 100 lanes and
+  0.75 tick per operation the limit is 133. Normal batch mode adds at most 128 ticks of total work per run.
+  For first parallel F, total N and baseline duration D, the bill uses T = ceil(D × N / F) ticks and
+  ceil(first EU/t × D × N / (F × T)) EU/t. Integer EU/t rounding can add less than T EU to the run.
+- `Config.machines.ENABLE_ONE_BATCH_CALCULATOR` (default **false**, 启用单批计算器) combines available inputs
+  into one run when the recipe has consumable inputs. It ignores performance and concurrent power caps, checks
+  single-recipe power, and retains the output, duration and machine-specific hard limits. It uses the actual
+  parallel count for OC, then divides EU/t by that count (rounding up) and multiplies ticks by it. DTPF wireless
+  keeps its selector and balance limit in every mode. AIC fixed cycles disable both forms of batch extension.
+- `MTParallelOutputs` builds one slot list for output protection and production. It respects machine output
+  limits and chance multipliers, skips empty entries, and simulates worst-case quantities with GT ejection
+  transactions. The maximum combined amount per run is 65,536 × Integer.MAX_VALUE across all output types
+  to bound the number of split result stacks. Parallel is reduced before allocating stacks.
+- For perfect overclocks (equal time and power factors), `MTProcessingLogic#recipePower` caps the final 1-tick
+  draw at the rounded-up energy of the work performed, including EU, speed and heat modifiers. For example, one
+  Chemical Twister circuit 16 peroxide recipe (1,966,080 EU/t × 32 ticks, no heat discount) costs 62,914,560 EU
+  even if three 4× overclocks would take just 0.5 tick. `MTParallelHelper` calls `OverclockCalculator#setCurrentParallel`
+  to record filled sub-tick parallels before extra batch-mode work extends the duration. Ordinary overclocks keep
+  their normal power increase. The cap precedes the one-batch division and `onRecipeStart` so wireless prepayment
+  sees the final EU/t.
 
 ### CalculateMultiMachineBase / MTComputingCenter
 - `CalculateMultiMachineBase<T>` extends `MTMultiMachineBase<T>`; adds uncertainty, data input/output, racks
@@ -216,9 +224,9 @@ MTMultiMachineBase<T>
 - Extends `MTWirelessMultiMachineBase`; wireless needs an AAF in the controller slot + tier >= 5 (`detecttier()`),
   then no-overclock, 0.75 EU/duration modifier, wireless parallel selector.
 - Runtime ramp: `running_time` 3600s to full efficiency; decay when idle.
-- Validation order (original design): 1. machine tier / recipe voltage; 2. cap wireless parallel by wireless
-  balance; 3. `validateWirelessPowerForRecipe(...)` — insufficient -> insufficient power; 4. `onRecipeStart` ->
-  `startWirelessRecipe(...)` — deduct power + consume inputs -> start.
+- After tier and voltage checks, the selector and wireless balance set a hard limit. Once the final power,
+  duration, output space and inputs are valid, `commitInputs` calls `startWirelessRecipe` to prepay and apply
+  the input plan. If inputs changed, the payment is refunded. A successful prepayment sets hatch usage to zero.
 
 ### MTNQDAFReactor
 - Extends `MTGeneratorMultiBase` (generator + optional wireless output); Naquadah-fuel reactor casings/coils, no
@@ -626,14 +634,12 @@ MTMultiMachineBase<T>
 - Fluid mode (QFT parity, 5.09.54.264 `MTEQuantumForceTransformer`): plain (non-sneaking) wire-cutter right-click toggles
   `mFluidMode` (NBT `mFluidMode`; sneak+wire cutter stays GT's batch-mode toggle, so the plain click was free - modes
   themselves stay on the screwdriver). Only 概率毁灭者 uses it: `createProcessingLogic`'s `createParallelHelper` installs
-  `MTParallelHelper#setCustomItemOutputCalculation`/`setCustomFluidOutputCalculation`; item outputs with a material
+  `MTParallelHelper#setOutputConversion`; item outputs with a material
   association are dropped from the item outputs and emitted as fluids instead - 1 item = `INGOTS` (144 mB) of
   `mStandardMoltenFluid` when present, else 1000 mB of `mFluid`, GT5U QFT's exact rule - x parallel and x GT's chance
   multiplier; the recipe's own fluid outputs stay unchanged. Nothing renders the flag, so no client sync; chat feedback
   keys `machine.largechemicaltwister.fluid_mode.enabled/disabled`, tooltip line `machine.chemicaltwister.tooltip.modes.fluid`.
-  Void protection still plans from the recipe's original item outputs (GT's `VoidProtectionHelper` runs before the custom
-  output calculation), so with void protection on the item bus can cap parallels although those items become fluids;
-  GT++ QFT has no void protection, so this is the one place the port differs from it in effect.
+  Void protection checks converted fluids alongside native fluids. Only unconverted items need item bus space.
 - 蜂窝处理者 pool (`mt.recipe.comb_processing`, NEI name `蜂窝处理` / `Comb Processing`, icon = the new
   `MTItemList.MTCombProcessingModule`): converted from the comb recipes of `RecipeMaps.multiblockChemicalReactorRecipes`
   by `com.MessTech.common.recipe.MTCombProcessingRecipes` (`populateCombProcessingRecipes()`, re-runnable, called from
@@ -796,7 +802,9 @@ MTMultiMachineBase<T>
     `GTUOFluid#getRandomAmount(Random(name.hashCode())) * fluidParallel / UndergroundOil.DIVIDER` (5000) mB/s;
   - power: no energy hatch - `WirelessNetworkManager.addEUToGlobalEnergyMap(owner, -n)` in bulk, `EU_PER_PARALLEL =
     32768` EU/t per parallel, buffer = 2 minutes of the current draw refilled every `REFILL_INTERVAL = 1200` ticks; a
-    failed refill disables working;
+    failed scheduled refill disables working. On restart or NBT reload, `onWorkStart` keeps the prepaid balance
+    and buys only the shortfall to two minutes, falling back to a one-second target. Reducing parallel lowers the
+    target without discarding a surplus. A failed startup leaves the balance untouched.
   - output: **standard GT output** - `checkProcessing` rolls the second into `mOutputItems` / `mOutputFluids` and GT
     ejects them into the F-region output buses and output hatches. The AE proxy, the `poweredInsert` buffers and the
     channel requirement of the source mod are gone (an ME output bus does that job now);
@@ -850,7 +858,9 @@ MTMultiMachineBase<T>
 
 ### MTComputingCenter
 - 3 modes, screwdriver switches, blocked while active or heat present.
-- Mode 0: racks produce computation; energy = 1A UEV + 1A UEV per 1,000,000 computation (ceil).
+- Mode 0: racks produce computation; energy = 1A UEV + 1A UEV per 100,000 computation (ceil).
+- `checkProcessing` starts all three modes at full efficiency. `loadNBTData` also restores full efficiency for
+  active cycles from older saves, so GT's idle efficiency decay cannot inflate the draw of the first job.
 - Modes 1 and 2 use the Nano Research Holder (`MTResearchHolder`, 32496) at F. Upgrade a TecTech Object Holder
   with one redstone comparator in a shapeless craft. The original slot, status indicator and player inventory use
   `MTEHatchObjectHolderGui`. The ghost slot on the right accepts an NEI product and stores one marker independently

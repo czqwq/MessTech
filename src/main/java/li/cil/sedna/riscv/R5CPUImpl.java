@@ -27,6 +27,7 @@ final class R5CPUImpl extends R5CPUBase {
     }
 
     @Override
+    @SuppressWarnings("removal")
     protected void interpretTrace32(final MemoryMappedDevice device, final long hostBase, int inst, long pc,
         int instOffset, final int instEnd, final LongSet breakpoints) {
         try { // Catch any exceptions to patch PC field.
@@ -1530,6 +1531,7 @@ final class R5CPUImpl extends R5CPUBase {
     }
 
     @Override
+    @SuppressWarnings("removal")
     protected void interpretTrace64(final MemoryMappedDevice device, final long hostBase, int inst, long pc,
         int instOffset, final int instEnd, final LongSet breakpoints) {
         try { // Catch any exceptions to patch PC field.

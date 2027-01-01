@@ -45,6 +45,7 @@ public final class DirectByteBufferUtils {
         }
     }
 
+    @SuppressWarnings("removal")
     public static long getAddress(final ByteBuffer buffer) {
         if (UNSAFE == null || !buffer.isDirect()) {
             return 0;

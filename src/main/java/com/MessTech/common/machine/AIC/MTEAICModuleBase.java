@@ -10,6 +10,7 @@ import net.minecraftforge.common.util.ForgeDirection;
 
 import org.jetbrains.annotations.NotNull;
 
+import com.MessTech.common.machine.Base.MTParallelHelper;
 import com.MessTech.common.machine.Base.MTProcessingLogic;
 import com.MessTech.common.machine.Base.MTWirelessMultiMachineBase;
 import com.gtnewhorizon.structurelib.alignment.constructable.ISurvivalConstructable;
@@ -292,23 +293,9 @@ public abstract class MTEAICModuleBase extends MTWirelessMultiMachineBase<MTEAIC
 
             @Override
             protected ParallelHelper createParallelHelper(GTRecipe recipe) {
-                final GTRecipe effectiveRecipe = getProcessingRecipe(recipe);
-                // A fixed one-tick module must not inherit the global one-long-batch calculator's duration cap.
-                final ParallelHelper helper = hasExpandedParallelPower()
-                    ? new ParallelHelper().setRecipe(effectiveRecipe)
-                        .setItemInputs(inputItems)
-                        .setFluidInputs(inputFluids)
-                        .setAvailableEUt(availableVoltage * availableAmperage)
-                        .setMachine(machine, protectItems, protectFluids)
-                        .setRecipeLocked(recipeLockableMachine, isRecipeLocked)
-                        .setMaxParallel(maxParallel)
-                        .setEUtModifier(euModifier)
-                        .enableBatchMode(batchSize)
-                        .setConsumption(true)
-                        .setOutputCalculation(true)
-                    : super.createParallelHelper(effectiveRecipe);
-                if (isEnableWireless()) helper.setConsumption(false);
-                return helper;
+                MTParallelHelper helper = (MTParallelHelper) super.createParallelHelper(recipe);
+                return helper.fixedCycle()
+                    .setOutputRecipe(getProcessingRecipe(recipe));
             }
 
             @Override
@@ -322,19 +309,14 @@ public abstract class MTEAICModuleBase extends MTWirelessMultiMachineBase<MTEAIC
             }
 
             @Override
-            protected CheckRecipeResult onRecipeStart(GTRecipe recipe) {
-                if (isEnableWireless()) {
-                    final CheckRecipeResult result = startWirelessRecipe(
-                        recipe,
-                        calculatedParallels,
-                        Math.max(1L, getProcessingVoltage() / getWirelessEnergyDivisor()),
-                        duration,
-                        inputFluids,
-                        inputItems);
-                    if (!result.wasSuccessful()) return result;
-                    overwriteCalculatedEut(0);
-                }
-                return CheckRecipeResultRegistry.SUCCESSFUL;
+            protected CheckRecipeResult commitInputs(MTParallelHelper helper) {
+                if (!isEnableWireless()) return super.commitInputs(helper);
+                CheckRecipeResult result = startWirelessRecipe(
+                    Math.max(1L, getProcessingVoltage() / getWirelessEnergyDivisor()),
+                    duration,
+                    helper);
+                if (result.wasSuccessful()) overwriteCalculatedEut(0);
+                return result;
             }
         }.setMaxParallelSupplier(() -> Integer.MAX_VALUE);
     }

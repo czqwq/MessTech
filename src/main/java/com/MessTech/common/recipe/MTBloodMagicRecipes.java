@@ -77,28 +77,24 @@ public final class MTBloodMagicRecipes {
         for (ItemStack stack : ores) {
             components.add(new MeteorComponent(stack, 1));
         }
-        MTMeteorSize size = MTMeteorSize.forOres(components.size());
-        Meteor meteor = new Meteor(gear, size.radius(), Integer.MAX_VALUE, 0, components, null);
-        // The constructor only accepts whole percentages. The actual field and impact calculation use floats.
-        meteor.fillerChance = size.fillerChance();
-        return meteor;
+        // Blood Magic keeps a zero filler chance at zero even when the ritual uses reagents.
+        return new Meteor(gear, MTMeteorSize.RADIUS, Integer.MAX_VALUE, 0, components, Collections.emptyList());
     }
 
-    /** Blood Magic's NEI texture has nine columns and seven rows. Reserve the last row for the filler. */
+    /** All nine columns and seven rows of Blood Magic's NEI texture can hold ores. */
     public static List<Meteor> displayPages(Meteor full) {
-        final int perPage = 9 * 6;
+        final int perPage = 9 * 7;
         List<Meteor> pages = new ArrayList<>();
         for (int first = 0; first < full.ores.size(); first += perPage) {
             int end = Math.min(first + perPage, full.ores.size());
-            Meteor page = new Meteor(
-                full.focusItem,
-                full.radius,
-                full.cost,
-                0,
-                full.ores.subList(first, end),
-                end == full.ores.size() ? full.filler : Collections.emptyList());
-            page.fillerChance = full.fillerChance;
-            pages.add(page);
+            pages.add(
+                new Meteor(
+                    full.focusItem,
+                    full.radius,
+                    full.cost,
+                    0,
+                    full.ores.subList(first, end),
+                    Collections.emptyList()));
         }
         return pages;
     }

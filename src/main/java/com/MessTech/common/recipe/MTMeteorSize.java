@@ -1,23 +1,16 @@
 package com.MessTech.common.recipe;
 
 /** Unmodified, unobstructed Blood Magic meteor. Every ore has the same weight. */
-public record MTMeteorSize(int radius, int volume, int fillerBlocks) {
+public final class MTMeteorSize {
 
-    public static final int BLOCKS_PER_ORE = 3_250;
-    private static final int BASE_RADIUS = 114;
-    private static final int BASE_VOLUME = countBlocks(BASE_RADIUS);
+    static final int RADIUS = 114;
+    private static final int VOLUME = countBlocks(RADIUS);
 
-    public static MTMeteorSize forOres(int oreCount) {
+    private MTMeteorSize() {}
+
+    public static double averagePerOre(int oreCount) {
         if (oreCount <= 0) throw new IllegalArgumentException("Expected at least one ore");
-        int target = Math.multiplyExact(oreCount, BLOCKS_PER_ORE);
-        int radius = BASE_RADIUS;
-        int volume = BASE_VOLUME;
-        while (volume < target) volume = countBlocks(++radius);
-        return new MTMeteorSize(radius, volume, volume - target);
-    }
-
-    float fillerChance() {
-        return (float) (100.0 * fillerBlocks / volume);
+        return (double) VOLUME / oreCount;
     }
 
     private static int countBlocks(int radius) {

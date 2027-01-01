@@ -67,6 +67,7 @@ public final class UnsafeMemory extends PhysicalMemory {
     }
 
     @Override
+    @SuppressWarnings("removal")
     public long load(final int offset, final int sizeLog2) throws MemoryAccessException {
         if (offset < 0 || offset > getLength() - (1 << sizeLog2)) {
             throw new MemoryAccessException();
@@ -81,6 +82,7 @@ public final class UnsafeMemory extends PhysicalMemory {
     }
 
     @Override
+    @SuppressWarnings("removal")
     public void store(final int offset, final long value, final int sizeLog2) throws MemoryAccessException {
         if (offset < 0 || offset > getLength() - (1 << sizeLog2)) {
             throw new MemoryAccessException();
@@ -95,6 +97,7 @@ public final class UnsafeMemory extends PhysicalMemory {
     }
 
     @Override
+    @SuppressWarnings("removal")
     public void load(int offset, final ByteBuffer dst) throws MemoryAccessException {
         if (offset < 0 || offset > getLength() - dst.remaining()) {
             throw new MemoryAccessException();
@@ -105,6 +108,7 @@ public final class UnsafeMemory extends PhysicalMemory {
     }
 
     @Override
+    @SuppressWarnings("removal")
     public void store(int offset, final ByteBuffer src) throws MemoryAccessException {
         if (offset < 0 || offset > getLength() - src.remaining()) {
             throw new MemoryAccessException();

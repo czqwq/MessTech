@@ -385,6 +385,7 @@ final class IODeviceBusAdapter implements MemoryMappedDevice, InterruptSource, R
         isAbandoned = false;
     }
 
+    @SuppressWarnings("removal")
     private int invoke(final IODeviceRegistry.Binding device, final IOFunction function) {
         try {
             if (!device.device()

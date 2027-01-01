@@ -1,76 +1,79 @@
 package com.MessTech.common.recipe;
 
 import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
+import net.minecraft.item.Item;
+import net.minecraft.item.ItemStack;
+
 import org.junit.Test;
 
+import WayofTime.alchemicalWizardry.api.alchemy.energy.Reagent;
 import WayofTime.alchemicalWizardry.common.summoning.meteor.Meteor;
 import WayofTime.alchemicalWizardry.common.summoning.meteor.MeteorComponent;
+import WayofTime.alchemicalWizardry.common.summoning.meteor.MeteorReagent;
+import WayofTime.alchemicalWizardry.common.summoning.meteor.MeteorReagentRegistry;
 
 public class MTBloodMagicRecipesTest {
 
     @Test
-    public void keepsRadius114UntilTheOrePoolOutgrowsTheSphere() {
+    public void dividesTheWholeSphereEquallyAcrossOres() {
         int volume = impactPositions(114);
         assertEquals(6_289_117, volume);
-        int maxOres = volume / 3_250;
-        assertEquals(
-            114,
-            MTMeteorSize.forOres(1)
-                .radius());
-        assertEquals(
-            5_190_617,
-            MTMeteorSize.forOres(338)
-                .fillerBlocks());
-        MTMeteorSize full = MTMeteorSize.forOres(maxOres);
-        assertEquals(114, full.radius());
-        assertEquals(volume, full.volume());
-        MTMeteorSize expanded = MTMeteorSize.forOres(maxOres + 1);
-        assertEquals(115, expanded.radius());
-        assertEquals(impactPositions(115), expanded.volume());
-    }
-
-    @Test
-    public void chargesMaxLpAndAverages3250PerOreWithoutReagents() {
-        for (int count : new int[] { 1, 55, 338, 501, 1_936 }) {
+        assertEquals(18_607, Math.round(MTMeteorSize.averagePerOre(338)));
+        for (int count : new int[] { 1, 63, 338, 501, 1_936 }) {
             Meteor meteor = MTBloodMagicRecipes.createMeteor(null, Collections.nCopies(count, null));
+            assertEquals(114, meteor.radius);
             assertEquals(2_147_483_647, meteor.cost);
-            int total = MeteorComponent.getTotalListWeight(meteor.ores);
-            float filler = Meteor.getNewFillerChance(meteor.fillerChance, Collections.emptyList());
-            double blocks = impactPositions(meteor.radius) * (1 - filler / 100.0);
+            assertEquals(0, meteor.fillerChance, 0);
             assertEquals(count, meteor.ores.size());
-            // Rounding Blood Magic's floating-point percentage costs at most a fraction of one block in the sphere.
-            assertEquals(3_250.0 * count, blocks, 0.25);
+            assertEquals(count, MeteorComponent.getTotalListWeight(meteor.ores));
+            assertEquals(volume, MTMeteorSize.averagePerOre(count) * count, 1e-8);
             for (MeteorComponent ore : meteor.ores) {
                 assertTrue(ore.checkForReagent(Collections.emptyList()));
-                assertEquals(3_250, blocks * ore.getWeight() / total, 0.25 / count);
+                assertEquals(1, ore.getWeight());
             }
         }
     }
 
     @Test
-    public void pagesShowEveryOreOnceAndKeepFillerOnLastPage() {
-        for (int count : new int[] { 1, 54, 55, 108, 338 }) {
+    public void validationAndReagentsCannotAddFiller() {
+        Meteor meteor = MTBloodMagicRecipes.createMeteor(new ItemStack(new Item()), Collections.nCopies(338, null));
+        meteor.validate();
+        assertEquals(0, Meteor.getNewFillerChance(meteor.fillerChance, Collections.emptyList()), 0);
+        Reagent reagent = new Reagent("messtech_test", 0, 0, 0, 0);
+        MeteorReagent effect = new MeteorReagent();
+        effect.fillerChanceChange = 20;
+        MeteorReagentRegistry.reagents.put(reagent, effect);
+        try {
+            List<Reagent> reagents = Collections.singletonList(reagent);
+            assertTrue(Meteor.getNewFillerChance(10, reagents) > 10);
+            assertEquals(0, Meteor.getNewFillerChance(meteor.fillerChance, reagents), 0);
+        } finally {
+            MeteorReagentRegistry.reagents.remove(reagent);
+        }
+    }
+
+    @Test
+    public void pagesShowEveryOreOnceWithoutFiller() {
+        for (int count : new int[] { 1, 63, 64, 126, 338 }) {
             Meteor meteor = MTBloodMagicRecipes.createMeteor(null, Collections.nCopies(count, null));
             meteor.filler = Collections.singletonList(new MeteorComponent(null, 1));
             List<Meteor> pages = MTBloodMagicRecipes.displayPages(meteor);
-            assertEquals((count + 53) / 54, pages.size());
+            assertEquals((count + 62) / 63, pages.size());
             List<MeteorComponent> shown = new ArrayList<>();
             for (Meteor page : pages) {
                 assertEquals(meteor.radius, page.radius);
                 assertEquals(meteor.cost, page.cost);
-                assertEquals(meteor.fillerChance, page.fillerChance, 0);
-                assertTrue(!page.ores.isEmpty() && page.ores.size() <= 54);
-                if (page != pages.get(pages.size() - 1)) assertTrue(page.filler.isEmpty());
+                assertEquals(0, page.fillerChance, 0);
+                assertEquals(Math.min(63, count - shown.size()), page.ores.size());
+                assertTrue(page.filler.isEmpty());
                 shown.addAll(page.ores);
             }
-            assertSame(meteor.filler, pages.get(pages.size() - 1).filler);
             assertEquals(count, meteor.ores.size());
             assertEquals(meteor.ores, shown);
         }

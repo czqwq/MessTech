@@ -505,10 +505,14 @@ public class MTComprehensiveMiningPlant extends MTEEnhancedMultiBlockBase<MTComp
         refreshDimensionOverride();
 
         boolean allowed = aBaseMetaTileEntity.isAllowedToWork() && mMachine;
-        if (allowed && !wasWorking) {
+        boolean starting = allowed && !wasWorking;
+        if (starting) {
+            if (!onWorkStart()) {
+                aBaseMetaTileEntity.disableWorking();
+                return;
+            }
             wasWorking = true;
             workTicks = 0L;
-            onWorkStart();
         } else if (!allowed && wasWorking) {
             wasWorking = false;
             releaseChunk();
@@ -522,7 +526,7 @@ public class MTComprehensiveMiningPlant extends MTEEnhancedMultiBlockBase<MTComp
             return;
         }
         energyBuffer -= perTick;
-        if (aTick % REFILL_INTERVAL == 0 && !refillEnergy()) {
+        if (!starting && aTick % REFILL_INTERVAL == 0 && !refillEnergy(bufferCapacity())) {
             aBaseMetaTileEntity.disableWorking();
         }
     }
@@ -530,14 +534,12 @@ public class MTComprehensiveMiningPlant extends MTEEnhancedMultiBlockBase<MTComp
     /**
      * Starts a run: applies the parallel settings, resolves the dimension data, fills the EU buffer, loads the chunk.
      */
-    private void onWorkStart() {
+    private boolean onWorkStart() {
         prepareWorkData();
-        energyBuffer = 0L;
-        if (!refillEnergy() && !chargeOneSecond()) {
-            getBaseMetaTileEntity().disableWorking();
-            return;
-        }
+        // Both targets share the same prepaid balance, including EU restored from NBT or a higher parallel setting.
+        if (!refillEnergy(bufferCapacity()) && !refillEnergy(getPerSecondEUt())) return false;
         loadChunk();
+        return true;
     }
 
     /** Applies the configured parallels and re-reads the dimension's ores and fluids. */
@@ -550,13 +552,6 @@ public class MTComprehensiveMiningPlant extends MTEEnhancedMultiBlockBase<MTComp
         computeFluids();
     }
 
-    /** @return true when the network paid for one second, which then sits in the buffer. */
-    private boolean chargeOneSecond() {
-        long oneSecond = getPerSecondEUt();
-        if (owner == null || !WirelessNetworkManager.addEUToGlobalEnergyMap(owner, -oneSecond)) return false;
-        energyBuffer = oneSecond;
-        return true;
-    }
     // endregion
 
     // region Dimension data
@@ -714,14 +709,13 @@ public class MTComprehensiveMiningPlant extends MTEEnhancedMultiBlockBase<MTComp
         return getPerSecondEUt() * 60L * 2L;
     }
 
-    /** Tops the buffer up to capacity from the owner's wireless network in one lump sum. */
-    private boolean refillEnergy() {
-        if (owner == null) return false;
-        long need = bufferCapacity() - energyBuffer;
-        if (need <= 0L) return true;
-        boolean ok = WirelessNetworkManager.addEUToGlobalEnergyMap(owner, -need);
-        if (ok) energyBuffer += need;
-        return ok;
+    /** Top up only the shortfall. A smaller target must never discard prepaid EU. */
+    private boolean refillEnergy(long target) {
+        if (energyBuffer >= target) return true;
+        long need = target - energyBuffer;
+        if (owner == null || !WirelessNetworkManager.addEUToGlobalEnergyMap(owner, -need)) return false;
+        energyBuffer = target;
+        return true;
     }
     // endregion
 
@@ -777,7 +771,7 @@ public class MTComprehensiveMiningPlant extends MTEEnhancedMultiBlockBase<MTComp
         configuredFluid = aNBT.hasKey("configuredFluid") ? aNBT.getInteger("configuredFluid") : fluidParallel;
         if (configuredOre < 1) configuredOre = 1;
         if (configuredFluid < 0) configuredFluid = 0;
-        energyBuffer = aNBT.getLong("energyBuffer");
+        energyBuffer = Math.max(0L, aNBT.getLong("energyBuffer"));
         String ownerRaw = aNBT.getString(TAG_OWNER);
         if (ownerRaw != null && !ownerRaw.isEmpty()) {
             try {

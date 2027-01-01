@@ -10,12 +10,8 @@ import static gregtech.api.enums.Textures.BlockIcons.OVERLAY_FRONT_LARGE_CHEMICA
 import static gregtech.api.util.GTRecipeBuilder.INGOTS;
 import static gregtech.api.util.GTStructureUtility.activeCoils;
 import static gregtech.api.util.GTStructureUtility.ofCoil;
-import static gregtech.api.util.ParallelHelper.addFluidsLong;
-import static gregtech.api.util.ParallelHelper.addItemsLong;
-import static gregtech.api.util.ParallelHelper.calculateIntegralChancedOutputMultiplier;
 import static net.minecraft.util.StatCollector.translateToLocal;
 
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
@@ -35,6 +31,7 @@ import net.minecraftforge.fluids.FluidStack;
 import org.jetbrains.annotations.NotNull;
 
 import com.MessTech.common.machine.Base.MTMultiMachineBase;
+import com.MessTech.common.machine.Base.MTParallelHelper;
 import com.MessTech.common.machine.Base.MTProcessingLogic;
 import com.MessTech.common.recipe.MTRecipeMaps;
 import com.gtnewhorizon.gtnhlib.util.numberformatting.NumberFormatUtil;
@@ -377,64 +374,15 @@ public class MTChemicalTwister extends MTMultiMachineBase<MTChemicalTwister>
                 return super.process();
             }
 
-            /**
-             * GT++ QFT parity ({@code MTEQuantumForceTransformer#createParallelHelper}): in fluid mode an item output
-             * that has a material becomes that material's fluid instead of an item, while outputs without a material
-             * stay items. The hooks replace the regular output calculation of the parallel helper and use the same
-             * chanced-output roll GT uses, so the conversion follows parallel and output chance like a real output.
-             * Only installed for {@link MTChemicalTwister#MODE_QFT_PROBABILITY_DESTROYER} with fluid mode on; any other
-             * recipe keeps the standard calculation untouched.
-             */
+            /** Convert before void protection so both the capacity check and the final roll see the same outputs. */
             @NotNull
             @Override
             protected ParallelHelper createParallelHelper(@NotNull GTRecipe recipe) {
-                ParallelHelper helper = super.createParallelHelper(recipe);
-                if (machineMode != MODE_QFT_PROBABILITY_DESTROYER || !mFluidMode) return helper;
-
-                ItemStack[] outputs = recipe.mOutputs == null ? new ItemStack[0] : recipe.mOutputs;
-                FluidStack[] converted = new FluidStack[outputs.length];
-                boolean anyConverted = false;
-                for (int i = 0; i < outputs.length; i++) {
-                    converted[i] = fluidOutputOf(outputs[i]);
-                    anyConverted |= converted[i] != null;
+                MTParallelHelper helper = (MTParallelHelper) super.createParallelHelper(recipe);
+                if (machineMode == MODE_QFT_PROBABILITY_DESTROYER && mFluidMode) {
+                    helper.setOutputConversion(MTChemicalTwister::fluidOutputOf);
                 }
-                if (!anyConverted) return helper;
-
-                return helper.setCustomItemOutputCalculation(parallel -> {
-                    ArrayList<ItemStack> items = new ArrayList<>();
-                    for (int i = 0; i < outputs.length; i++) {
-                        ItemStack output = recipe.getOutput(i);
-                        if (output == null || converted[i] != null) continue;
-                        long multiplier = calculateIntegralChancedOutputMultiplier(recipe.getOutputChance(i), parallel);
-                        addItemsLong(items, output.copy(), (long) output.stackSize * multiplier);
-                    }
-                    return items.toArray(new ItemStack[0]);
-                })
-                    .setCustomFluidOutputCalculation(parallel -> {
-                        ArrayList<FluidStack> fluids = new ArrayList<>();
-                        // Converted item outputs: one ingot of molten metal (or 1000 mB of fluid) per item, times the
-                        // parallel-counted multiplier and the item stack size, exactly like GT++ QFT.
-                        for (int i = 0; i < converted.length; i++) {
-                            if (converted[i] == null) continue;
-                            long multiplier = calculateIntegralChancedOutputMultiplier(
-                                recipe.getOutputChance(i),
-                                parallel);
-                            long amount = (long) converted[i].amount * multiplier * outputs[i].stackSize;
-                            addFluidsLong(fluids, converted[i].copy(), amount);
-                        }
-                        // The recipe's own fluid outputs are still produced.
-                        if (recipe.mFluidOutputs != null) {
-                            for (int i = 0; i < recipe.mFluidOutputs.length; i++) {
-                                FluidStack output = recipe.getFluidOutput(i);
-                                if (output == null) continue;
-                                long multiplier = calculateIntegralChancedOutputMultiplier(
-                                    recipe.getFluidOutputChance(i),
-                                    parallel);
-                                addFluidsLong(fluids, output.copy(), (long) output.amount * multiplier);
-                            }
-                        }
-                        return fluids.toArray(new FluidStack[0]);
-                    });
+                return helper;
             }
         }.setMaxParallelSupplier(this::getLimitedMaxParallel);
     }

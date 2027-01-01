@@ -29,6 +29,7 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import com.MessTech.common.gui.MTDTPFGui;
+import com.MessTech.common.machine.Base.MTParallelHelper;
 import com.MessTech.common.machine.Base.MTProcessingLogic;
 import com.MessTech.common.machine.Base.MTWirelessMultiMachineBase;
 import com.gtnewhorizon.structurelib.alignment.constructable.ISurvivalConstructable;
@@ -577,11 +578,8 @@ public class MTDTPF extends MTWirelessMultiMachineBase<MTDTPF>
             @NotNull
             @Override
             protected ParallelHelper createParallelHelper(@NotNull GTRecipe recipe) {
-                ParallelHelper helper = super.createParallelHelper(recipe);
-                if (isEnableWireless()) {
-                    // Wireless power is drawn in onRecipeStart, so ParallelHelper must not consume inputs first.
-                    helper.setConsumption(false);
-                }
+                MTParallelHelper helper = (MTParallelHelper) super.createParallelHelper(recipe);
+                if (isEnableWireless()) helper.setHardLimit(maxParallel);
                 return helper;
             }
 
@@ -626,16 +624,18 @@ public class MTDTPF extends MTWirelessMultiMachineBase<MTDTPF>
                 long wirelessEUt = recipe.mEUt;
                 int wirelessDuration = recipe.mDuration;
                 if (isEnableWireless()) {
-                    wirelessEUt = (long) Math.ceil(recipe.mEUt * getEuModifier());
-                    wirelessDuration = (int) Math.ceil(recipe.mDuration * getSpeedBonus());
+                    wirelessEUt = (long) Math.ceil(recipe.mEUt * euModifier);
+                    wirelessDuration = (int) Math.ceil(recipe.mDuration * speedBoost);
                     BigInteger recipeEU = BigInteger.valueOf(wirelessEUt)
                         .multiply(BigInteger.valueOf(wirelessDuration));
                     if (ownerUUID == null || getUserEU(ownerUUID).compareTo(recipeEU) < 0) {
                         return CheckRecipeResultRegistry.insufficientStartupPower(recipeEU);
                     }
-                    maxParallel = getUserEU(ownerUUID).divide(recipeEU)
-                        .min(BigInteger.valueOf(maxParallel))
-                        .intValue();
+                    if (recipeEU.signum() > 0) {
+                        maxParallel = getUserEU(ownerUUID).divide(recipeEU)
+                            .min(BigInteger.valueOf(maxParallel))
+                            .intValue();
+                    }
                 }
 
                 // Wireless: final shared safety check before input consumption.
@@ -651,22 +651,11 @@ public class MTDTPF extends MTWirelessMultiMachineBase<MTDTPF>
 
             @NotNull
             @Override
-            protected CheckRecipeResult onRecipeStart(@NotNull GTRecipe recipe) {
-                if (isEnableWireless()) {
-                    CheckRecipeResult wirelessResult = startWirelessRecipe(
-                        recipe,
-                        calculatedParallels,
-                        calculatedEut,
-                        duration,
-                        inputFluids,
-                        inputItems);
-                    if (!wirelessResult.wasSuccessful()) {
-                        return wirelessResult;
-                    }
-                    // Power was already deducted from the network in one lump; don't also drain hatches.
-                    overwriteCalculatedEut(0);
-                }
-                return super.onRecipeStart(recipe);
+            protected CheckRecipeResult commitInputs(MTParallelHelper helper) {
+                if (!isEnableWireless()) return super.commitInputs(helper);
+                CheckRecipeResult result = startWirelessRecipe(calculatedEut, duration, helper);
+                if (result.wasSuccessful()) overwriteCalculatedEut(0);
+                return result;
             }
         }.setMaxParallelSupplier(this::getLimitedMaxParallel);
     }

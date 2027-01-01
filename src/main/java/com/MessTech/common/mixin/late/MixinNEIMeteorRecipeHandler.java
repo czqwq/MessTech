@@ -50,15 +50,11 @@ public abstract class MixinNEIMeteorRecipeHandler {
             return;
         for (PositionedStack output : recipe.getOtherStacks()) {
             if (!NEIServerUtils.areStacksSameTypeCrafting(output.item, stack)) continue;
-            boolean filler = full.filler.get(0)
-                .getBlock()
-                .isItemEqual(stack);
-            MTMeteorSize size = MTMeteorSize.forOres(full.ores.size());
-            int amount = filler ? size.fillerBlocks() : MTMeteorSize.BLOCKS_PER_ORE;
-            double percent = 100.0 * amount / size.volume();
+            int oreCount = full.ores.size();
+            double percent = 100.0 / oreCount;
+            long amount = Math.round(MTMeteorSize.averagePerOre(oreCount));
             tooltip.add(I18n.format("nei.recipe.meteor.chance", new DecimalFormat("0.#####").format(percent)));
             tooltip.add(I18n.format("nei.recipe.meteor.amount", amount));
-            if (filler) tooltip.add(I18n.format("nei.recipe.meteor.filler"));
             cir.setReturnValue(tooltip);
             return;
         }

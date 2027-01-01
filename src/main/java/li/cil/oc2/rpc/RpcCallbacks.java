@@ -308,6 +308,7 @@ public final class RpcCallbacks {
         return result;
     }
 
+    @SuppressWarnings("removal")
     static void invoke(List<RpcDevice> devices, Map<RpcDevice, RpcContext> contexts, String name, JsonArray parameters,
         byte[][] blobs, Consumer<Object> respond) throws ReflectiveOperationException {
         boolean found = false;
