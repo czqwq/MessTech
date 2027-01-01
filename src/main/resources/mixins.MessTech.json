@@ -21,7 +21,7 @@
     "MixinGuiNewChat_TextEffect",
     "MixinGuiProblemScreen_CrashSound",
     "MixinGuiTextField_TextEffect",
-    "MixinLanguageManager_GptLanguage",
+    "MixinLanguageManager_ChineseFallback",
     "MixinMinecraft_CrashSound"
   ],
   "server": [

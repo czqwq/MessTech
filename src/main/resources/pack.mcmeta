@@ -1,6 +1,7 @@
 {
   "pack": { "pack_format": 1, "description": "MessTech resources" },
   "language": {
-    "gpt_CN": { "name": "GPT语", "region": "简体中文", "bidirectional": false }
+    "gpt_CN": { "name": "GPT语", "region": "简体中文", "bidirectional": false },
+    "meme_CN": { "name": "梗体中文", "region": "简体中文", "bidirectional": false }
   }
 }
